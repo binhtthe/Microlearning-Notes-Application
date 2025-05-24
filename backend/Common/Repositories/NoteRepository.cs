@@ -148,7 +148,6 @@ namespace NeuroBrain.Common.Repositories
 
         public async Task<List<Note>> SearchAsync(string userId, string query, bool includeContent = true, bool includeArchived = false)
         {
-            // Simple search implementation - in production, you'd use Amazon OpenSearch or similar
             var notes = await GetByUserIdAsync(userId, includeArchived);
             
             var searchResults = notes.Where(note =>
