@@ -23,6 +23,7 @@ namespace ReviewSystemFunction.Handlers
         public async Task<APIGatewayProxyResponse> HandleAsync(APIGatewayProxyRequest request, ILambdaContext context)
         {
             //test
+            //test2
             try
             {
                 context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
