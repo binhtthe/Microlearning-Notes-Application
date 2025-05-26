@@ -1,23 +1,88 @@
-﻿using Amazon.Lambda.Core;
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
-using System.Text.Json;
+using Amazon.Lambda.Core;
+using ReviewSystemFunction.Handlers;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
-namespace ReviewSystemFunction;
-
-public class Function
+namespace ReviewSystemFunction
 {
-    public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+    public class Function
     {
-        context.Logger.LogInformation("Processing request in ReviewSystemFunction");
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly GetDueReviewsHandler _getDueReviewsHandler;
 
-        return new APIGatewayHttpApiV2ProxyResponse
+        public Function()
         {
-            StatusCode = 200,
-            Body = JsonSerializer.Serialize(new { Message = "ReviewSystemFunction is working!" }),
-            Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-        };
+            _dynamoDbClient = new AmazonDynamoDBClient();
+            _getDueReviewsHandler = new GetDueReviewsHandler(_dynamoDbClient);
+        }
+
+        public async Task<APIGatewayProxyResponse> FunctionHandler(APIGatewayProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"Processing {request.HttpMethod} {request.Path}");
+
+                // Route based on HTTP method and path
+                return (request.HttpMethod.ToUpper(), request.Path?.ToLower()) switch
+                {
+                    ("GET", "/reviews/due") => await _getDueReviewsHandler.HandleAsync(request, context),
+                    
+                    ("OPTIONS", _) => CreateCorsResponse(),
+                    
+                    _ => CreateNotFoundResponse()
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Unhandled exception: {ex}");
+                return CreateErrorResponse(500, "Internal server error");
+            }
+        }
+
+        private APIGatewayProxyResponse CreateCorsResponse()
+        {
+            return new APIGatewayProxyResponse
+            {
+                StatusCode = 200,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Access-Control-Allow-Origin"] = "*",
+                    ["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS",
+                    ["Access-Control-Allow-Headers"] = "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token"
+                },
+                Body = ""
+            };
+        }
+
+        private APIGatewayProxyResponse CreateNotFoundResponse()
+        {
+            return CreateErrorResponse(404, "Endpoint not found");
+        }
+
+        private APIGatewayProxyResponse CreateErrorResponse(int statusCode, string message)
+        {
+            return new APIGatewayProxyResponse
+            {
+                StatusCode = statusCode,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Access-Control-Allow-Origin"] = "*"
+                },
+                Body = JsonConvert.SerializeObject(new
+                {
+                    Success = false,
+                    Error = message,
+                    Timestamp = DateTime.UtcNow
+                })
+            };
+        }
     }
 }
