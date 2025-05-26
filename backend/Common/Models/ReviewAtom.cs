@@ -5,8 +5,8 @@ namespace Common.Models
 {
     public class ReviewAtom
     {
-        public Guid AtomId { get; set; }
-        public Guid UserId { get; set; }
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
         public string Content { get; set; }
         public string Type { get; set; } = "concept";
         public decimal? ImportanceScore { get; set; } = 0.5m;
@@ -19,5 +19,6 @@ namespace Common.Models
         public List<string> Tags { get; set; } = new List<string>();
         public string CreatedAt { get; set; }
         public string UpdatedAt { get; set; }
+        public string NoteId { get; set; }
     }
 }
