@@ -10,3 +10,4 @@ public class ApiResponse<T>
     public string Error { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 }
+}
