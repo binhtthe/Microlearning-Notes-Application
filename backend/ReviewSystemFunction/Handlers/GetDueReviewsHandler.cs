@@ -1,13 +1,11 @@
-using Amazon.DynamoDBv2;
-using Amazon.DynamoDBv2.Model;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Responses;
 using Newtonsoft.Json;
+using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -15,13 +13,11 @@ namespace ReviewSystemFunction.Handlers
 {
     public class GetDueReviewsHandler
     {
-        private readonly IAmazonDynamoDB _dynamoDbClient;
-        private readonly string _atomsTableName;
+        private readonly IReviewService _reviewService;
 
-        public GetDueReviewsHandler(IAmazonDynamoDB dynamoDbClient)
+        public GetDueReviewsHandler(IReviewService reviewService)
         {
-            _dynamoDbClient = dynamoDbClient;
-            _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "NeuroBrain-Atoms";
+            _reviewService = reviewService;
         }
 
         public async Task<APIGatewayProxyResponse> HandleAsync(APIGatewayProxyRequest request, ILambdaContext context)
@@ -49,14 +45,14 @@ namespace ReviewSystemFunction.Handlers
                 context.Logger.LogInformation($"Getting due atoms for user: {userId}, limit: {limit}");
 
                 // Get due atoms
-                var dueAtoms = await GetDueAtomsAsync(userId, limit, context);
+                var dueAtoms = await _reviewService.GetDueAtomsAsync(userId, limit, context);
 
                 // Sort by priority (importance * urgency)
                 var sortedAtoms = dueAtoms
                     .Select(atom => new
                     {
                         Atom = atom,
-                        Priority = CalculatePriority(atom)
+                        Priority = _reviewService.CalculatePriority(atom)
                     })
                     .OrderByDescending(x => x.Priority)
                     .Select(x => x.Atom)
@@ -67,8 +63,8 @@ namespace ReviewSystemFunction.Handlers
                     DueAtoms = sortedAtoms,
                     TotalCount = sortedAtoms.Count,
                     ReviewLimitReached = sortedAtoms.Count >= limit,
-                    EstimatedReviewTimeMinutes = CalculateEstimatedTime(sortedAtoms),
-                    NextReviewTime = GetNextReviewTime(sortedAtoms)
+                    EstimatedReviewTimeMinutes = _reviewService.CalculateEstimatedTime(sortedAtoms),
+                    NextReviewTime = _reviewService.GetNextReviewTime(sortedAtoms)
                 };
 
                 context.Logger.LogInformation($"Found {sortedAtoms.Count} due atoms");
