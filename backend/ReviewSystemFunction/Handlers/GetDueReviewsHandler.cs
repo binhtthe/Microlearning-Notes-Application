@@ -26,13 +26,23 @@ namespace ReviewSystemFunction.Handlers
                 context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
 
                 // Extract and validate parameters - Handler responsibility
-                var userId = request.QueryStringParameters?.GetValueOrDefault("user_id");
+                string userId = null;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.TryGetValue("user_id", out var userIdValue))
+                {
+                    userId = userIdValue;
+                }
+                
                 if (string.IsNullOrEmpty(userId))
                 {
                     return CreateErrorResponse(400, "user_id is required");
                 }
 
-                var limitStr = request.QueryStringParameters?.GetValueOrDefault("limit", "50");
+                string limitStr = "50";
+                if (request.QueryStringParameters != null && request.QueryStringParameters.TryGetValue("limit", out var limitValue))
+                {
+                    limitStr = limitValue;
+                }
+                
                 if (!int.TryParse(limitStr, out var limit) || limit <= 0)
                 {
                     limit = 50;

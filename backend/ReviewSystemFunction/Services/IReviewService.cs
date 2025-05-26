@@ -5,13 +5,6 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
 {
-    public class ReviewData
-    {
-        public List<ReviewAtom> SortedAtoms { get; set; }
-        public int EstimatedTimeMinutes { get; set; }
-        public string NextReviewTime { get; set; }
-    }
-
     public interface IReviewService
     {
         // Main orchestration method that combines all business logic

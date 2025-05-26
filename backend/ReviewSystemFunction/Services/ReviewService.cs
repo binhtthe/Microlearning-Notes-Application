@@ -102,17 +102,17 @@ namespace ReviewSystemFunction.Services
         {
             return new ReviewAtom
             {
-                AtomId = item.GetValueOrDefault("atom_id")?.S,
-                UserId = item.GetValueOrDefault("user_id")?.S,
-                Content = item.GetValueOrDefault("content")?.S,
-                CreatedAt = item.GetValueOrDefault("created_at")?.S,
-                UpdatedAt = item.GetValueOrDefault("updated_at")?.S,
-                NextReviewDate = item.GetValueOrDefault("next_review_date")?.S,
-                LastReviewDate = item.GetValueOrDefault("last_review_date")?.S,
-                ReviewCount = ParseInt(item.GetValueOrDefault("review_count")),
-                DifficultyScore = ParseDecimal(item.GetValueOrDefault("difficulty_score")),
-                ImportanceScore = ParseDecimal(item.GetValueOrDefault("importance_score")),
-                NoteId = item.GetValueOrDefault("note_id")?.S
+                AtomId = item.TryGetValue("atom_id", out var atomId) ? atomId.S : null,
+                UserId = item.TryGetValue("user_id", out var userId) ? userId.S : null,
+                Content = item.TryGetValue("content", out var content) ? content.S : null,
+                CreatedAt = item.TryGetValue("created_at", out var createdAt) ? createdAt.S : null,
+                UpdatedAt = item.TryGetValue("updated_at", out var updatedAt) ? updatedAt.S : null,
+                NextReviewDate = item.TryGetValue("next_review_date", out var nextReviewDate) ? nextReviewDate.S : null,
+                LastReviewDate = item.TryGetValue("last_review_date", out var lastReviewDate) ? lastReviewDate.S : null,
+                ReviewCount = ParseInt(item.TryGetValue("review_count", out var reviewCount) ? reviewCount : null),
+                DifficultyScore = ParseDecimal(item.TryGetValue("difficulty_score", out var difficultyScore) ? difficultyScore : null),
+                ImportanceScore = ParseDecimal(item.TryGetValue("importance_score", out var importanceScore) ? importanceScore : null),
+                NoteId = item.TryGetValue("note_id", out var noteId) ? noteId.S : null
             };
         }
 
