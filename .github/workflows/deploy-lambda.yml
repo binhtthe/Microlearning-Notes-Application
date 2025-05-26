@@ -83,7 +83,7 @@ jobs:
             
             # Build and deploy the Lambda function, thêm --runtime dotnet8
             echo "Building and deploying $function_name to ${{ matrix.region }}"
-            if ! (cd "$lambda_dir" && dotnet lambda deploy-function "$function_name" --region ${{ matrix.region }} --runtime dotnet8); then
+            if ! (cd "$lambda_dir" && dotnet lambda deploy-function "$function_name" --region ${{ matrix.region }} --function-runtime provided.al2); then
               echo "Failed to deploy function code for $function_name"
               exit 1
             fi

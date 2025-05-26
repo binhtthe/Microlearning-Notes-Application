@@ -23,9 +23,6 @@ out/
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# AWS Lambda publishing profiles
-aws-lambda-tools-defaults.json
-
 # Local development settings
 *.local.json
 
