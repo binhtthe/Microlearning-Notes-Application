@@ -21,6 +21,40 @@ namespace ReviewSystemFunction.Services
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "NeuroBrain-Atoms";
         }
 
+        /// <summary>
+        /// Main orchestration method that combines all business logic for getting due reviews
+        /// </summary>
+        public async Task<ReviewData> GetDueReviewsDataAsync(string userId, int limit, ILambdaContext context)
+        {
+            // Get due atoms from DynamoDB
+            var dueAtoms = await GetDueAtomsAsync(userId, limit, context);
+
+            // Sort by priority (importance * urgency)
+            var sortedAtoms = dueAtoms
+                .Select(atom => new
+                {
+                    Atom = atom,
+                    Priority = CalculatePriority(atom)
+                })
+                .OrderByDescending(x => x.Priority)
+                .Select(x => x.Atom)
+                .ToList();
+
+            // Calculate estimated review time
+            var estimatedTime = CalculateEstimatedTime(sortedAtoms);
+
+            // Get next review time
+            var nextReviewTime = GetNextReviewTime(sortedAtoms);
+
+            // Return all data in a single object
+            return new ReviewData
+            {
+                SortedAtoms = sortedAtoms,
+                EstimatedTimeMinutes = estimatedTime,
+                NextReviewTime = nextReviewTime
+            };
+        }
+
         public async Task<List<ReviewAtom>> GetDueAtomsAsync(string userId, int limit, ILambdaContext context)
         {
             var currentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
@@ -129,7 +163,7 @@ namespace ReviewSystemFunction.Services
                 
                 totalMinutes += baseTime * difficultyMultiplier * reviewCountAdjustment;
             }
-//test
+
             return (int)Math.Ceiling(totalMinutes);
         }
 

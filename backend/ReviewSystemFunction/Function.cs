@@ -19,10 +19,19 @@ namespace ReviewSystemFunction
         private readonly IReviewService _reviewService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
 
+        /// <summary>
+        /// Constructor that initializes the dependency chain:
+        /// DynamoDBClient -> ReviewService -> GetDueReviewsHandler
+        /// </summary>
         public Function()
         {
+            // Initialize the DynamoDB client
             _dynamoDbClient = new AmazonDynamoDBClient();
+            
+            // Initialize the ReviewService with the DynamoDB client
             _reviewService = new ReviewService(_dynamoDbClient);
+            
+            // Initialize the GetDueReviewsHandler with the ReviewService
             _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
         }
 

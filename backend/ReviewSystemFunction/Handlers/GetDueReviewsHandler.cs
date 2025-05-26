@@ -6,7 +6,6 @@ using Newtonsoft.Json;
 using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Handlers
@@ -26,7 +25,7 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
 
-                // Extract and validate parameters
+                // Extract and validate parameters - Handler responsibility
                 var userId = request.QueryStringParameters?.GetValueOrDefault("user_id");
                 if (string.IsNullOrEmpty(userId))
                 {
@@ -44,30 +43,20 @@ namespace ReviewSystemFunction.Handlers
 
                 context.Logger.LogInformation($"Getting due atoms for user: {userId}, limit: {limit}");
 
-                // Get due atoms from the service layer
-                var dueAtoms = await _reviewService.GetDueAtomsAsync(userId, limit, context);
+                // Delegate to service layer for business logic and data operations
+                var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, limit, context);
 
-                // Sort by priority (importance * urgency)
-                var sortedAtoms = dueAtoms
-                    .Select(atom => new
-                    {
-                        Atom = atom,
-                        Priority = _reviewService.CalculatePriority(atom)
-                    })
-                    .OrderByDescending(x => x.Priority)
-                    .Select(x => x.Atom)
-                    .ToList();
-
+                // Prepare response - Handler responsibility
                 var response = new GetDueReviewsResponse
                 {
-                    DueAtoms = sortedAtoms,
-                    TotalCount = sortedAtoms.Count,
-                    ReviewLimitReached = sortedAtoms.Count >= limit,
-                    EstimatedReviewTimeMinutes = _reviewService.CalculateEstimatedTime(sortedAtoms),
-                    NextReviewTime = _reviewService.GetNextReviewTime(sortedAtoms)
+                    DueAtoms = reviewData.SortedAtoms,
+                    TotalCount = reviewData.SortedAtoms.Count,
+                    ReviewLimitReached = reviewData.SortedAtoms.Count >= limit,
+                    EstimatedReviewTimeMinutes = reviewData.EstimatedTimeMinutes,
+                    NextReviewTime = reviewData.NextReviewTime
                 };
 
-                context.Logger.LogInformation($"Found {sortedAtoms.Count} due atoms");
+                context.Logger.LogInformation($"Found {reviewData.SortedAtoms.Count} due atoms");
 
                 return CreateSuccessResponse(response);
             }
