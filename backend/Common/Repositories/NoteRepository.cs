@@ -28,8 +28,8 @@ namespace NeuroBrain.Common.Repositories
 
             var item = new Dictionary<string, AttributeValue>
             {
-                ["NoteId"] = new AttributeValue { S = note.NoteId.ToString() },
-                ["UserId"] = new AttributeValue { S = note.UserId.ToString() },
+                ["NoteId"] = new AttributeValue { S = note.NoteId },
+                ["UserId"] = new AttributeValue { S = note.UserId },
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
@@ -246,8 +246,8 @@ namespace NeuroBrain.Common.Repositories
         {
             return new Note
             {
-                NoteId = Guid.Parse(item["NoteId"].S),
-                UserId = Guid.Parse(item["UserId"].S),
+                NoteId = item["NoteId"].S,
+                UserId = item["UserId"].S,
                 Title = item["Title"].S,
                 Content = item["Content"].S,
                 Format = item["Format"].S,

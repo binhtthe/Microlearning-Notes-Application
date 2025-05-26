@@ -133,7 +133,7 @@ public class UserRepository : IUserRepository
     {
         var user = new User
         {
-            UserId = item.ContainsKey("UserId") ? Guid.Parse(item["UserId"].S) : Guid.Empty,
+            UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             Username = item.ContainsKey("Username") ? item["Username"].S : string.Empty,
             IsActive = item.ContainsKey("IsActive") && item["IsActive"].BOOL,

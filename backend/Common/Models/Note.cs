@@ -5,8 +5,8 @@ namespace NeuroBrain.Common.Models
 {
     public class Note
     {
-        public Guid NoteId { get; set; } = Guid.NewGuid();
-        public Guid UserId { get; set; }
+        public string NoteId { get; set; } = Guid.NewGuid().ToString();
+        public string UserId { get; set; }
         public string Title { get; set; }
         public string Content { get; set; }
         public string Format { get; set; } // cornell, zettelkasten, mindmap, plain

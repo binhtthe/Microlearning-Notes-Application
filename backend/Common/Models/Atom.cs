@@ -5,8 +5,8 @@ namespace Common.Models;
 
 public class Atom
 {
-    public Guid AtomId { get; set; }
-    public Guid UserId { get; set; }
+    public string AtomId { get; set; } = Guid.NewGuid().ToString();
+    public string UserId { get; set; }
     public string Content { get; set; }
     public string Type { get; set; } = "concept";
     public decimal? ImportanceScore { get; set; } = 0.5m;
