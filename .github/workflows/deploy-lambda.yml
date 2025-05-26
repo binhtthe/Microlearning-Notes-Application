@@ -73,7 +73,7 @@ jobs:
             fi
           done
           
-                    # Process each Lambda function project
+          # Process each Lambda function project
           for lambda_dir in "${LAMBDA_DIRS[@]}"; do
             echo "Processing Lambda project: $lambda_dir"
             
@@ -81,9 +81,9 @@ jobs:
             function_name=$(basename "$lambda_dir")
             echo "Function name: $function_name"
             
-            # Build and deploy the Lambda function, thêm --runtime dotnet8
+            # Build and deploy the Lambda function
             echo "Building and deploying $function_name to ${{ matrix.region }}"
-            if ! (cd "$lambda_dir" && dotnet lambda deploy-function "$function_name" --region ${{ matrix.region }} --runtime dotnet8); then
+            if ! (cd "$lambda_dir" && dotnet lambda deploy-function "$function_name" --region ${{ matrix.region }}); then
               echo "Failed to deploy function code for $function_name"
               exit 1
             fi
