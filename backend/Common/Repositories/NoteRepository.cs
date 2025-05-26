@@ -59,7 +59,7 @@ namespace NeuroBrain.Common.Repositories
             return note;
         }
 
-        public async Task<Note> GetByIdAsync(Guid noteId, Guid userId)
+        public async Task<Note> GetByIdAsync(string noteId, string userId)
         {
             var request = new GetItemRequest
             {
@@ -79,7 +79,7 @@ namespace NeuroBrain.Common.Repositories
             return MapFromDynamoDb(response.Item);
         }
 
-        public async Task<List<Note>> GetByUserIdAsync(Guid userId, bool includeArchived = false)
+        public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
         {
             var request = new QueryRequest
             {
@@ -198,7 +198,7 @@ namespace NeuroBrain.Common.Repositories
                 .ToList();
         }
 
-        public async Task<bool> ArchiveAsync(Guid noteId, Guid userId, bool archive = true)
+        public async Task<bool> ArchiveAsync(string noteId, string userId, bool archive = true)
         {
             var request = new UpdateItemRequest
             {

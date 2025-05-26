@@ -18,7 +18,7 @@ public class UserRepository : IUserRepository
         _dynamoDb = dynamoDb;
     }
 
-    public async Task<User> GetByIdAsync(Guid userId)
+    public async Task<User> GetByIdAsync(string userId)
     {
         var request = new GetItemRequest
         {
@@ -114,7 +114,7 @@ public class UserRepository : IUserRepository
         return MapFromDynamoDb(response.Attributes);
     }
 
-    public async Task<bool> DeleteAsync(Guid userId)
+    public async Task<bool> DeleteAsync(string userId)
     {
         var request = new DeleteItemRequest
         {
