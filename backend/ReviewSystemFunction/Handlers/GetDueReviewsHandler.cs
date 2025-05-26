@@ -24,7 +24,7 @@ namespace ReviewSystemFunction.Handlers
         {
             try
             {
-                context.Logger.LogInformation("Starting GetDueReviews handler");
+                context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
 
                 // Extract and validate parameters
                 var userId = request.QueryStringParameters?.GetValueOrDefault("user_id");
