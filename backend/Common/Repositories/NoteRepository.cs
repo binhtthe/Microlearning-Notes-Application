@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,10 +21,15 @@ namespace NeuroBrain.Common.Repositories
 
         public async Task<Note> CreateAsync(Note note)
         {
+            if (string.IsNullOrEmpty(note.NoteId))
+            {
+                note.NoteId = Guid.NewGuid().ToString();
+            }
+
             var item = new Dictionary<string, AttributeValue>
             {
-                ["NoteId"] = new AttributeValue { S = note.NoteId },
-                ["UserId"] = new AttributeValue { S = note.UserId },
+                ["NoteId"] = new AttributeValue { S = note.NoteId.ToString() },
+                ["UserId"] = new AttributeValue { S = note.UserId.ToString() },
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
@@ -54,7 +59,7 @@ namespace NeuroBrain.Common.Repositories
             return note;
         }
 
-        public async Task<Note> GetByIdAsync(string noteId, string userId)
+        public async Task<Note> GetByIdAsync(Guid noteId, Guid userId)
         {
             var request = new GetItemRequest
             {
@@ -74,7 +79,7 @@ namespace NeuroBrain.Common.Repositories
             return MapFromDynamoDb(response.Item);
         }
 
-        public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
+        public async Task<List<Note>> GetByUserIdAsync(Guid userId, bool includeArchived = false)
         {
             var request = new QueryRequest
             {
@@ -193,7 +198,7 @@ namespace NeuroBrain.Common.Repositories
                 .ToList();
         }
 
-        public async Task<bool> ArchiveAsync(string noteId, string userId, bool archive = true)
+        public async Task<bool> ArchiveAsync(Guid noteId, Guid userId, bool archive = true)
         {
             var request = new UpdateItemRequest
             {
@@ -241,8 +246,8 @@ namespace NeuroBrain.Common.Repositories
         {
             return new Note
             {
-                NoteId = item["NoteId"].S,
-                UserId = item["UserId"].S,
+                NoteId = Guid.Parse(item["NoteId"].S),
+                UserId = Guid.Parse(item["UserId"].S),
                 Title = item["Title"].S,
                 Content = item["Content"].S,
                 Format = item["Format"].S,

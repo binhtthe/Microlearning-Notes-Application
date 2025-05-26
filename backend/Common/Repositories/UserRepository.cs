@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,7 +18,7 @@ public class UserRepository : IUserRepository
         _dynamoDb = dynamoDb;
     }
 
-    public async Task<User> GetByIdAsync(string userId)
+    public async Task<User> GetByIdAsync(Guid userId)
     {
         var request = new GetItemRequest
         {
@@ -114,7 +114,7 @@ public class UserRepository : IUserRepository
         return MapFromDynamoDb(response.Attributes);
     }
 
-    public async Task<bool> DeleteAsync(string userId)
+    public async Task<bool> DeleteAsync(Guid userId)
     {
         var request = new DeleteItemRequest
         {
@@ -133,7 +133,7 @@ public class UserRepository : IUserRepository
     {
         var user = new User
         {
-            UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
+            UserId = item.ContainsKey("UserId") ? Guid.Parse(item["UserId"].S) : Guid.Empty,
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             Username = item.ContainsKey("Username") ? item["Username"].S : string.Empty,
             IsActive = item.ContainsKey("IsActive") && item["IsActive"].BOOL,
