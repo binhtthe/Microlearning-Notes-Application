@@ -2,7 +2,6 @@ using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ReviewSystemFunction.Handlers;
-using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -16,14 +15,12 @@ namespace ReviewSystemFunction
     public class Function
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
-        private readonly IReviewService _reviewService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
 
         public Function()
         {
             _dynamoDbClient = new AmazonDynamoDBClient();
-            _reviewService = new ReviewService(_dynamoDbClient);
-            _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
+            _getDueReviewsHandler = new GetDueReviewsHandler(_dynamoDbClient);
         }
 
         public async Task<APIGatewayProxyResponse> FunctionHandler(APIGatewayProxyRequest request, ILambdaContext context)
@@ -41,7 +38,6 @@ namespace ReviewSystemFunction
                     
                     _ => CreateNotFoundResponse()
                 };
-                //test
             }
             catch (Exception ex)
             {
