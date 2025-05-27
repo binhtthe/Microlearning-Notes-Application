@@ -22,29 +22,31 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
         {
             var searchRequest = new SearchNotesRequest();
 
-            // Parse query parameters
             if (request.QueryStringParameters != null)
             {
-                if (request.QueryStringParameters.ContainsKey("query"))
-                    searchRequest.Query = request.QueryStringParameters["query"];
+                var q = request.QueryStringParameters;
 
-                if (request.QueryStringParameters.ContainsKey("includeContent"))
-                    bool.TryParse(request.QueryStringParameters["includeContent"], out var includeContent);
+                if (q.TryGetValue("query", out var query))
+                    searchRequest.Query = query;
 
-                if (request.QueryStringParameters.ContainsKey("includeArchived"))
-                    bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                if (q.TryGetValue("includeContent", out var includeContentStr) &&
+                    bool.TryParse(includeContentStr, out var includeContent))
+                    searchRequest.IncludeContent = includeContent;
 
-                if (request.QueryStringParameters.ContainsKey("page"))
-                    int.TryParse(request.QueryStringParameters["page"], out searchRequest.Page);
+                if (q.TryGetValue("includeArchived", out var includeArchivedStr) &&
+                    bool.TryParse(includeArchivedStr, out var includeArchived))
+                    searchRequest.IncludeArchived = includeArchived;
 
-                if (request.QueryStringParameters.ContainsKey("pageSize"))
-                    int.TryParse(request.QueryStringParameters["pageSize"], out searchRequest.PageSize);
+                if (q.TryGetValue("page", out var pageStr) &&
+                    int.TryParse(pageStr, out var page))
+                    searchRequest.Page = page;
 
-                if (request.QueryStringParameters.ContainsKey("tags"))
-                {
-                    var tags = request.QueryStringParameters["tags"].Split(',');
-                    searchRequest.Tags = tags.ToList();
-                }
+                if (q.TryGetValue("pageSize", out var pageSizeStr) &&
+                    int.TryParse(pageSizeStr, out var pageSize))
+                    searchRequest.PageSize = pageSize;
+
+                if (q.TryGetValue("tags", out var tagsStr))
+                    searchRequest.Tags = tagsStr.Split(',').Select(t => t.Trim()).ToList();
             }
 
             if (string.IsNullOrWhiteSpace(searchRequest.Query))
@@ -72,4 +74,5 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
             };
         }
     }
+
 }
