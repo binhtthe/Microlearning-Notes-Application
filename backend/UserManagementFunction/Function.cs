@@ -1,4 +1,4 @@
-﻿using Amazon.Lambda.Core;
+using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using System.Text.Json;
 using Amazon.DynamoDBv2;
@@ -15,11 +15,16 @@ namespace UserManagementFunction;
 public class Function
 {
     private readonly IUserRepository _userRepository;
+    private static IAmazonDynamoDB _dynamoDbClient;
     
     public Function()
     {
-        var dynamoDbClient = new AmazonDynamoDBClient();
-        _userRepository = new UserRepository(dynamoDbClient);
+        // Lazy initialization of DynamoDB client to prevent issues during deployment
+        if (_dynamoDbClient == null)
+        {
+            _dynamoDbClient = new AmazonDynamoDBClient();
+        }
+        _userRepository = new UserRepository(_dynamoDbClient);
     }
     
     // Constructor for testing with dependency injection
