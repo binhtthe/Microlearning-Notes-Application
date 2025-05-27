@@ -1,12 +1,9 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
+﻿using Amazon.Lambda.APIGatewayEvents;
+using Common.Responses;
 using NeuroBrain.Common.Requests;
 using NeuroBrain.Common.Responses;
 using NeuroBrain.NoteManagementFunction.Services;
-using Common.Responses;
+using Newtonsoft.Json;
 
 namespace NeuroBrain.NoteManagementFunction.Handlers
 {
@@ -33,7 +30,6 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
                 if (q.TryGetValue("includeContent", out var includeContentStr) &&
                     bool.TryParse(includeContentStr, out var includeContent))
                     searchRequest.IncludeContent = includeContent;
-
                 if (q.TryGetValue("includeArchived", out var includeArchivedStr) &&
                     bool.TryParse(includeArchivedStr, out var includeArchived))
                     searchRequest.IncludeArchived = includeArchived;
@@ -48,16 +44,16 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
 
                 if (q.TryGetValue("tags", out var tagsStr))
                     searchRequest.Tags = tagsStr.Split(',').Select(t => t.Trim()).ToList();
-            }
 
-            if (string.IsNullOrWhiteSpace(searchRequest.Query))
-            {
-                return new APIGatewayHttpApiV2ProxyResponse
+                if (string.IsNullOrWhiteSpace(searchRequest.Query))
                 {
-                    StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Search query is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonConvert.SerializeObject(new { message = "Search query is required" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
             }
 
             var results = await _noteService.SearchNotesAsync(searchRequest, userId);

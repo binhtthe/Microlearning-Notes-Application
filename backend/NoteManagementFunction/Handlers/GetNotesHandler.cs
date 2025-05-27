@@ -1,11 +1,9 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
+using Common.Responses;
 using NeuroBrain.Common.Requests;
 using NeuroBrain.Common.Responses;
 using NeuroBrain.NoteManagementFunction.Services;
-using Common.Responses;
+using Newtonsoft.Json;
 
 namespace NeuroBrain.NoteManagementFunction.Handlers
 {
@@ -67,4 +65,4 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
             };
         }
     }
-} 
+}
