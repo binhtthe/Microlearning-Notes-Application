@@ -1,0 +1,12 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\backend",
+    "\\backend\\AtomManagementFunction",
+    "\\backend\\AtomManagementFunction.Tests",
+    "\\backend\\ReviewSystemFunction",
+    "\\backend\\ReviewSystemFunction.Tests"
+  ],
+  "SelectedNode": "\\backend\\AtomManagementFunction\\Function.cs",
+  "PreviewInSolutionExplorer": false
+}
