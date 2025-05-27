@@ -19,11 +19,9 @@ public class Function
     
     public Function()
     {
-        // Lazy initialization of DynamoDB client to prevent issues during deployment
-        if (_dynamoDbClient == null)
-        {
-            _dynamoDbClient = new AmazonDynamoDBClient();
-        }
+        // Initialize DynamoDB client only when actually needed (not during deployment)
+        // Use lazy initialization pattern to avoid connections during class loading
+        _dynamoDbClient ??= new AmazonDynamoDBClient();
         _userRepository = new UserRepository(_dynamoDbClient);
     }
     
