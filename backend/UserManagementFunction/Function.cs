@@ -4,6 +4,7 @@ using System.Text.Json;
 using Amazon.DynamoDBv2;
 using Common.Repositories;
 using Common.Models;
+using Common.Responses;
 using System.Net;
 using UserManagementFunction.Handlers;
 using UserManagementFunction.Services;
@@ -83,7 +84,11 @@ public class Function
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = (int)HttpStatusCode.NotFound,
-                Body = JsonSerializer.Serialize(new { Success = false, Message = "Route not found" }),
+                Body = JsonSerializer.Serialize(new ApiResponse
+                {
+                    Success = false,
+                    Message = "Route not found"
+                }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
@@ -93,7 +98,11 @@ public class Function
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = (int)HttpStatusCode.InternalServerError,
-                Body = JsonSerializer.Serialize(new { Success = false, Message = "An error occurred processing your request" }),
+                Body = JsonSerializer.Serialize(new ApiResponse
+                {
+                    Success = false,
+                    Message = "An error occurred processing your request"
+                }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
