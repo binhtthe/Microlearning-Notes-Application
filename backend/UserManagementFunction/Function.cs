@@ -13,6 +13,7 @@ using UserManagementFunction.Services;
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
 namespace UserManagementFunction;
+//test
 
 public class Function
 {
