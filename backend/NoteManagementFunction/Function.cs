@@ -13,6 +13,7 @@ using NeuroBrain.NoteManagementFunction.Handlers;
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
 //test
+//test
 namespace NeuroBrain.NoteManagementFunction
 {
     public class Function
