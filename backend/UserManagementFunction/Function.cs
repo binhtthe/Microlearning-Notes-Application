@@ -11,7 +11,7 @@ using System.Net;
 
 namespace UserManagementFunction;
 //test
-
+//test
 public class Function
 {
     private readonly IUserRepository _userRepository;
