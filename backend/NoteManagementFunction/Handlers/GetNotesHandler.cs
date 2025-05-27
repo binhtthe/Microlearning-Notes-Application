@@ -24,23 +24,31 @@ namespace NeuroBrain.NoteManagementFunction.Handlers
             // Parse query parameters
             if (request.QueryStringParameters != null)
             {
-                if (request.QueryStringParameters.ContainsKey("includeArchived"))
-                    bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                var q = request.QueryStringParameters;
 
-                if (request.QueryStringParameters.ContainsKey("page"))
-                    int.TryParse(request.QueryStringParameters["page"], out getRequest.Page);
+                if (q.TryGetValue("includeArchived", out var incArchivedStr) &&
+                    bool.TryParse(incArchivedStr, out var includeArchived))
+                    getRequest.IncludeArchived = includeArchived;
 
-                if (request.QueryStringParameters.ContainsKey("pageSize"))
-                    int.TryParse(request.QueryStringParameters["pageSize"], out getRequest.PageSize);
+                if (q.TryGetValue("page", out var pageStr) &&
+                    int.TryParse(pageStr, out var page))
+                    getRequest.Page = page;
 
-                if (request.QueryStringParameters.ContainsKey("sortBy"))
-                    getRequest.SortBy = request.QueryStringParameters["sortBy"];
+                if (q.TryGetValue("pageSize", out var pageSizeStr) &&
+                    int.TryParse(pageSizeStr, out var pageSize))
+                    getRequest.PageSize = pageSize;
 
-                if (request.QueryStringParameters.ContainsKey("sortOrder"))
-                    getRequest.SortOrder = request.QueryStringParameters["sortOrder"];
+                if (q.TryGetValue("sortBy", out var sortBy))
+                    getRequest.SortBy = sortBy;
 
-                if (request.QueryStringParameters.ContainsKey("tag"))
-                    getRequest.Tag = request.QueryStringParameters["tag"];
+                if (q.TryGetValue("sortOrder", out var sortOrder))
+                    getRequest.SortOrder = sortOrder;
+
+                if (q.TryGetValue("tag", out var tag))
+                    getRequest.Tag = tag;
+
+                if (q.TryGetValue("format", out var format))
+                    getRequest.Format = format;
             }
 
             var notes = await _noteService.GetNotesAsync(getRequest, userId);
