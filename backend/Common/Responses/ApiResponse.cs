@@ -1,6 +1,6 @@
 using System;
 
-namespace Common.Responses
+namespace NeuroBrain.Common.Responses
 {
     public class ApiResponse<T>
     {
