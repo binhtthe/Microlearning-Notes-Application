@@ -7,7 +7,6 @@ using NeuroBrain.Common.Responses;
 using NeuroBrain.NoteManagementFunction.Services;
 using Common.Responses;
 
-
 namespace NeuroBrain.NoteManagementFunction.Handlers
 {
     public class ArchiveNoteHandler
