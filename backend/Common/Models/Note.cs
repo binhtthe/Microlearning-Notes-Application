@@ -1,4 +1,3 @@
-using Amazon.DynamoDBv2.DataModel;
 using System;
 using System.Collections.Generic;
 
@@ -6,9 +5,7 @@ namespace NeuroBrain.Common.Models
 {
     public class Note
     {
-        [DynamoDBRangeKey]
         public string NoteId { get; set; } = Guid.NewGuid().ToString();
-        [DynamoDBHashKey]
         public string UserId { get; set; }
         public string Title { get; set; }
         public string Content { get; set; }
