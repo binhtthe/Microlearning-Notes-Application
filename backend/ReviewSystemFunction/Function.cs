@@ -47,9 +47,9 @@ namespace ReviewSystemFunction
                 // Route based on HTTP method and path
                 return method switch
                 {
-                    /* ("GET", "/reviews/due") => await _getDueReviewsHandler.HandleAsync(request, context),
+                    "GET" when path == "/reviews/due" => await _getDueReviewsHandler.HandleAsync(request, context),
 
-                    ("OPTIONS", _) => CreateCorsResponse(),*/
+                    "OPTIONS" => CreateCorsResponse(),
 
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
@@ -71,9 +71,9 @@ namespace ReviewSystemFunction
             }
         }
 
-        private APIGatewayProxyResponse CreateCorsResponse()
+        private APIGatewayHttpApiV2ProxyResponse CreateCorsResponse()
         {
-            return new APIGatewayProxyResponse
+            return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
                 Headers = new Dictionary<string, string>
@@ -86,14 +86,14 @@ namespace ReviewSystemFunction
             };
         }
 
-        private APIGatewayProxyResponse CreateNotFoundResponse()
+        private APIGatewayHttpApiV2ProxyResponse CreateNotFoundResponse()
         {
             return CreateErrorResponse(404, "Endpoint not found");
         }
 
-        private APIGatewayProxyResponse CreateErrorResponse(int statusCode, string message)
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message)
         {
-            return new APIGatewayProxyResponse
+            return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = statusCode,
                 Headers = new Dictionary<string, string>
