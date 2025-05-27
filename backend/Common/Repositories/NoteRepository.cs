@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,6 +21,11 @@ namespace NeuroBrain.Common.Repositories
 
         public async Task<Note> CreateAsync(Note note)
         {
+            if (string.IsNullOrEmpty(note.NoteId))
+            {
+                note.NoteId = Guid.NewGuid().ToString();
+            }
+
             var item = new Dictionary<string, AttributeValue>
             {
                 ["NoteId"] = new AttributeValue { S = note.NoteId },

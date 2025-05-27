@@ -19,6 +19,6 @@ namespace Common.Models
         public List<string> Tags { get; set; } = new List<string>();
         public string CreatedAt { get; set; }
         public string UpdatedAt { get; set; }
-        //test
+        public string NoteId { get; set; }
     }
 }

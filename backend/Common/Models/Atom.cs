@@ -5,7 +5,7 @@ namespace Common.Models;
 
 public class Atom
 {
-    public string AtomId { get; set; }
+    public string AtomId { get; set; } = Guid.NewGuid().ToString();
     public string UserId { get; set; }
     public string Content { get; set; }
     public string Type { get; set; } = "concept";
@@ -19,4 +19,5 @@ public class Atom
     public List<string> Tags { get; set; } = new List<string>();
     public string CreatedAt { get; set; }
     public string UpdatedAt { get; set; }
+    //test
 }

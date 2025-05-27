@@ -2,6 +2,7 @@ using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ReviewSystemFunction.Handlers;
+using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -15,12 +16,23 @@ namespace ReviewSystemFunction
     public class Function
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly IReviewService _reviewService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
 
+        /// <summary>
+        /// Constructor that initializes the dependency chain:
+        /// DynamoDBClient -> ReviewService -> GetDueReviewsHandler
+        /// </summary>
         public Function()
         {
+            // Initialize the DynamoDB client
             _dynamoDbClient = new AmazonDynamoDBClient();
-            _getDueReviewsHandler = new GetDueReviewsHandler(_dynamoDbClient);
+            
+            // Initialize the ReviewService with the DynamoDB client
+            _reviewService = new ReviewService(_dynamoDbClient);
+            
+            // Initialize the GetDueReviewsHandler with the ReviewService
+            _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
         }
 
         public async Task<APIGatewayProxyResponse> FunctionHandler(APIGatewayProxyRequest request, ILambdaContext context)
