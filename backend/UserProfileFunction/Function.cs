@@ -59,7 +59,6 @@ public class Function
         try
         {
             //test
-            //test
             // Extract the path and method for easier routing
             var path = request.RawPath.ToLower();
             var method = request.RequestContext.Http.Method.ToUpper();
