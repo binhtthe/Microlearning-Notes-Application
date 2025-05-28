@@ -52,7 +52,7 @@ namespace ReviewSystemFunction
                 return method switch
                 {
                     "GET" when path == "/reviews/due" => await _getDueReviewsHandler.HandleAsync(request, context),
-                    "POST" when path == "/reviews/calculate-interval" => await _calculateIntervalHandler.HandleAsync(request, context),
+                    "POST" when path == "/reviews/calculate_interval" => await _calculateIntervalHandler.HandleAsync(request, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 

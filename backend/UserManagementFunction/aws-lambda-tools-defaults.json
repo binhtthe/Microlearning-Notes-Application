@@ -7,4 +7,3 @@
     "function-timeout": 30,
     "function-handler": "UserManagementFunction::UserManagementFunction.Function::FunctionHandler"
   }
-  

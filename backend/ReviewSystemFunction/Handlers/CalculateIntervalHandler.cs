@@ -31,21 +31,39 @@ namespace ReviewSystemFunction.Handlers
         {
             try
             {
-                context.Logger.LogInformation("Starting CalculateInterval handler");
+                context.Logger.LogInformation($"Starting CalculateInterval handler. Request: {JsonConvert.SerializeObject(request)}");
 
                 // Parse request body
                 if (string.IsNullOrEmpty(request.Body))
                 {
+                    context.Logger.LogError("Empty request body received");
                     return CreateErrorResponse(400, "Request body is required");
                 }
-
-                var calculateRequest = JsonConvert.DeserializeObject<CalculateIntervalRequest>(request.Body);
                 
-                // Validate request
-                var validationResult = ValidateRequest(calculateRequest);
-                if (!validationResult.IsValid)
+                context.Logger.LogInformation($"Request body: {request.Body}");
+
+                CalculateIntervalRequest calculateRequest;
+                try 
                 {
-                    return CreateErrorResponse(400, validationResult.ErrorMessage);
+                    calculateRequest = JsonConvert.DeserializeObject<CalculateIntervalRequest>(request.Body);
+                    if (calculateRequest == null)
+                    {
+                        context.Logger.LogError("Failed to deserialize request body");
+                        return CreateErrorResponse(400, "Invalid request format");
+                    }
+                    
+                    // Validate request
+                    var validationResult = ValidateRequest(calculateRequest);
+                    if (!validationResult.IsValid)
+                    {
+                        context.Logger.LogError($"Request validation failed: {validationResult.ErrorMessage}");
+                        return CreateErrorResponse(400, validationResult.ErrorMessage);
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    context.Logger.LogError($"JSON deserialization error: {ex.Message}");
+                    return CreateErrorResponse(400, $"Invalid JSON: {ex.Message}");
                 }
 
                 if (calculateRequest.AtomData == null)
@@ -133,7 +151,9 @@ if (string.IsNullOrEmpty(request.AtomData.AtomId))
                 Headers = new Dictionary<string, string>
                 {
                     ["Content-Type"] = "application/json",
-                    ["Access-Control-Allow-Origin"] = "*"
+                    ["Access-Control-Allow-Origin"] = "*",
+                    ["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS",
+                    ["Access-Control-Allow-Headers"] = "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token"
                 },
                 Body = JsonConvert.SerializeObject(new ApiResponse<object>
                 {
