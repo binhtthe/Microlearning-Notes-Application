@@ -23,23 +23,33 @@ namespace ReviewSystemFunction.Handlers
         {
             try
             {
-                var path = request.RequestContext.Http.Path?.ToLower();
-                var method = request.RequestContext.Http.Method?.ToUpper();
+                // Get the path and method, ensuring path is normalized to lowercase for consistent matching
+                var path = request.RequestContext.Http.Path?.ToLower() ?? "";
+                var method = request.RequestContext.Http.Method?.ToUpper() ?? "";
 
                 context.Logger.LogInformation($"Processing {method} {path}");
 
                 // Route to appropriate action
-                return (method, path) switch
+                if (method == "POST" && path == "/reviews/sessions")
                 {
-                    ("POST", "/reviews/sessions") => await StartSessionAsync(request, context),
-                    ("POST", var p) when p.Contains("/reviews/sessions/") && p.EndsWith("/responses") => 
-                        await SubmitResponseAsync(request, context),
-                    ("PUT", var p) when p.Contains("/reviews/sessions/") && p.EndsWith("/end") => 
-                        await EndSessionAsync(request, context),
-                    ("GET", var p) when p.Contains("/reviews/sessions/") && !p.EndsWith("/responses") && !p.EndsWith("/end") => 
-                        await GetSessionAsync(request, context),
-                    _ => CreateErrorResponse(404, "Endpoint not found")
-                };
+                    return await StartSessionAsync(request, context);
+                }
+                else if (method == "POST" && path.Contains("/reviews/sessions/") && path.EndsWith("/responses"))
+                {
+                    return await SubmitResponseAsync(request, context);
+                }
+                else if (method == "PUT" && path.Contains("/reviews/sessions/") && path.EndsWith("/end"))
+                {
+                    return await EndSessionAsync(request, context);
+                }
+                else if (method == "GET" && path.Contains("/reviews/sessions/") && !path.EndsWith("/responses") && !path.EndsWith("/end"))
+                {
+                    return await GetSessionAsync(request, context);
+                }
+                else
+                {
+                    return CreateErrorResponse(404, "Endpoint not found");
+                }
             }
             catch (Exception ex)
             {
