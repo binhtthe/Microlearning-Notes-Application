@@ -107,11 +107,15 @@ nav.scrolled {
     align-items: center;
 }
 
-.nav-links a {
+.nav-links a:not(.btn) {
     color: var(--neutral-700);
     text-decoration: none;
     font-weight: 500;
     transition: color 0.3s ease;
+}
+
+.btn-primary {
+    color: white;
 }
 
 .nav-links a:hover {
