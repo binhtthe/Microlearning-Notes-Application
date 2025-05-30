@@ -19,7 +19,7 @@ export function ReviewCard({ atoms, onStartReview, onAtomPress }: ReviewCardProp
     <Card className="mb-6">
       <div className="p-4">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-semibold">Today's Review</h2>
+          <h2 className="text-lg font-semibold">Today&apos;s Review</h2>
           <span className="px-3 py-1 bg-blue-100 text-blue-600 rounded-full text-sm font-medium">
             {atoms.length} atoms
           </span>
