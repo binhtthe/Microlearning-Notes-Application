@@ -1,7 +1,6 @@
 "use client";
 
 import React from 'react';
-import Link from 'next/link';
 import { Card } from '../ui/Card';
 
 interface Atom {
@@ -28,7 +27,7 @@ export function ReviewCard({ atoms, onStartReview, onAtomPress }: ReviewCardProp
         
         {atoms.length === 0 ? (
           <p className="text-center text-gray-500 italic py-6">
-            Great job! You've completed all your reviews for today.
+            Great job! You&apos;ve completed all your reviews for today.
           </p>
         ) : (
           <>

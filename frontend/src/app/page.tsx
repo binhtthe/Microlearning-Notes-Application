@@ -218,7 +218,7 @@ export default function Home() {
           <div className="feature-card">
             <div className="feature-icon">⚛️</div>
             <h3>Atomic Knowledge</h3>
-            <p>AI breaks down complex notes into bite-sized "atoms" of knowledge that your brain can easily process and remember.</p>
+            <p>AI breaks down complex notes into bite-sized &quot;atoms&quot; of knowledge that your brain can easily process and remember.</p>
           </div>
           <div className="feature-card">
             <div className="feature-icon">🧠</div>
