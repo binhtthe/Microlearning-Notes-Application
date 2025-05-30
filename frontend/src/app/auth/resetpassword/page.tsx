@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
 
         <div className="mt-4 text-center">
           <a href="/login" className="text-sm text-purple-700 hover:underline">
-            <Link href="login">Quay lại đăng nhập</Link>
+            <Link href="/auth/login">Quay lại đăng nhập</Link>
           </a>
         </div>
       </div>

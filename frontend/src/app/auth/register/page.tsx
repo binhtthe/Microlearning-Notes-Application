@@ -79,7 +79,7 @@ export default function RegisterPage() {
         <div className="text-center mt-4 text-sm">
           Bạn đã có tài khoản?{' '}
           <span className="text-blue-600 font-semibold cursor-pointer">
-            <Link href="login">Đăng nhập</Link>
+            <Link href="/auth/login">Đăng nhập</Link>
           </span>
         </div>
 

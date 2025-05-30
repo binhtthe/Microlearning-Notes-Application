@@ -30,13 +30,13 @@ export default function LoginPage() {
         </form>
 
         <div className="text-center mt-3 text-sm text-blue-600 cursor-pointer">
-          <Link href="resetpassword">🔒 Quên mật khẩu?</Link>
+          <Link href="/auth/resetpassword">🔒 Quên mật khẩu?</Link>
         </div>
 
         <div className="text-center mt-4 text-sm">
           Bạn chưa có tài khoản?{' '}
           <span className="text-blue-600 cursor-pointer font-semibold">
-           <Link href = "/register">Đăng ký ngay</Link> 
+           <Link href = "/auth/register">Đăng ký ngay</Link> 
           </span>
         </div>
 
