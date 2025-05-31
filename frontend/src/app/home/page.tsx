@@ -396,7 +396,7 @@ export default function Dashboard() {
                           <Clock className="w-6 h-6 text-white" />
                         </div>
                         <div>
-                          <h2 className="text-xl font-bold text-gray-900">Today's Review</h2>
+                          <h2 className="text-xl font-bold text-gray-900">Today&apos;s Review</h2>
                           <p className="text-sm text-gray-600 mt-1">
                             {todayReviewAtoms.length} knowledge atoms ready for review
                           </p>
