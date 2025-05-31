@@ -11,19 +11,6 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
-  {
-    settings: {
-      "import/resolver": {
-        alias: {
-          map: [
-            ["@", "./src"],
-            ["@app", "./src/app"]
-          ],
-          extensions: [".ts", ".tsx", ".js", ".jsx", ".json"]
-        }
-      }
-    }
-  }
 ];
 
 export default eslintConfig;
