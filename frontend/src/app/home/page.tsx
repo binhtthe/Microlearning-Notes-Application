@@ -17,7 +17,6 @@ import {
   Star,
   ChevronRight,
   Settings,
-  User,
   Bell,
   ChevronLeft
 } from 'lucide-react'
@@ -329,7 +328,7 @@ export default function Dashboard() {
             <div className="mb-8">
               <h2 className="text-2xl font-semibold mb-2">Good morning, John!</h2>
               <p className="text-[var(--foreground-secondary)]">
-                You have {todayReviewAtoms.length} atoms to review today. Let's strengthen your knowledge!
+                You have {todayReviewAtoms.length} atoms to review today. Let&apos;s strengthen your knowledge!
               </p>
             </div>
 
