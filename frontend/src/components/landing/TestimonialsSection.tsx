@@ -56,7 +56,7 @@ export default function TestimonialsSection() {
             </div>
             
             <blockquote className="text-2xl font-medium text-gray-900 mb-8 max-w-4xl mx-auto leading-relaxed">
-              "{testimonials[currentTestimonial].quote}"
+              &ldquo;{testimonials[currentTestimonial].quote}&rdquo;
             </blockquote>
             
             <div className="flex items-center justify-center space-x-4">

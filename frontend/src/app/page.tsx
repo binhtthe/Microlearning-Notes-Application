@@ -19,7 +19,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
-      <Navigation isLogin={isLogin} setIsLogin={setIsLogin} />
+      <Navigation setIsLogin={setIsLogin} />
       <HeroSection isVisible={isVisible} isLogin={isLogin} setIsLogin={setIsLogin} />
       <FeaturesSection />
       <HowItWorksSection />

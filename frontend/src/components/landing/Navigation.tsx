@@ -1,14 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import { Sparkles } from 'lucide-react'
-
 interface NavigationProps {
-  isLogin: boolean
   setIsLogin: (value: boolean) => void
 }
 
-export default function Navigation({ isLogin, setIsLogin }: NavigationProps) {
+export default function Navigation({ setIsLogin }: NavigationProps) {
   return (
     <nav className="relative z-50 bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0">
       <div className="max-w-7xl mx-auto px-6 py-4">
