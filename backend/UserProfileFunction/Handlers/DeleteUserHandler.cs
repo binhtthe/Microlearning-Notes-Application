@@ -8,10 +8,12 @@ namespace UserProfileFunction.Handlers
     public class DeleteUserHandler : BaseHandler, IHandler
     {
         private readonly IUserService _userService;
+        private readonly IUserProfileService _userProfileService;
 
-        public DeleteUserHandler(IUserService userService)
+        public DeleteUserHandler(IUserService userService, IUserProfileService userProfileService)
         {
             _userService = userService;
+            _userProfileService = userProfileService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
@@ -28,13 +30,17 @@ namespace UserProfileFunction.Handlers
                 return NotFound($"User with ID {userId} not found");
             }
             
+            // Delete user profile first (if exists)
+            await _userProfileService.DeleteAsync(userId);
+            
+            // Then delete the user
             var result = await _userService.DeleteAsync(userId);
             
             return Ok(new ApiResponse<bool>
             {
                 Success = true,
                 Data = result,
-                Message = "User deleted successfully"
+                Message = "User and user profile deleted successfully"
             });
         }
     }

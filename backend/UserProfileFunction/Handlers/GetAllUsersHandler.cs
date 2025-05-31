@@ -3,6 +3,7 @@ using Common.Models;
 using Common.Requests;
 using Common.Responses;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
@@ -12,10 +13,12 @@ namespace UserProfileFunction.Handlers
     public class GetAllUsersHandler : BaseHandler, IHandler
     {
         private readonly IUserService _userService;
+        private readonly IUserProfileService _userProfileService;
 
-        public GetAllUsersHandler(IUserService userService)
+        public GetAllUsersHandler(IUserService userService, IUserProfileService userProfileService)
         {
             _userService = userService;
+            _userProfileService = userProfileService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
@@ -56,11 +59,29 @@ namespace UserProfileFunction.Handlers
                 .Take(getUsersRequest.PageSize)
                 .ToList();
             
+            // Fetch all user profiles for the paged users in one go
+            var userIds = pagedUsers.Select(u => u.UserId).ToList();
+            var userProfiles = new Dictionary<string, UserProfile>();
+            
+            foreach (var userId in userIds)
+            {
+                var profile = await _userProfileService.GetByUserIdAsync(userId);
+                userProfiles[userId] = profile ?? new UserProfile 
+                { 
+                    UserId = userId,
+                    Avatar = string.Empty,
+                    Timezone = "UTC",
+                    Language = "en-US",
+                    Bio = string.Empty
+                };
+            }
+            
             // Map to response
             var response = new UserListResponse
             {
                 Users = pagedUsers.Select(u => new UserResponse
                 {
+                    // User data
                     UserId = u.UserId,
                     Email = u.Email,
                     FirstName = u.FirstName,
@@ -69,7 +90,13 @@ namespace UserProfileFunction.Handlers
                     LastLogin = u.LastLogin,
                     IsVerified = u.IsVerified,
                     SubscriptionTier = u.SubscriptionTier,
-                    SubscriptionExpiry = u.SubscriptionExpiry
+                    SubscriptionExpiry = u.SubscriptionExpiry,
+                    
+                    // User profile data
+                    Avatar = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Avatar : string.Empty,
+                    Timezone = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Timezone : "UTC",
+                    Language = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Language : "en-US",
+                    Bio = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Bio : string.Empty
                 }).ToList(),
                 TotalCount = totalCount,
                 Page = getUsersRequest.Page,

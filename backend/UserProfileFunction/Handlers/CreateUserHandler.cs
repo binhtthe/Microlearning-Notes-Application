@@ -12,17 +12,19 @@ namespace UserProfileFunction.Handlers
     public class CreateUserHandler : BaseHandler, IHandler
     {
         private readonly IUserService _userService;
+        private readonly IUserProfileService _userProfileService;
 
-        public CreateUserHandler(IUserService userService)
+        public CreateUserHandler(IUserService userService, IUserProfileService userProfileService)
         {
             _userService = userService;
+            _userProfileService = userProfileService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             try
             {
-                var createRequest = DeserializeBody<CreateUserRequest>(request.Body);
+                var createRequest = DeserializeBody<CreateUserWithProfileRequest>(request.Body);
                 
                 if (createRequest == null)
                 {
@@ -32,33 +34,48 @@ namespace UserProfileFunction.Handlers
                 // Map request to User model
                 var user = new User
                 {
-                    Email = createRequest.Email,
-                    FirstName = createRequest.FirstName,
-                    LastName = createRequest.LastName,
-                    IsVerified = createRequest.IsVerified,
-                    SubscriptionTier = createRequest.SubscriptionTier ?? "free",
+                    Email = createRequest.User.Email,
+                    FirstName = createRequest.User.FirstName,
+                    LastName = createRequest.User.LastName,
+                    IsVerified = createRequest.User.IsVerified,
+                    SubscriptionTier = createRequest.User.SubscriptionTier ?? "free",
                     CreatedAt = DateTime.UtcNow,
                     LastLogin = DateTime.UtcNow
                 };
                 
                 // Set subscription expiry if provided
-                if (createRequest.SubscriptionExpiry.HasValue)
+                if (createRequest.User.SubscriptionExpiry.HasValue)
                 {
-                    user.SubscriptionExpiry = createRequest.SubscriptionExpiry.Value;
+                    user.SubscriptionExpiry = createRequest.User.SubscriptionExpiry.Value;
                 }
                 else
                 {
                     // Default expiry depends on subscription tier
-                    user.SubscriptionExpiry = createRequest.SubscriptionTier == "free" 
+                    user.SubscriptionExpiry = createRequest.User.SubscriptionTier == "free" 
                         ? DateTime.UtcNow.AddYears(100)  // Effectively never expires for free tier
                         : DateTime.UtcNow.AddMonths(1);  // Default 1 month for paid tiers
                 }
                 
+                // Create user first to get the userId
                 var createdUser = await _userService.CreateAsync(user);
+                
+                // Now create user profile
+                var userProfile = new UserProfile
+                {
+                    UserId = createdUser.UserId,
+                    Avatar = createRequest.Profile?.Avatar ?? string.Empty,
+                    Timezone = createRequest.Profile?.Timezone ?? "UTC",
+                    Language = createRequest.Profile?.Language ?? "en-US",
+                    Bio = createRequest.Profile?.Bio ?? string.Empty,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                
+                var createdProfile = await _userProfileService.CreateAsync(userProfile);
                 
                 // Map to response
                 var response = new UserResponse
                 {
+                    // User data
                     UserId = createdUser.UserId,
                     Email = createdUser.Email,
                     FirstName = createdUser.FirstName,
@@ -67,14 +84,20 @@ namespace UserProfileFunction.Handlers
                     LastLogin = createdUser.LastLogin,
                     IsVerified = createdUser.IsVerified,
                     SubscriptionTier = createdUser.SubscriptionTier,
-                    SubscriptionExpiry = createdUser.SubscriptionExpiry
+                    SubscriptionExpiry = createdUser.SubscriptionExpiry,
+                    
+                    // User profile data
+                    Avatar = createdProfile.Avatar,
+                    Timezone = createdProfile.Timezone,
+                    Language = createdProfile.Language,
+                    Bio = createdProfile.Bio
                 };
                 
                 return Created(new ApiResponse<UserResponse>
                 {
                     Success = true,
                     Data = response,
-                    Message = "User created successfully"
+                    Message = "User and user profile created successfully"
                 });
             }
             catch (JsonException ex)
@@ -82,5 +105,12 @@ namespace UserProfileFunction.Handlers
                 return BadRequest($"Invalid JSON format: {ex.Message}");
             }
         }
+    }
+    
+    // Helper class to handle both user and profile creation in one request
+    public class CreateUserWithProfileRequest
+    {
+        public CreateUserRequest User { get; set; }
+        public CreateUserProfileRequest Profile { get; set; }
     }
 } 

@@ -6,6 +6,7 @@ namespace Common.Responses
 {
     public class UserResponse
     {
+        // User data
         public string UserId { get; set; }
         public string Email { get; set; }
         public string FirstName { get; set; }
@@ -15,6 +16,13 @@ namespace Common.Responses
         public bool IsVerified { get; set; }
         public string SubscriptionTier { get; set; }
         public DateTime SubscriptionExpiry { get; set; }
+        
+        // UserProfile data
+        public string Avatar { get; set; }
+        public string Timezone { get; set; }
+        public string Language { get; set; }
+        public string Bio { get; set; }
+        
         public string FullName => $"{FirstName} {LastName}";
     }
 

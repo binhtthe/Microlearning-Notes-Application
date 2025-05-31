@@ -28,28 +28,35 @@ public class Function
         // Initialize DynamoDB client only when actually needed (not during deployment)
         // Use lazy initialization pattern to avoid connections during class loading
         _dynamoDbClient ??= new AmazonDynamoDBClient();
+        
+        // Initialize repositories
         var userRepository = new UserRepository(_dynamoDbClient);
+        var userProfileRepository = new UserProfileRepository(_dynamoDbClient);
+        
+        // Initialize services
         var userService = new UserService(userRepository);
+        var userProfileService = new UserProfileService(userProfileRepository);
         
         // Initialize handlers
-        _getUserByIdHandler = new GetUserByIdHandler(userService);
-        _getAllUsersHandler = new GetAllUsersHandler(userService);
-        _createUserHandler = new CreateUserHandler(userService);
-        _updateUserHandler = new UpdateUserHandler(userService);
-        _deleteUserHandler = new DeleteUserHandler(userService);
+        _getUserByIdHandler = new GetUserByIdHandler(userService, userProfileService);
+        _getAllUsersHandler = new GetAllUsersHandler(userService, userProfileService);
+        _createUserHandler = new CreateUserHandler(userService, userProfileService);
+        _updateUserHandler = new UpdateUserHandler(userService, userProfileService);
+        _deleteUserHandler = new DeleteUserHandler(userService, userProfileService);
     }
     
     // Constructor for testing with dependency injection
-    public Function(IUserRepository userRepository)
+    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository)
     {
         var userService = new UserService(userRepository);
+        var userProfileService = new UserProfileService(userProfileRepository);
         
         // Initialize handlers
-        _getUserByIdHandler = new GetUserByIdHandler(userService);
-        _getAllUsersHandler = new GetAllUsersHandler(userService);
-        _createUserHandler = new CreateUserHandler(userService);
-        _updateUserHandler = new UpdateUserHandler(userService);
-        _deleteUserHandler = new DeleteUserHandler(userService);
+        _getUserByIdHandler = new GetUserByIdHandler(userService, userProfileService);
+        _getAllUsersHandler = new GetAllUsersHandler(userService, userProfileService);
+        _createUserHandler = new CreateUserHandler(userService, userProfileService);
+        _updateUserHandler = new UpdateUserHandler(userService, userProfileService);
+        _deleteUserHandler = new DeleteUserHandler(userService, userProfileService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)

@@ -1,4 +1,5 @@
 using Amazon.Lambda.APIGatewayEvents;
+using Common.Models;
 using Common.Responses;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
@@ -8,10 +9,12 @@ namespace UserProfileFunction.Handlers
     public class GetUserByIdHandler : BaseHandler, IHandler
     {
         private readonly IUserService _userService;
+        private readonly IUserProfileService _userProfileService;
 
-        public GetUserByIdHandler(IUserService userService)
+        public GetUserByIdHandler(IUserService userService, IUserProfileService userProfileService)
         {
             _userService = userService;
+            _userProfileService = userProfileService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
@@ -28,9 +31,26 @@ namespace UserProfileFunction.Handlers
                 return NotFound($"User with ID {userId} not found");
             }
             
+            // Get user profile data
+            var userProfile = await _userProfileService.GetByUserIdAsync(userId);
+            
+            // Create default profile if it doesn't exist
+            if (userProfile == null)
+            {
+                userProfile = new UserProfile
+                {
+                    UserId = userId,
+                    Avatar = string.Empty,
+                    Timezone = "UTC",
+                    Language = "en-US",
+                    Bio = string.Empty
+                };
+            }
+            
             // Map to response
             var response = new UserResponse
             {
+                // User data
                 UserId = user.UserId,
                 Email = user.Email,
                 FirstName = user.FirstName,
@@ -39,7 +59,13 @@ namespace UserProfileFunction.Handlers
                 LastLogin = user.LastLogin,
                 IsVerified = user.IsVerified,
                 SubscriptionTier = user.SubscriptionTier,
-                SubscriptionExpiry = user.SubscriptionExpiry
+                SubscriptionExpiry = user.SubscriptionExpiry,
+                
+                // User profile data
+                Avatar = userProfile.Avatar,
+                Timezone = userProfile.Timezone,
+                Language = userProfile.Language,
+                Bio = userProfile.Bio
             };
             
             return Ok(new ApiResponse<UserResponse>
