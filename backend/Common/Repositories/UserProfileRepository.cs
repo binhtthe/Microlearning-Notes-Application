@@ -10,7 +10,7 @@ namespace Common.Repositories;
 public class UserProfileRepository : IUserProfileRepository
 {
     private readonly IAmazonDynamoDB _dynamoDb;
-    private readonly string _tableName = "UserProfile";
+    private readonly string _tableName = "UserProfiles";
 
     public UserProfileRepository(IAmazonDynamoDB dynamoDb)
     {
