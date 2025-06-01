@@ -42,6 +42,20 @@ namespace UserProfileFunction.Handlers
                 SubscriptionExpiry = user.SubscriptionExpiry
             };
             
+            // Add profile if exists
+            if (user.Profile != null)
+            {
+                response.Profile = new UserProfileResponse
+                {
+                    UserId = user.Profile.UserId,
+                    Avatar = user.Profile.Avatar,
+                    Timezone = user.Profile.Timezone,
+                    Language = user.Profile.Language,
+                    Bio = user.Profile.Bio,
+                    UpdatedAt = user.Profile.UpdatedAt
+                };
+            }
+            
             return Ok(new ApiResponse<UserResponse>
             {
                 Success = true,

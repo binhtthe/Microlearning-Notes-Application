@@ -21,6 +21,7 @@ public class Function
     private readonly IHandler _createUserHandler;
     private readonly IHandler _updateUserHandler;
     private readonly IHandler _deleteUserHandler;
+    
     private static IAmazonDynamoDB _dynamoDbClient;
     
     public Function()
@@ -28,10 +29,13 @@ public class Function
         // Initialize DynamoDB client only when actually needed (not during deployment)
         // Use lazy initialization pattern to avoid connections during class loading
         _dynamoDbClient ??= new AmazonDynamoDBClient();
-        var userRepository = new UserRepository(_dynamoDbClient);
-        var userService = new UserService(userRepository);
         
-        // Initialize handlers
+        // User repositories and services
+        var userRepository = new UserRepository(_dynamoDbClient);
+        var userProfileRepository = new UserProfileRepository(_dynamoDbClient);
+        var userService = new UserService(userRepository, userProfileRepository);
+        
+        // Initialize User handlers
         _getUserByIdHandler = new GetUserByIdHandler(userService);
         _getAllUsersHandler = new GetAllUsersHandler(userService);
         _createUserHandler = new CreateUserHandler(userService);
@@ -40,58 +44,39 @@ public class Function
     }
     
     // Constructor for testing with dependency injection
-    public Function(IUserRepository userRepository)
+    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository)
     {
-        var userService = new UserService(userRepository);
+        var userService = new UserService(userRepository, userProfileRepository);
         
-        // Initialize handlers
+        // Initialize User handlers
         _getUserByIdHandler = new GetUserByIdHandler(userService);
         _getAllUsersHandler = new GetAllUsersHandler(userService);
         _createUserHandler = new CreateUserHandler(userService);
         _updateUserHandler = new UpdateUserHandler(userService);
         _deleteUserHandler = new DeleteUserHandler(userService);
     }
-
+    
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
-        context.Logger.LogInformation("Processing request in UserProfileFunction");
-        
-        try
-        {
-            //test
-            // Extract the path and method for easier routing
-            var path = request.RawPath.ToLower();
-            var method = request.RequestContext.Http.Method.ToUpper();
+        context.Logger.LogInformation($"Processing request for {request.RouteKey}");
 
-            // Route the request based on HTTP method and path
-            return method switch
-            {
-                "GET" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _getUserByIdHandler.HandleAsync(request),
-                "GET" => await _getAllUsersHandler.HandleAsync(request),
-                "POST" => await _createUserHandler.HandleAsync(request),
-                "PUT" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _updateUserHandler.HandleAsync(request),
-                "DELETE" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _deleteUserHandler.HandleAsync(request),
-                _ => new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.NotFound,
-                    Body = JsonSerializer.Serialize(new { Message = "Route not found" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                }
-            };
-        }
-        catch (Exception ex)
+        // Route the request to the appropriate handler based on HTTP method and path
+        return request.RouteKey switch
         {
-            context.Logger.LogError($"Error processing request: {ex.Message}");
-            return new APIGatewayHttpApiV2ProxyResponse
+            // User routes with integrated profile handling
+            "GET /users/{userId}" => await _getUserByIdHandler.HandleAsync(request),
+            "GET /users" => await _getAllUsersHandler.HandleAsync(request),
+            "POST /users" => await _createUserHandler.HandleAsync(request),
+            "PUT /users/{userId}" => await _updateUserHandler.HandleAsync(request),
+            "DELETE /users/{userId}" => await _deleteUserHandler.HandleAsync(request),
+            
+            _ => new APIGatewayHttpApiV2ProxyResponse
             {
-                StatusCode = (int)HttpStatusCode.InternalServerError,
-                Body = JsonSerializer.Serialize(new { Message = "An error occurred processing your request" }),
+                StatusCode = (int)HttpStatusCode.NotFound,
+                Body = JsonSerializer.Serialize(new { message = "Route not found" }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
-        }
+            }
+        };
     }
 }
 

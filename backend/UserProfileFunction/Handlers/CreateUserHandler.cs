@@ -48,10 +48,21 @@ namespace UserProfileFunction.Handlers
                 }
                 else
                 {
-                    // Default expiry depends on subscription tier
-                    user.SubscriptionExpiry = createRequest.SubscriptionTier == "free" 
-                        ? DateTime.UtcNow.AddYears(100)  // Effectively never expires for free tier
-                        : DateTime.UtcNow.AddMonths(1);  // Default 1 month for paid tiers
+                    // Default to a far future date for free tier
+                    user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100);
+                }
+                
+                // Map to UserProfile model if profile info provided
+                if (createRequest.Profile != null)
+                {
+                    user.Profile = new UserProfile
+                    {
+                        Avatar = createRequest.Profile.Avatar ?? string.Empty,
+                        Timezone = createRequest.Profile.Timezone ?? "UTC",
+                        Language = createRequest.Profile.Language ?? "en",
+                        Bio = createRequest.Profile.Bio ?? string.Empty,
+                        UpdatedAt = DateTime.UtcNow
+                    };
                 }
                 
                 var createdUser = await _userService.CreateAsync(user);
@@ -69,6 +80,20 @@ namespace UserProfileFunction.Handlers
                     SubscriptionTier = createdUser.SubscriptionTier,
                     SubscriptionExpiry = createdUser.SubscriptionExpiry
                 };
+                
+                // Add profile to response if it was created
+                if (createdUser.Profile != null)
+                {
+                    response.Profile = new UserProfileResponse
+                    {
+                        UserId = createdUser.Profile.UserId,
+                        Avatar = createdUser.Profile.Avatar,
+                        Timezone = createdUser.Profile.Timezone,
+                        Language = createdUser.Profile.Language,
+                        Bio = createdUser.Profile.Bio,
+                        UpdatedAt = createdUser.Profile.UpdatedAt
+                    };
+                }
                 
                 return Created(new ApiResponse<UserResponse>
                 {

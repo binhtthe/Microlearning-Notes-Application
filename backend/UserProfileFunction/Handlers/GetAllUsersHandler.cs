@@ -59,18 +59,7 @@ namespace UserProfileFunction.Handlers
             // Map to response
             var response = new UserListResponse
             {
-                Users = pagedUsers.Select(u => new UserResponse
-                {
-                    UserId = u.UserId,
-                    Email = u.Email,
-                    FirstName = u.FirstName,
-                    LastName = u.LastName,
-                    CreatedAt = u.CreatedAt,
-                    LastLogin = u.LastLogin,
-                    IsVerified = u.IsVerified,
-                    SubscriptionTier = u.SubscriptionTier,
-                    SubscriptionExpiry = u.SubscriptionExpiry
-                }).ToList(),
+                Users = pagedUsers.Select(u => MapToResponse(u)).ToList(),
                 TotalCount = totalCount,
                 Page = getUsersRequest.Page,
                 PageSize = getUsersRequest.PageSize,
@@ -82,6 +71,38 @@ namespace UserProfileFunction.Handlers
                 Success = true,
                 Data = response
             });
+        }
+
+        private UserResponse MapToResponse(User user)
+        {
+            var response = new UserResponse
+            {
+                UserId = user.UserId,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                CreatedAt = user.CreatedAt,
+                LastLogin = user.LastLogin,
+                IsVerified = user.IsVerified,
+                SubscriptionTier = user.SubscriptionTier,
+                SubscriptionExpiry = user.SubscriptionExpiry
+            };
+            
+            // Add profile if exists
+            if (user.Profile != null)
+            {
+                response.Profile = new UserProfileResponse
+                {
+                    UserId = user.Profile.UserId,
+                    Avatar = user.Profile.Avatar,
+                    Timezone = user.Profile.Timezone,
+                    Language = user.Profile.Language,
+                    Bio = user.Profile.Bio,
+                    UpdatedAt = user.Profile.UpdatedAt
+                };
+            }
+            
+            return response;
         }
 
         private IEnumerable<User> ApplySorting(IEnumerable<User> users, string sortBy, string sortOrder)
@@ -111,6 +132,12 @@ namespace UserProfileFunction.Handlers
                 "subscriptionexpiry" => isAscending 
                     ? users.OrderBy(u => u.SubscriptionExpiry) 
                     : users.OrderByDescending(u => u.SubscriptionExpiry),
+                "language" => isAscending
+                    ? users.OrderBy(u => u.Language)
+                    : users.OrderByDescending(u => u.Language),
+                "timezone" => isAscending
+                    ? users.OrderBy(u => u.Timezone)
+                    : users.OrderByDescending(u => u.Timezone),
                 _ => isAscending 
                     ? users.OrderBy(u => u.CreatedAt) 
                     : users.OrderByDescending(u => u.CreatedAt)

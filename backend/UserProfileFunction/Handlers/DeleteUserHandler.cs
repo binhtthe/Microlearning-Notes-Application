@@ -21,20 +21,17 @@ namespace UserProfileFunction.Handlers
                 return BadRequest("User ID is required");
             }
 
-            // Check if user exists
-            var existingUser = await _userService.GetByIdAsync(userId);
-            if (existingUser == null)
+            var result = await _userService.DeleteAsync(userId);
+            
+            if (!result)
             {
                 return NotFound($"User with ID {userId} not found");
             }
             
-            var result = await _userService.DeleteAsync(userId);
-            
-            return Ok(new ApiResponse<bool>
+            return Ok(new ApiResponse<object>
             {
                 Success = true,
-                Data = result,
-                Message = "User deleted successfully"
+                Message = "User and profile deleted successfully"
             });
         }
     }
