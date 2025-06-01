@@ -133,11 +133,11 @@ namespace UserProfileFunction.Handlers
                     ? users.OrderBy(u => u.SubscriptionExpiry) 
                     : users.OrderByDescending(u => u.SubscriptionExpiry),
                 "language" => isAscending
-                    ? users.OrderBy(u => u.Language)
-                    : users.OrderByDescending(u => u.Language),
+                    ? users.OrderBy(u => u.Profile != null ? u.Profile.Language : string.Empty)
+                    : users.OrderByDescending(u => u.Profile != null ? u.Profile.Language : string.Empty),
                 "timezone" => isAscending
-                    ? users.OrderBy(u => u.Timezone)
-                    : users.OrderByDescending(u => u.Timezone),
+                    ? users.OrderBy(u => u.Profile != null ? u.Profile.Timezone : string.Empty)
+                    : users.OrderByDescending(u => u.Profile != null ? u.Profile.Timezone : string.Empty),
                 _ => isAscending 
                     ? users.OrderBy(u => u.CreatedAt) 
                     : users.OrderByDescending(u => u.CreatedAt)
