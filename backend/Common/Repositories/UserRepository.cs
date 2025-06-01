@@ -65,13 +65,7 @@ public class UserRepository : IUserRepository
             ["LastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
             ["IsVerified"] = new AttributeValue { BOOL = user.IsVerified },
             ["SubscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
-            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
-            
-            // UserProfile attributes
-            ["Avatar"] = new AttributeValue { S = user.Avatar ?? string.Empty },
-            ["Timezone"] = new AttributeValue { S = user.Timezone ?? "UTC" },
-            ["Language"] = new AttributeValue { S = user.Language ?? "en" },
-            ["Bio"] = new AttributeValue { S = user.Bio ?? string.Empty }
+            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") }
         };
 
         var request = new PutItemRequest
@@ -88,8 +82,7 @@ public class UserRepository : IUserRepository
     {
         var updateExpression = "SET Email = :email, FirstName = :firstName, LastName = :lastName, " +
                               "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
-                              "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin, " +
-                              "Avatar = :avatar, Timezone = :timezone, Language = :language, Bio = :bio";
+                              "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
                               
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
@@ -99,13 +92,7 @@ public class UserRepository : IUserRepository
             [":isVerified"] = new AttributeValue { BOOL = user.IsVerified },
             [":subscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
             [":subscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
-            [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
-            
-            // UserProfile attributes
-            [":avatar"] = new AttributeValue { S = user.Avatar ?? string.Empty },
-            [":timezone"] = new AttributeValue { S = user.Timezone ?? "UTC" },
-            [":language"] = new AttributeValue { S = user.Language ?? "en" },
-            [":bio"] = new AttributeValue { S = user.Bio ?? string.Empty }
+            [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
         var request = new UpdateItemRequest
@@ -148,13 +135,7 @@ public class UserRepository : IUserRepository
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
             IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL,
-            SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free",
-            
-            // UserProfile attributes
-            Avatar = item.ContainsKey("Avatar") ? item["Avatar"].S : string.Empty,
-            Timezone = item.ContainsKey("Timezone") ? item["Timezone"].S : "UTC",
-            Language = item.ContainsKey("Language") ? item["Language"].S : "en",
-            Bio = item.ContainsKey("Bio") ? item["Bio"].S : string.Empty
+            SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
         // Parse DateTime fields

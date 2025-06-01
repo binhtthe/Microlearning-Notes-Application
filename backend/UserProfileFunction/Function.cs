@@ -64,11 +64,11 @@ public class Function
         return request.RouteKey switch
         {
             // User routes with integrated profile handling
-            "GET /users/{userId}" => await _getUserByIdHandler.HandleAsync(request),
-            "GET /users" => await _getAllUsersHandler.HandleAsync(request),
-            "POST /users" => await _createUserHandler.HandleAsync(request),
-            "PUT /users/{userId}" => await _updateUserHandler.HandleAsync(request),
-            "DELETE /users/{userId}" => await _deleteUserHandler.HandleAsync(request),
+            "GET /users/profile/{userId}" => await _getUserByIdHandler.HandleAsync(request),
+            "GET /users/profile" => await _getAllUsersHandler.HandleAsync(request),
+            "POST /users/profile" => await _createUserHandler.HandleAsync(request),
+            "PUT /users/profile/{userId}" => await _updateUserHandler.HandleAsync(request),
+            "DELETE /users/profile/{userId}" => await _deleteUserHandler.HandleAsync(request),
             
             _ => new APIGatewayHttpApiV2ProxyResponse
             {
