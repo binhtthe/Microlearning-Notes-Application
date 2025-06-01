@@ -2,7 +2,7 @@ name: Deploy .NET Lambda Functions
 
 on:
   push:
-    branches: [main, master, ngocanh, quanganh, binh]
+    branches: [main, master, ngocanh, quanganh, binh, thehuy]
     paths:
       - 'backend/**/*.cs'
       - 'backend/**/*.csproj'
