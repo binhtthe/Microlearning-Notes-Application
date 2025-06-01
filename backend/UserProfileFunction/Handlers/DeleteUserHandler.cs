@@ -1,5 +1,6 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using Common.Responses;
+using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
 
@@ -24,18 +25,18 @@ namespace UserProfileFunction.Handlers
             }
 
             var result = await _userService.DeleteAsync(userId);
-            
+
             if (!result)
             {
                 return NotFound($"User with ID {userId} not found");
             }
-            
+
             // Delete user profile first (if exists)
             await _userProfileService.DeleteAsync(userId);
-            
+
             // Then delete the user
-            var result = await _userService.DeleteAsync(userId);
             
+
             return Ok(new ApiResponse<bool>
             {
                 Success = true,
@@ -44,4 +45,4 @@ namespace UserProfileFunction.Handlers
             });
         }
     }
-} 
+}

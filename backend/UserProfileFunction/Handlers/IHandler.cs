@@ -1,4 +1,4 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using System.Threading.Tasks;
 
 namespace UserProfileFunction.Handlers
@@ -7,4 +7,4 @@ namespace UserProfileFunction.Handlers
     {
         Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request);
     }
-} 
+}

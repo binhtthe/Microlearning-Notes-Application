@@ -1,10 +1,11 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using Common.Models;
 using Common.Requests;
 using Common.Responses;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
 
@@ -25,7 +26,7 @@ namespace UserProfileFunction.Handlers
         {
             // Get query parameters for pagination, sorting, and filtering
             var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
-            
+
             var getUsersRequest = new GetUsersRequest
             {
                 IncludeUnverified = queryParams.TryGetValue("includeUnverified", out var includeUnverified) && includeUnverified.ToLower() == "true",
@@ -37,13 +38,13 @@ namespace UserProfileFunction.Handlers
             };
 
             var users = await _userService.GetAllAsync();
-            
+
             // Apply filtering
             if (!getUsersRequest.IncludeUnverified)
             {
                 users = users.Where(u => u.IsVerified).ToList();
             }
-            
+
             if (!string.IsNullOrEmpty(getUsersRequest.SubscriptionTier))
             {
                 users = users.Where(u => u.SubscriptionTier == getUsersRequest.SubscriptionTier).ToList();
@@ -58,16 +59,16 @@ namespace UserProfileFunction.Handlers
                 .Skip((getUsersRequest.Page - 1) * getUsersRequest.PageSize)
                 .Take(getUsersRequest.PageSize)
                 .ToList();
-            
+
             // Fetch all user profiles for the paged users in one go
             var userIds = pagedUsers.Select(u => u.UserId).ToList();
             var userProfiles = new Dictionary<string, UserProfile>();
-            
+
             foreach (var userId in userIds)
             {
                 var profile = await _userProfileService.GetByUserIdAsync(userId);
-                userProfiles[userId] = profile ?? new UserProfile 
-                { 
+                userProfiles[userId] = profile ?? new UserProfile
+                {
                     UserId = userId,
                     Avatar = string.Empty,
                     Timezone = "UTC",
@@ -75,7 +76,7 @@ namespace UserProfileFunction.Handlers
                     Bio = string.Empty
                 };
             }
-            
+
             // Map to response
             var response = new UserListResponse
             {
@@ -91,7 +92,7 @@ namespace UserProfileFunction.Handlers
                     IsVerified = u.IsVerified,
                     SubscriptionTier = u.SubscriptionTier,
                     SubscriptionExpiry = u.SubscriptionExpiry,
-                    
+
                     // User profile data
                     Avatar = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Avatar : string.Empty,
                     Timezone = userProfiles.ContainsKey(u.UserId) ? userProfiles[u.UserId].Timezone : "UTC",
@@ -103,7 +104,7 @@ namespace UserProfileFunction.Handlers
                 PageSize = getUsersRequest.PageSize,
                 TotalPages = (int)Math.Ceiling(totalCount / (double)getUsersRequest.PageSize)
             };
-            
+
             return Ok(new ApiResponse<UserListResponse>
             {
                 Success = true,
@@ -125,7 +126,7 @@ namespace UserProfileFunction.Handlers
                 SubscriptionTier = user.SubscriptionTier,
                 SubscriptionExpiry = user.SubscriptionExpiry
             };
-            
+
             // Add profile if exists
             if (user.Profile != null)
             {
@@ -139,36 +140,36 @@ namespace UserProfileFunction.Handlers
                     UpdatedAt = user.Profile.UpdatedAt
                 };
             }
-            
+
             return response;
         }
 
         private IEnumerable<User> ApplySorting(IEnumerable<User> users, string sortBy, string sortOrder)
         {
             bool isAscending = string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase);
-            
+
             return sortBy.ToLower() switch
             {
-                "email" => isAscending 
-                    ? users.OrderBy(u => u.Email) 
+                "email" => isAscending
+                    ? users.OrderBy(u => u.Email)
                     : users.OrderByDescending(u => u.Email),
-                "firstname" => isAscending 
-                    ? users.OrderBy(u => u.FirstName) 
+                "firstname" => isAscending
+                    ? users.OrderBy(u => u.FirstName)
                     : users.OrderByDescending(u => u.FirstName),
-                "lastname" => isAscending 
-                    ? users.OrderBy(u => u.LastName) 
+                "lastname" => isAscending
+                    ? users.OrderBy(u => u.LastName)
                     : users.OrderByDescending(u => u.LastName),
-                "createdat" => isAscending 
-                    ? users.OrderBy(u => u.CreatedAt) 
+                "createdat" => isAscending
+                    ? users.OrderBy(u => u.CreatedAt)
                     : users.OrderByDescending(u => u.CreatedAt),
-                "lastlogin" => isAscending 
-                    ? users.OrderBy(u => u.LastLogin) 
+                "lastlogin" => isAscending
+                    ? users.OrderBy(u => u.LastLogin)
                     : users.OrderByDescending(u => u.LastLogin),
-                "subscriptiontier" => isAscending 
-                    ? users.OrderBy(u => u.SubscriptionTier) 
+                "subscriptiontier" => isAscending
+                    ? users.OrderBy(u => u.SubscriptionTier)
                     : users.OrderByDescending(u => u.SubscriptionTier),
-                "subscriptionexpiry" => isAscending 
-                    ? users.OrderBy(u => u.SubscriptionExpiry) 
+                "subscriptionexpiry" => isAscending
+                    ? users.OrderBy(u => u.SubscriptionExpiry)
                     : users.OrderByDescending(u => u.SubscriptionExpiry),
                 "language" => isAscending
                     ? users.OrderBy(u => u.Profile != null ? u.Profile.Language : string.Empty)
@@ -176,10 +177,10 @@ namespace UserProfileFunction.Handlers
                 "timezone" => isAscending
                     ? users.OrderBy(u => u.Profile != null ? u.Profile.Timezone : string.Empty)
                     : users.OrderByDescending(u => u.Profile != null ? u.Profile.Timezone : string.Empty),
-                _ => isAscending 
-                    ? users.OrderBy(u => u.CreatedAt) 
+                _ => isAscending
+                    ? users.OrderBy(u => u.CreatedAt)
                     : users.OrderByDescending(u => u.CreatedAt)
             };
         }
     }
-} 
+}

@@ -1,4 +1,4 @@
-using Common.Models;
+﻿using Common.Models;
 using Common.Repositories;
 using System;
 using System.Collections.Generic;
@@ -22,24 +22,24 @@ namespace UserProfileFunction.Services
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
                 return null;
-                
+
             // Load profile if user exists
             var profile = await _userProfileRepository.GetByUserIdAsync(userId);
             user.Profile = profile;
-            
+
             return user;
         }
 
         public async Task<IEnumerable<User>> GetAllAsync()
         {
             var users = await _userRepository.GetAllAsync();
-            
+
             // Load profiles for all users
             foreach (var user in users)
             {
                 user.Profile = await _userProfileRepository.GetByUserIdAsync(user.UserId);
             }
-            
+
             return users;
         }
 
@@ -50,17 +50,17 @@ namespace UserProfileFunction.Services
             {
                 user.CreatedAt = DateTime.UtcNow;
             }
-            
+
             if (user.LastLogin == default)
             {
                 user.LastLogin = DateTime.UtcNow;
             }
-            
+
             if (string.IsNullOrEmpty(user.SubscriptionTier))
             {
                 user.SubscriptionTier = "free";
             }
-            
+
             if (user.SubscriptionExpiry == default)
             {
                 // Default to a far future date for free tier
@@ -69,7 +69,7 @@ namespace UserProfileFunction.Services
 
             // Create user first
             var createdUser = await _userRepository.CreateAsync(user);
-            
+
             // Create profile if provided
             if (user.Profile != null)
             {
@@ -92,22 +92,22 @@ namespace UserProfileFunction.Services
 
             // Ensure the userId matches
             updatedUser.UserId = userId;
-            
+
             // Preserve immutable fields
             updatedUser.CreatedAt = existingUser.CreatedAt;
-            
+
             // Update user
             var result = await _userRepository.UpdateAsync(updatedUser);
-            
+
             // Update profile if provided
             if (updatedUser.Profile != null)
             {
                 updatedUser.Profile.UserId = userId;
                 updatedUser.Profile.UpdatedAt = DateTime.UtcNow;
-                
+
                 // Get existing profile
                 var existingProfile = await _userProfileRepository.GetByUserIdAsync(userId);
-                
+
                 if (existingProfile == null)
                 {
                     // Create new profile if it doesn't exist
@@ -124,7 +124,7 @@ namespace UserProfileFunction.Services
                 // Load existing profile if available
                 result.Profile = await _userProfileRepository.GetByUserIdAsync(userId);
             }
-            
+
             return result;
         }
 
@@ -132,9 +132,9 @@ namespace UserProfileFunction.Services
         {
             // Delete profile first if exists
             await _userProfileRepository.DeleteAsync(userId);
-            
+
             // Then delete user
             return await _userRepository.DeleteAsync(userId);
         }
     }
-} 
+}

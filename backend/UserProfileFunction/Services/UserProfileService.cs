@@ -1,4 +1,4 @@
-using Common.Models;
+﻿using Common.Models;
 using Common.Repositories;
 using System;
 using System.Threading.Tasks;
@@ -26,7 +26,7 @@ namespace UserProfileFunction.Services
             {
                 userProfile.Timezone = "UTC";
             }
-            
+
             if (string.IsNullOrEmpty(userProfile.Language))
             {
                 userProfile.Language = "en-US";
@@ -41,7 +41,7 @@ namespace UserProfileFunction.Services
         {
             // Get existing user profile to maintain data
             var existingProfile = await _userProfileRepository.GetByUserIdAsync(userId);
-            
+
             // Create a new profile if one doesn't exist
             if (existingProfile == null)
             {
@@ -51,10 +51,10 @@ namespace UserProfileFunction.Services
 
             // Ensure the userId matches
             updatedUserProfile.UserId = userId;
-            
+
             // Update the timestamp
             updatedUserProfile.UpdatedAt = DateTime.UtcNow;
-            
+
             return await _userProfileRepository.UpdateAsync(updatedUserProfile);
         }
 
@@ -63,4 +63,4 @@ namespace UserProfileFunction.Services
             return await _userProfileRepository.DeleteAsync(userId);
         }
     }
-} 
+}

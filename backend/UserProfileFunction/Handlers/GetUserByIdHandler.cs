@@ -1,6 +1,7 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using Common.Models;
 using Common.Responses;
+using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
 
@@ -25,15 +26,15 @@ namespace UserProfileFunction.Handlers
             }
 
             var user = await _userService.GetByIdAsync(userId);
-            
+
             if (user == null)
             {
                 return NotFound($"User with ID {userId} not found");
             }
-            
+
             // Get user profile data
             var userProfile = await _userProfileService.GetByUserIdAsync(userId);
-            
+
             // Create default profile if it doesn't exist
             if (userProfile == null)
             {
@@ -46,7 +47,7 @@ namespace UserProfileFunction.Handlers
                     Bio = string.Empty
                 };
             }
-            
+
             // Map to response
             var response = new UserResponse
             {
@@ -60,14 +61,14 @@ namespace UserProfileFunction.Handlers
                 IsVerified = user.IsVerified,
                 SubscriptionTier = user.SubscriptionTier,
                 SubscriptionExpiry = user.SubscriptionExpiry,
-                
+
                 // User profile data
                 Avatar = userProfile.Avatar,
                 Timezone = userProfile.Timezone,
                 Language = userProfile.Language,
                 Bio = userProfile.Bio
             };
-            
+
             // Add profile if exists
             if (user.Profile != null)
             {
@@ -81,7 +82,7 @@ namespace UserProfileFunction.Handlers
                     UpdatedAt = user.Profile.UpdatedAt
                 };
             }
-            
+
             return Ok(new ApiResponse<UserResponse>
             {
                 Success = true,
@@ -89,4 +90,4 @@ namespace UserProfileFunction.Handlers
             });
         }
     }
-} 
+}

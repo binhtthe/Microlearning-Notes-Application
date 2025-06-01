@@ -1,4 +1,4 @@
-using Common.Models;
+﻿using Common.Models;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -12,4 +12,4 @@ namespace UserProfileFunction.Services
         Task<User> UpdateAsync(User user, string userId);
         Task<bool> DeleteAsync(string userId);
     }
-} 
+}

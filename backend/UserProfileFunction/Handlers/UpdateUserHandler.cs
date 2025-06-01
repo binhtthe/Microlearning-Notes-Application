@@ -1,4 +1,4 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using Common.Models;
 using Common.Requests;
 using Common.Responses;
@@ -34,7 +34,7 @@ namespace UserProfileFunction.Handlers
                 {
                     return BadRequest("Invalid user data");
                 }
-                
+
                 // Get the existing user first
                 var existingUser = await _userService.GetByIdAsync(userId);
                 if (existingUser == null)
@@ -48,28 +48,28 @@ namespace UserProfileFunction.Handlers
                     // Update only the fields that were provided
                     if (updateRequest.User.Email != null)
                         existingUser.Email = updateRequest.User.Email;
-                    
+
                     if (updateRequest.User.FirstName != null)
                         existingUser.FirstName = updateRequest.User.FirstName;
-                    
+
                     if (updateRequest.User.LastName != null)
                         existingUser.LastName = updateRequest.User.LastName;
-                    
+
                     if (updateRequest.User.IsVerified.HasValue)
                         existingUser.IsVerified = updateRequest.User.IsVerified.Value;
-                    
+
                     if (updateRequest.User.SubscriptionTier != null)
                         existingUser.SubscriptionTier = updateRequest.User.SubscriptionTier;
-                    
+
                     if (updateRequest.User.SubscriptionExpiry.HasValue)
                         existingUser.SubscriptionExpiry = updateRequest.User.SubscriptionExpiry.Value;
-                    
+
                     if (updateRequest.User.LastLogin.HasValue)
                         existingUser.LastLogin = updateRequest.User.LastLogin.Value;
-                    
+
                     await _userService.UpdateAsync(existingUser, userId);
                 }
-                
+
                 // Update profile data
                 UserProfile updatedProfile = null;
                 if (updateRequest.Profile != null)
@@ -78,27 +78,27 @@ namespace UserProfileFunction.Handlers
                     {
                         UserId = userId
                     };
-                    
+
                     // Get existing profile if it exists
                     var existingProfile = await _userProfileService.GetByUserIdAsync(userId);
                     if (existingProfile != null)
                     {
                         userProfile = existingProfile;
                     }
-                    
+
                     // Update profile fields
                     if (updateRequest.Profile.Avatar != null)
                         userProfile.Avatar = updateRequest.Profile.Avatar;
-                        
+
                     if (updateRequest.Profile.Timezone != null)
                         userProfile.Timezone = updateRequest.Profile.Timezone;
-                        
+
                     if (updateRequest.Profile.Language != null)
                         userProfile.Language = updateRequest.Profile.Language;
-                        
+
                     if (updateRequest.Profile.Bio != null)
                         userProfile.Bio = updateRequest.Profile.Bio;
-                    
+
                     updatedProfile = await _userProfileService.UpdateAsync(userProfile, userId);
                 }
                 else
@@ -117,7 +117,7 @@ namespace UserProfileFunction.Handlers
                         };
                     }
                 }
-                
+
                 // Map to response
                 var response = new UserResponse
                 {
@@ -131,14 +131,15 @@ namespace UserProfileFunction.Handlers
                     IsVerified = existingUser.IsVerified,
                     SubscriptionTier = existingUser.SubscriptionTier,
                     SubscriptionExpiry = existingUser.SubscriptionExpiry,
-                    
+
                     // User profile data
                     Avatar = updatedProfile.Avatar,
                     Timezone = updatedProfile.Timezone,
                     Language = updatedProfile.Language,
                     Bio = updatedProfile.Bio
                 };
-                
+                var result = await _userService.UpdateAsync(existingUser, userId);
+
                 // Add profile to response if it exists
                 if (result.Profile != null)
                 {
@@ -152,7 +153,7 @@ namespace UserProfileFunction.Handlers
                         UpdatedAt = result.Profile.UpdatedAt
                     };
                 }
-                
+
                 return Ok(new ApiResponse<UserResponse>
                 {
                     Success = true,
@@ -173,4 +174,4 @@ namespace UserProfileFunction.Handlers
         public UpdateUserRequest User { get; set; }
         public UpdateUserProfileRequest Profile { get; set; }
     }
-} 
+}

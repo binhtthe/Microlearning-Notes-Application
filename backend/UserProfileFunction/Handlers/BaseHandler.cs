@@ -1,4 +1,4 @@
-using Amazon.Lambda.APIGatewayEvents;
+﻿using Amazon.Lambda.APIGatewayEvents;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -59,4 +59,4 @@ namespace UserProfileFunction.Handlers
             }
         }
     }
-} 
+}
