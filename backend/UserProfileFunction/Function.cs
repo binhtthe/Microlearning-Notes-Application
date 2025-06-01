@@ -63,6 +63,7 @@ public class Function
         // Route the request to the appropriate handler based on HTTP method and path
         return request.RouteKey switch
         {
+            //test
             // User routes with integrated profile handling
             "GET /users/profile/{userId}" => await _getUserByIdHandler.HandleAsync(request),
             "GET /users/profile" => await _getAllUsersHandler.HandleAsync(request),
