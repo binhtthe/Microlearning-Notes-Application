@@ -64,6 +64,7 @@ public class Function
         return request.RouteKey switch
         {
             //test
+            //test
             // User routes with integrated profile handling
             "GET /users/profile/{userId}" => await _getUserByIdHandler.HandleAsync(request),
             "GET /users/profile" => await _getAllUsersHandler.HandleAsync(request),
