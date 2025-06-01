@@ -86,7 +86,7 @@ export default function Dashboard() {
   ]
 
   const stats = {
-    knowledgeHealth: 87,
+    knowledgeHealth: 88,
     totalAtoms: 234,
     reviewStreak: 12,
     weeklyProgress: 85
