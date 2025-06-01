@@ -1,19 +1,63 @@
+using Amazon.DynamoDBv2.DataModel;
 using System;
 
-namespace Common.Models;
-
-public class User
+namespace Common.Models
 {
-    public string UserId { get; set; } = Guid.NewGuid().ToString();
-    public string Email { get; set; } = string.Empty;
-    public string FirstName { get; set; } = string.Empty;
-    public string LastName { get; set; } = string.Empty;
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime LastLogin { get; set; } = DateTime.UtcNow;
-    public bool IsVerified { get; set; } = false;
-    public string SubscriptionTier { get; set; } = "free";
-    public DateTime SubscriptionExpiry { get; set; } = DateTime.UtcNow.AddYears(100);
-    
-    // Reference to UserProfile
-    public UserProfile Profile { get; set; }
-} 
+
+
+
+    [DynamoDBTable("Users")]
+    public class User
+    {
+        [DynamoDBHashKey("userId")]
+        public string UserId { get; set; }
+
+        [DynamoDBProperty("email")]
+        public string Email { get; set; }
+
+        [DynamoDBProperty("passwordHash")]
+        public string PasswordHash { get; set; }
+
+        [DynamoDBProperty("firstName")]
+        public string FirstName { get; set; }
+
+        [DynamoDBProperty("lastName")]
+        public string LastName { get; set; }
+
+        [DynamoDBProperty("createdAt")]
+        public long CreatedAt { get; set; }
+
+        [DynamoDBProperty("lastLogin")]
+        public long? LastLogin { get; set; }
+
+        [DynamoDBProperty("isVerified")]
+        public bool IsVerified { get; set; } = false;
+
+        [DynamoDBProperty("subscriptionTier")]
+        public string SubscriptionTier { get; set; } = "free";
+
+        [DynamoDBProperty("subscriptionExpiry")]
+        public long? SubscriptionExpiry { get; set; }
+
+        [DynamoDBProperty("refreshToken")]
+        public string RefreshToken { get; set; }
+
+        [DynamoDBProperty("refreshTokenExpiry")]
+        public long RefreshTokenExpiry { get; set; }
+
+        [DynamoDBProperty("verificationCode")]
+        public string VerificationCode { get; set; }
+
+        [DynamoDBProperty("verificationExpiry")]
+        public long? VerificationExpiry { get; set; }
+
+        [DynamoDBProperty("resetCode")]
+        public string? ResetCode { get; set; }
+
+        [DynamoDBProperty("resetCodeExpiry")]
+        public long? ResetCodeExpiry { get; set; }
+
+
+
+    }
+}
