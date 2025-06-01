@@ -21,6 +21,7 @@ public class Function
     private readonly IHandler _createUserHandler;
     private readonly IHandler _updateUserHandler;
     private readonly IHandler _deleteUserHandler;
+    
     private static IAmazonDynamoDB _dynamoDbClient;
     
     public Function()
@@ -58,47 +59,30 @@ public class Function
         _updateUserHandler = new UpdateUserHandler(userService, userProfileService);
         _deleteUserHandler = new DeleteUserHandler(userService, userProfileService);
     }
-
+    
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
-        context.Logger.LogInformation("Processing request in UserProfileFunction");
-        
-        try
+        context.Logger.LogInformation($"Processing request for {request.RouteKey}");
+
+        // Route the request to the appropriate handler based on HTTP method and path
+        return request.RouteKey switch
         {
             //test
-            // Extract the path and method for easier routing
-            var path = request.RawPath.ToLower();
-            var method = request.RequestContext.Http.Method.ToUpper();
-
-            // Route the request based on HTTP method and path
-            return method switch
+            //test
+            // User routes with integrated profile handling
+            "GET /users/profile/{userId}" => await _getUserByIdHandler.HandleAsync(request),
+            "GET /users/profile" => await _getAllUsersHandler.HandleAsync(request),
+            "POST /users/profile" => await _createUserHandler.HandleAsync(request),
+            "PUT /users/profile/{userId}" => await _updateUserHandler.HandleAsync(request),
+            "DELETE /users/profile/{userId}" => await _deleteUserHandler.HandleAsync(request),
+            
+            _ => new APIGatewayHttpApiV2ProxyResponse
             {
-                "GET" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _getUserByIdHandler.HandleAsync(request),
-                "GET" => await _getAllUsersHandler.HandleAsync(request),
-                "POST" => await _createUserHandler.HandleAsync(request),
-                "PUT" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _updateUserHandler.HandleAsync(request),
-                "DELETE" when request.PathParameters != null && request.PathParameters.ContainsKey("userId") => 
-                    await _deleteUserHandler.HandleAsync(request),
-                _ => new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.NotFound,
-                    Body = JsonSerializer.Serialize(new { Message = "Route not found" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                }
-            };
-        }
-        catch (Exception ex)
-        {
-            context.Logger.LogError($"Error processing request: {ex.Message}");
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = (int)HttpStatusCode.InternalServerError,
-                Body = JsonSerializer.Serialize(new { Message = "An error occurred processing your request" }),
+                StatusCode = (int)HttpStatusCode.NotFound,
+                Body = JsonSerializer.Serialize(new { message = "Route not found" }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
-        }
+            }
+        };
     }
 }
 

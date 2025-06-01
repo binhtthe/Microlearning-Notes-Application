@@ -23,9 +23,9 @@ namespace UserProfileFunction.Handlers
                 return BadRequest("User ID is required");
             }
 
-            // Check if user exists
-            var existingUser = await _userService.GetByIdAsync(userId);
-            if (existingUser == null)
+            var result = await _userService.DeleteAsync(userId);
+            
+            if (!result)
             {
                 return NotFound($"User with ID {userId} not found");
             }

@@ -139,6 +139,20 @@ namespace UserProfileFunction.Handlers
                     Bio = updatedProfile.Bio
                 };
                 
+                // Add profile to response if it exists
+                if (result.Profile != null)
+                {
+                    response.Profile = new UserProfileResponse
+                    {
+                        UserId = result.Profile.UserId,
+                        Avatar = result.Profile.Avatar,
+                        Timezone = result.Profile.Timezone,
+                        Language = result.Profile.Language,
+                        Bio = result.Profile.Bio,
+                        UpdatedAt = result.Profile.UpdatedAt
+                    };
+                }
+                
                 return Ok(new ApiResponse<UserResponse>
                 {
                     Success = true,

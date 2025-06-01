@@ -111,6 +111,38 @@ namespace UserProfileFunction.Handlers
             });
         }
 
+        private UserResponse MapToResponse(User user)
+        {
+            var response = new UserResponse
+            {
+                UserId = user.UserId,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                CreatedAt = user.CreatedAt,
+                LastLogin = user.LastLogin,
+                IsVerified = user.IsVerified,
+                SubscriptionTier = user.SubscriptionTier,
+                SubscriptionExpiry = user.SubscriptionExpiry
+            };
+            
+            // Add profile if exists
+            if (user.Profile != null)
+            {
+                response.Profile = new UserProfileResponse
+                {
+                    UserId = user.Profile.UserId,
+                    Avatar = user.Profile.Avatar,
+                    Timezone = user.Profile.Timezone,
+                    Language = user.Profile.Language,
+                    Bio = user.Profile.Bio,
+                    UpdatedAt = user.Profile.UpdatedAt
+                };
+            }
+            
+            return response;
+        }
+
         private IEnumerable<User> ApplySorting(IEnumerable<User> users, string sortBy, string sortOrder)
         {
             bool isAscending = string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase);
@@ -138,6 +170,12 @@ namespace UserProfileFunction.Handlers
                 "subscriptionexpiry" => isAscending 
                     ? users.OrderBy(u => u.SubscriptionExpiry) 
                     : users.OrderByDescending(u => u.SubscriptionExpiry),
+                "language" => isAscending
+                    ? users.OrderBy(u => u.Profile != null ? u.Profile.Language : string.Empty)
+                    : users.OrderByDescending(u => u.Profile != null ? u.Profile.Language : string.Empty),
+                "timezone" => isAscending
+                    ? users.OrderBy(u => u.Profile != null ? u.Profile.Timezone : string.Empty)
+                    : users.OrderByDescending(u => u.Profile != null ? u.Profile.Timezone : string.Empty),
                 _ => isAscending 
                     ? users.OrderBy(u => u.CreatedAt) 
                     : users.OrderByDescending(u => u.CreatedAt)

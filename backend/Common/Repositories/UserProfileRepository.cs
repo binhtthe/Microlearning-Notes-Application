@@ -39,7 +39,7 @@ public class UserProfileRepository : IUserProfileRepository
     public async Task<UserProfile> CreateAsync(UserProfile userProfile)
     {
         userProfile.UpdatedAt = DateTime.UtcNow;
-
+        
         var item = new Dictionary<string, AttributeValue>
         {
             ["UserId"] = new AttributeValue { S = userProfile.UserId },
@@ -63,9 +63,9 @@ public class UserProfileRepository : IUserProfileRepository
     public async Task<UserProfile> UpdateAsync(UserProfile userProfile)
     {
         userProfile.UpdatedAt = DateTime.UtcNow;
-
-        var updateExpression = "SET Avatar = :avatar, Timezone = :timezone, " +
-                              "Language = :language, Bio = :bio, UpdatedAt = :updatedAt";
+        
+        var updateExpression = "SET Avatar = :avatar, Timezone = :timezone, " + 
+                               "Language = :language, Bio = :bio, UpdatedAt = :updatedAt";
                               
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
