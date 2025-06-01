@@ -18,6 +18,7 @@ namespace ReviewSystemFunction.Handlers
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
+            context.Logger.LogInformation(request.ToString());
 
             // Extract and validate parameters - Handler responsibility
             string? userId = null;
