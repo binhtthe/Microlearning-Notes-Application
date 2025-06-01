@@ -33,18 +33,6 @@ namespace Common.Requests
         public string Bio { get; set; } = string.Empty;
     }
 
-    public class CreateUserProfileRequest
-    {
-        public string Avatar { get; set; }
-        
-        public string Timezone { get; set; } = "UTC";
-        
-        public string Language { get; set; } = "en";
-        
-        [StringLength(500)]
-        public string Bio { get; set; }
-    }
-
     public class UpdateUserRequest
     {
         [EmailAddress]
