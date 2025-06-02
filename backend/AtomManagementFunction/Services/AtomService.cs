@@ -86,6 +86,19 @@ namespace AtomManagementFunction.Services
             return MapToResponse(updatedAtom);
         }
 
+        public async Task<AtomResponse?> UpdateAtomTagsAsync(string atomId, UpdateAtomTagsRequest request, string userId)
+        {
+            var existingAtom = await _atomRepository.GetByIdAsync(atomId, userId);
+            if (existingAtom == null)
+                return null;
+
+            existingAtom.Tags = request.Tags?.ToHashSet() ?? new HashSet<string>();
+            existingAtom.UpdatedAt = DateTime.Now;
+
+            var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
+            return MapToResponse(updatedAtom);
+        }
+
         public async Task<bool> DeleteAtomAsync(string atomId, string userId)
         {
             return await _atomRepository.DeleteAsync(atomId, userId);
