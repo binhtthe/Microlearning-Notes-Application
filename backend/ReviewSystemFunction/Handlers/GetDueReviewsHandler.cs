@@ -3,6 +3,7 @@ using Amazon.Lambda.Core;
 using Common.Responses;
 using Newtonsoft.Json;
 using ReviewSystemFunction.Services;
+using System.Text.Json;
 
 namespace ReviewSystemFunction.Handlers
 {
@@ -18,6 +19,13 @@ namespace ReviewSystemFunction.Handlers
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
+
+            var requestJson = System.Text.Json.JsonSerializer.Serialize(request, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            });
+            context.Logger.LogInformation($"Request GetDueReviews: {requestJson}");
+
 
             // Extract and validate parameters - Handler responsibility
             string? userId = null;
