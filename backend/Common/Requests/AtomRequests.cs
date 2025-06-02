@@ -41,4 +41,10 @@ public class AtomRequests
         public decimal? DifficultyScore { get; set; }
         public List<string> Tags { get; set; }
     }
+
+    public class DeleteAtomRequest
+    {
+        [Required]
+        public string AtomId { get; set; }
+    }
 }

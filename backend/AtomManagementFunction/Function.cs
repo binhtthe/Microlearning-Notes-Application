@@ -20,6 +20,7 @@ public class Function
     private readonly GetAtomByIdHandler _getAtomByIdHandler;
     private readonly CreateAtomHandler _createAtomHandler;
     private readonly UpdateAtomHandler _updateAtomHandler;
+    private readonly DeleteAtomHandler _deleteAtomHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -42,6 +43,7 @@ public class Function
         _getAtomByIdHandler = new GetAtomByIdHandler(_atomService);
         _createAtomHandler = new CreateAtomHandler(_atomService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
+        _deleteAtomHandler = new DeleteAtomHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -83,6 +85,12 @@ public class Function
             else if (method == "PUT" && path.StartsWith("/atoms/"))
             {
                 return await _updateAtomHandler.HandleAsync(request, context);
+            }
+            else if (method == "DELETE" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
+            {
+                // This is for deleting a single atom by ID using path parameter: /atoms/{atomId}
+                context.Logger.LogInformation($"Routing to DeleteAtomHandler for path: {path}");
+                return await _deleteAtomHandler.HandleAsync(request, context);
             }
             else
             {

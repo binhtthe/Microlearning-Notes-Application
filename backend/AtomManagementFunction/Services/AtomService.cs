@@ -206,5 +206,29 @@ namespace AtomManagementFunction.Services
                 Message = "Atom updated successfully"
             };
         }
+
+        public async Task<DeleteAtomResponse> DeleteAtomAsync(string atomId)
+        {
+            // First, check if the atom exists
+            var existingAtom = await _atomRepository.GetByIdAsync(atomId);
+            
+            if (existingAtom == null)
+            {
+                return new DeleteAtomResponse
+                {
+                    Success = false,
+                    Message = "Atom not found"
+                };
+            }
+
+            // Delete the atom
+            var deleteResult = await _atomRepository.DeleteAsync(atomId);
+
+            return new DeleteAtomResponse
+            {
+                Success = deleteResult,
+                Message = deleteResult ? "Atom deleted successfully" : "Failed to delete atom"
+            };
+        }
     }
 }
