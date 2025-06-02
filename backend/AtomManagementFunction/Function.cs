@@ -19,6 +19,7 @@ public class Function
     private readonly GetAtomsByUserHandler _getAtomsByUserHandler;
     private readonly GetAtomByIdHandler _getAtomByIdHandler;
     private readonly CreateAtomHandler _createAtomHandler;
+    private readonly UpdateAtomHandler _updateAtomHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -40,6 +41,7 @@ public class Function
         _getAtomsByUserHandler = new GetAtomsByUserHandler(_atomService);
         _getAtomByIdHandler = new GetAtomByIdHandler(_atomService);
         _createAtomHandler = new CreateAtomHandler(_atomService);
+        _updateAtomHandler = new UpdateAtomHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -58,6 +60,7 @@ public class Function
                 "GET" when path == "/atoms/user" => await _getAtomsByUserHandler.HandleAsync(request, context),
                 "GET" when path.StartsWith("/atoms/") && !path.EndsWith("/user") => await _getAtomByIdHandler.HandleAsync(request, context),
                 "POST" when path == "/atoms" => await _createAtomHandler.HandleAsync(request, context),
+                "PUT" when path.StartsWith("/atoms/") => await _updateAtomHandler.HandleAsync(request, context),
                 _ => new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,

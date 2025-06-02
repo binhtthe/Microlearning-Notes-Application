@@ -144,5 +144,59 @@ namespace AtomManagementFunction.Services
                 Message = "Atom created successfully"
             };
         }
+
+        public async Task<UpdateAtomResponse> UpdateAtomAsync(UpdateAtomRequest request)
+        {
+            // First, get the existing atom
+            var existingAtom = await _atomRepository.GetByIdAsync(request.AtomId);
+            
+            if (existingAtom == null)
+                return null;
+
+            // Update only the provided fields
+            if (!string.IsNullOrEmpty(request.Content))
+                existingAtom.Content = request.Content;
+            
+            if (!string.IsNullOrEmpty(request.Type))
+                existingAtom.Type = request.Type;
+            
+            if (request.ImportanceScore.HasValue)
+                existingAtom.ImportanceScore = request.ImportanceScore.Value;
+            
+            if (request.DifficultyScore.HasValue)
+                existingAtom.DifficultyScore = request.DifficultyScore.Value;
+            
+            if (request.Tags != null)
+                existingAtom.Tags = request.Tags.ToHashSet();
+
+            // Always update the UpdatedAt timestamp
+            existingAtom.UpdatedAt = DateTime.UtcNow;
+
+            var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
+
+            var atomResponse = new AtomResponse
+            {
+                AtomId = updatedAtom.AtomId,
+                UserId = updatedAtom.UserId,
+                Content = updatedAtom.Content,
+                Type = updatedAtom.Type,
+                ImportanceScore = updatedAtom.ImportanceScore,
+                DifficultyScore = updatedAtom.DifficultyScore,
+                CurrentInterval = updatedAtom.CurrentInterval,
+                EaseFactor = updatedAtom.EaseFactor,
+                ReviewCount = updatedAtom.ReviewCount,
+                NextReviewDate = updatedAtom.NextReviewDate,
+                LastReviewDate = updatedAtom.LastReviewDate,
+                Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = updatedAtom.CreatedAt,
+                UpdatedAt = updatedAtom.UpdatedAt
+            };
+
+            return new UpdateAtomResponse
+            {
+                Atom = atomResponse,
+                Message = "Atom updated successfully"
+            };
+        }
     }
 }
