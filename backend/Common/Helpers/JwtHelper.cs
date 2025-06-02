@@ -7,7 +7,29 @@ namespace Common.Helpers;
 
 public static class JwtHelper
 {
-    public static string GenerateToken(string userId, string email, string secret, int expiryMinutes = 60)
+    //public static string GenerateToken(string userId, string email, string secret, int expiryMinutes = 60)
+    //{
+    //    var tokenHandler = new JwtSecurityTokenHandler();
+    //    var key = Encoding.ASCII.GetBytes(secret);
+
+    //    var tokenDescriptor = new SecurityTokenDescriptor
+    //    {
+    //        Subject = new ClaimsIdentity(new[]
+    //        {
+    //            new Claim("sub", userId),
+    //            new Claim("email", email)
+    //        }),
+    //        Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
+    //        SigningCredentials = new SigningCredentials(
+    //            new SymmetricSecurityKey(key),
+    //            SecurityAlgorithms.HmacSha256Signature
+    //        )
+    //    };
+
+    //    var token = tokenHandler.CreateToken(tokenDescriptor);
+    //    return tokenHandler.WriteToken(token);
+    //}
+    public static string GenerateToken(string userId, string email, string firstName, string lastName, string role, string secret, int expiryMinutes = 60)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.ASCII.GetBytes(secret);
@@ -16,9 +38,12 @@ public static class JwtHelper
         {
             Subject = new ClaimsIdentity(new[]
             {
-                new Claim("sub", userId),
-                new Claim("email", email)
-            }),
+            new Claim("sub", userId),
+            new Claim("email", email),
+            new Claim("role", role),
+             new Claim("firstName", firstName),
+            new Claim("lastName", lastName)
+        }),
             Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(key),
@@ -29,6 +54,7 @@ public static class JwtHelper
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
     }
+
     public static string GenerateRefreshToken()
     {
         return Convert.ToBase64String(Guid.NewGuid().ToByteArray());

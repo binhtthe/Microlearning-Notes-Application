@@ -10,6 +10,8 @@ using System.Text.Json;
 using Amazon.SimpleEmail;
 using Amazon.SimpleEmail.Model;
 using System.IdentityModel.Tokens.Jwt;
+using Google.Apis.Auth;
+
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -33,14 +35,33 @@ public class Function
     public async Task<object> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
         var path = request.RawPath?.ToLower();
-        var method = request.RequestContext.Http.Method?.ToUpper(); // GET, POST, PUT, etc.
-
+        var method = request.RequestContext.Http.Method?.ToUpper(); // GET, POST, PUT, OPTIONS
 
         Console.WriteLine($"RawPath: {path}, Method: {method}");
 
-        var knownStages = new[] { "/dev", "/prod", "/default" };
-        Console.WriteLine("RawPath: " + path + ", Method: " + method);
+        // Shared CORS headers
+        var corsHeaders = new Dictionary<string, string>
+    {
+        { "Content-Type", "application/json" },
+        { "Access-Control-Allow-Origin", "http://localhost:3000" },
+        { "Access-Control-Allow-Headers", "Content-Type, Authorization" },
+        { "Access-Control-Allow-Methods", "OPTIONS,POST,PUT,GET" }
+    };
 
+        // Handle CORS preflight
+        if (method == "OPTIONS")
+        {
+            return new
+            {
+                StatusCode = 200,
+                Headers = corsHeaders,
+                Body = string.Empty
+            };
+        }
+
+
+        // Remove stage prefix
+        var knownStages = new[] { "/dev", "/prod", "/default" };
         foreach (var stage in knownStages)
         {
             if (path.StartsWith(stage))
@@ -50,44 +71,178 @@ public class Function
             }
         }
 
-        switch (path)
+        // Route handling
+        object response = path switch
         {
-            case "/auth/register" when method == "POST":
-                return await HandleRegister(request);
+            "/auth/register" when method == "POST" => await HandleRegister(request),
+            "/auth/login" when method == "POST" => await HandleLogin(request, corsHeaders),
+            "/auth/google-login" when method == "POST" => await HandleGoogleLogin(request, corsHeaders),
+            "/auth/refresh" when method == "POST" => await HandleRefresh(request),
+            "/auth/verify" when method == "POST" => await HandleVerify(request),
+            "/auth/resend-code" when method == "POST" => await HandleResendCode(request),
+            "/auth/password-reset" when method == "POST" => await HandlePasswordReset(request),
+            "/auth/password-reset-confirm" when method == "POST" => await HandlePasswordResetConfirm(request),
+            "/auth/password-change" when method == "PUT" => await HandleChangePassword(request),
+            _ => new
+            {
+                statusCode = 404,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Not Found" })
+            }
+        };
 
-            case "/auth/login" when method == "POST":
-                return await HandleLogin(request);
+        // If handler already returns response with headers, return it directly
+        // Otherwise, wrap with CORS headers (for consistency)
+        if (response is IDictionary<string, object> dict && dict.ContainsKey("headers"))
+            return response;
 
-            case "/auth/refresh" when method == "POST":
-                return await HandleRefresh(request);
-
-            case "/auth/verify" when method == "POST":
-                return await HandleVerify(request);
-
-            case "/auth/resend-code" when method == "POST":
-                return await HandleResendCode(request);
-
-            case "/auth/password-reset" when method == "POST":
-                return await HandlePasswordReset(request);
-
-            case "/auth/password-reset-confirm" when method == "POST":
-                return await HandlePasswordResetConfirm(request);
-
-            case "/auth/password-change" when method == "PUT":
-                return await HandleChangePassword(request);
-
-
-            default:
-                return new
-                {
-                    statusCode = 404,
-                    headers = new Dictionary<string, string> { { "Content-Type", "application/json" } },
-                    body = JsonSerializer.Serialize(new { message = "Not Found" })
-                };
-
+        // Optional fallback: attach headers if missing (for handler responses without CORS)
+        return new
+        {
+            statusCode = 200,
+            headers = corsHeaders,
+            body = JsonSerializer.Serialize(response)
+        };
+    }
+    private async Task<object> HandleGoogleLogin(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
+    {
+        var json = JsonDocument.Parse(request.Body);
+        if (!json.RootElement.TryGetProperty("credential", out var credentialElement))
+        {
+            return new
+            {
+                statusCode = 400,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Missing credential" })
+            };
         }
 
+        var credential = credentialElement.GetString();
+
+        GoogleJsonWebSignature.Payload payload;
+        try
+        {
+            payload = await GoogleJsonWebSignature.ValidateAsync(credential);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Token validation failed: {ex.Message}");
+            return new
+            {
+                statusCode = 401,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Invalid Google token" })
+            };
+        }
+
+        var users = await _dbContext.ScanAsync<User>(new[]
+        {
+        new ScanCondition(nameof(User.Email), ScanOperator.Equal, payload.Email)
+    }).GetRemainingAsync();
+
+        var user = users.FirstOrDefault();
+
+        if (user == null)
+        {
+            user = new User
+            {
+                UserId = Guid.NewGuid().ToString(),
+                Email = payload.Email,
+                FirstName = payload.GivenName ?? "",
+                LastName = payload.FamilyName ?? "",
+                Role = "user", // mặc định role
+            };
+        }
+
+        var token = JwtHelper.GenerateToken(user.UserId, user.Email, user.Role, user.FirstName, user.LastName, _jwtSecret);
+        var refreshToken = JwtHelper.GenerateRefreshToken();
+        var refreshTokenExpiry = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+
+        user.RefreshToken = refreshToken;
+        user.RefreshTokenExpiry = refreshTokenExpiry;
+        await _dbContext.SaveAsync(user);
+
+        return new
+        {
+            statusCode = 200,
+            headers = corsHeaders,
+            body = JsonSerializer.Serialize(new
+            {
+                token,
+                refreshToken,
+                role = user.Role,
+                message = "Google login successful"
+            })
+        };
     }
+
+    private async Task<object> HandleLogin(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
+    {
+        AuthRequests? loginRequest;
+        try
+        {
+            loginRequest = JsonSerializer.Deserialize<AuthRequests>(request.Body);
+        }
+        catch
+        {
+            return new
+            {
+                statusCode = 400,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Invalid request format" })
+            };
+        }
+
+        if (loginRequest == null || string.IsNullOrEmpty(loginRequest.Email) || string.IsNullOrEmpty(loginRequest.Password))
+        {
+            return new
+            {
+                statusCode = 400,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Email and password are required" })
+            };
+        }
+
+        var users = await _dbContext.ScanAsync<User>(new[]
+        {
+        new ScanCondition(nameof(User.Email), ScanOperator.Equal, loginRequest.Email)
+    }).GetRemainingAsync();
+
+        var user = users.FirstOrDefault();
+        if (user == null || !PasswordHelper.VerifyPassword(loginRequest.Password, user.PasswordHash))
+        {
+            return new
+            {
+                statusCode = 401,
+                headers = corsHeaders,
+                body = JsonSerializer.Serialize(new { message = "Invalid credentials" })
+            };
+        }
+
+        var token = JwtHelper.GenerateToken(user.UserId, user.Email, user.Role, user.FirstName, user.LastName, _jwtSecret);
+
+
+        var refreshToken = JwtHelper.GenerateRefreshToken();
+        var refreshTokenExpiry = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+
+        user.RefreshToken = refreshToken;
+        user.RefreshTokenExpiry = refreshTokenExpiry;
+        await _dbContext.SaveAsync(user);
+
+        return new
+        {
+            statusCode = 200,
+            headers = corsHeaders,
+            body = JsonSerializer.Serialize(new
+            {
+                token,
+                refreshToken,
+                role=user.Role,
+                message = "Login successful"
+            })
+        };
+    }
+
 
     private async Task<object> HandleResendCode(APIGatewayHttpApiV2ProxyRequest request)
     {
@@ -214,46 +369,7 @@ public class Function
         };
     }
 
-    private async Task<object> HandleLogin(APIGatewayHttpApiV2ProxyRequest request)
-    {
-        var loginRequest = JsonSerializer.Deserialize<AuthRequests>(request.Body);
-
-        var users = await _dbContext.ScanAsync<User>(new[]
-        {
-            new ScanCondition(nameof(User.Email), ScanOperator.Equal, loginRequest.Email)
-        }).GetRemainingAsync();
-
-        var user = users.FirstOrDefault();
-        if (user == null || !PasswordHelper.VerifyPassword(loginRequest.Password, user.PasswordHash))
-        {
-            return new
-            {
-                statusCode = 401,
-                headers = new Dictionary<string, string> { { "Content-Type", "application/json" } },
-                body = JsonSerializer.Serialize(new { message = "Invalid credentials" })
-            };
-        }
-
-        var token = JwtHelper.GenerateToken(user.UserId, user.Email, _jwtSecret);
-        var refreshToken = JwtHelper.GenerateRefreshToken();
-        var refreshTokenExpiry = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
-
-        user.RefreshToken = refreshToken;
-        user.RefreshTokenExpiry = refreshTokenExpiry;
-        await _dbContext.SaveAsync(user);
-
-        return new
-        {
-            statusCode = 200,
-            headers = new Dictionary<string, string> { { "Content-Type", "application/json" } },
-            body = JsonSerializer.Serialize(new
-            {
-                token = token,
-                refreshToken = refreshToken,
-                message = "Login successful"
-            })
-        };
-    }
+  
 
     private async Task<object> HandleRefresh(APIGatewayHttpApiV2ProxyRequest request)
     {
@@ -285,7 +401,7 @@ public class Function
             };
         }
 
-        var newToken = JwtHelper.GenerateToken(user.UserId, user.Email, _jwtSecret);
+        var newToken = JwtHelper.GenerateToken(user.UserId, user.Email, user.FirstName, user.LastName, user.Role, _jwtSecret);
 
         return new
         {

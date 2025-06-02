@@ -1,5 +1,5 @@
 'use client'
-
+import Image from "next/image"
 import Link from "next/link"
 
 export default function RegisterPage() {
@@ -92,11 +92,11 @@ export default function RegisterPage() {
 
           <div className="flex justify-center gap-4 flex-wrap">
             <button className="flex items-center gap-3 border border-gray-200 px-6 py-2.5 rounded-xl shadow hover:shadow-md transition bg-white">
-              <img src="/google_logo.png" alt="Google" className="w-5 h-5" />
+              <Image src="/google_logo.png" alt="Google" className="w-5 h-5" />
               <span className="text-sm font-medium text-gray-700">Google</span>
             </button>
             <button className="flex items-center gap-3 border border-gray-200 px-6 py-2.5 rounded-xl shadow hover:shadow-md transition bg-white">
-              <img src="/face-loo.png" alt="Facebook" className="w-5 h-5" />
+              <Image src="/face-loo.png" alt="Facebook" className="w-5 h-5" />
               <span className="text-sm font-medium text-gray-700">Facebook</span>
             </button>
           </div>

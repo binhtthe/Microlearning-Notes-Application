@@ -254,7 +254,7 @@ namespace NeuroBrain.Common.Repositories
                 Tags = item["Tags"].SS.ToHashSet(),
                 CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime,
                 UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime,
-                IsArchived = item["IsArchived"].BOOL,
+                IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
                 SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
                 SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
                 QualityScore = double.Parse(item["QualityScore"].N),

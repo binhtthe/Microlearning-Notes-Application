@@ -1,10 +1,12 @@
 'use client'
-
+import { API_URL } from "../../../API/URlB"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Eye, EyeOff } from 'lucide-react'
 import Link from "next/link"
-import Image from "next/image"
+import axios from "axios"
+import { GoogleLogin } from '@react-oauth/google'
+import { CredentialResponse } from '@react-oauth/google'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -14,35 +16,59 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+
     e.preventDefault()
     setLoading(true)
     setError("")
 
     try {
-      const res = await fetch("http://localhost:3000/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+      const res = await axios.post(`${API_URL}/auth/login`, {
+        email,
+        password,
+      }, {
+        headers: {
+          "Content-Type": "application/json"
+        }
       })
 
-      const data = await res.json()
+      const rawData = res.data
+      const data = typeof rawData.body === "string" ? JSON.parse(rawData.body) : rawData.body
 
-      if (!res.ok) {
-        throw new Error(data.message || "Login failed")
-      }
-
+      localStorage.setItem("userRole", data.role)
       localStorage.setItem("token", data.token)
       localStorage.setItem("refreshToken", data.refreshToken)
-      router.push("/")
-    } catch (err) {
-      if (err instanceof Error) {
-        setError(err.message)
-      } else {
-        setError("An unexpected error occurred.")
-      }
-    } finally {
+
+      router.push(data.role === "vip" ? "/premium" : "/home")
+    } catch (err: unknown) {
+  if (axios.isAxiosError(err) && err.response) {
+    setError(err.response.data.message || "Login failed");
+  } else {
+    setError("An unexpected error occurred.");
+  }
+}
+ finally {
       setLoading(false)
+    }
+  }
+
+const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+    try {
+      const res = await axios.post(`${API_URL}/auth/google-login`, {
+        credential: credentialResponse.credential,
+      })
+
+      const rawData = res.data
+      const data = typeof rawData.body === "string" ? JSON.parse(rawData.body) : rawData.body
+
+      localStorage.setItem("userRole", data.role)
+      localStorage.setItem("token", data.token)
+      localStorage.setItem("refreshToken", data.refreshToken)
+
+      router.push(data.role === "vip" ? "/premium" : "/home")
+    } catch (error) {
+      console.error("Google login failed", error)
+      setError("Google login failed.")
     }
   }
 
@@ -114,15 +140,11 @@ export default function LoginPage() {
           <span className="border-t border-gray-300 w-1/5"></span>
         </div>
 
-        <div className="mt-4 flex justify-center gap-6">
-          <button className="flex items-center gap-2 border px-4 py-2 rounded-lg shadow-sm hover:shadow-md transition">
-            <Image src="/google_logo.png" alt="Google" width={20} height={20} />
-            <span className="text-sm text-gray-700">Google</span>
-          </button>
-          <button className="flex items-center gap-2 border px-4 py-2 rounded-lg shadow-sm hover:shadow-md transition">
-            <Image src="/face-loo.png" alt="Facebook" width={20} height={20} />
-            <span className="text-sm text-gray-700">Facebook</span>
-          </button>
+        <div className="mt-4 flex justify-center">
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={() => setError("Google login failed.")}
+          />
         </div>
       </div>
     </div>

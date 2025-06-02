@@ -9,7 +9,7 @@ namespace Common.Models
     [DynamoDBTable("Users")]
     public class User
     {
-        [DynamoDBHashKey("userId")]
+        [DynamoDBHashKey("UserId")]
         public string UserId { get; set; }
 
         [DynamoDBProperty("email")]
@@ -57,7 +57,8 @@ namespace Common.Models
         [DynamoDBProperty("resetCodeExpiry")]
         public long? ResetCodeExpiry { get; set; }
 
-
+        [DynamoDBProperty("role")]
+        public string Role { get; set; } = "basic";
 
     }
 }
