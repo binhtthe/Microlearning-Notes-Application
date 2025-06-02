@@ -14,8 +14,9 @@ public class FunctionTests
         var context = new TestLambdaContext();
         var function = new AuthenticationFunction.Function();
 
-        var response = await function.FunctionHandler(request, context);
-        
+        // Ép kiểu response về APIGatewayHttpApiV2ProxyResponse
+        var response = (APIGatewayHttpApiV2ProxyResponse)await function.FunctionHandler(request, context);
+
         Assert.Equal(200, response.StatusCode);
         Assert.Contains("AuthenticationFunction is working!", response.Body);
     }
