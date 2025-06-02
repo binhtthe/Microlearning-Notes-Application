@@ -10,7 +10,7 @@ namespace Common.Repositories;
 public class UserProfileRepository : IUserProfileRepository
 {
     private readonly IAmazonDynamoDB _dynamoDb;
-    private readonly string _tableName = "UserProfile";
+    private readonly string _tableName = "UserProfiles";
 
     public UserProfileRepository(IAmazonDynamoDB dynamoDb)
     {
@@ -45,7 +45,7 @@ public class UserProfileRepository : IUserProfileRepository
             ["UserId"] = new AttributeValue { S = userProfile.UserId },
             ["Avatar"] = new AttributeValue { S = userProfile.Avatar ?? string.Empty },
             ["Timezone"] = new AttributeValue { S = userProfile.Timezone ?? "UTC" },
-            ["Language"] = new AttributeValue { S = userProfile.Language ?? "en" },
+            ["Language"] = new AttributeValue { S = userProfile.Language ?? "en-US" },
             ["Bio"] = new AttributeValue { S = userProfile.Bio ?? string.Empty },
             ["UpdatedAt"] = new AttributeValue { S = userProfile.UpdatedAt.ToString("o") }
         };
@@ -71,7 +71,7 @@ public class UserProfileRepository : IUserProfileRepository
         {
             [":avatar"] = new AttributeValue { S = userProfile.Avatar ?? string.Empty },
             [":timezone"] = new AttributeValue { S = userProfile.Timezone ?? "UTC" },
-            [":language"] = new AttributeValue { S = userProfile.Language ?? "en" },
+            [":language"] = new AttributeValue { S = userProfile.Language ?? "en-US" },
             [":bio"] = new AttributeValue { S = userProfile.Bio ?? string.Empty },
             [":updatedAt"] = new AttributeValue { S = userProfile.UpdatedAt.ToString("o") }
         };
@@ -114,11 +114,11 @@ public class UserProfileRepository : IUserProfileRepository
             UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
             Avatar = item.ContainsKey("Avatar") ? item["Avatar"].S : string.Empty,
             Timezone = item.ContainsKey("Timezone") ? item["Timezone"].S : "UTC",
-            Language = item.ContainsKey("Language") ? item["Language"].S : "en",
+            Language = item.ContainsKey("Language") ? item["Language"].S : "en-US",
             Bio = item.ContainsKey("Bio") ? item["Bio"].S : string.Empty
         };
 
-        // Parse DateTime fields
+        // Parse DateTime field
         if (item.ContainsKey("UpdatedAt") && DateTime.TryParse(item["UpdatedAt"].S, out var updatedAt))
         {
             userProfile.UpdatedAt = updatedAt;
