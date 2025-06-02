@@ -1,5 +1,4 @@
 ﻿using Common.Models;
-using NeuroBrain.Common.Models;
 
 namespace Common.Repositories;
 

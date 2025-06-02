@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using NeuroBrain.Common.Models;
-using NeuroBrain.Common.Repositories;
-using NeuroBrain.Common.Requests;
-using NeuroBrain.Common.Responses;
+using Common.Models;
+using Common.Repositories;
+using Common.Requests;
+using Common.Responses;
 
-namespace NeuroBrain.NoteManagementFunction.Services
+namespace NoteManagementFunction.Services
 {
     public class NoteService
     {

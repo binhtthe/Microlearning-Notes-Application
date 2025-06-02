@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
-namespace NeuroBrain.Common.Requests
+namespace Common.Requests
 {
     public class CreateNoteRequest
     {

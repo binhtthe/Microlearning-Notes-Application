@@ -5,9 +5,9 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.DynamoDBv2.Model;
-using NeuroBrain.Common.Models;
+using Common.Models;
 
-namespace NeuroBrain.Common.Repositories
+namespace Common.Repositories
 {
     public class NoteRepository : INoteRepository
     {

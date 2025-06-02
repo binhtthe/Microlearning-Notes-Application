@@ -1,4 +1,4 @@
-using NeuroBrain.Common.Responses;
+using Common.Responses;
 
 namespace Common.Responses;
 
