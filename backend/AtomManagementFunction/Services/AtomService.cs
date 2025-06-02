@@ -98,5 +98,51 @@ namespace AtomManagementFunction.Services
                 TotalCount = atomResponses.Count
             };
         }
+
+        public async Task<CreateAtomResponse> CreateAtomAsync(CreateAtomRequest request)
+        {
+            var atom = new Atom
+            {
+                AtomId = Guid.NewGuid().ToString(),
+                UserId = request.UserId,
+                Content = request.Content,
+                Type = request.Type ?? "concept",
+                ImportanceScore = request.ImportanceScore ?? 0.5m,
+                DifficultyScore = request.DifficultyScore ?? 0.5m,
+                CurrentInterval = 1,
+                EaseFactor = 2.5m,
+                ReviewCount = 0,
+                NextReviewDate = DateTime.UtcNow.AddDays(1).ToString("o"), // Next review tomorrow
+                Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var createdAtom = await _atomRepository.CreateAsync(atom);
+
+            var atomResponse = new AtomResponse
+            {
+                AtomId = createdAtom.AtomId,
+                UserId = createdAtom.UserId,
+                Content = createdAtom.Content,
+                Type = createdAtom.Type,
+                ImportanceScore = createdAtom.ImportanceScore,
+                DifficultyScore = createdAtom.DifficultyScore,
+                CurrentInterval = createdAtom.CurrentInterval,
+                EaseFactor = createdAtom.EaseFactor,
+                ReviewCount = createdAtom.ReviewCount,
+                NextReviewDate = createdAtom.NextReviewDate,
+                LastReviewDate = createdAtom.LastReviewDate,
+                Tags = createdAtom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = createdAtom.CreatedAt,
+                UpdatedAt = createdAtom.UpdatedAt
+            };
+
+            return new CreateAtomResponse
+            {
+                Atom = atomResponse,
+                Message = "Atom created successfully"
+            };
+        }
     }
 }
