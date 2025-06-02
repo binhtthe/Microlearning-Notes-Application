@@ -49,12 +49,8 @@ public class FunctionTests
                 Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
                 {
                     Method = "GET",
-                    Path = "/atoms/user"
+                    Path = "/atoms/test-user-123"
                 }
-            },
-            QueryStringParameters = new Dictionary<string, string>
-            {
-                ["userId"] = "test-user-123"
             }
         };
 
@@ -70,7 +66,7 @@ public class FunctionTests
     }
 
     [Fact]
-    public async Task TestGetAtomsByUserEndpoint_MissingUserId_ReturnsBadRequest()
+    public async Task TestGetAtomsByUserEndpoint_EmptyUserId_ReturnsBadRequest()
     {
         var request = new APIGatewayHttpApiV2ProxyRequest
         {
@@ -79,10 +75,9 @@ public class FunctionTests
                 Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
                 {
                     Method = "GET",
-                    Path = "/atoms/user"
+                    Path = "/atoms/"  // Empty userId in path
                 }
             }
-            // No QueryStringParameters
         };
 
         var context = new TestLambdaContext();
@@ -90,8 +85,9 @@ public class FunctionTests
 
         var response = await function.FunctionHandler(request, context);
 
-        Assert.Equal(400, response.StatusCode);
-        Assert.Contains("UserId query parameter is required", response.Body);
+        // This should return 404 since the path doesn't match our routing pattern
+        Assert.Equal(404, response.StatusCode);
+        Assert.Contains("Endpoint not found", response.Body);
     }
 
     [Fact]

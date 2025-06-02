@@ -58,14 +58,21 @@ public class Function
             // Route based on HTTP method and path
             if (method == "GET" && path == "/atoms")
             {
-                return await _getAllAtomsHandler.HandleAsync(request, context);
+                // Check if this is a request for atoms by user (with userId query parameter)
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                {
+                    context.Logger.LogInformation($"Routing to GetAtomsByUserHandler with query parameter");
+                    return await _getAtomsByUserHandler.HandleAsync(request, context);
+                }
+                else
+                {
+                    // Otherwise, get all atoms
+                    return await _getAllAtomsHandler.HandleAsync(request, context);
+                }
             }
-            else if (method == "GET" && path == "/atoms/user")
+            else if (method == "GET" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {
-                return await _getAtomsByUserHandler.HandleAsync(request, context);
-            }
-            else if (method == "GET" && path.StartsWith("/atoms/") && !path.EndsWith("/user"))
-            {
+                // This is for getting a single atom by ID using path parameter: /atoms/{atomId}
                 context.Logger.LogInformation($"Routing to GetAtomByIdHandler for path: {path}");
                 return await _getAtomByIdHandler.HandleAsync(request, context);
             }

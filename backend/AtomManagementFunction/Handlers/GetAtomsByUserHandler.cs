@@ -19,9 +19,13 @@ namespace AtomManagementFunction.Handlers
         {
             try
             {
-                // Extract userId from query parameters
-                var userId = request.QueryStringParameters?.TryGetValue("userId", out var userIdValue) == true ? userIdValue : null;
-                
+                // Extract userId from query parameter
+                string userId = null;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                {
+                    userId = request.QueryStringParameters["userId"];
+                }
+
                 if (string.IsNullOrEmpty(userId))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
