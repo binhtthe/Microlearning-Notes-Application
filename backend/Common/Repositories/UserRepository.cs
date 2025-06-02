@@ -30,6 +30,7 @@ public class UserRepository : IUserRepository
         };
 
         var response = await _dynamoDb.GetItemAsync(request);
+
         if (!response.IsItemSet)
             return null;
 
@@ -60,11 +61,11 @@ public class UserRepository : IUserRepository
             ["Email"] = new AttributeValue { S = user.Email },
             ["FirstName"] = new AttributeValue { S = user.FirstName },
             ["LastName"] = new AttributeValue { S = user.LastName },
-            ["CreatedAt"] = new AttributeValue { S = DateTimeOffset.FromUnixTimeSeconds(user.CreatedAt).ToString("o") },
-            ["LastLogin"] = new AttributeValue { S = user.LastLogin?.ToString("o") ?? "" },
+            ["CreatedAt"] = new AttributeValue { S = user.CreatedAt.ToString("o") },
+            ["LastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
             ["IsVerified"] = new AttributeValue { BOOL = user.IsVerified },
             ["SubscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
-            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry?.ToString("o") ?? "" }
+            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") }
         };
 
         var request = new PutItemRequest
@@ -80,8 +81,8 @@ public class UserRepository : IUserRepository
     public async Task<User> UpdateAsync(User user)
     {
         var updateExpression = "SET Email = :email, FirstName = :firstName, LastName = :lastName, " +
-                               "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
-                               "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
+                              "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
+                              "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
@@ -90,8 +91,8 @@ public class UserRepository : IUserRepository
             [":lastName"] = new AttributeValue { S = user.LastName },
             [":isVerified"] = new AttributeValue { BOOL = user.IsVerified },
             [":subscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
-            [":subscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry?.ToString("o") ?? "" },
-            [":lastLogin"] = new AttributeValue { S = user.LastLogin?.ToString("o") ?? "" }
+            [":subscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
+            [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
         var request = new UpdateItemRequest
@@ -129,34 +130,30 @@ public class UserRepository : IUserRepository
     {
         var user = new User
         {
-            UserId = item.TryGetValue("UserId", out var userIdAttr) ? userIdAttr.S : string.Empty,
-            Email = item.TryGetValue("Email", out var emailAttr) ? emailAttr.S : string.Empty,
-            FirstName = item.TryGetValue("FirstName", out var firstNameAttr) ? firstNameAttr.S : string.Empty,
-            LastName = item.TryGetValue("LastName", out var lastNameAttr) ? lastNameAttr.S : string.Empty,
-            IsVerified = item.TryGetValue("IsVerified", out var isVerifiedAttr) && isVerifiedAttr.BOOL == true,
-            SubscriptionTier = item.TryGetValue("SubscriptionTier", out var tierAttr) ? tierAttr.S : "free"
+            UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
+            Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
+            FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
+            LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
+            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL == true,
+            SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
-        if (item.TryGetValue("CreatedAt", out var createdAtAttr) &&
-            DateTime.TryParse(createdAtAttr.S, out var createdAt))
+        // Parse DateTime fields
+        if (item.ContainsKey("CreatedAt") && DateTime.TryParse(item["CreatedAt"].S, out var createdAt))
         {
-            user.CreatedAt = new DateTimeOffset(createdAt).ToUnixTimeSeconds();
+            user.CreatedAt = createdAt;
         }
 
-        if (item.TryGetValue("LastLogin", out var lastLoginAttr) &&
-            DateTime.TryParse(lastLoginAttr.S, out var lastLogin))
+        if (item.ContainsKey("LastLogin") && DateTime.TryParse(item["LastLogin"].S, out var lastLogin))
         {
-            user.LastLogin = new DateTimeOffset(lastLogin).ToUnixTimeSeconds();
+            user.LastLogin = lastLogin;
         }
 
-        if (item.TryGetValue("SubscriptionExpiry", out var subExpiryAttr) &&
-            DateTime.TryParse(subExpiryAttr.S, out var subExpiry))
+        if (item.ContainsKey("SubscriptionExpiry") && DateTime.TryParse(item["SubscriptionExpiry"].S, out var subscriptionExpiry))
         {
-            user.SubscriptionExpiry = new DateTimeOffset(subExpiry).ToUnixTimeSeconds();
+            user.SubscriptionExpiry = subscriptionExpiry;
         }
 
         return user;
     }
-
-
 }

@@ -12,23 +12,23 @@ namespace Common.Models
         [DynamoDBHashKey("UserId")]
         public string UserId { get; set; }
 
-        [DynamoDBProperty("email")]
+        [DynamoDBProperty("Email")]
         public string Email { get; set; }
 
-        [DynamoDBProperty("passwordHash")]
+        [DynamoDBProperty("PasswordHash")]
         public string PasswordHash { get; set; }
 
-        [DynamoDBProperty("firstName")]
+        [DynamoDBProperty("FirstName")]
         public string FirstName { get; set; }
 
-        [DynamoDBProperty("lastName")]
+        [DynamoDBProperty("LastName")]
         public string LastName { get; set; }
 
-        [DynamoDBProperty("createdAt")]
-        public long CreatedAt { get; set; }
+        [DynamoDBProperty("CreatedAt")]
+        public DateTime CreatedAt { get; set; }
 
-        [DynamoDBProperty("lastLogin")]
-        public long? LastLogin { get; set; }
+        [DynamoDBProperty("LastLogin")]
+        public DateTime LastLogin { get; set; }
 
         [DynamoDBProperty("isVerified")]
         public bool IsVerified { get; set; } = false;
@@ -37,7 +37,7 @@ namespace Common.Models
         public string SubscriptionTier { get; set; } = "free";
 
         [DynamoDBProperty("subscriptionExpiry")]
-        public long? SubscriptionExpiry { get; set; }
+        public DateTime SubscriptionExpiry { get; set; }
 
         [DynamoDBProperty("refreshToken")]
         public string RefreshToken { get; set; }
@@ -59,6 +59,7 @@ namespace Common.Models
 
         [DynamoDBProperty("role")]
         public string Role { get; set; } = "basic";
+        public UserProfile Profile { get; set; }
 
     }
 }

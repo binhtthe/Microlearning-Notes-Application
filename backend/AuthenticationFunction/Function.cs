@@ -335,7 +335,7 @@ public class Function
             FirstName = registerRequest.FirstName,
             LastName = registerRequest.LastName,
             PasswordHash = PasswordHelper.HashPassword(registerRequest.Password),
-            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            CreatedAt = DateTimeOffset.UtcNow.UtcDateTime,
             IsVerified = false,
             VerificationCode = verificationCode,
             VerificationExpiry = verificationExpiry
