@@ -1,9 +1,7 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
-using Common.Responses;
+using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
+using System.Text.Json;
 using static Common.Responses.AtomResponses;
 
 namespace AtomManagementFunction.Handlers
@@ -14,64 +12,68 @@ namespace AtomManagementFunction.Handlers
 
         public GetAtomByIdHandler(AtomService atomService)
         {
-            _atomService = atomService;
+            _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
-            
-            if (string.IsNullOrEmpty(atomId))
+            try
             {
+                // Extract atomId from path parameters
+                var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
+                
+                if (string.IsNullOrEmpty(atomId))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "AtomId path parameter is required" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                context.Logger.LogInformation($"Getting atom by ID: {atomId}");
+
+                var response = await _atomService.GetAtomByIdAsync(atomId);
+
+                if (response == null)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 404,
+                        Body = JsonSerializer.Serialize(new { Message = "Atom not found" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom ID is required" }),
+                    StatusCode = 200,
+                    Body = JsonSerializer.Serialize(response),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
-
-            var atom = await _atomService.GetAtomByIdAsync(atomId, userId);
-
-            if (atom == null)
+            catch (Exception ex)
             {
+                context.Logger.LogError($"Error in GetAtomByIdHandler: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom not found" }),
+                    StatusCode = 500,
+                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
-
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<AtomResponse>
-                {
-                    Success = true,
-                    Data = atom,
-                    Message = "Atom retrieved successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
         }
 
-        private string? ExtractAtomIdFromPath(string path)
+        private string ExtractAtomIdFromPath(string path)
         {
             // Extract atomId from path like "/atoms/{atomId}"
-            var segments = path.Split('/');
-            var atomIndex = -1;
-            
-            for (int i = 0; i < segments.Length; i++)
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 2 && segments[0] == "atoms")
             {
-                if (segments[i] == "atoms" && i + 1 < segments.Length)
-                {
-                    atomIndex = i + 1;
-                    break;
-                }
+                return segments[1];
             }
-
-            return atomIndex >= 0 && atomIndex < segments.Length ? segments[atomIndex] : null;
+            return null;
         }
     }
-} 
+}

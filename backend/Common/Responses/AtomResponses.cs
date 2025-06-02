@@ -1,9 +1,17 @@
-using Common.Responses;
+using System;
+using System.Collections.Generic;
+using Common.Models;
 
 namespace Common.Responses;
 
 public class AtomResponses
 {
+    public class GetAllAtomsResponse
+    {
+        public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
+        public int TotalCount { get; set; }
+    }
+
     public class AtomResponse
     {
         public string AtomId { get; set; }
@@ -14,20 +22,29 @@ public class AtomResponses
         public decimal? DifficultyScore { get; set; }
         public int CurrentInterval { get; set; }
         public decimal EaseFactor { get; set; }
-        public int ReviewCount { get; set; } = 0;
+        public int ReviewCount { get; set; }
         public string NextReviewDate { get; set; }
         public string LastReviewDate { get; set; }
-        public List<string> Tags { get; set; }
+        public List<string> Tags { get; set; } = new List<string>();
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }
 
-    public class AtomListResponse
+    public class CreateAtomResponse
     {
-        public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
-        public int TotalCount { get; set; }
-        public int Page { get; set; }
-        public int PageSize { get; set; }
-        public int TotalPages { get; set; }
+        public AtomResponse Atom { get; set; }
+        public string Message { get; set; }
     }
-} 
+
+    public class UpdateAtomResponse
+    {
+        public AtomResponse Atom { get; set; }
+        public string Message { get; set; }
+    }
+
+    public class DeleteAtomResponse
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; }
+    }
+}
