@@ -7,6 +7,7 @@ using static Common.Responses.AtomResponses;
 namespace AtomManagementFunction.Tests;
 
 public class FunctionTests
+    //test
 {
     [Fact]
     public async Task TestGetAllAtomsEndpoint()
