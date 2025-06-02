@@ -19,15 +19,23 @@ namespace AtomManagementFunction.Handlers
         {
             try
             {
+                // Log the full request path for debugging
+                context.Logger.LogInformation($"Full request path: {request.RequestContext.Http.Path}");
+                context.Logger.LogInformation($"Raw path: {request.RawPath}");
+
                 // Extract atomId from path parameters
                 var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
-                
+
+                // Log the extracted atom ID for debugging
+                context.Logger.LogInformation($"Extracted atom ID: '{atomId}'");
+
                 if (string.IsNullOrEmpty(atomId))
                 {
+                    context.Logger.LogWarning($"AtomId extraction failed from path: {request.RequestContext.Http.Path}");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonSerializer.Serialize(new { Message = "AtomId path parameter is required" }),
+                        Body = JsonSerializer.Serialize(new { Message = "AtomId path parameter is required", Path = request.RequestContext.Http.Path }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
                 }
@@ -67,12 +75,27 @@ namespace AtomManagementFunction.Handlers
 
         private string ExtractAtomIdFromPath(string path)
         {
-            // Extract atomId from path like "/atoms/{atomId}"
+            if (string.IsNullOrEmpty(path))
+                return null;
+
+            // Extract atomId from path like "/atoms/{atomId}" or "atoms/{atomId}"
             var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length >= 2 && segments[0] == "atoms")
+
+            // Find the "atoms" segment and get the next one
+            for (int i = 0; i < segments.Length - 1; i++)
             {
-                return segments[1];
+                if (segments[i].Equals("atoms", StringComparison.OrdinalIgnoreCase))
+                {
+                    var atomId = segments[i + 1];
+                    // Validate that the atomId is not empty and not another known endpoint
+                    if (!string.IsNullOrEmpty(atomId) &&
+                        !atomId.Equals("user", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return atomId;
+                    }
+                }
             }
+
             return null;
         }
     }

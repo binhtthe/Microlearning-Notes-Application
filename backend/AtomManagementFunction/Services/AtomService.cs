@@ -46,10 +46,18 @@ namespace AtomManagementFunction.Services
 
         public async Task<AtomResponse> GetAtomByIdAsync(string atomId)
         {
+            // Log the atom ID being queried for debugging
+            Console.WriteLine($"AtomService: Querying for atom ID: '{atomId}'");
+
             var atom = await _atomRepository.GetByIdAsync(atomId);
 
             if (atom == null)
+            {
+                Console.WriteLine($"AtomService: No atom found for ID: '{atomId}'");
                 return null;
+            }
+
+            Console.WriteLine($"AtomService: Found atom with ID: '{atom.AtomId}' for query: '{atomId}'");
 
             return new AtomResponse
             {

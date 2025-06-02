@@ -32,6 +32,9 @@ public class AtomRepository : IAtomRepository
 
     public async Task<Atom> GetByIdAsync(string atomId)
     {
+        // Log the DynamoDB query for debugging
+        Console.WriteLine($"AtomRepository: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
+
         var request = new GetItemRequest
         {
             TableName = _tableName,
@@ -43,10 +46,18 @@ public class AtomRepository : IAtomRepository
 
         var response = await _dynamoDb.GetItemAsync(request);
 
-        if (!response.IsItemSet)
-            return null;
+        Console.WriteLine($"AtomRepository: DynamoDB response - IsItemSet: {response.IsItemSet}");
 
-        return MapFromDynamoDb(response.Item);
+        if (!response.IsItemSet)
+        {
+            Console.WriteLine($"AtomRepository: No item found in DynamoDB for atom ID: '{atomId}'");
+            return null;
+        }
+
+        var atom = MapFromDynamoDb(response.Item);
+        Console.WriteLine($"AtomRepository: Successfully mapped atom with ID: '{atom.AtomId}' from DynamoDB");
+
+        return atom;
     }
 
     public async Task<List<Atom>> GetByUserIdAsync(string userId)

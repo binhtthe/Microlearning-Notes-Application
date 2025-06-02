@@ -52,22 +52,40 @@ public class Function
             var path = request.RequestContext.Http.Path;
 
             context.Logger.LogInformation($"Processing {method} {path}");
+            context.Logger.LogInformation($"Raw path: {request.RawPath}");
+            context.Logger.LogInformation($"Route key: {request.RouteKey}");
 
             // Route based on HTTP method and path
-            return method switch
+            if (method == "GET" && path == "/atoms")
             {
-                "GET" when path == "/atoms" => await _getAllAtomsHandler.HandleAsync(request, context),
-                "GET" when path == "/atoms/user" => await _getAtomsByUserHandler.HandleAsync(request, context),
-                "GET" when path.StartsWith("/atoms/") && !path.EndsWith("/user") => await _getAtomByIdHandler.HandleAsync(request, context),
-                "POST" when path == "/atoms" => await _createAtomHandler.HandleAsync(request, context),
-                "PUT" when path.StartsWith("/atoms/") => await _updateAtomHandler.HandleAsync(request, context),
-                _ => new APIGatewayHttpApiV2ProxyResponse
+                return await _getAllAtomsHandler.HandleAsync(request, context);
+            }
+            else if (method == "GET" && path == "/atoms/user")
+            {
+                return await _getAtomsByUserHandler.HandleAsync(request, context);
+            }
+            else if (method == "GET" && path.StartsWith("/atoms/") && !path.EndsWith("/user"))
+            {
+                context.Logger.LogInformation($"Routing to GetAtomByIdHandler for path: {path}");
+                return await _getAtomByIdHandler.HandleAsync(request, context);
+            }
+            else if (method == "POST" && path == "/atoms")
+            {
+                return await _createAtomHandler.HandleAsync(request, context);
+            }
+            else if (method == "PUT" && path.StartsWith("/atoms/"))
+            {
+                return await _updateAtomHandler.HandleAsync(request, context);
+            }
+            else
+            {
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonSerializer.Serialize(new { Message = "Endpoint not found" }),
+                    Body = JsonSerializer.Serialize(new { Message = "Endpoint not found", Method = method, Path = path }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                }
-            };
+                };
+            }
         }
         catch (Exception ex)
         {
