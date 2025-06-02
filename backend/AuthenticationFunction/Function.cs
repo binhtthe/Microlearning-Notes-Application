@@ -150,7 +150,7 @@ public class Function
                 Email = payload.Email,
                 FirstName = payload.GivenName ?? "",
                 LastName = payload.FamilyName ?? "",
-                Role = "user", // mặc định role
+                Role = "basic", 
             };
         }
 
