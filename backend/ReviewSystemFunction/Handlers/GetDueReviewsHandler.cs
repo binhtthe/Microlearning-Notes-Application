@@ -49,8 +49,8 @@ namespace ReviewSystemFunction.Handlers
                 };
             }
 
-            // Default to 5 atoms per day for optimal learning pace
-            string limitStr = "5";
+            // Default to 15 atoms per day for optimal learning pace
+            string limitStr = "15";
             if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("limit"))
             {
                 limitStr = request.QueryStringParameters["limit"];
@@ -58,11 +58,11 @@ namespace ReviewSystemFunction.Handlers
 
             if (!int.TryParse(limitStr, out var limit) || limit <= 0)
             {
-                limit = 5;
+                limit = 15;
             }
 
-            // Ensure reasonable limit - default to 5 atoms per day, max 20
-            limit = Math.Min(limit, 20);
+            // Ensure reasonable limit - default to 15 atoms per day, max 30
+            limit = Math.Min(limit, 30);
 
             context.Logger.LogInformation($"Getting due atoms for user: {userId}, limit: {limit}");
 
