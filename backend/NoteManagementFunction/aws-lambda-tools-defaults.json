@@ -1,10 +1,20 @@
 {
-    "profile": "",
-    "region": "ap-southeast-1",
-    "configuration": "Release",
-    "function-runtime": "dotnet8",
-    "function-memory-size": 256,
-    "function-timeout": 30,
-    "function-handler": "NoteManagementFunction::NoteManagementFunction.Function::FunctionHandler"
-  }
-  
+  "profile": "default",
+  "region": "ap-southeast-1",
+  "configuration": "Release",
+  "function-runtime": "dotnet8",
+  "function-memory-size": 256,
+  "function-timeout": 30,
+  "function-handler": "NoteManagementFunction::NoteManagementFunction.Function::FunctionHandler",
+  "framework": "net8.0",
+  "function-name": "NoteManagementFunction",
+  "function-description": "",
+  "package-type": "Zip",
+  "function-role": "arn:aws:iam::078944522241:role/IamServiceAdm",
+  "function-architecture": "x86_64",
+  "function-subnets": "",
+  "function-security-groups": "",
+  "tracing-mode": "PassThrough",
+  "environment-variables": "",
+  "image-tag": ""
+}
