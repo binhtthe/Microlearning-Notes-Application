@@ -4,9 +4,9 @@ namespace Common.Requests
 {
     public class ChangePasswordRequest
     {
-        [JsonPropertyName("oldpassword")]
+        [JsonPropertyName("Oldpassword")]
         public string OldPassword { get; set; }
-        [JsonPropertyName("newpassword")]
+        [JsonPropertyName("Newpassword")]
         public string NewPassword { get; set; }
     }
 }

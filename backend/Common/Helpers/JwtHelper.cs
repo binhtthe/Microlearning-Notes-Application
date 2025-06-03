@@ -38,11 +38,12 @@ public static class JwtHelper
         {
             Subject = new ClaimsIdentity(new[]
             {
-            new Claim("sub", userId),
-            new Claim("email", email),
-            new Claim("role", role),
-             new Claim("firstName", firstName),
-            new Claim("lastName", lastName)
+            new Claim("sub", userId ?? ""),
+            new Claim("Email", email ?? ""),
+             new Claim("FirstName", firstName ?? ""),
+            new Claim("LastName", lastName ?? ""),
+            new Claim("Role", role ?? "Basic"),
+         
         }),
             Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
             SigningCredentials = new SigningCredentials(

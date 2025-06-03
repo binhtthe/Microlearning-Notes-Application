@@ -4,11 +4,11 @@ namespace Common.Requests
 {
     public class ConfirmResetPasswordRequest
     {
-        [JsonPropertyName("email")]
+        [JsonPropertyName("Email")]
         public string Email { get; set; }
-        [JsonPropertyName("code")]
+        [JsonPropertyName("Code")]
         public string Code { get; set; }
-        [JsonPropertyName("newpassword")]
+        [JsonPropertyName("Newpassword")]
         public string NewPassword { get; set; }
     }
 }

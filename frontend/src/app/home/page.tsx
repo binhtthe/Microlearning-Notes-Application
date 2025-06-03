@@ -27,26 +27,36 @@ import {
 export default function Dashboard() {
 
   interface JwtPayload {
-  email: string
-  firstName?: string
-  lastName?: string
+  Email: string
+  FirstName?: string
+  LastName?: string
 }
 
 const [userName, setUserName] = useState('')
 const [userEmail, setUserEmail] = useState('')
 
 useEffect(() => {
- try {
-  const token = localStorage.getItem("token")
-   console.log("Token in localStorage:", token)
-  if (token) {
-    const decoded = jwtDecode<JwtPayload>(token)
-    setUserEmail(decoded.email)
-    setUserName(`${decoded.firstName ?? ''} ${decoded.lastName ?? ''}`.trim())
-  }
-} catch (error) {
-  console.error("Failed to decode token:", error)
-}
+    try {
+      const token = localStorage.getItem("token")
+      console.log("Token in localStorage:", token)
+
+      if (token) {
+        const decoded = jwtDecode<JwtPayload>(token)
+        console.log("Decoded token:", decoded)
+
+        const email = decoded.Email
+        const firstName = decoded.FirstName ?? ""
+        const lastName = decoded.LastName ?? ""
+        const fullName = `${firstName} ${lastName}`.trim()
+
+        setUserEmail(email)
+        setUserName(fullName)
+
+        console.log("Set userName:", firstName)
+      }
+    } catch (error) {
+      console.error("Failed to decode token:", error)
+    }
 
 }, [])
 

@@ -4,7 +4,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google'
 
 export default function GoogleProviderWrapper({ children }: { children: React.ReactNode }) {
   return (
-    <GoogleOAuthProvider clientId="302233547078-85ie9q3vj3ldvs17a3dqmacccvhhp9un.apps.googleusercontent.com">
+    <GoogleOAuthProvider clientId="916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com">
       {children}
     </GoogleOAuthProvider>
   )

@@ -10,8 +10,8 @@ import { CredentialResponse } from '@react-oauth/google'
 
 export default function LoginPage() {
   const router = useRouter()
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
+  const [Email, setEmail] = useState("")
+  const [Password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -24,16 +24,19 @@ export default function LoginPage() {
 
     try {
       const res = await axios.post(`${API_URL}/auth/login`, {
-        email,
-        password,
+        Email,
+        Password,
       }, {
         headers: {
           "Content-Type": "application/json"
         }
       })
 
-      const rawData = res.data
-      const data = typeof rawData.body === "string" ? JSON.parse(rawData.body) : rawData.body
+      // const rawData = res.data
+      // const data = typeof rawData.body === "string" ? JSON.parse(rawData.body) : rawData.body
+      const data = res.data; // ✅ Đây mới là object chứa token, role, v.v.
+      console.log("Login response:", data);
+      console.log("Login response:", res.data); 
 
       localStorage.setItem("userRole", data.role)
       localStorage.setItem("token", data.token)
@@ -53,24 +56,26 @@ export default function LoginPage() {
   }
 
 const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
-    try {
-      const res = await axios.post(`${API_URL}/auth/google-login`, {
-        credential: credentialResponse.credential,
-      })
+  try {
+    const res = await axios.post(`${API_URL}/auth/google-login`, {
+      credential: credentialResponse.credential,
+    });
 
-      const rawData = res.data
-      const data = typeof rawData.body === "string" ? JSON.parse(rawData.body) : rawData.body
+    console.log("Google login response:", res.data);
 
-      localStorage.setItem("userRole", data.role)
-      localStorage.setItem("token", data.token)
-      localStorage.setItem("refreshToken", data.refreshToken)
+    const data = res.data;
 
-      router.push(data.role === "vip" ? "/premium" : "/home")
-    } catch (error) {
-      console.error("Google login failed", error)
-      setError("Google login failed.")
-    }
+    localStorage.setItem("userRole", data.role);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("refreshToken", data.refreshToken);
+
+    router.push(data.role === "vip" ? "/premium" : "/home"); 
+  } catch (error) {
+    console.error("Google login failed", error);
+    setError("Google login failed.");
   }
+};
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100">
@@ -84,7 +89,7 @@ const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
             <input
               type="email"
               placeholder="Enter your email"
-              value={email}
+              value={Email}
               onChange={(e) => setEmail(e.target.value)}
               className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               required
@@ -96,7 +101,7 @@ const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
-              value={password}
+              value={Password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               required
@@ -142,9 +147,9 @@ const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
 
         <div className="mt-4 flex justify-center">
           <GoogleLogin
-            onSuccess={handleGoogleSuccess}
-            onError={() => setError("Google login failed.")}
-          />
+          onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
+          onError={() => setError("Google login failed.")}
+/>
         </div>
       </div>
     </div>

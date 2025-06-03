@@ -13,14 +13,18 @@ namespace Common.Models
         public string UserId { get; set; }
 
         [DynamoDBProperty("Email")]
+        [DynamoDBProperty("Email")]
         public string Email { get; set; }
 
+        [DynamoDBProperty("PasswordHash")]
         [DynamoDBProperty("PasswordHash")]
         public string PasswordHash { get; set; }
 
         [DynamoDBProperty("FirstName")]
+        [DynamoDBProperty("FirstName")]
         public string FirstName { get; set; }
 
+        [DynamoDBProperty("LastName")]
         [DynamoDBProperty("LastName")]
         public string LastName { get; set; }
 
@@ -30,31 +34,31 @@ namespace Common.Models
         [DynamoDBProperty("LastLogin")]
         public DateTime LastLogin { get; set; }
 
-        [DynamoDBProperty("isVerified")]
+        [DynamoDBProperty("IsVerified")]
         public bool IsVerified { get; set; } = false;
 
-        [DynamoDBProperty("subscriptionTier")]
+        [DynamoDBProperty("SubscriptionTier")]
         public string SubscriptionTier { get; set; } = "free";
 
         [DynamoDBProperty("subscriptionExpiry")]
         public DateTime SubscriptionExpiry { get; set; }
 
-        [DynamoDBProperty("refreshToken")]
+        [DynamoDBProperty("RefreshToken")]
         public string RefreshToken { get; set; }
 
-        [DynamoDBProperty("refreshTokenExpiry")]
+        [DynamoDBProperty("RefreshTokenExpiry")]
         public long RefreshTokenExpiry { get; set; }
 
-        [DynamoDBProperty("verificationCode")]
+        [DynamoDBProperty("VerificationCode")]
         public string VerificationCode { get; set; }
 
-        [DynamoDBProperty("verificationExpiry")]
+        [DynamoDBProperty("VerificationExpiry")]
         public long? VerificationExpiry { get; set; }
 
-        [DynamoDBProperty("resetCode")]
+        [DynamoDBProperty("ResetCode")]
         public string? ResetCode { get; set; }
 
-        [DynamoDBProperty("resetCodeExpiry")]
+        [DynamoDBProperty("ResetCodeExpiry")]
         public long? ResetCodeExpiry { get; set; }
 
         [DynamoDBProperty("role")]
