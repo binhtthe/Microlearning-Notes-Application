@@ -64,9 +64,17 @@ public class UserProfileRepository : IUserProfileRepository
     {
         userProfile.UpdatedAt = DateTime.UtcNow;
         
-        var updateExpression = "SET Avatar = :avatar, Timezone = :timezone, " + 
-                               "Language = :language, Bio = :bio, UpdatedAt = :updatedAt";
+        var updateExpression = "SET #avatar = :avatar, #timezone = :timezone, " + 
+                               "#language = :language, #bio = :bio, UpdatedAt = :updatedAt";
                               
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#avatar"] = "Avatar",
+            ["#timezone"] = "Timezone",
+            ["#language"] = "Language",
+            ["#bio"] = "Bio"
+        };
+
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
             [":avatar"] = new AttributeValue { S = userProfile.Avatar ?? string.Empty },
@@ -84,6 +92,7 @@ public class UserProfileRepository : IUserProfileRepository
                 ["UserId"] = new AttributeValue { S = userProfile.UserId }
             },
             UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
             ExpressionAttributeValues = expressionAttributeValues,
             ReturnValues = ReturnValue.ALL_NEW
         };
