@@ -58,7 +58,7 @@ namespace UserProfileFunction.Handlers
                     return NotFound($"User with ID {userId} not found");
                 }
 
-                Console.WriteLine($"[DEBUG] Request data: Email={updateRequest.User?.Email}, FirstName={updateRequest.User?.FirstName}, LastName={updateRequest.User?.LastName}, IsVerified={updateRequest.User?.IsVerified}");
+                //Console.WriteLine($"[DEBUG] Request data: Email={updateRequest.User?.Email}, FirstName={updateRequest.User?.FirstName}, LastName={updateRequest.User?.LastName}, IsVerified={updateRequest.User?.IsVerified}");
 
                 // Ensure Profile object exists
                 if (existingUser.Profile == null)
@@ -120,7 +120,7 @@ namespace UserProfileFunction.Handlers
                     existingUser.Profile = updatedProfile; // Ensure we use the updated profile
                 }
 
-                Console.WriteLine($"[DEBUG] Existing user before update: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
+                //Console.WriteLine($"[DEBUG] Existing user before update: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
 
                 // Update user in database
                 var result = await _userService.UpdateAsync(existingUser, userId);
@@ -154,7 +154,7 @@ namespace UserProfileFunction.Handlers
                     Bio = result.Profile?.Bio ?? string.Empty
                 };
 
-                Console.WriteLine($"[DEBUG] Response data: UserId={response.UserId}, Email={response.Email}, FirstName={response.FirstName}, LastName={response.LastName}, IsVerified={response.IsVerified}, SubscriptionTier={response.SubscriptionTier}");
+                //Console.WriteLine($"[DEBUG] Response data: UserId={response.UserId}, Email={response.Email}, FirstName={response.FirstName}, LastName={response.LastName}, IsVerified={response.IsVerified}, SubscriptionTier={response.SubscriptionTier}");
 
                 return Ok(new ApiResponse<UserResponse>
                 {
@@ -165,16 +165,13 @@ namespace UserProfileFunction.Handlers
             }
             catch (JsonException ex)
             {
-                Console.WriteLine($"[ERROR] Exception: {ex.Message}");
-                Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
+               
                 return BadRequest($"Invalid JSON format: {ex.Message}");
             }
             catch (Exception ex)
             {
            
                 //test
-                Console.WriteLine($"[ERROR] Exception: {ex.Message}");
-                Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,

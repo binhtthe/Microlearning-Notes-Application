@@ -90,7 +90,7 @@ namespace UserProfileFunction.Services
                 return null;
             }
 
-            Console.WriteLine($"[DEBUG] Existing user data: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
+            //Console.WriteLine($"[DEBUG] Existing user data: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
 
             // Ensure the userId matches
             updatedUser.UserId = userId;
@@ -106,7 +106,7 @@ namespace UserProfileFunction.Services
             if (updatedUser.SubscriptionExpiry == default) updatedUser.SubscriptionExpiry = existingUser.SubscriptionExpiry;
             if (string.IsNullOrEmpty(updatedUser.SubscriptionTier)) updatedUser.SubscriptionTier = existingUser.SubscriptionTier;
 
-            Console.WriteLine($"[DEBUG] Updated user data: Email={updatedUser.Email}, FirstName={updatedUser.FirstName}, LastName={updatedUser.LastName}, IsVerified={updatedUser.IsVerified}");
+           // Console.WriteLine($"[DEBUG] Updated user data: Email={updatedUser.Email}, FirstName={updatedUser.FirstName}, LastName={updatedUser.LastName}, IsVerified={updatedUser.IsVerified}");
 
             // Update user
             var result = await _userRepository.UpdateAsync(updatedUser);
@@ -114,7 +114,7 @@ namespace UserProfileFunction.Services
             // Ensure profile data is included in result
             result.Profile = updatedUser.Profile;
 
-            Console.WriteLine($"[DEBUG] Result user data: Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}");
+            //Console.WriteLine($"[DEBUG] Result user data: Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}");
 
             return result;
         }

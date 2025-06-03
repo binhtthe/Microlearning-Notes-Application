@@ -80,8 +80,8 @@ public class UserRepository : IUserRepository
 
     public async Task<User> UpdateAsync(User user)
     {
-        Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
-        Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
+        //Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
+        //Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
 
         // Get existing user first to preserve values
         var existingUser = await GetByIdAsync(user.UserId);
@@ -124,9 +124,9 @@ public class UserRepository : IUserRepository
             [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
-        Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
-        Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
-        Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
+        //Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
+        //Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
+        //Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
 
         var request = new UpdateItemRequest
         {
@@ -143,10 +143,10 @@ public class UserRepository : IUserRepository
 
         var response = await _dynamoDb.UpdateItemAsync(request);
         
-        Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
+        //Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
         
         var result = MapFromDynamoDb(response.Attributes);
-        Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}, SubscriptionTier={result.SubscriptionTier}");
+        //Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}, SubscriptionTier={result.SubscriptionTier}");
         
         return result;
     }

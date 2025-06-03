@@ -84,10 +84,10 @@ public class UserProfileRepository : IUserProfileRepository
             [":updatedAt"] = new AttributeValue { S = userProfile.UpdatedAt.ToString("o") }
         };
 
-        Console.WriteLine($"[DEBUG] Updating profile for user {userProfile.UserId}");
-        Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
-        Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
-        Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
+        //Console.WriteLine($"[DEBUG] Updating profile for user {userProfile.UserId}");
+        //Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
+        //Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
+        //Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
 
         var request = new UpdateItemRequest
         {
@@ -104,10 +104,10 @@ public class UserProfileRepository : IUserProfileRepository
 
         var response = await _dynamoDb.UpdateItemAsync(request);
         
-        Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
+        //Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
         
         var result = MapFromDynamoDb(response.Attributes);
-        Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Avatar={result.Avatar}, Timezone={result.Timezone}, Language={result.Language}, Bio={result.Bio}");
+        //Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Avatar={result.Avatar}, Timezone={result.Timezone}, Language={result.Language}, Bio={result.Bio}");
         
         return result;
     }
