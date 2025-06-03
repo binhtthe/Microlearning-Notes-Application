@@ -64,18 +64,18 @@ namespace UserProfileFunction.Handlers
             var userIds = pagedUsers.Select(u => u.UserId).ToList();
             var userProfiles = new Dictionary<string, UserProfile>();
 
-            foreach (var userId in userIds)
-            {
-                var profile = await _userProfileService.GetByUserIdAsync(userId);
-                userProfiles[userId] = profile ?? new UserProfile
-                {
-                    UserId = userId,
-                    Avatar = string.Empty,
-                    Timezone = "UTC",
-                    Language = "en-US",
-                    Bio = string.Empty
-                };
-            }
+            //foreach (var userId in userIds)
+            //{
+            //    var profile = await _userProfileService.GetByUserIdAsync(userId);
+            //    userProfiles[userId] = profile ?? new UserProfile
+            //    {
+            //        UserId = userId,
+            //        Avatar = string.Empty,
+            //        Timezone = "UTC",
+            //        Language = "en-US",
+            //        Bio = string.Empty
+            //    };
+            //}
 
             // Map to response
             var response = new UserListResponse
