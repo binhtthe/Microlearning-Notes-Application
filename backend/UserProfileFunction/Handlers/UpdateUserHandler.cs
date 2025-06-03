@@ -98,11 +98,18 @@ namespace UserProfileFunction.Handlers
                         existingUser.Profile.Bio = updateRequest.Profile.Bio;
 
                     // Update profile in database
-                    await _userProfileService.UpdateAsync(existingUser.Profile, userId);
+                    var updatedProfile = await _userProfileService.UpdateAsync(existingUser.Profile, userId);
+                    existingUser.Profile = updatedProfile; // Ensure we use the updated profile
                 }
 
-                // Update user in database (this will also update the profile)
+                // Update user in database
                 var result = await _userService.UpdateAsync(existingUser, userId);
+
+                // Ensure we have the latest profile data
+                if (result.Profile == null)
+                {
+                    result.Profile = await _userProfileService.GetByUserIdAsync(userId);
+                }
 
                 // Map to response
                 var response = new UserResponse

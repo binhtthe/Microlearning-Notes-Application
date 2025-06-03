@@ -96,34 +96,17 @@ namespace UserProfileFunction.Services
             // Preserve immutable fields
             updatedUser.CreatedAt = existingUser.CreatedAt;
 
+            // Preserve profile data if not explicitly updated
+            if (updatedUser.Profile == null)
+            {
+                updatedUser.Profile = existingUser.Profile;
+            }
+
             // Update user
             var result = await _userRepository.UpdateAsync(updatedUser);
 
-            // Update profile if provided
-            if (updatedUser.Profile != null)
-            {
-                updatedUser.Profile.UserId = userId;
-                updatedUser.Profile.UpdatedAt = DateTime.UtcNow;
-
-                // Get existing profile
-                var existingProfile = await _userProfileRepository.GetByUserIdAsync(userId);
-
-                if (existingProfile == null)
-                {
-                    // Create new profile if it doesn't exist
-                    result.Profile = await _userProfileRepository.CreateAsync(updatedUser.Profile);
-                }
-                else
-                {
-                    // Update existing profile
-                    result.Profile = await _userProfileRepository.UpdateAsync(updatedUser.Profile);
-                }
-            }
-            else
-            {
-                // Load existing profile if available
-                result.Profile = await _userProfileRepository.GetByUserIdAsync(userId);
-            }
+            // Ensure profile data is included in result
+            result.Profile = updatedUser.Profile;
 
             return result;
         }
