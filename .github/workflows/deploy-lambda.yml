@@ -2,11 +2,12 @@ name: Deploy .NET Lambda Functions
 
 on:
   push:
-    branches: [main, master, ngocanh, quanganh, binh, thehuy, hungnnhe161718]
+    branches:
+      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718]
     paths:
-      - 'backend/**/*.cs'
-      - 'backend/**/*.csproj'
-      - 'backend/**/aws-lambda-tools-defaults.json'
+      - "backend/**/*.cs"
+      - "backend/**/*.csproj"
+      - "backend/**/aws-lambda-tools-defaults.json"
 
 jobs:
   deploy:
@@ -21,7 +22,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v3
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
 
       - name: Install Amazon.Lambda.Tools
         run: dotnet tool install -g Amazon.Lambda.Tools
@@ -50,7 +51,7 @@ jobs:
           pwd
           echo "Current directory contents:"
           ls -la
-          
+
           # Get changed files from the previous step
           CHANGED_FILES="${{ steps.changed-lambda-projects.outputs.all_changed_files }}"
 
@@ -60,7 +61,7 @@ jobs:
           fi
 
           echo "Changed files to process: $CHANGED_FILES"
-          
+
           # Extract unique Lambda function project directories
           LAMBDA_DIRS=()
           for file_path in $CHANGED_FILES; do
@@ -72,7 +73,7 @@ jobs:
               echo "Found Lambda project directory: $lambda_dir"
             fi
           done
-          
+
           # Process each Lambda function project
           for lambda_dir in "${LAMBDA_DIRS[@]}"; do
             echo "Processing Lambda project: $lambda_dir"
@@ -90,5 +91,5 @@ jobs:
             
             echo "Successfully deployed $function_name"
           done
-          
-          echo "Deployment process finished for changed Lambda projects." 
+
+          echo "Deployment process finished for changed Lambda projects."
