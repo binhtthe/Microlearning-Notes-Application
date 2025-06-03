@@ -22,7 +22,7 @@ namespace Common.Responses
         public string Timezone { get; set; }
         public string Language { get; set; }
         public string Bio { get; set; }
-        
+        public DateTime UpdatedAt { get; set; }
         public string FullName => $"{FirstName} {LastName}";
         
         // UserProfile information

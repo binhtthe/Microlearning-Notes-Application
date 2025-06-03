@@ -124,22 +124,29 @@ namespace UserProfileFunction.Handlers
                 LastLogin = user.LastLogin,
                 IsVerified = user.IsVerified,
                 SubscriptionTier = user.SubscriptionTier,
-                SubscriptionExpiry = user.SubscriptionExpiry
+                SubscriptionExpiry = user.SubscriptionExpiry,
+
+                Avatar = user.Profile.Avatar,
+                Timezone = user.Profile.Timezone,
+                Language = user.Profile.Language,
+                Bio = user.Profile.Bio,
+                UpdatedAt = user.Profile.UpdatedAt
+
             };
 
             // Add profile if exists
-            if (user.Profile != null)
-            {
-                response.Profile = new UserProfileResponse
-                {
-                    UserId = user.Profile.UserId,
-                    Avatar = user.Profile.Avatar,
-                    Timezone = user.Profile.Timezone,
-                    Language = user.Profile.Language,
-                    Bio = user.Profile.Bio,
-                    UpdatedAt = user.Profile.UpdatedAt
-                };
-            }
+            //if (user.Profile != null)
+            //{
+            //    response.Profile = new UserProfileResponse
+            //    {
+            //        UserId = user.Profile.UserId,
+            //        Avatar = user.Profile.Avatar,
+            //        Timezone = user.Profile.Timezone,
+            //        Language = user.Profile.Language,
+            //        Bio = user.Profile.Bio,
+            //        UpdatedAt = user.Profile.UpdatedAt
+            //    };
+            //}
 
             return response;
         }
