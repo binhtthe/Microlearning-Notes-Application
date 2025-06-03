@@ -162,7 +162,7 @@ public class UserRepository : IUserRepository
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
-            IsVerified = item.ContainsKey("IsVerified") ? item["IsVerified"].BOOL : false,
+            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL.HasValue ? item["IsVerified"].BOOL.Value : false,
             SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
