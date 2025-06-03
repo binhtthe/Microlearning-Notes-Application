@@ -12,53 +12,53 @@ namespace Common.Models
         [DynamoDBHashKey("UserId")]
         public string UserId { get; set; }
 
-        [DynamoDBProperty("email")]
+        [DynamoDBProperty("Email")]
         public string Email { get; set; }
 
-        [DynamoDBProperty("passwordHash")]
+        [DynamoDBProperty("PasswordHash")]
         public string PasswordHash { get; set; }
 
-        [DynamoDBProperty("firstName")]
+        [DynamoDBProperty("FirstName")]
         public string FirstName { get; set; }
 
-        [DynamoDBProperty("lastName")]
+        [DynamoDBProperty("LastName")]
         public string LastName { get; set; }
 
-        [DynamoDBProperty("createdAt")]
+        [DynamoDBProperty("CreatedAt")]
         public long CreatedAt { get; set; }
 
-        [DynamoDBProperty("lastLogin")]
+        [DynamoDBProperty("LastLogin")]
         public long? LastLogin { get; set; }
 
-        [DynamoDBProperty("isVerified")]
+        [DynamoDBProperty("IsVerified")]
         public bool IsVerified { get; set; } = false;
 
-        [DynamoDBProperty("subscriptionTier")]
+        [DynamoDBProperty("SubscriptionTier")]
         public string SubscriptionTier { get; set; } = "free";
 
-        [DynamoDBProperty("subscriptionExpiry")]
+        [DynamoDBProperty("SubscriptionExpiry")]
         public long? SubscriptionExpiry { get; set; }
 
-        [DynamoDBProperty("refreshToken")]
+        [DynamoDBProperty("RefreshToken")]
         public string RefreshToken { get; set; }
 
-        [DynamoDBProperty("refreshTokenExpiry")]
+        [DynamoDBProperty("RefreshTokenExpiry")]
         public long RefreshTokenExpiry { get; set; }
 
-        [DynamoDBProperty("verificationCode")]
+        [DynamoDBProperty("VerificationCode")]
         public string VerificationCode { get; set; }
 
-        [DynamoDBProperty("verificationExpiry")]
+        [DynamoDBProperty("VerificationExpiry")]
         public long? VerificationExpiry { get; set; }
 
-        [DynamoDBProperty("resetCode")]
+        [DynamoDBProperty("ResetCode")]
         public string? ResetCode { get; set; }
 
-        [DynamoDBProperty("resetCodeExpiry")]
+        [DynamoDBProperty("ResetCodeExpiry")]
         public long? ResetCodeExpiry { get; set; }
 
-        [DynamoDBProperty("role")]
-        public string Role { get; set; } = "basic";
+        [DynamoDBProperty("Role")]
+        public string Role { get; set; } = "Basic";
 
     }
 }

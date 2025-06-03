@@ -9,16 +9,16 @@ namespace Common.Requests
 {
     public class RegisterRequest
     {
-        [JsonPropertyName("email")]
+        [JsonPropertyName("Email")]
         public string Email { get; set; }
 
-        [JsonPropertyName("password")]
+        [JsonPropertyName("Password")]
         public string Password { get; set; }
 
-        [JsonPropertyName("firstName")]
+        [JsonPropertyName("FirstName")]
         public string FirstName { get; set; }
 
-        [JsonPropertyName("lastName")]
+        [JsonPropertyName("LastName")]
         public string LastName { get; set; }
     }
 }

@@ -4,9 +4,9 @@ namespace Common.Requests;
 
 public class AuthRequests
 {
-    [JsonPropertyName("email")]
+    [JsonPropertyName("Email")]
     public string Email { get; set; }
 
-    [JsonPropertyName("password")]
+    [JsonPropertyName("Password")]
     public string Password { get; set; }
 }

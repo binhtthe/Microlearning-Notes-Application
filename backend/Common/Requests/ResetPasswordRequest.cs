@@ -4,7 +4,7 @@ namespace Common.Requests
 {
     public class ResetPasswordRequest
     {
-        [JsonPropertyName("email")]
+        [JsonPropertyName("Email")]
         public string Email { get; set; }
     }
 }
