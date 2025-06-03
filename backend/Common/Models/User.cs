@@ -13,19 +13,19 @@ namespace Common.Models
         public string UserId { get; set; }
 
         [DynamoDBProperty("Email")]
-        [DynamoDBProperty("Email")]
+        
         public string Email { get; set; }
 
         [DynamoDBProperty("PasswordHash")]
-        [DynamoDBProperty("PasswordHash")]
+       
         public string PasswordHash { get; set; }
 
         [DynamoDBProperty("FirstName")]
-        [DynamoDBProperty("FirstName")]
+        
         public string FirstName { get; set; }
 
         [DynamoDBProperty("LastName")]
-        [DynamoDBProperty("LastName")]
+       
         public string LastName { get; set; }
 
         [DynamoDBProperty("CreatedAt")]

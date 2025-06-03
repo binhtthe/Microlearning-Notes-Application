@@ -43,7 +43,7 @@ namespace AuthenticationFunction.Handlers
                 FirstName = registerRequest.FirstName,
                 LastName = registerRequest.LastName,
                 PasswordHash = PasswordHelper.HashPassword(registerRequest.Password),
-                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                CreatedAt = DateTime.UtcNow,
                 IsVerified = false,
                 VerificationCode = verificationCode,
                 VerificationExpiry = verificationExpiry
