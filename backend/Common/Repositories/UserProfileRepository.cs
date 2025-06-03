@@ -64,9 +64,17 @@ public class UserProfileRepository : IUserProfileRepository
     {
         userProfile.UpdatedAt = DateTime.UtcNow;
         
-        var updateExpression = "SET Avatar = :avatar, Timezone = :timezone, " + 
-                               "Language = :language, Bio = :bio, UpdatedAt = :updatedAt";
+        var updateExpression = "SET #avatar = :avatar, #timezone = :timezone, " + 
+                               "#language = :language, #bio = :bio, UpdatedAt = :updatedAt";
                               
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#avatar"] = "Avatar",
+            ["#timezone"] = "Timezone",
+            ["#language"] = "Language",
+            ["#bio"] = "Bio"
+        };
+
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
             [":avatar"] = new AttributeValue { S = userProfile.Avatar ?? string.Empty },
@@ -76,6 +84,11 @@ public class UserProfileRepository : IUserProfileRepository
             [":updatedAt"] = new AttributeValue { S = userProfile.UpdatedAt.ToString("o") }
         };
 
+        //Console.WriteLine($"[DEBUG] Updating profile for user {userProfile.UserId}");
+        //Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
+        //Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
+        //Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
+
         var request = new UpdateItemRequest
         {
             TableName = _tableName,
@@ -84,12 +97,19 @@ public class UserProfileRepository : IUserProfileRepository
                 ["UserId"] = new AttributeValue { S = userProfile.UserId }
             },
             UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
             ExpressionAttributeValues = expressionAttributeValues,
             ReturnValues = ReturnValue.ALL_NEW
         };
 
         var response = await _dynamoDb.UpdateItemAsync(request);
-        return MapFromDynamoDb(response.Attributes);
+        
+        //Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
+        
+        var result = MapFromDynamoDb(response.Attributes);
+        //Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Avatar={result.Avatar}, Timezone={result.Timezone}, Language={result.Language}, Bio={result.Bio}");
+        
+        return result;
     }
 
     public async Task<bool> DeleteAsync(string userId)
@@ -109,6 +129,9 @@ public class UserProfileRepository : IUserProfileRepository
 
     private UserProfile MapFromDynamoDb(Dictionary<string, AttributeValue> item)
     {
+        if (item == null || !item.Any())
+            return null;
+
         var userProfile = new UserProfile
         {
             UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
@@ -122,6 +145,10 @@ public class UserProfileRepository : IUserProfileRepository
         if (item.ContainsKey("UpdatedAt") && DateTime.TryParse(item["UpdatedAt"].S, out var updatedAt))
         {
             userProfile.UpdatedAt = updatedAt;
+        }
+        else
+        {
+            userProfile.UpdatedAt = DateTime.UtcNow;
         }
 
         return userProfile;

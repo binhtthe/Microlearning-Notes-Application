@@ -61,7 +61,7 @@ namespace UserProfileFunction.Handlers
                 IsVerified = user.IsVerified,
                 SubscriptionTier = user.SubscriptionTier,
                 SubscriptionExpiry = user.SubscriptionExpiry,
-
+                //
                 // User profile data
                 Avatar = userProfile.Avatar,
                 Timezone = userProfile.Timezone,
@@ -69,19 +69,6 @@ namespace UserProfileFunction.Handlers
                 Bio = userProfile.Bio
             };
 
-            // Add profile if exists
-            if (user.Profile != null)
-            {
-                response.Profile = new UserProfileResponse
-                {
-                    UserId = user.Profile.UserId,
-                    Avatar = user.Profile.Avatar,
-                    Timezone = user.Profile.Timezone,
-                    Language = user.Profile.Language,
-                    Bio = user.Profile.Bio,
-                    UpdatedAt = user.Profile.UpdatedAt
-                };
-            }
 
             return Ok(new ApiResponse<UserResponse>
             {

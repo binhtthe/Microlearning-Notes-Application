@@ -8,19 +8,19 @@ namespace Common.Requests
         [Required]
         [EmailAddress]
         public string Email { get; set; }
-        
+
         [Required]
         [StringLength(50, MinimumLength = 1)]
         public string FirstName { get; set; }
-        
+
         [Required]
         [StringLength(50, MinimumLength = 1)]
         public string LastName { get; set; }
-        
+
         public bool IsVerified { get; set; } = false;
-        
+
         public string SubscriptionTier { get; set; } = "free";
-        
+
         public DateTime? SubscriptionExpiry { get; set; }
         
         // UserProfile data
@@ -31,19 +31,19 @@ namespace Common.Requests
     {
         [EmailAddress]
         public string Email { get; set; }
-        
+
         [StringLength(50, MinimumLength = 1)]
         public string FirstName { get; set; }
-        
+
         [StringLength(50, MinimumLength = 1)]
         public string LastName { get; set; }
-        
+
         public bool? IsVerified { get; set; }
-        
+
         public string SubscriptionTier { get; set; }
-        
+
         public DateTime? SubscriptionExpiry { get; set; }
-        
+
         public DateTime? LastLogin { get; set; }
         
         // UserProfile data
@@ -66,9 +66,12 @@ namespace Common.Requests
     {
         public string Avatar { get; set; }
 
+
         public string Timezone { get; set; }
 
+
         public string Language { get; set; }
+
 
         [StringLength(500)]
         public string Bio { get; set; }
@@ -77,6 +80,8 @@ namespace Common.Requests
     public class GetUsersRequest
         //test
         //test
+    //test
+    //test
     {
         public bool IncludeUnverified { get; set; } = true;
         public string SubscriptionTier { get; set; } = null;
@@ -85,4 +90,4 @@ namespace Common.Requests
         public string SortBy { get; set; } = "CreatedAt";
         public string SortOrder { get; set; } = "desc";
     }
-} 
+}

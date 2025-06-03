@@ -64,18 +64,18 @@ namespace UserProfileFunction.Handlers
             var userIds = pagedUsers.Select(u => u.UserId).ToList();
             var userProfiles = new Dictionary<string, UserProfile>();
 
-            foreach (var userId in userIds)
-            {
-                var profile = await _userProfileService.GetByUserIdAsync(userId);
-                userProfiles[userId] = profile ?? new UserProfile
-                {
-                    UserId = userId,
-                    Avatar = string.Empty,
-                    Timezone = "UTC",
-                    Language = "en-US",
-                    Bio = string.Empty
-                };
-            }
+            //foreach (var userId in userIds)
+            //{
+            //    var profile = await _userProfileService.GetByUserIdAsync(userId);
+            //    userProfiles[userId] = profile ?? new UserProfile
+            //    {
+            //        UserId = userId,
+            //        Avatar = string.Empty,
+            //        Timezone = "UTC",
+            //        Language = "en-US",
+            //        Bio = string.Empty
+            //    };
+            //}
 
             // Map to response
             var response = new UserListResponse
@@ -110,38 +110,6 @@ namespace UserProfileFunction.Handlers
                 Success = true,
                 Data = response
             });
-        }
-
-        private UserResponse MapToResponse(User user)
-        {
-            var response = new UserResponse
-            {
-                UserId = user.UserId,
-                Email = user.Email,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                CreatedAt = user.CreatedAt,
-                LastLogin = user.LastLogin,
-                IsVerified = user.IsVerified,
-                SubscriptionTier = user.SubscriptionTier,
-                SubscriptionExpiry = user.SubscriptionExpiry
-            };
-
-            // Add profile if exists
-            if (user.Profile != null)
-            {
-                response.Profile = new UserProfileResponse
-                {
-                    UserId = user.Profile.UserId,
-                    Avatar = user.Profile.Avatar,
-                    Timezone = user.Profile.Timezone,
-                    Language = user.Profile.Language,
-                    Bio = user.Profile.Bio,
-                    UpdatedAt = user.Profile.UpdatedAt
-                };
-            }
-
-            return response;
         }
 
         private IEnumerable<User> ApplySorting(IEnumerable<User> users, string sortBy, string sortOrder)

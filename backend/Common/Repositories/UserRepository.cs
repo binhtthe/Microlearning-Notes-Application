@@ -80,9 +80,38 @@ public class UserRepository : IUserRepository
 
     public async Task<User> UpdateAsync(User user)
     {
-        var updateExpression = "SET Email = :email, FirstName = :firstName, LastName = :lastName, " +
-                              "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
-                              "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
+        //Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
+        //Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
+
+        // Get existing user first to preserve values
+        var existingUser = await GetByIdAsync(user.UserId);
+        if (existingUser == null)
+        {
+            return null;
+        }
+
+        // Preserve existing values if not provided in update
+        if (string.IsNullOrEmpty(user.Email)) user.Email = existingUser.Email;
+        if (string.IsNullOrEmpty(user.FirstName)) user.FirstName = existingUser.FirstName;
+        if (string.IsNullOrEmpty(user.LastName)) user.LastName = existingUser.LastName;
+        if (user.LastLogin == default) user.LastLogin = existingUser.LastLogin;
+        if (user.SubscriptionExpiry == default) user.SubscriptionExpiry = existingUser.SubscriptionExpiry;
+        if (string.IsNullOrEmpty(user.SubscriptionTier)) user.SubscriptionTier = existingUser.SubscriptionTier;
+
+        var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
+                              "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
+                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin";
+
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#email"] = "Email",
+            ["#firstName"] = "FirstName",
+            ["#lastName"] = "LastName",
+            ["#isVerified"] = "IsVerified",
+            ["#subscriptionTier"] = "SubscriptionTier",
+            ["#subscriptionExpiry"] = "SubscriptionExpiry",
+            ["#lastLogin"] = "LastLogin"
+        };
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
@@ -95,6 +124,10 @@ public class UserRepository : IUserRepository
             [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
+        //Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
+        //Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
+        //Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
+
         var request = new UpdateItemRequest
         {
             TableName = _tableName,
@@ -103,12 +136,19 @@ public class UserRepository : IUserRepository
                 ["UserId"] = new AttributeValue { S = user.UserId }
             },
             UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
             ExpressionAttributeValues = expressionAttributeValues,
             ReturnValues = ReturnValue.ALL_NEW
         };
 
         var response = await _dynamoDb.UpdateItemAsync(request);
-        return MapFromDynamoDb(response.Attributes);
+        
+        //Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
+        
+        var result = MapFromDynamoDb(response.Attributes);
+        //Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}, SubscriptionTier={result.SubscriptionTier}");
+        
+        return result;
     }
 
     public async Task<bool> DeleteAsync(string userId)
@@ -128,13 +168,16 @@ public class UserRepository : IUserRepository
 
     private User MapFromDynamoDb(Dictionary<string, AttributeValue> item)
     {
+        if (item == null || !item.Any())
+            return null;
+
         var user = new User
         {
             UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
-            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL == true,
+            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL.HasValue ? item["IsVerified"].BOOL.Value : false,
             SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
@@ -143,15 +186,27 @@ public class UserRepository : IUserRepository
         {
             user.CreatedAt = createdAt;
         }
+        else
+        {
+            user.CreatedAt = DateTime.UtcNow;
+        }
 
         if (item.ContainsKey("LastLogin") && DateTime.TryParse(item["LastLogin"].S, out var lastLogin))
         {
             user.LastLogin = lastLogin;
         }
+        else
+        {
+            user.LastLogin = DateTime.UtcNow;
+        }
 
         if (item.ContainsKey("SubscriptionExpiry") && DateTime.TryParse(item["SubscriptionExpiry"].S, out var subscriptionExpiry))
         {
             user.SubscriptionExpiry = subscriptionExpiry;
+        }
+        else
+        {
+            user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100); // Default to far future for free tier
         }
 
         return user;
