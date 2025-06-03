@@ -42,8 +42,21 @@ namespace UserProfileFunction.Handlers
                     return NotFound($"User with ID {userId} not found");
                 }
 
+                // Ensure Profile object exists
+                if (existingUser.Profile == null)
+                {
+                    existingUser.Profile = new UserProfile
+                    {
+                        UserId = userId,
+                        Avatar = string.Empty,
+                        Timezone = "UTC",
+                        Language = "en-US",
+                        Bio = string.Empty
+                    };
+                }
+
                 // Update user data
-                if (updateRequest.User  != null)
+                if (updateRequest.User != null)
                 {
                     // Update only the fields that were provided
                     if (updateRequest.User.Email != null)
@@ -66,69 +79,31 @@ namespace UserProfileFunction.Handlers
 
                     if (updateRequest.User.LastLogin.HasValue)
                         existingUser.LastLogin = updateRequest.User.LastLogin.Value;
-
-                    await _userService.UpdateAsync(existingUser, userId);
                 }
 
                 // Update profile data
-                UserProfile updatedProfile = null;
                 if (updateRequest.Profile != null)
                 {
-                    var userProfile = new UserProfile
-                    {
-                        UserId = userId
-                    };
-
-                    // Get existing profile if it exists
-                    var existingProfile = await _userProfileService.GetByUserIdAsync(userId);
-                    if (existingProfile != null)
-                    {
-                        userProfile = existingProfile;
-                    }
-
                     // Update profile fields
                     if (updateRequest.Profile.Avatar != null)
-                        userProfile.Avatar = updateRequest.Profile.Avatar;
+                        existingUser.Profile.Avatar = updateRequest.Profile.Avatar;
 
                     if (updateRequest.Profile.Timezone != null)
-                        userProfile.Timezone = updateRequest.Profile.Timezone;
+                        existingUser.Profile.Timezone = updateRequest.Profile.Timezone;
 
                     if (updateRequest.Profile.Language != null)
-                        userProfile.Language = updateRequest.Profile.Language;
+                        existingUser.Profile.Language = updateRequest.Profile.Language;
 
                     if (updateRequest.Profile.Bio != null)
-                        userProfile.Bio = updateRequest.Profile.Bio;
+                        existingUser.Profile.Bio = updateRequest.Profile.Bio;
 
-                    updatedProfile = await _userProfileService.UpdateAsync(userProfile, userId);
-
-                    if (updateRequest.User.Profile.Avatar != null)
-                        existingUser.Profile.Avatar = userProfile.Avatar;
-                    if (updateRequest.User.Profile.Timezone != null)
-                        existingUser.Profile.Timezone = userProfile.Timezone;
-                    if(updateRequest.User.Profile.Language != null)
-                        existingUser.Profile.Language = userProfile.Language;
-                    if(updateRequest.Profile.Bio != null)
-                        existingUser.Profile.Bio = userProfile.Bio;
-
-                    await _userService.UpdateAsync(existingUser, userId);
+                    // Update profile in database
+                    await _userProfileService.UpdateAsync(existingUser.Profile, userId);
                 }
-                else
-                {
-                    // Get the existing profile or create a default one
-                    updatedProfile = await _userProfileService.GetByUserIdAsync(userId);
-                    if (updatedProfile == null)
-                    {
-                        updatedProfile = new UserProfile
-                        {
-                            UserId = userId,
-                            Avatar = string.Empty,
-                            Timezone = "UTC",
-                            Language = "en-US",
-                            Bio = string.Empty
-                        };
-                    }
-                }
+
+                // Update user in database (this will also update the profile)
                 var result = await _userService.UpdateAsync(existingUser, userId);
+
                 // Map to response
                 var response = new UserResponse
                 {
@@ -144,27 +119,11 @@ namespace UserProfileFunction.Handlers
                     SubscriptionExpiry = result.SubscriptionExpiry,
 
                     // User profile data
-                    Avatar = result.Profile.Avatar,
-                    Timezone = result.Profile.Timezone,
-                    Language = result.Profile.Language,
-                    Bio = result.Profile.Bio,
-                    //UpdatedAt = result.Profile.UpdatedAt
+                    Avatar = result.Profile?.Avatar ?? string.Empty,
+                    Timezone = result.Profile?.Timezone ?? "UTC",
+                    Language = result.Profile?.Language ?? "en-US",
+                    Bio = result.Profile?.Bio ?? string.Empty
                 };
-                
-
-                // Add profile to response if it exists
-                //if (result.Profile != null)
-                //{
-                //    response.Profile = new UserProfileResponse
-                //    {
-                //        UserId = result.Profile.UserId,
-                //        Avatar = result.Profile.Avatar,
-                //        Timezone = result.Profile.Timezone,
-                //        Language = result.Profile.Language,
-                //        Bio = result.Profile.Bio,
-                //        UpdatedAt = result.Profile.UpdatedAt
-                //    };
-                //}
 
                 return Ok(new ApiResponse<UserResponse>
                 {
@@ -177,15 +136,23 @@ namespace UserProfileFunction.Handlers
             {
                 Console.WriteLine($"[ERROR] Exception: {ex.Message}");
                 Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
-
+                return BadRequest($"Invalid JSON format: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Exception: {ex.Message}");
+                Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = "Internal Server Error"
+                    Body = JsonSerializer.Serialize(new ApiResponse<string>
+                    {
+                        Success = false,
+                        Message = "Internal Server Error",
+                        Error = ex.Message
+                    })
                 };
             }
-
-        
         }
     }
 
