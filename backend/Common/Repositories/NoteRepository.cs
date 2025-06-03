@@ -28,8 +28,8 @@ namespace Common.Repositories
 
             var item = new Dictionary<string, AttributeValue>
             {
-                ["NoteId"] = new AttributeValue { S = note.NoteId },
                 ["UserId"] = new AttributeValue { S = note.UserId },
+                ["NoteId"] = new AttributeValue { S = note.NoteId },
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
@@ -66,13 +66,13 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["NoteId"] = new AttributeValue { S = noteId },
-                    ["UserId"] = new AttributeValue { S = userId }
+                    ["UserId"] = new AttributeValue { S = userId },
+                    ["NoteId"] = new AttributeValue { S = noteId }
                 }
             };
 
             var response = await _dynamoDb.GetItemAsync(request);
-            
+
             if (!response.IsItemSet)
                 return null;
 
@@ -84,13 +84,11 @@ namespace Common.Repositories
             var request = new QueryRequest
             {
                 TableName = _tableName,
-                IndexName = "UserId-CreatedAt-index",
                 KeyConditionExpression = "UserId = :userId",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":userId"] = new AttributeValue { S = userId }
-                },
-                ScanIndexForward = false // Sort by CreatedAt descending
+                }
             };
 
             if (!includeArchived)
@@ -112,10 +110,14 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["NoteId"] = new AttributeValue { S = note.NoteId },
-                    ["UserId"] = new AttributeValue { S = note.UserId }
+                    ["UserId"] = new AttributeValue { S = note.UserId },
+                    ["NoteId"] = new AttributeValue { S = note.NoteId }
                 },
-                UpdateExpression = "SET Title = :title, Content = :content, Format = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount",
+                UpdateExpression = "SET Title = :title, Content = :content, #fmt = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount",
+                ExpressionAttributeNames = new Dictionary<string, string>
+                {
+                    ["#fmt"] = "Format"
+                },
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":title"] = new AttributeValue { S = note.Title },
@@ -142,8 +144,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["NoteId"] = new AttributeValue { S = noteId },
-                    ["UserId"] = new AttributeValue { S = userId }
+                    ["UserId"] = new AttributeValue { S = userId },
+                    ["NoteId"] = new AttributeValue { S = noteId }
                 }
             };
 
@@ -154,7 +156,7 @@ namespace Common.Repositories
         public async Task<List<Note>> SearchAsync(string userId, string query, bool includeContent = true, bool includeArchived = false)
         {
             var notes = await GetByUserIdAsync(userId, includeArchived);
-            
+
             var searchResults = notes.Where(note =>
                 note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 (includeContent && note.Content.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
@@ -169,7 +171,6 @@ namespace Common.Repositories
             var request = new QueryRequest
             {
                 TableName = _tableName,
-                IndexName = "UserId-CreatedAt-index",
                 KeyConditionExpression = "UserId = :userId",
                 FilterExpression = "contains(Tags, :tag)",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -186,9 +187,9 @@ namespace Common.Repositories
         public async Task<List<Note>> GetPaginatedAsync(string userId, int page, int pageSize, string sortBy = "CreatedAt", string sortOrder = "desc", bool includeArchived = false)
         {
             var allNotes = await GetByUserIdAsync(userId, includeArchived);
-            
+
             // Simple in-memory pagination - in production, you'd use DynamoDB pagination
-            var sortedNotes = sortOrder.ToLower() == "asc" 
+            var sortedNotes = sortOrder.ToLower() == "asc"
                 ? allNotes.OrderBy(n => n.CreatedAt).ToList()
                 : allNotes.OrderByDescending(n => n.CreatedAt).ToList();
 
@@ -205,8 +206,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["NoteId"] = new AttributeValue { S = noteId },
-                    ["UserId"] = new AttributeValue { S = userId }
+                    ["UserId"] = new AttributeValue { S = userId },
+                    ["NoteId"] = new AttributeValue { S = noteId }
                 },
                 UpdateExpression = "SET IsArchived = :archived, UpdatedAt = :updatedAt",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -230,7 +231,7 @@ namespace Common.Repositories
         {
             var notes = await GetByUserIdAsync(userId, true);
             var allTags = new HashSet<string>();
-            
+
             foreach (var note in notes)
             {
                 foreach (var tag in note.Tags)
@@ -246,16 +247,16 @@ namespace Common.Repositories
         {
             return new Note
             {
-                NoteId = item["NoteId"].S,
                 UserId = item["UserId"].S,
+                NoteId = item["NoteId"].S,
                 Title = item["Title"].S,
                 Content = item["Content"].S,
                 Format = item["Format"].S,
-                Tags = item["Tags"].SS.ToHashSet(),
-                CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime,
-                UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime,
-                IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
-                SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
+                Tags = new HashSet<string>(item["Tags"].SS),
+                CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime,
+                UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime,
+                IsArchived = item["IsArchived"].BOOL ?? false,
+                SourceType = item["SourceType"].S,
                 SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
                 QualityScore = double.Parse(item["QualityScore"].N),
                 KnowledgeDensity = double.Parse(item["KnowledgeDensity"].N),
