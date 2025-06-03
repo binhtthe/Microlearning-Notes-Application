@@ -117,28 +117,29 @@ namespace UserProfileFunction.Handlers
                         };
                     }
                 }
-
+                var result = await _userService.UpdateAsync(existingUser, userId);
                 // Map to response
                 var response = new UserResponse
                 {
                     // User data
-                    UserId = existingUser.UserId,
-                    Email = existingUser.Email,
-                    FirstName = existingUser.FirstName,
-                    LastName = existingUser.LastName,
-                    CreatedAt = existingUser.CreatedAt,
-                    LastLogin = existingUser.LastLogin,
-                    IsVerified = existingUser.IsVerified,
-                    SubscriptionTier = existingUser.SubscriptionTier,
-                    SubscriptionExpiry = existingUser.SubscriptionExpiry,
+                    UserId = result.UserId,
+                    Email = result.Email,
+                    FirstName = result.FirstName,
+                    LastName = result.LastName,
+                    CreatedAt = result.CreatedAt,
+                    LastLogin = result.LastLogin,
+                    IsVerified = result.IsVerified,
+                    SubscriptionTier = result.SubscriptionTier,
+                    SubscriptionExpiry = result.SubscriptionExpiry,
 
                     // User profile data
-                    Avatar = updatedProfile.Avatar,
-                    Timezone = updatedProfile.Timezone,
-                    Language = updatedProfile.Language,
-                    Bio = updatedProfile.Bio
+                    Avatar = result.Profile.Avatar,
+                    Timezone = result.Profile.Timezone,
+                    Language = result.Profile.Language,
+                    Bio = result.Profile.Bio,
+                    UpdatedAt = result.Profile.UpdatedAt
                 };
-                var result = await _userService.UpdateAsync(existingUser, userId);
+                
 
                 // Add profile to response if it exists
                 //if (result.Profile != null)
@@ -163,8 +164,17 @@ namespace UserProfileFunction.Handlers
             }
             catch (JsonException ex)
             {
-                return BadRequest($"Invalid JSON format: {ex.Message}");
+                Console.WriteLine($"[ERROR] Exception: {ex.Message}");
+                Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = "Internal Server Error"
+                };
             }
+
+        
         }
     }
 

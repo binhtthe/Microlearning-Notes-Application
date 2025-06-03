@@ -112,45 +112,6 @@ namespace UserProfileFunction.Handlers
             });
         }
 
-        //private UserResponse MapToResponse(User user)
-        //{
-        //    var response = new UserResponse
-        //    {
-        //        UserId = user.UserId,
-        //        Email = user.Email,
-        //        FirstName = user.FirstName,
-        //        LastName = user.LastName,
-        //        CreatedAt = user.CreatedAt,
-        //        LastLogin = user.LastLogin,
-        //        IsVerified = user.IsVerified,
-        //        SubscriptionTier = user.SubscriptionTier,
-        //        SubscriptionExpiry = user.SubscriptionExpiry,
-
-        //        Avatar = user.Profile.Avatar,
-        //        Timezone = user.Profile.Timezone,
-        //        Language = user.Profile.Language,
-        //        Bio = user.Profile.Bio,
-        //        UpdatedAt = user.Profile.UpdatedAt
-
-        //    };
-
-        //    // Add profile if exists
-        //    //if (user.Profile != null)
-        //    //{
-        //    //    response.Profile = new UserProfileResponse
-        //    //    {
-        //    //        UserId = user.Profile.UserId,
-        //    //        Avatar = user.Profile.Avatar,
-        //    //        Timezone = user.Profile.Timezone,
-        //    //        Language = user.Profile.Language,
-        //    //        Bio = user.Profile.Bio,
-        //    //        UpdatedAt = user.Profile.UpdatedAt
-        //    //    };
-        //    //}
-
-        //    return response;
-        //}
-
         private IEnumerable<User> ApplySorting(IEnumerable<User> users, string sortBy, string sortOrder)
         {
             bool isAscending = string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase);

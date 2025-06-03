@@ -94,21 +94,6 @@ namespace UserProfileFunction.Handlers
                     Bio = createdProfile.Bio,
                     UpdatedAt = createdProfile.UpdatedAt
                 };
-
-                // Add profile to response if it was created
-                //if (createdUser.Profile != null)
-                //{
-                //    response.Profile = new UserProfileResponse
-                //    {
-                //        UserId = createdUser.Profile.UserId,
-                //        Avatar = createdUser.Profile.Avatar,
-                //        Timezone = createdUser.Profile.Timezone,
-                //        Language = createdUser.Profile.Language,
-                //        Bio = createdUser.Profile.Bio,
-                //        UpdatedAt = createdUser.Profile.UpdatedAt
-                //    };
-                //}
-
                 return Created(new ApiResponse<UserResponse>
                 {
                     Success = true,
