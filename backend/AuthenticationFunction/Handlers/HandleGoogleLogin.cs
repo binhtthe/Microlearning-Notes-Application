@@ -53,7 +53,8 @@ namespace AuthenticationFunction.Handlers
                     Email = payload.Email,
                     FirstName = payload.GivenName ?? "",
                     LastName = payload.FamilyName ?? "",
-                    Role = "Basic"
+                    Role = "Basic",
+                    CreatedAt = DateTime.UtcNow
                 };
             }
             Console.WriteLine($"UserId: {user.UserId}, Email: {user.Email}, Role: {user.Role}, FirstName: {user.FirstName}, LastName: {user.LastName}");
