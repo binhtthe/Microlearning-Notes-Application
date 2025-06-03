@@ -43,7 +43,7 @@ namespace UserProfileFunction.Handlers
                 }
 
                 // Update user data
-                if (updateRequest.User != null)
+                if (updateRequest.User  != null)
                 {
                     // Update only the fields that were provided
                     if (updateRequest.User.Email != null)
@@ -100,6 +100,17 @@ namespace UserProfileFunction.Handlers
                         userProfile.Bio = updateRequest.Profile.Bio;
 
                     updatedProfile = await _userProfileService.UpdateAsync(userProfile, userId);
+
+                    if (updateRequest.User.Profile.Avatar != null)
+                        existingUser.Profile.Avatar = userProfile.Avatar;
+                    if (updateRequest.User.Profile.Timezone != null)
+                        existingUser.Profile.Timezone = userProfile.Timezone;
+                    if(updateRequest.User.Profile.Language != null)
+                        existingUser.Profile.Language = userProfile.Language;
+                    if(updateRequest.Profile.Bio != null)
+                        existingUser.Profile.Bio = userProfile.Bio;
+
+                    await _userService.UpdateAsync(existingUser, userId);
                 }
                 else
                 {
@@ -137,7 +148,7 @@ namespace UserProfileFunction.Handlers
                     Timezone = result.Profile.Timezone,
                     Language = result.Profile.Language,
                     Bio = result.Profile.Bio,
-                    UpdatedAt = result.Profile.UpdatedAt
+                    //UpdatedAt = result.Profile.UpdatedAt
                 };
                 
 
