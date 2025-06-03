@@ -83,6 +83,21 @@ public class UserRepository : IUserRepository
         Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
         Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
 
+        // Get existing user first to preserve values
+        var existingUser = await GetByIdAsync(user.UserId);
+        if (existingUser == null)
+        {
+            return null;
+        }
+
+        // Preserve existing values if not provided in update
+        if (string.IsNullOrEmpty(user.Email)) user.Email = existingUser.Email;
+        if (string.IsNullOrEmpty(user.FirstName)) user.FirstName = existingUser.FirstName;
+        if (string.IsNullOrEmpty(user.LastName)) user.LastName = existingUser.LastName;
+        if (user.LastLogin == default) user.LastLogin = existingUser.LastLogin;
+        if (user.SubscriptionExpiry == default) user.SubscriptionExpiry = existingUser.SubscriptionExpiry;
+        if (string.IsNullOrEmpty(user.SubscriptionTier)) user.SubscriptionTier = existingUser.SubscriptionTier;
+
         var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
                               "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
                               "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin";
@@ -131,7 +146,7 @@ public class UserRepository : IUserRepository
         Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
         
         var result = MapFromDynamoDb(response.Attributes);
-        Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}");
+        Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}, SubscriptionTier={result.SubscriptionTier}");
         
         return result;
     }
@@ -171,15 +186,27 @@ public class UserRepository : IUserRepository
         {
             user.CreatedAt = createdAt;
         }
+        else
+        {
+            user.CreatedAt = DateTime.UtcNow;
+        }
 
         if (item.ContainsKey("LastLogin") && DateTime.TryParse(item["LastLogin"].S, out var lastLogin))
         {
             user.LastLogin = lastLogin;
         }
+        else
+        {
+            user.LastLogin = DateTime.UtcNow;
+        }
 
         if (item.ContainsKey("SubscriptionExpiry") && DateTime.TryParse(item["SubscriptionExpiry"].S, out var subscriptionExpiry))
         {
             user.SubscriptionExpiry = subscriptionExpiry;
+        }
+        else
+        {
+            user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100); // Default to far future for free tier
         }
 
         return user;
