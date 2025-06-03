@@ -80,9 +80,23 @@ public class UserRepository : IUserRepository
 
     public async Task<User> UpdateAsync(User user)
     {
-        var updateExpression = "SET Email = :email, FirstName = :firstName, LastName = :lastName, " +
-                              "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
-                              "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
+        Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
+        Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
+
+        var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
+                              "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
+                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin";
+
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#email"] = "Email",
+            ["#firstName"] = "FirstName",
+            ["#lastName"] = "LastName",
+            ["#isVerified"] = "IsVerified",
+            ["#subscriptionTier"] = "SubscriptionTier",
+            ["#subscriptionExpiry"] = "SubscriptionExpiry",
+            ["#lastLogin"] = "LastLogin"
+        };
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
@@ -95,6 +109,10 @@ public class UserRepository : IUserRepository
             [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
+        Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
+        Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
+        Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
+
         var request = new UpdateItemRequest
         {
             TableName = _tableName,
@@ -103,12 +121,19 @@ public class UserRepository : IUserRepository
                 ["UserId"] = new AttributeValue { S = user.UserId }
             },
             UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
             ExpressionAttributeValues = expressionAttributeValues,
             ReturnValues = ReturnValue.ALL_NEW
         };
 
         var response = await _dynamoDb.UpdateItemAsync(request);
-        return MapFromDynamoDb(response.Attributes);
+        
+        Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
+        
+        var result = MapFromDynamoDb(response.Attributes);
+        Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}");
+        
+        return result;
     }
 
     public async Task<bool> DeleteAsync(string userId)
@@ -128,13 +153,16 @@ public class UserRepository : IUserRepository
 
     private User MapFromDynamoDb(Dictionary<string, AttributeValue> item)
     {
+        if (item == null || !item.Any())
+            return null;
+
         var user = new User
         {
             UserId = item.ContainsKey("UserId") ? item["UserId"].S : string.Empty,
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
-            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL == true,
+            IsVerified = item.ContainsKey("IsVerified") ? item["IsVerified"].BOOL : false,
             SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
