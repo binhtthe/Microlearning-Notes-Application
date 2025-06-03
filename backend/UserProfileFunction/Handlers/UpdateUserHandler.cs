@@ -141,6 +141,7 @@ namespace UserProfileFunction.Handlers
             catch (Exception ex)
             {
                 //test
+                //test
                 Console.WriteLine($"[ERROR] Exception: {ex.Message}");
                 Console.WriteLine($"[ERROR] StackTrace: {ex.StackTrace}");
                 return new APIGatewayHttpApiV2ProxyResponse
