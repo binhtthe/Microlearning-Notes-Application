@@ -1,0 +1,39 @@
+.container {
+  @apply bg-background text-foreground p-6 rounded-lg shadow-md;
+}
+
+.header {
+  @apply flex items-center justify-between mb-6;
+}
+
+.title {
+  @apply text-2xl font-bold text-foreground;
+}
+
+.profileSection {
+  @apply space-y-4;
+}
+
+.profileItem {
+  @apply flex items-center space-x-4 p-4 bg-background-secondary rounded-md;
+}
+
+.label {
+  @apply text-foreground-secondary font-medium min-w-[120px];
+}
+
+.value {
+  @apply text-foreground;
+}
+
+.button {
+  @apply px-4 py-2 rounded-md bg-primary text-white hover:bg-primary-hover transition-colors;
+}
+
+.buttonSecondary {
+  @apply px-4 py-2 rounded-md bg-secondary text-white hover:bg-secondary-hover transition-colors;
+}
+
+.buttonGroup {
+  @apply flex space-x-4 mt-6;
+} 
