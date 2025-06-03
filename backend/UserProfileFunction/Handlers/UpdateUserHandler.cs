@@ -132,6 +132,8 @@ namespace UserProfileFunction.Handlers
                     Bio = result.Profile?.Bio ?? string.Empty
                 };
 
+                Console.WriteLine($"[DEBUG] Response data: UserId={response.UserId}, Email={response.Email}, FirstName={response.FirstName}, LastName={response.LastName}, IsVerified={response.IsVerified}, SubscriptionTier={response.SubscriptionTier}");
+
                 return Ok(new ApiResponse<UserResponse>
                 {
                     Success = true,

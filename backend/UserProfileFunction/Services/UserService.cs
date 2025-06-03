@@ -90,23 +90,31 @@ namespace UserProfileFunction.Services
                 return null;
             }
 
+            Console.WriteLine($"[DEBUG] Existing user data: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
+
             // Ensure the userId matches
             updatedUser.UserId = userId;
 
             // Preserve immutable fields
             updatedUser.CreatedAt = existingUser.CreatedAt;
 
-            // Preserve profile data if not explicitly updated
-            if (updatedUser.Profile == null)
-            {
-                updatedUser.Profile = existingUser.Profile;
-            }
+            // Preserve existing values if not provided in update
+            if (string.IsNullOrEmpty(updatedUser.Email)) updatedUser.Email = existingUser.Email;
+            if (string.IsNullOrEmpty(updatedUser.FirstName)) updatedUser.FirstName = existingUser.FirstName;
+            if (string.IsNullOrEmpty(updatedUser.LastName)) updatedUser.LastName = existingUser.LastName;
+            if (updatedUser.LastLogin == default) updatedUser.LastLogin = existingUser.LastLogin;
+            if (updatedUser.SubscriptionExpiry == default) updatedUser.SubscriptionExpiry = existingUser.SubscriptionExpiry;
+            if (string.IsNullOrEmpty(updatedUser.SubscriptionTier)) updatedUser.SubscriptionTier = existingUser.SubscriptionTier;
+
+            Console.WriteLine($"[DEBUG] Updated user data: Email={updatedUser.Email}, FirstName={updatedUser.FirstName}, LastName={updatedUser.LastName}, IsVerified={updatedUser.IsVerified}");
 
             // Update user
             var result = await _userRepository.UpdateAsync(updatedUser);
 
             // Ensure profile data is included in result
             result.Profile = updatedUser.Profile;
+
+            Console.WriteLine($"[DEBUG] Result user data: Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}");
 
             return result;
         }
