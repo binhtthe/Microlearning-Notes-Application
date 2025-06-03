@@ -7,6 +7,7 @@ public class Atom
 {
     public string AtomId { get; set; } = Guid.NewGuid().ToString();
     public string UserId { get; set; }
+    public string NoteId { get; set; }
     public string Content { get; set; }
     public string Type { get; set; } = "concept";
     public decimal? ImportanceScore { get; set; } = 0.5m;

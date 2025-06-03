@@ -78,6 +78,22 @@ public class AtomRepository : IAtomRepository
         return response.Items.Select(MapFromDynamoDb).ToList();
     }
 
+    public async Task<List<Atom>> GetByNoteIdAsync(string noteId)
+    {
+        var request = new ScanRequest
+        {
+            TableName = _tableName,
+            FilterExpression = "NoteId = :noteId",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":noteId"] = new AttributeValue { S = noteId }
+            }
+        };
+
+        var response = await _dynamoDb.ScanAsync(request);
+        return response.Items.Select(MapFromDynamoDb).ToList();
+    }
+
     public async Task<Atom> CreateAsync(Atom atom)
     {
         if (string.IsNullOrEmpty(atom.AtomId))
@@ -137,6 +153,7 @@ public class AtomRepository : IAtomRepository
         {
             AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
             UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
+            NoteId = item.GetValueOrDefault("NoteId")?.S,
             Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
             Type = item.GetValueOrDefault("Type")?.S ?? "concept",
             ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
@@ -165,6 +182,12 @@ public class AtomRepository : IAtomRepository
             ["ReviewCount"] = new AttributeValue { N = atom.ReviewCount.ToString() },
             ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") }
         };
+
+        // Add NoteId if it's not null or empty
+        if (!string.IsNullOrEmpty(atom.NoteId))
+        {
+            item["NoteId"] = new AttributeValue { S = atom.NoteId };
+        }
 
         if (atom.ImportanceScore.HasValue)
             item["ImportanceScore"] = new AttributeValue { N = atom.ImportanceScore.Value.ToString() };

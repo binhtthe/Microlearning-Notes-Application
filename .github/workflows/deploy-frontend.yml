@@ -2,11 +2,11 @@ name: Deploy Frontend to Vercel
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, ngocanhngocanh]
     paths:
       - 'frontend/**'
   pull_request:
-    branches: [main, master]
+    branches: [main, master, ngocanh]
     paths:
       - 'frontend/**'
 

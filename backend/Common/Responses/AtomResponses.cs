@@ -16,6 +16,7 @@ public class AtomResponses
     {
         public string AtomId { get; set; }
         public string UserId { get; set; }
+        public string NoteId { get; set; }
         public string Content { get; set; }
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }

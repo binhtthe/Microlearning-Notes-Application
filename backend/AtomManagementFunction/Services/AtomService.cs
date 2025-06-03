@@ -23,6 +23,7 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
+                NoteId = atom.NoteId,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -63,6 +64,7 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
+                NoteId = atom.NoteId,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -86,6 +88,37 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                NextReviewDate = atom.NextReviewDate,
+                LastReviewDate = atom.LastReviewDate,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt
+            }).ToList();
+
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
+            };
+        }
+
+        public async Task<GetAllAtomsResponse> GetAtomsByNoteIdAsync(string noteId)
+        {
+            var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+
+            var atomResponses = atoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -113,6 +146,7 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = Guid.NewGuid().ToString(),
                 UserId = request.UserId,
+                NoteId = request.NoteId,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
                 ImportanceScore = request.ImportanceScore ?? 0.5m,
@@ -132,6 +166,7 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = createdAtom.AtomId,
                 UserId = createdAtom.UserId,
+                NoteId = createdAtom.NoteId,
                 Content = createdAtom.Content,
                 Type = createdAtom.Type,
                 ImportanceScore = createdAtom.ImportanceScore,
@@ -164,16 +199,19 @@ namespace AtomManagementFunction.Services
             // Update only the provided fields
             if (!string.IsNullOrEmpty(request.Content))
                 existingAtom.Content = request.Content;
-            
+
             if (!string.IsNullOrEmpty(request.Type))
                 existingAtom.Type = request.Type;
-            
+
+            if (request.NoteId != null) // Allow setting to null or empty to remove association
+                existingAtom.NoteId = request.NoteId;
+
             if (request.ImportanceScore.HasValue)
                 existingAtom.ImportanceScore = request.ImportanceScore.Value;
-            
+
             if (request.DifficultyScore.HasValue)
                 existingAtom.DifficultyScore = request.DifficultyScore.Value;
-            
+
             if (request.Tags != null)
                 existingAtom.Tags = request.Tags.ToHashSet();
 
@@ -186,6 +224,7 @@ namespace AtomManagementFunction.Services
             {
                 AtomId = updatedAtom.AtomId,
                 UserId = updatedAtom.UserId,
+                NoteId = updatedAtom.NoteId,
                 Content = updatedAtom.Content,
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,
