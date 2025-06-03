@@ -3,7 +3,7 @@ using Amazon.Lambda.TestUtilities;
 using Amazon.Lambda.APIGatewayEvents;
 using System.Text.Json;
 
-namespace NeuroBrain.NoteManagementFunction.Tests;
+namespace NoteManagementFunction.Tests;
 
 public class FunctionTests
 {

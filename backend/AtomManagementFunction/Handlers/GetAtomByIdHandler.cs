@@ -1,13 +1,10 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
-using NeuroBrain.Common.Responses;
-using Common.Responses;
-using NeuroBrain.AtomManagementFunction.Services;
+using Amazon.Lambda.Core;
+using AtomManagementFunction.Services;
+using System.Text.Json;
 using static Common.Responses.AtomResponses;
 
-namespace NeuroBrain.AtomManagementFunction.Handlers
+namespace AtomManagementFunction.Handlers
 {
     public class GetAtomByIdHandler
     {
@@ -15,64 +12,91 @@ namespace NeuroBrain.AtomManagementFunction.Handlers
 
         public GetAtomByIdHandler(AtomService atomService)
         {
-            _atomService = atomService;
+            _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
-            
-            if (string.IsNullOrEmpty(atomId))
+            try
             {
+                // Log the full request path for debugging
+                context.Logger.LogInformation($"Full request path: {request.RequestContext.Http.Path}");
+                context.Logger.LogInformation($"Raw path: {request.RawPath}");
+
+                // Extract atomId from path parameters
+                var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
+
+                // Log the extracted atom ID for debugging
+                context.Logger.LogInformation($"Extracted atom ID: '{atomId}'");
+
+                if (string.IsNullOrEmpty(atomId))
+                {
+                    context.Logger.LogWarning($"AtomId extraction failed from path: {request.RequestContext.Http.Path}");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "AtomId path parameter is required", Path = request.RequestContext.Http.Path }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                context.Logger.LogInformation($"Getting atom by ID: {atomId}");
+
+                var response = await _atomService.GetAtomByIdAsync(atomId);
+
+                if (response == null)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 404,
+                        Body = JsonSerializer.Serialize(new { Message = "Atom not found" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom ID is required" }),
+                    StatusCode = 200,
+                    Body = JsonSerializer.Serialize(response),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
-
-            var atom = await _atomService.GetAtomByIdAsync(atomId, userId);
-
-            if (atom == null)
+            catch (Exception ex)
             {
+                context.Logger.LogError($"Error in GetAtomByIdHandler: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom not found" }),
+                    StatusCode = 500,
+                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
-
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<AtomResponse>
-                {
-                    Success = true,
-                    Data = atom,
-                    Message = "Atom retrieved successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
         }
 
-        private string? ExtractAtomIdFromPath(string path)
+        private string ExtractAtomIdFromPath(string path)
         {
-            // Extract atomId from path like "/atoms/{atomId}"
-            var segments = path.Split('/');
-            var atomIndex = -1;
-            
-            for (int i = 0; i < segments.Length; i++)
+            if (string.IsNullOrEmpty(path))
+                return null;
+
+            // Extract atomId from path like "/atoms/{atomId}" or "atoms/{atomId}"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            // Find the "atoms" segment and get the next one
+            for (int i = 0; i < segments.Length - 1; i++)
             {
-                if (segments[i] == "atoms" && i + 1 < segments.Length)
+                if (segments[i].Equals("atoms", StringComparison.OrdinalIgnoreCase))
                 {
-                    atomIndex = i + 1;
-                    break;
+                    var atomId = segments[i + 1];
+                    // Validate that the atomId is not empty and not another known endpoint
+                    if (!string.IsNullOrEmpty(atomId) &&
+                        !atomId.Equals("user", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return atomId;
+                    }
                 }
             }
 
-            return atomIndex >= 0 && atomIndex < segments.Length ? segments[atomIndex] : null;
+            return null;
         }
     }
-} 
+}

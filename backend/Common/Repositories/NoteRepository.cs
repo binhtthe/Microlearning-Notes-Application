@@ -5,9 +5,9 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.DynamoDBv2.Model;
-using NeuroBrain.Common.Models;
+using Common.Models;
 
-namespace NeuroBrain.Common.Repositories
+namespace Common.Repositories
 {
     public class NoteRepository : INoteRepository
     {
@@ -84,7 +84,7 @@ namespace NeuroBrain.Common.Repositories
             var request = new QueryRequest
             {
                 TableName = _tableName,
-                IndexName = "userId-createdAt-index",
+                IndexName = "UserId-CreatedAt-index",
                 KeyConditionExpression = "UserId = :userId",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
@@ -169,7 +169,7 @@ namespace NeuroBrain.Common.Repositories
             var request = new QueryRequest
             {
                 TableName = _tableName,
-                IndexName = "userId-createdAt-index",
+                IndexName = "UserId-CreatedAt-index",
                 KeyConditionExpression = "UserId = :userId",
                 FilterExpression = "contains(Tags, :tag)",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -254,7 +254,7 @@ namespace NeuroBrain.Common.Repositories
                 Tags = item["Tags"].SS.ToHashSet(),
                 CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime,
                 UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime,
-                IsArchived = item["IsArchived"].BOOL,
+                IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
                 SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
                 SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
                 QualityScore = double.Parse(item["QualityScore"].N),

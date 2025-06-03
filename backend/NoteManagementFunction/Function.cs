@@ -5,16 +5,16 @@ using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
 using Newtonsoft.Json;
-using NeuroBrain.Common.Repositories;
-using NeuroBrain.NoteManagementFunction.Services;
-using NeuroBrain.NoteManagementFunction.Handlers;
+using Common.Repositories;
+using NoteManagementFunction.Services;
+using NoteManagementFunction.Handlers;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
 //test
 //test
-namespace NeuroBrain.NoteManagementFunction
+namespace NoteManagementFunction
 {
     public class Function
     {

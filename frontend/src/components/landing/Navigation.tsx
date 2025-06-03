@@ -1,5 +1,5 @@
 'use client'
-
+import Link from "next/link"
 interface NavigationProps {
   setIsLogin: (value: boolean) => void
 }
@@ -38,7 +38,7 @@ export default function Navigation({ setIsLogin }: NavigationProps) {
               onClick={() => setIsLogin(true)}
               className="text-gray-600 hover:text-indigo-600 font-medium transition-colors"
             >
-              Sign In
+              <Link href="/login">Login</Link>
             </button>
             <button 
               onClick={() => setIsLogin(false)}

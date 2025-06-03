@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using NeuroBrain.Common.Models;
+using Common.Models;
 
-namespace NeuroBrain.Common.Responses
+namespace Common.Responses
 {
     public class NoteResponse
     {

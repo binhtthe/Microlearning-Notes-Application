@@ -1,8 +1,8 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
-using NeuroBrain.Common.Models;
+using Common.Models;
 
-namespace NeuroBrain.Common.Repositories
+namespace Common.Repositories
 {
     public interface INoteRepository
     {

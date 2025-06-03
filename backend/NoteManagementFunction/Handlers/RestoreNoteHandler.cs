@@ -2,11 +2,10 @@
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Newtonsoft.Json;
-using NeuroBrain.Common.Responses;
-using NeuroBrain.NoteManagementFunction.Services;
 using Common.Responses;
+using NoteManagementFunction.Services;
 
-namespace NeuroBrain.NoteManagementFunction.Handlers
+namespace NoteManagementFunction.Handlers
 {
     public class RestoreNoteHandler
     {

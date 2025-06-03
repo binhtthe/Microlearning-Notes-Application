@@ -1,5 +1,8 @@
 'use client'
+import { jwtDecode } from 'jwt-decode'
 
+
+import { useEffect } from 'react'
 import { useState } from 'react'
 import {
   Search,
@@ -22,11 +25,37 @@ import {
 } from 'lucide-react'
 
 export default function Dashboard() {
+
+  interface JwtPayload {
+  email: string
+  firstName?: string
+  lastName?: string
+}
+
+const [userName, setUserName] = useState('')
+const [userEmail, setUserEmail] = useState('')
+
+useEffect(() => {
+ try {
+  const token = localStorage.getItem("token")
+   console.log("Token in localStorage:", token)
+  if (token) {
+    const decoded = jwtDecode<JwtPayload>(token)
+    setUserEmail(decoded.email)
+    setUserName(`${decoded.firstName ?? ''} ${decoded.lastName ?? ''}`.trim())
+  }
+} catch (error) {
+  console.error("Failed to decode token:", error)
+}
+
+}, [])
+
   const [searchQuery, setSearchQuery] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   // Mock data - in real app this would come from API/database
   //test
+  //test1
   const todayReviewAtoms = [
     {
       id: 1,
@@ -184,7 +213,11 @@ export default function Dashboard() {
                   <span className="text-white font-semibold text-sm">JD</span>
                 </div>
                 <div className="hidden lg:block text-left">
-                  <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight">John Doe</p>
+                <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight"> 
+                 {userName || userEmail}
+                 </p>
+
+
                   <p className="text-xs text-[var(--muted)] leading-tight">Pro Plan</p>
                 </div>
               </button>

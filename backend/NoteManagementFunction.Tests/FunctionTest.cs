@@ -2,7 +2,7 @@ using Xunit;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.TestUtilities;
 
-namespace NeuroBrain.NoteManagementFunction.Tests;
+namespace NoteManagementFunction.Tests;
 
 public class FunctionTest
 {

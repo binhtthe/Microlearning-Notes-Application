@@ -1,12 +1,10 @@
-﻿using System.Collections.Generic;
-using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
-using NeuroBrain.Common.Responses;
-using Common.Responses;
-using NeuroBrain.AtomManagementFunction.Services;
+using Amazon.Lambda.Core;
+using AtomManagementFunction.Services;
+using System.Text.Json;
+using static Common.Requests.AtomRequests;
 
-namespace NeuroBrain.AtomManagementFunction.Handlers
+namespace AtomManagementFunction.Handlers
 {
     public class DeleteAtomHandler
     {
@@ -17,60 +15,67 @@ namespace NeuroBrain.AtomManagementFunction.Handlers
             _atomService = atomService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(
+            APIGatewayHttpApiV2ProxyRequest request, 
+            ILambdaContext context)
         {
-            var atomId = ExtractAtomIdFromPath(request.RequestContext.Http.Path);
-            
-            if (string.IsNullOrEmpty(atomId))
+            try
             {
-                return new APIGatewayHttpApiV2ProxyResponse
+                // Extract atomId from the path
+                var pathSegments = request.RequestContext.Http.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (pathSegments.Length < 2 || pathSegments[0] != "atoms")
                 {
-                    StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom ID is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
-            }
-
-            var deleted = await _atomService.DeleteAtomAsync(atomId, userId);
-
-            if (!deleted)
-            {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Atom not found" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
-            }
-
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<object?>
-                {
-                    Success = true,
-                    Data = null,
-                    Message = "Atom deleted successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
-        }
-
-        private string? ExtractAtomIdFromPath(string path)
-        {
-            var segments = path.Split('/');
-            var atomIndex = -1;
-            
-            for (int i = 0; i < segments.Length; i++)
-            {
-                if (segments[i] == "atoms" && i + 1 < segments.Length)
-                {
-                    atomIndex = i + 1;
-                    break;
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "Invalid path format. Expected /atoms/{atomId}" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
                 }
-            }
 
-            return atomIndex >= 0 && atomIndex < segments.Length ? segments[atomIndex] : null;
+                var atomId = pathSegments[1];
+
+                if (string.IsNullOrEmpty(atomId))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "AtomId is required" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                context.Logger.LogInformation($"Deleting atom with ID: {atomId}");
+
+                var result = await _atomService.DeleteAtomAsync(atomId);
+
+                if (!result.Success)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 404,
+                        Body = JsonSerializer.Serialize(new { Message = result.Message }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonSerializer.Serialize(result),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error deleting atom: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
         }
     }
-}
+} 

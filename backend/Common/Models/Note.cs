@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NeuroBrain.Common.Models
+namespace Common.Models
 {
     public class Note
     {

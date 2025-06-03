@@ -1,52 +1,83 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
-using NeuroBrain.Common.Requests;
-using NeuroBrain.Common.Responses;
-using Common.Responses;
-using NeuroBrain.AtomManagementFunction.Services;
-using static Common.Responses.AtomResponses;
+using Amazon.Lambda.Core;
+using AtomManagementFunction.Services;
+using System.Text.Json;
 using static Common.Requests.AtomRequests;
+using static Common.Responses.AtomResponses;
 
-namespace NeuroBrain.AtomManagementFunction.Handlers
+namespace AtomManagementFunction.Handlers
 {
     public class CreateAtomHandler
     {
+        //test
         private readonly AtomService _atomService;
 
         public CreateAtomHandler(AtomService atomService)
         {
-            _atomService = atomService;
+            _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var createRequest = JsonConvert.DeserializeObject<CreateAtomRequest>(request.Body);
-
-            if (string.IsNullOrWhiteSpace(createRequest?.Content))
+            try
             {
+                context.Logger.LogInformation("Creating new atom");
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "Request body is required" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                CreateAtomRequest createRequest;
+                try
+                {
+                    createRequest = JsonSerializer.Deserialize<CreateAtomRequest>(request.Body);
+                }
+                catch (JsonException ex)
+                {
+                    context.Logger.LogError($"Invalid JSON in request body: {ex.Message}");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "Invalid JSON in request body" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                if (string.IsNullOrEmpty(createRequest.UserId) || string.IsNullOrEmpty(createRequest.Content))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonSerializer.Serialize(new { Message = "UserId and Content are required" }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                var response = await _atomService.CreateAtomAsync(createRequest);
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Content are required" }),
+                    StatusCode = 201,
+                    Body = JsonSerializer.Serialize(response),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
-
-            var atom = await _atomService.CreateAtomAsync(createRequest, userId);
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            catch (Exception ex)
             {
-                StatusCode = 201,
-                Body = JsonConvert.SerializeObject(new ApiResponse<AtomResponse>
+                context.Logger.LogError($"Error in CreateAtomHandler: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    Success = true,
-                    Data = atom,
-                    Message = "Atom created successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+                    StatusCode = 500,
+                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
         }
     }
 } 

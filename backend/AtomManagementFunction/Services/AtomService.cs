@@ -1,9 +1,10 @@
+using System.Linq;
 using Common.Models;
 using Common.Repositories;
 using static Common.Requests.AtomRequests;
 using static Common.Responses.AtomResponses;
 
-namespace NeuroBrain.AtomManagementFunction.Services
+namespace AtomManagementFunction.Services
 {
     public class AtomService
     {
@@ -14,140 +15,50 @@ namespace NeuroBrain.AtomManagementFunction.Services
             _atomRepository = atomRepository;
         }
 
-        public async Task<AtomResponse> CreateAtomAsync(CreateAtomRequest request, string userId)
+        public async Task<GetAllAtomsResponse> GetAllAtomsAsync()
         {
-            var atom = new Atom
+            var atoms = await _atomRepository.GetAllAsync();
+
+            var atomResponses = atoms.Select(atom => new AtomResponse
             {
-                UserId = userId,
-                Content = request.Content,
-                Type = request.Type,
-                ImportanceScore = request.ImportanceScore,
-                DifficultyScore = request.DifficultyScore,
-                Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
-                CurrentInterval = request.CurrentInterval,
-                EaseFactor = request.EaseFactor,
-                ReviewCount = request.ReviewCount,
-                NextReviewDate = request.NextReviewDate,
-                LastReviewDate = request.LastReviewDate
-            };
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                NextReviewDate = atom.NextReviewDate,
+                LastReviewDate = atom.LastReviewDate,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt
+            }).ToList();
 
-            var createdAtom = await _atomRepository.CreateAsync(atom);
-            return MapToResponse(createdAtom);
-        }
-
-        public async Task<AtomResponse?> GetAtomByIdAsync(string atomId, string userId)
-        {
-            var atom = await _atomRepository.GetByIdAsync(atomId, userId);
-            return atom != null ? MapToResponse(atom) : null;
-        }
-
-        public async Task<AtomListResponse> GetAtomsAsync(GetAtomsRequest request, string userId)
-        {
-            var atoms = await _atomRepository.GetPaginatedAsync(
-                userId,
-                request.Page,
-                request.PageSize,
-                request.SortBy,
-                request.SortOrder,
-                request.IncludeArchived
-            );
-
-            var totalCount = await _atomRepository.GetCountAsync(userId, request.IncludeArchived);
-
-            return new AtomListResponse
+            return new GetAllAtomsResponse
             {
-                Atoms = atoms.Select(MapToResponse).ToList(),
-                TotalCount = totalCount,
-                Page = request.Page,
-                PageSize = request.PageSize,
-                TotalPages = (int)Math.Ceiling((double)totalCount / request.PageSize)
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
             };
         }
 
-        public async Task<AtomResponse?> UpdateAtomAsync(UpdateAtomRequest request, string userId)
+        public async Task<AtomResponse> GetAtomByIdAsync(string atomId)
         {
-            var existingAtom = await _atomRepository.GetByIdAsync(request.AtomId, userId);
-            if (existingAtom == null)
+            // Log the atom ID being queried for debugging
+            Console.WriteLine($"AtomService: Querying for atom ID: '{atomId}'");
+
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+
+            if (atom == null)
+            {
+                Console.WriteLine($"AtomService: No atom found for ID: '{atomId}'");
                 return null;
-
-            existingAtom.Content = request.Content ?? existingAtom.Content;
-            existingAtom.Type = request.Type ?? existingAtom.Type;
-            existingAtom.Tags = request.Tags?.ToHashSet() ?? existingAtom.Tags;
-            existingAtom.ImportanceScore = request.ImportanceScore ?? existingAtom.ImportanceScore;
-            existingAtom.DifficultyScore = request.DifficultyScore ?? existingAtom.DifficultyScore;
-            existingAtom.UpdatedAt = DateTime.Now;
-            existingAtom.CurrentInterval = request.CurrentInterval;
-            existingAtom.EaseFactor = request.EaseFactor;
-            /*       existingAtom.ReviewCount = request.ReviewCount;*/
-            existingAtom.NextReviewDate = request.NextReviewDate ?? existingAtom.NextReviewDate;
-            existingAtom.LastReviewDate = request.LastReviewDate ?? existingAtom.LastReviewDate;
-
-            var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
-            return MapToResponse(updatedAtom);
-        }
-
-        public async Task<bool> DeleteAtomAsync(string atomId, string userId)
-        {
-            return await _atomRepository.DeleteAsync(atomId, userId);
-        }
-
-        public async Task<AtomListResponse> SearchAtomsAsync(SearchAtomsRequest request, string userId)
-        {
-            var atoms = await _atomRepository.SearchAsync(
-                userId,
-                request.Query,
-                request.IncludeContent
-            );
-
-            // Apply tag filter if specified
-            if (request.Tags?.Any() == true)
-            {
-                atoms = atoms.Where(n => request.Tags.Any(tag => n.Tags.Contains(tag))).ToList();
             }
 
-            // Apply pagination
-            var paginatedAtoms = atoms
-                .Skip((request.Page - 1) * request.PageSize)
-                .Take(request.PageSize)
-                .ToList();
+            Console.WriteLine($"AtomService: Found atom with ID: '{atom.AtomId}' for query: '{atomId}'");
 
-            return new AtomListResponse
-            {
-                Atoms = paginatedAtoms.Select(MapToResponse).ToList(),
-                TotalCount = atoms.Count,
-                Page = request.Page,
-                PageSize = request.PageSize,
-                TotalPages = (int)Math.Ceiling((double)atoms.Count / request.PageSize)
-            };
-        }
-
-        public async Task<List<string>> GetAllTagsAsync(string userId)
-        {
-            return await _atomRepository.GetAllTagsAsync(userId);
-        }
-
-        private async Task<List<string>> GetTopTags(string userId, int count)
-        {
-            var allTags = await _atomRepository.GetAllTagsAsync(userId);
-            // In a real implementation, you'd count tag usage and return the most used ones
-            return allTags.Take(count).ToList();
-        }
-
-        public async Task<AtomResponse?> UpdateAtomTagsAsync(string atomId, UpdateAtomTagsRequest request, string userId)
-        {
-            var existingAtom = await _atomRepository.GetByIdAsync(atomId, userId);
-            if (existingAtom == null)
-                return null;
-
-            existingAtom.Tags = request.Tags.ToHashSet();
-            existingAtom.UpdatedAt = DateTime.Now;
-
-            var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
-            return MapToResponse(updatedAtom);
-        }
-
-        private AtomResponse MapToResponse(Atom atom)
-        {
             return new AtomResponse
             {
                 AtomId = atom.AtomId,
@@ -161,9 +72,162 @@ namespace NeuroBrain.AtomManagementFunction.Services
                 ReviewCount = atom.ReviewCount,
                 NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
-                Tags = atom.Tags.ToList(),
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt,
+                UpdatedAt = atom.UpdatedAt
+            };
+        }
+
+        public async Task<GetAllAtomsResponse> GetAtomsByUserIdAsync(string userId)
+        {
+            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+
+            var atomResponses = atoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                NextReviewDate = atom.NextReviewDate,
+                LastReviewDate = atom.LastReviewDate,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt
+            }).ToList();
+
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
+            };
+        }
+
+        public async Task<CreateAtomResponse> CreateAtomAsync(CreateAtomRequest request)
+        {
+            var atom = new Atom
+            {
+                AtomId = Guid.NewGuid().ToString(),
+                UserId = request.UserId,
+                Content = request.Content,
+                Type = request.Type ?? "concept",
+                ImportanceScore = request.ImportanceScore ?? 0.5m,
+                DifficultyScore = request.DifficultyScore ?? 0.5m,
+                CurrentInterval = 1,
+                EaseFactor = 2.5m,
+                ReviewCount = 0,
+                NextReviewDate = DateTime.UtcNow.AddDays(1).ToString("o"), // Next review tomorrow
+                Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var createdAtom = await _atomRepository.CreateAsync(atom);
+
+            var atomResponse = new AtomResponse
+            {
+                AtomId = createdAtom.AtomId,
+                UserId = createdAtom.UserId,
+                Content = createdAtom.Content,
+                Type = createdAtom.Type,
+                ImportanceScore = createdAtom.ImportanceScore,
+                DifficultyScore = createdAtom.DifficultyScore,
+                CurrentInterval = createdAtom.CurrentInterval,
+                EaseFactor = createdAtom.EaseFactor,
+                ReviewCount = createdAtom.ReviewCount,
+                NextReviewDate = createdAtom.NextReviewDate,
+                LastReviewDate = createdAtom.LastReviewDate,
+                Tags = createdAtom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = createdAtom.CreatedAt,
+                UpdatedAt = createdAtom.UpdatedAt
+            };
+
+            return new CreateAtomResponse
+            {
+                Atom = atomResponse,
+                Message = "Atom created successfully"
+            };
+        }
+
+        public async Task<UpdateAtomResponse> UpdateAtomAsync(UpdateAtomRequest request)
+        {
+            // First, get the existing atom
+            var existingAtom = await _atomRepository.GetByIdAsync(request.AtomId);
+            
+            if (existingAtom == null)
+                return null;
+
+            // Update only the provided fields
+            if (!string.IsNullOrEmpty(request.Content))
+                existingAtom.Content = request.Content;
+            
+            if (!string.IsNullOrEmpty(request.Type))
+                existingAtom.Type = request.Type;
+            
+            if (request.ImportanceScore.HasValue)
+                existingAtom.ImportanceScore = request.ImportanceScore.Value;
+            
+            if (request.DifficultyScore.HasValue)
+                existingAtom.DifficultyScore = request.DifficultyScore.Value;
+            
+            if (request.Tags != null)
+                existingAtom.Tags = request.Tags.ToHashSet();
+
+            // Always update the UpdatedAt timestamp
+            existingAtom.UpdatedAt = DateTime.UtcNow;
+
+            var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
+
+            var atomResponse = new AtomResponse
+            {
+                AtomId = updatedAtom.AtomId,
+                UserId = updatedAtom.UserId,
+                Content = updatedAtom.Content,
+                Type = updatedAtom.Type,
+                ImportanceScore = updatedAtom.ImportanceScore,
+                DifficultyScore = updatedAtom.DifficultyScore,
+                CurrentInterval = updatedAtom.CurrentInterval,
+                EaseFactor = updatedAtom.EaseFactor,
+                ReviewCount = updatedAtom.ReviewCount,
+                NextReviewDate = updatedAtom.NextReviewDate,
+                LastReviewDate = updatedAtom.LastReviewDate,
+                Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = updatedAtom.CreatedAt,
+                UpdatedAt = updatedAtom.UpdatedAt
+            };
+
+            return new UpdateAtomResponse
+            {
+                Atom = atomResponse,
+                Message = "Atom updated successfully"
+            };
+        }
+
+        public async Task<DeleteAtomResponse> DeleteAtomAsync(string atomId)
+        {
+            // First, check if the atom exists
+            var existingAtom = await _atomRepository.GetByIdAsync(atomId);
+            
+            if (existingAtom == null)
+            {
+                return new DeleteAtomResponse
+                {
+                    Success = false,
+                    Message = "Atom not found"
+                };
+            }
+
+            // Delete the atom
+            var deleteResult = await _atomRepository.DeleteAsync(atomId);
+
+            return new DeleteAtomResponse
+            {
+                Success = deleteResult,
+                Message = deleteResult ? "Atom deleted successfully" : "Failed to delete atom"
             };
         }
     }

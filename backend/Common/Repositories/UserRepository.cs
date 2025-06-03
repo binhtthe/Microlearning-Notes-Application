@@ -30,7 +30,7 @@ public class UserRepository : IUserRepository
         };
 
         var response = await _dynamoDb.GetItemAsync(request);
-        
+
         if (!response.IsItemSet)
             return null;
 
@@ -83,7 +83,7 @@ public class UserRepository : IUserRepository
         var updateExpression = "SET Email = :email, FirstName = :firstName, LastName = :lastName, " +
                               "IsVerified = :isVerified, SubscriptionTier = :subscriptionTier, " +
                               "SubscriptionExpiry = :subscriptionExpiry, LastLogin = :lastLogin";
-                              
+
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
             [":email"] = new AttributeValue { S = user.Email },
@@ -134,7 +134,7 @@ public class UserRepository : IUserRepository
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
-            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL,
+            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL == true,
             SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
         };
 
@@ -143,12 +143,12 @@ public class UserRepository : IUserRepository
         {
             user.CreatedAt = createdAt;
         }
-        
+
         if (item.ContainsKey("LastLogin") && DateTime.TryParse(item["LastLogin"].S, out var lastLogin))
         {
             user.LastLogin = lastLogin;
         }
-        
+
         if (item.ContainsKey("SubscriptionExpiry") && DateTime.TryParse(item["SubscriptionExpiry"].S, out var subscriptionExpiry))
         {
             user.SubscriptionExpiry = subscriptionExpiry;

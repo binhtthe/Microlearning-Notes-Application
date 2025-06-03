@@ -1,5 +1,210 @@
-﻿namespace Common.Repositories;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Common.Models;
 
-public class AtomRepository
+namespace Common.Repositories;
+
+public class AtomRepository : IAtomRepository
 {
+    private readonly IAmazonDynamoDB _dynamoDb;
+    private readonly string _tableName;
+
+    public AtomRepository(IAmazonDynamoDB dynamoDb)
+    {
+        _dynamoDb = dynamoDb;
+        _tableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+    }
+
+    public async Task<List<Atom>> GetAllAsync()
+    {
+        var request = new ScanRequest
+        {
+            TableName = _tableName
+        };
+
+        var response = await _dynamoDb.ScanAsync(request);
+        return response.Items.Select(MapFromDynamoDb).ToList();
+    }
+
+    public async Task<Atom> GetByIdAsync(string atomId)
+    {
+        // Log the DynamoDB query for debugging
+        Console.WriteLine($"AtomRepository: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
+
+        var request = new GetItemRequest
+        {
+            TableName = _tableName,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["AtomId"] = new AttributeValue { S = atomId }
+            }
+        };
+
+        var response = await _dynamoDb.GetItemAsync(request);
+
+        Console.WriteLine($"AtomRepository: DynamoDB response - IsItemSet: {response.IsItemSet}");
+
+        if (!response.IsItemSet)
+        {
+            Console.WriteLine($"AtomRepository: No item found in DynamoDB for atom ID: '{atomId}'");
+            return null;
+        }
+
+        var atom = MapFromDynamoDb(response.Item);
+        Console.WriteLine($"AtomRepository: Successfully mapped atom with ID: '{atom.AtomId}' from DynamoDB");
+
+        return atom;
+    }
+
+    public async Task<List<Atom>> GetByUserIdAsync(string userId)
+    {
+        var request = new QueryRequest
+        {
+            TableName = _tableName,
+            IndexName = "UserId-CreatedAt-index",
+            KeyConditionExpression = "UserId = :userId",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":userId"] = new AttributeValue { S = userId }
+            },
+            ScanIndexForward = false // Sort by CreatedAt descending
+        };
+
+        var response = await _dynamoDb.QueryAsync(request);
+        return response.Items.Select(MapFromDynamoDb).ToList();
+    }
+
+    public async Task<Atom> CreateAsync(Atom atom)
+    {
+        if (string.IsNullOrEmpty(atom.AtomId))
+        {
+            atom.AtomId = Guid.NewGuid().ToString();
+        }
+
+        atom.CreatedAt = DateTime.UtcNow;
+        atom.UpdatedAt = DateTime.UtcNow;
+
+        var item = MapToDynamoDb(atom);
+
+        var request = new PutItemRequest
+        {
+            TableName = _tableName,
+            Item = item
+        };
+
+        await _dynamoDb.PutItemAsync(request);
+        return atom;
+    }
+
+    public async Task<Atom> UpdateAsync(Atom atom)
+    {
+        atom.UpdatedAt = DateTime.UtcNow;
+
+        var item = MapToDynamoDb(atom);
+
+        var request = new PutItemRequest
+        {
+            TableName = _tableName,
+            Item = item
+        };
+
+        await _dynamoDb.PutItemAsync(request);
+        return atom;
+    }
+
+    public async Task<bool> DeleteAsync(string atomId)
+    {
+        var request = new DeleteItemRequest
+        {
+            TableName = _tableName,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["AtomId"] = new AttributeValue { S = atomId }
+            }
+        };
+
+        var response = await _dynamoDb.DeleteItemAsync(request);
+        return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+    }
+
+    private static Atom MapFromDynamoDb(Dictionary<string, AttributeValue> item)
+    {
+        return new Atom
+        {
+            AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
+            UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
+            Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
+            Type = item.GetValueOrDefault("Type")?.S ?? "concept",
+            ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
+            DifficultyScore = ParseDecimal(item.GetValueOrDefault("DifficultyScore")),
+            CurrentInterval = ParseInt(item.GetValueOrDefault("CurrentInterval")),
+            EaseFactor = ParseDecimal(item.GetValueOrDefault("EaseFactor")) ?? 2.5m,
+            ReviewCount = ParseInt(item.GetValueOrDefault("ReviewCount")),
+            NextReviewDate = item.GetValueOrDefault("NextReviewDate")?.S,
+            LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S,
+            Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
+            CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
+            UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt"))
+        };
+    }
+
+    private static Dictionary<string, AttributeValue> MapToDynamoDb(Atom atom)
+    {
+        var item = new Dictionary<string, AttributeValue>
+        {
+            ["AtomId"] = new AttributeValue { S = atom.AtomId },
+            ["UserId"] = new AttributeValue { S = atom.UserId ?? string.Empty },
+            ["Content"] = new AttributeValue { S = atom.Content ?? string.Empty },
+            ["Type"] = new AttributeValue { S = atom.Type ?? "concept" },
+            ["CurrentInterval"] = new AttributeValue { N = atom.CurrentInterval.ToString() },
+            ["EaseFactor"] = new AttributeValue { N = atom.EaseFactor.ToString() },
+            ["ReviewCount"] = new AttributeValue { N = atom.ReviewCount.ToString() },
+            ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") }
+        };
+
+        if (atom.ImportanceScore.HasValue)
+            item["ImportanceScore"] = new AttributeValue { N = atom.ImportanceScore.Value.ToString() };
+
+        if (atom.DifficultyScore.HasValue)
+            item["DifficultyScore"] = new AttributeValue { N = atom.DifficultyScore.Value.ToString() };
+
+        if (!string.IsNullOrEmpty(atom.NextReviewDate))
+            item["NextReviewDate"] = new AttributeValue { S = atom.NextReviewDate };
+
+        if (!string.IsNullOrEmpty(atom.LastReviewDate))
+            item["LastReviewDate"] = new AttributeValue { S = atom.LastReviewDate };
+
+        if (atom.Tags?.Any() == true)
+            item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
+
+        if (atom.UpdatedAt.HasValue)
+            item["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.Value.ToString("o") };
+
+        return item;
+    }
+
+    private static decimal? ParseDecimal(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N != null && decimal.TryParse(attributeValue.N, out var result))
+            return result;
+        return null;
+    }
+
+    private static int ParseInt(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N != null && int.TryParse(attributeValue.N, out var result))
+            return result;
+        return 0;
+    }
+
+    private static DateTime? ParseDateTime(AttributeValue attributeValue)
+    {
+        if (attributeValue?.S != null && DateTime.TryParse(attributeValue.S, out var result))
+            return result;
+        return null;
+    }
 }

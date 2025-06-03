@@ -60,19 +60,19 @@ namespace ReviewSystemFunction.Services
             var currentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
             context.Logger.LogLine($"Getting due atoms for user {userId}, current time: {currentTime}, limit: {limit}");
 
-            // Sử dụng UserReviewDateIndex thay vì UserIdIndex để tối ưu hóa query
+            // Use UserReviewDateIndex for efficient querying
             var request = new QueryRequest
             {
                 TableName = _atomsTableName,
-                IndexName = "UserReviewDateIndex", // Index tối ưu với sort key là NextReviewDate
+                IndexName = "UserReviewDateIndex",
                 KeyConditionExpression = "UserId = :userId AND NextReviewDate <= :currentTime",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":userId"] = new AttributeValue { S = userId },
                     [":currentTime"] = new AttributeValue { S = currentTime }
                 },
-                Limit = Math.Max(limit * 2, 50), // Đảm bảo limit tối thiểu
-                ScanIndexForward = true // Sắp xếp theo thứ tự tăng dần của NextReviewDate
+                Limit = Math.Max(limit * 2, 50), // Ensure minimum limit
+                ScanIndexForward = true // Sort by NextReviewDate ascending
             };
 
             var dueAtoms = new List<ReviewAtom>();
@@ -194,7 +194,7 @@ namespace ReviewSystemFunction.Services
 
             context.Logger.LogLine($"Returning {dueAtoms.Count} due atoms after {iterationCount} iterations");
 
-            // Trả về đúng số lượng yêu cầu
+            // Return the requested number of atoms (already sorted by index)
             return dueAtoms.Take(limit).ToList();
         }
 
