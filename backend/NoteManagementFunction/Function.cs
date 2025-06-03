@@ -36,16 +36,30 @@ namespace NoteManagementFunction
                 var path = request.RequestContext.Http.Path;
                 var userId = GetUserIdFromClaims(request);
 
+                context.Logger.LogInformation($"Processing request: {method} {path}");
+
+                // Extract noteId from path for archive/restore operations
+                string noteId = null;
+                if (path.Contains("/archive") || path.Contains("/restore"))
+                {
+                    var pathParts = path.Split('/');
+                    if (pathParts.Length >= 3)
+                    {
+                        noteId = pathParts[2];
+                        context.Logger.LogInformation($"Extracted noteId: {noteId}");
+                    }
+                }
+
                 return method switch
                 {
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes") => await new GetNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.Contains("/notes/") && !path.EndsWith("/search") && !path.EndsWith("/tags") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/notes/") && !path.Contains("/archive") && !path.Contains("/restore") => await new UpdateNoteHandler(_noteService).HandleAsync(request, userId),
+                    "PUT" when path.Contains("/notes/") && !path.Contains("/archive") && !path.Contains("/restore") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService).HandleAsync(request, userId),
+                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
+                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
