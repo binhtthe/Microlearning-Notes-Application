@@ -1,38 +1,81 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
-  Brain, Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
+  Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
-  ClipboardPaste, MousePointer, Settings
+  ClipboardPaste, MousePointer, Settings, FileText
 } from 'lucide-react';
 import AtomSuggestionPanel from '@/components/notes/AtomSuggestionPanel';
 import AtomCard from '@/components/notes/AtomCard';
 
+interface Atom {
+  id: string;
+  content: string;
+  tags: string[];
+  importance: number;
+  difficulty: number;
+}
+
 export default function CreateNotePage() {
-  const [documentTitle, setDocumentTitle] = useState('AI & Machine Learning Notes');
+  const [documentTitle, setDocumentTitle] = useState('Untitled document');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [noteContent, setNoteContent] = useState(`Machine Learning is a subset of artificial intelligence that enables computers to learn from data without being explicitly programmed.
-
-Neural Networks are computational models inspired by biological neural networks in animal brains. They consist of interconnected nodes called neurons that process information.
-
-Deep Learning uses multiple layers of neural networks to model and understand complex patterns in data. For example, image classification uses convolutional neural networks to identify objects in pictures.
-
-Supervised Learning is a type of machine learning where the algorithm learns from labeled training data. The model makes predictions based on input-output pairs.`);
+  const [noteContent, setNoteContent] = useState('');
   const [wordCount, setWordCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeExtractionTab, setActiveExtractionTab] = useState('atoms');
+  const [extractedAtoms, setExtractedAtoms] = useState<Atom[]>([]);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  // Add state for active formatting options
+  const [activeFormats, setActiveFormats] = useState<{
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    h1: boolean;
+    h2: boolean;
+    bulletList: boolean;
+    numberedList: boolean;
+  }>({
+    bold: false,
+    italic: false,
+    underline: false,
+    h1: false,
+    h2: false,
+    bulletList: false,
+    numberedList: false,
+  });
 
-  // Initial extracted atoms data - HARDCODED FOR EASY TESTING
-  const [extractedAtoms, setExtractedAtoms] = useState([
-    {
-      id: 'initial-1',
-      content: '🎯 INITIAL STATE: Click "Extract Atoms" button to load test data and see the extraction in action!',
-      tags: ['instruction', 'test'],
-      importance: 3,
-      difficulty: 1
+  // Initialize editor content
+  useEffect(() => {
+    if (editorRef.current && noteContent && !editorRef.current.innerHTML) {
+      editorRef.current.innerHTML = noteContent;
     }
-  ]);
+  }, [noteContent, editorRef.current]);
+
+  // Add effect to check for active formatting on selection change
+  useEffect(() => {
+    const checkActiveFormats = () => {
+      if (!document.queryCommandEnabled('bold')) return;
+      
+      setActiveFormats({
+        bold: document.queryCommandState('bold'),
+        italic: document.queryCommandState('italic'),
+        underline: document.queryCommandState('underline'),
+        h1: !!window.getSelection()?.anchorNode?.parentElement?.closest('h1'),
+        h2: !!window.getSelection()?.anchorNode?.parentElement?.closest('h2'),
+        bulletList: document.queryCommandState('insertUnorderedList'),
+        numberedList: document.queryCommandState('insertOrderedList'),
+      });
+    };
+
+    // Check formatting when selection changes
+    document.addEventListener('selectionchange', checkActiveFormats);
+    
+    return () => {
+      document.removeEventListener('selectionchange', checkActiveFormats);
+    };
+  }, []);
 
   const handleTitleClick = () => {
     setIsEditingTitle(true);
@@ -58,86 +101,198 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
     }
   };
 
-  const handleNoteContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const content = e.target.value;
+  const handleNoteContentChange = () => {
+    if (!editorRef.current) return;
+    
+    const content = editorRef.current.innerHTML;
     setNoteContent(content);
 
-    // Calculate word count
-    const words = content.trim().split(/\s+/).filter(word => word.length > 0);
+    // Calculate word count (strip HTML tags for accurate count)
+    const textContent = editorRef.current.textContent || '';
+    const words = textContent.trim().split(/\s+/).filter(word => word.length > 0);
     setWordCount(words.length);
+    
+    // Update active formats when content changes
+    if (document.queryCommandEnabled('bold')) {
+      setActiveFormats({
+        bold: document.queryCommandState('bold'),
+        italic: document.queryCommandState('italic'),
+        underline: document.queryCommandState('underline'),
+        h1: !!window.getSelection()?.anchorNode?.parentElement?.closest('h1'),
+        h2: !!window.getSelection()?.anchorNode?.parentElement?.closest('h2'),
+        bulletList: document.queryCommandState('insertUnorderedList'),
+        numberedList: document.queryCommandState('insertOrderedList'),
+      });
+    }
   };
 
   const handleFormatting = (format: string) => {
-    // Placeholder for formatting functionality
-    console.log(`Applying format: ${format}`);
+    if (!editorRef.current) return;
+    
+    // Focus the editor
+    editorRef.current.focus();
+    
+    // Apply formatting using execCommand
+    switch (format) {
+      case 'bold':
+        document.execCommand('bold', false);
+        // Update bold state immediately
+        setActiveFormats(prev => ({
+          ...prev,
+          bold: !prev.bold
+        }));
+        break;
+      case 'italic':
+        document.execCommand('italic', false);
+        // Update italic state immediately
+        setActiveFormats(prev => ({
+          ...prev,
+          italic: !prev.italic
+        }));
+        break;
+      case 'underline':
+        document.execCommand('underline', false);
+        // Update underline state immediately
+        setActiveFormats(prev => ({
+          ...prev,
+          underline: !prev.underline
+        }));
+        break;
+      case 'h1':
+        document.execCommand('formatBlock', false, '<h1>');
+        // Immediately update h1 state
+        setActiveFormats(prev => ({
+          ...prev,
+          h1: true,
+          h2: false
+        }));
+        break;
+      case 'h2':
+        document.execCommand('formatBlock', false, '<h2>');
+        // Immediately update h2 state
+        setActiveFormats(prev => ({
+          ...prev,
+          h1: false,
+          h2: true
+        }));
+        break;
+      case 'link':
+        const url = prompt('Enter URL:', 'https://');
+        if (url) {
+          document.execCommand('createLink', false, url);
+        }
+        break;
+      case 'bulletList':
+        document.execCommand('insertUnorderedList', false);
+        // Update bulletList state immediately
+        setActiveFormats(prev => ({
+          ...prev,
+          bulletList: !prev.bulletList,
+          numberedList: false
+        }));
+        break;
+      case 'numberedList':
+        document.execCommand('insertOrderedList', false);
+        // Update numberedList state immediately
+        setActiveFormats(prev => ({
+          ...prev,
+          numberedList: !prev.numberedList,
+          bulletList: false
+        }));
+        break;
+      case 'textStyle':
+        // Font style options could be implemented here
+        break;
+      default:
+        break;
+    }
+    
+    // Update state after formatting
+    handleNoteContentChange();
   };
 
   const toggleMenu = () => {
     setIsMenuOpen(!isMenuOpen);
   };
 
-  // Handle Extract Atoms button click - HARDCODED FOR TESTING
-  const handleExtractAtoms = () => {
-    console.log('🔥 Extract Atoms button clicked!');
-    console.log('🔥 Current activeExtractionTab:', activeExtractionTab);
-    console.log('🔥 Current extractedAtoms:', extractedAtoms);
-
-    // HARDCODED TEST ATOMS - Easy to visualize
-    const testAtoms = [
-      {
-        id: 'test-1',
-        content: 'Machine Learning is a subset of artificial intelligence that enables computers to learn from data without being explicitly programmed.',
-        tags: ['AI', 'machine-learning', 'definition'],
-        importance: 5,
-        difficulty: 4
-      },
-      {
-        id: 'test-2',
-        content: 'Neural Networks are computational models inspired by biological neural networks in animal brains.',
-        tags: ['neural-networks', 'AI', 'concept'],
-        importance: 4,
-        difficulty: 4
-      },
-      {
-        id: 'test-3',
-        content: 'Deep Learning uses multiple layers of neural networks to model and understand complex patterns in data.',
-        tags: ['deep-learning', 'neural-networks', 'advanced'],
-        importance: 5,
-        difficulty: 5
-      },
-      {
-        id: 'test-4',
-        content: 'Supervised Learning is a type of machine learning where the algorithm learns from labeled training data.',
-        tags: ['supervised-learning', 'training', 'data'],
-        importance: 4,
-        difficulty: 3
-      },
-      {
-        id: 'test-5',
-        content: 'For example, image classification uses convolutional neural networks to identify objects in pictures.',
-        tags: ['example', 'CNN', 'image-processing'],
-        importance: 3,
-        difficulty: 3
-      }
+  // Handle Extract Atoms button click
+  const handleExtractAtoms = async () => {
+    if (!editorRef.current || !editorRef.current.textContent?.trim()) {
+      // Don't extract from empty content
+      return;
+    }
+    
+    setIsExtracting(true);
+    
+    try {
+      // In a real app, this would be an API call to extract atoms
+      // For now, we'll simulate a delay and extract based on paragraphs
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      // Get plain text from HTML content for processing
+      const textContent = editorRef.current.textContent || '';
+      const paragraphs = textContent
+        .split('\n\n')
+        .filter(p => p.trim().length > 0);
+      
+      const extractedAtoms = paragraphs.map((content, index) => ({
+        id: `atom-${Date.now()}-${index}`,
+        content,
+        tags: generateTagsFromContent(content),
+        importance: Math.floor(Math.random() * 3) + 3, // 3-5
+        difficulty: Math.floor(Math.random() * 3) + 2  // 2-4
+      }));
+      
+      setExtractedAtoms(extractedAtoms);
+      setActiveExtractionTab('atoms');
+    } catch (error) {
+      console.error('Error extracting atoms:', error);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+  
+  // Generate tags based on content
+  const generateTagsFromContent = (content: string): string[] => {
+    const tags: string[] = [];
+    
+    // Simple keyword extraction
+    const keywords = [
+      { word: 'machine learning', tag: 'machine-learning' },
+      { word: 'neural network', tag: 'neural-networks' },
+      { word: 'deep learning', tag: 'deep-learning' },
+      { word: 'supervised learning', tag: 'supervised-learning' },
+      { word: 'unsupervised learning', tag: 'unsupervised-learning' },
+      { word: 'reinforcement learning', tag: 'reinforcement-learning' },
+      { word: 'AI', tag: 'AI' },
+      { word: 'algorithm', tag: 'algorithm' },
+      { word: 'data', tag: 'data' },
+      { word: 'model', tag: 'model' },
+      { word: 'training', tag: 'training' },
+      { word: 'example', tag: 'example' },
+      { word: 'concept', tag: 'concept' },
+      { word: 'definition', tag: 'definition' }
     ];
-
-    console.log('🔥 Setting hardcoded test atoms:', testAtoms);
-
-    // Set the hardcoded atoms
-    setExtractedAtoms(testAtoms);
-    console.log('🔥 Called setExtractedAtoms');
-
-    // Switch to atoms tab
-    setActiveExtractionTab('atoms');
-    console.log('🔥 Called setActiveExtractionTab("atoms")');
-
-    // Success - no notification needed
-    console.log('🔥 Successfully extracted atoms');
+    
+    const contentLower = content.toLowerCase();
+    keywords.forEach(({ word, tag }) => {
+      if (contentLower.includes(word.toLowerCase()) && !tags.includes(tag)) {
+        tags.push(tag);
+      }
+    });
+    
+    // Add a default tag if none found
+    if (tags.length === 0) {
+      tags.push('general');
+    }
+    
+    return tags.slice(0, 3); // Limit to 3 tags
   };
 
   // Handlers for atom operations
   const handleEditAtom = (atomId: string) => () => {
     console.log('Edit atom:', atomId);
+    // Implementation would open an edit modal or inline editor
   };
 
   const handleDeleteAtom = (atomId: string) => () => {
@@ -146,20 +301,23 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
 
   const handleCreateLink = (atomId: string) => () => {
     console.log('Create link for atom:', atomId);
+    // Implementation would handle linking atoms together
   };
 
   const handleAddToCollection = (atomId: string) => () => {
     console.log('Add to collection:', atomId);
+    // Implementation would add atom to a collection
   };
 
   // Handlers for AI suggestions
   const handleAcceptSuggestion = (suggestion: unknown) => {
     console.log('Accept suggestion:', suggestion);
-    // Add logic to handle different suggestion types
+    // Implementation would apply the suggestion
   };
 
   const handleRejectSuggestion = (suggestionId: string) => {
     console.log('Reject suggestion:', suggestionId);
+    // Implementation would reject and possibly learn from the rejection
   };
 
   return (
@@ -218,9 +376,19 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                 }}
                 className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
                 style={{ boxShadow: 'var(--shadow-md)' }}
+                disabled={isExtracting || !noteContent.trim()}
               >
-                <Brain className="w-4 h-4" />
-                <span>Extract Atoms</span>
+                {isExtracting ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Extracting...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileText className="w-4 h-4" />
+                    <span>Extract Atoms</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -367,20 +535,25 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
           <div className="min-h-[calc(100vh-73px)] relative">
             {/* Note Content Area */}
             <div className="relative">
-              <textarea
-                value={noteContent}
-                onChange={handleNoteContentChange}
-                placeholder="Type or paste (Ctrl+V) your text here or upload a document."
-                className="w-full h-[calc(100vh-150px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none resize-none text-base leading-relaxed placeholder:text-[var(--muted)]"
+              <div
+                ref={editorRef}
+                contentEditable
+                onInput={handleNoteContentChange}
+                className="w-full h-[calc(100vh-200px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none overflow-auto text-base leading-relaxed"
                 style={{
                   fontFamily: 'var(--font-geist-sans), system-ui, sans-serif',
                   outline: 'none'
                 }}
               />
+              {(!editorRef.current || !editorRef.current.textContent) && (
+                <div className="absolute top-12 left-16 text-[var(--muted)] pointer-events-none">
+                  Type or paste (Ctrl+V) your text here or upload a document.
+                </div>
+              )}
             </div>
 
             {/* Bottom Toolbar */}
-            <div className="absolute bottom-0 left-0 right-0 bg-[var(--background)] border-t border-[var(--border)]">
+            <div className="fixed bottom-0 left-0 right-0 bg-[var(--background)] border-t border-[var(--border)] z-10" style={{ width: "66.666667%" }}>
               <div className="max-w-2xl mx-auto px-16 py-4">
                 <div className="flex items-center justify-between">
                 {/* Formatting Tools */}
@@ -388,28 +561,34 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                   {/* Bold */}
                   <button
                     onClick={() => handleFormatting('bold')}
-                    className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                    className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+                      activeFormats.bold ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Bold"
                   >
-                    <Bold className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <Bold className={`w-4 h-4 ${activeFormats.bold ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Italic */}
                   <button
                     onClick={() => handleFormatting('italic')}
-                    className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                    className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+                      activeFormats.italic ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Italic"
                   >
-                    <Italic className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <Italic className={`w-4 h-4 ${activeFormats.italic ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Underline */}
                   <button
                     onClick={() => handleFormatting('underline')}
-                    className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                    className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+                      activeFormats.underline ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Underline"
                   >
-                    <Underline className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <Underline className={`w-4 h-4 ${activeFormats.underline ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Separator */}
@@ -418,14 +597,18 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                   {/* Headings */}
                   <button
                     onClick={() => handleFormatting('h1')}
-                    className="px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium text-[var(--foreground-secondary)]"
+                    className={`px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium ${
+                      activeFormats.h1 ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Heading 1"
                   >
                     H1
                   </button>
                   <button
                     onClick={() => handleFormatting('h2')}
-                    className="px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium text-[var(--foreground-secondary)]"
+                    className={`px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium ${
+                      activeFormats.h2 ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Heading 2"
                   >
                     H2
@@ -446,19 +629,23 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                   {/* Bullet List */}
                   <button
                     onClick={() => handleFormatting('bulletList')}
-                    className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                    className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+                      activeFormats.bulletList ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Bullet List"
                   >
-                    <List className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <List className={`w-4 h-4 ${activeFormats.bulletList ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Numbered List */}
                   <button
                     onClick={() => handleFormatting('numberedList')}
-                    className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                    className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+                      activeFormats.numberedList ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                    }`}
                     title="Numbered List"
                   >
-                    <ListOrdered className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <ListOrdered className={`w-4 h-4 ${activeFormats.numberedList ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Separator */}
@@ -503,7 +690,7 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                 : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
             }`}
           >
-            <Brain className="w-4 h-4" />
+            <FileText className="w-4 h-4" />
             Extracted Atoms
           </button>
           <button
