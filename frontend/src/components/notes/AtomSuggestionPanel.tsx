@@ -140,11 +140,11 @@ export default function AtomSuggestionPanel({
 
   const getSuggestionColor = (type: string) => {
     switch (type) {
-      case 'atom': return 'border-blue-200 bg-blue-50';
-      case 'link': return 'border-purple-200 bg-purple-50';
-      case 'improvement': return 'border-green-200 bg-green-50';
-      case 'related': return 'border-yellow-200 bg-yellow-50';
-      default: return 'border-gray-200 bg-gray-50';
+      case 'atom': return 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950';
+      case 'link': return 'border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950';
+      case 'improvement': return 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950';
+      case 'related': return 'border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-950';
+      default: return 'border-[var(--border)] bg-[var(--accent)]';
     }
   };
 
@@ -155,17 +155,17 @@ export default function AtomSuggestionPanel({
   };
 
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg shadow-sm ${className}`}>
+    <div className={`bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm ${className}`}>
       {/* Header */}
-      <div className="p-4 border-b border-gray-200">
+      <div className="p-4 border-b border-[var(--border)]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center space-x-2">
             <Lightbulb className="w-5 h-5 text-yellow-500" />
-            <h3 className="text-lg font-semibold text-gray-800">AI Suggestions</h3>
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">AI Suggestions</h3>
           </div>
           <button
             onClick={() => window.location.reload()}
-            className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
+            className="p-1.5 text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] rounded-md"
             title="Refresh suggestions"
           >
             <RefreshCw className="w-4 h-4" />
@@ -186,8 +186,8 @@ export default function AtomSuggestionPanel({
               onClick={() => setSelectedType(tab.key as 'all' | 'atom' | 'link' | 'improvement' | 'related')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
                 selectedType === tab.key
-                  ? 'bg-blue-100 text-blue-700 border border-blue-200'
-                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-100'
+                  ? 'bg-[var(--primary-light)] text-[var(--primary)] border border-[var(--primary)]'
+                  : 'text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--accent)]'
               }`}
             >
               {tab.label} {tab.count > 0 && <span className="ml-1 text-xs opacity-75">({tab.count})</span>}
@@ -200,8 +200,8 @@ export default function AtomSuggestionPanel({
       <div className="p-4 space-y-3 max-h-96 overflow-y-auto">
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <RefreshCw className="w-6 h-6 animate-spin text-gray-400" />
-            <span className="ml-2 text-gray-500">Generating suggestions...</span>
+            <RefreshCw className="w-6 h-6 animate-spin text-[var(--muted)]" />
+            <span className="ml-2 text-[var(--muted)]">Generating suggestions...</span>
           </div>
         ) : filteredSuggestions.length > 0 ? (
           filteredSuggestions.map(suggestion => (
@@ -212,34 +212,34 @@ export default function AtomSuggestionPanel({
               <div className="flex items-start justify-between mb-2">
                 <div className="flex items-center space-x-2">
                   {getSuggestionIcon(suggestion.type)}
-                  <h4 className="text-sm font-medium text-gray-800">{suggestion.title}</h4>
+                  <h4 className="text-sm font-medium text-[var(--foreground)]">{suggestion.title}</h4>
                   <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${getConfidenceColor(suggestion.confidence)}`}>
                     {Math.round(suggestion.confidence * 100)}%
                   </span>
                 </div>
               </div>
-              
-              <p className="text-sm text-gray-600 mb-2">{suggestion.description}</p>
+
+              <p className="text-sm text-[var(--foreground-secondary)] mb-2">{suggestion.description}</p>
               
               {suggestion.suggestedContent && (
-                <div className="p-2 bg-white border border-gray-200 rounded text-xs text-gray-700 mb-2">
+                <div className="p-2 bg-[var(--background)] border border-[var(--border)] rounded text-xs text-[var(--foreground-secondary)] mb-2">
                   <span className="font-medium">Suggested content:</span> {suggestion.suggestedContent}
                 </div>
               )}
-              
+
               <div className="flex items-center justify-between">
-                <p className="text-xs text-gray-500 italic">{suggestion.reasoning}</p>
+                <p className="text-xs text-[var(--muted)] italic">{suggestion.reasoning}</p>
                 <div className="flex items-center space-x-1">
                   <button
                     onClick={() => onRejectSuggestion(suggestion.id)}
-                    className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-md"
+                    className="p-1.5 text-[var(--muted)] hover:text-red-500 hover:bg-red-50 rounded-md"
                     title="Reject suggestion"
                   >
                     <ThumbsDown className="w-3 h-3" />
                   </button>
                   <button
                     onClick={() => onAcceptSuggestion(suggestion)}
-                    className="flex items-center space-x-1 px-2 py-1 text-xs bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                    className="flex items-center space-x-1 px-2 py-1 text-xs bg-[var(--primary)] text-white rounded-md hover:bg-[var(--primary-hover)]"
                   >
                     <ThumbsUp className="w-3 h-3" />
                     <span>Accept</span>
@@ -249,7 +249,7 @@ export default function AtomSuggestionPanel({
             </div>
           ))
         ) : (
-          <div className="text-center py-8 text-gray-500">
+          <div className="text-center py-8 text-[var(--muted)]">
             <Target className="w-8 h-8 mx-auto mb-2 opacity-50" />
             <p className="text-sm">No suggestions available</p>
             <p className="text-xs">Keep writing to get AI-powered suggestions</p>
@@ -259,12 +259,12 @@ export default function AtomSuggestionPanel({
 
       {/* Quick Actions */}
       {suggestions.length > 0 && (
-        <div className="p-3 border-t border-gray-200 bg-gray-50">
+        <div className="p-3 border-t border-[var(--border)] bg-[var(--accent)]">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-gray-600">
+            <span className="text-[var(--foreground-secondary)]">
               {filteredSuggestions.length} suggestion{filteredSuggestions.length !== 1 ? 's' : ''} available
             </span>
-            <button className="flex items-center space-x-1 text-blue-600 hover:text-blue-700">
+            <button className="flex items-center space-x-1 text-[var(--primary)] hover:text-[var(--primary-hover)]">
               <Plus className="w-3 h-3" />
               <span>Accept all high-confidence</span>
             </button>
