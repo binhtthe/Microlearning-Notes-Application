@@ -13,6 +13,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -23,6 +24,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
         
         if (response.Success && response.Data) {
           console.log('Profile data:', response.Data);
+          console.log('Avatar URL from DynamoDB:', response.Data.Avatar);
           setProfile(response.Data);
         } else {
           console.error('Failed response:', response);
@@ -53,22 +55,41 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
     router.push(`/profile/${userId}/edit`);
   };
 
+  const handleImageError = () => {
+    console.log('Image failed to load, using fallback');
+    console.log('Failed image URL:', profile?.Avatar);
+    setImageError(true);
+  };
+
   if (loading) return <div>Loading...</div>;
   if (error) return <div className="text-red-500">Error: {error}</div>;
   if (!profile) return <div>No profile found</div>;
+
+  console.log('Rendering with Avatar URL:', profile.Avatar);
 
   return (
     <div className="max-w-2xl mx-auto p-4">
       <div className="bg-white shadow rounded-lg p-6">
         <div className="flex justify-between items-start mb-6">
           <div className="flex items-center space-x-4">
-            <div className="relative w-20 h-20">
-              <Image
-                src={profile.Avatar || '/default-avatar.png'}
-                alt="Profile"
-                fill
-                className="rounded-full object-cover"
-              />
+            <div className="relative w-20 h-20 bg-gray-100 rounded-full overflow-hidden">
+              {!imageError && profile.Avatar ? (
+                <Image
+                  src={profile.Avatar}
+                  alt="Profile"
+                  fill
+                  className="rounded-full object-cover"
+                  onError={handleImageError}
+                  sizes="(max-width: 80px) 100vw, 80px"
+                  unoptimized={true}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-indigo-100 text-indigo-500">
+                  <span className="text-2xl font-bold">
+                    {profile.FirstName?.[0]}{profile.LastName?.[0]}
+                  </span>
+                </div>
+              )}
             </div>
             <div>
               <h2 className="text-2xl font-bold">
