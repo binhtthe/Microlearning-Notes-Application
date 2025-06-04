@@ -54,7 +54,8 @@ namespace AuthenticationFunction.Handlers
                     FirstName = payload.GivenName ?? "",
                     LastName = payload.FamilyName ?? "",
                     Role = "Basic",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow.AddHours(7),
+                    IsVerified = true
                 };
             }
             Console.WriteLine($"UserId: {user.UserId}, Email: {user.Email}, Role: {user.Role}, FirstName: {user.FirstName}, LastName: {user.LastName}");

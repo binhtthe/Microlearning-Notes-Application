@@ -74,7 +74,7 @@ public class Function
             "/auth/password-reset" when method == "POST" => await new HandlePasswordReset(_dbContext, _emailSource).HandleAsync(request, corsHeaders),
             "/auth/password-reset-confirm" when method == "POST" => await new HandlePasswordResetConfirm(_dbContext).HandleAsync(request, corsHeaders),
             "/auth/password-change" when method == "PUT" => await new HandleChangePassword(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders),
-
+            "/auth/logout" when method == "POST" => await new HandleLogout(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders),
             _ => new
             {
                 statusCode = 404,
