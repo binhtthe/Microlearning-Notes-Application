@@ -1,5 +1,6 @@
 ﻿using Common.Models;
 using Common.Repositories;
+using Common.Responses;
 using System;
 using System.Threading.Tasks;
 
@@ -62,5 +63,44 @@ namespace UserProfileFunction.Services
         {
             return await _userProfileRepository.DeleteAsync(userId);
         }
+
+        public async Task<(UserResponse Profile, string Error)> CreateProfileAsync(string userId)
+        {
+            
+            // Check if profile already exists
+            var existingProfile = await _userProfileRepository.GetByUserIdAsync(userId);
+            if (existingProfile != null)
+            {
+                return (null, $"Profile already exists for user {userId}");
+            }
+
+            // Create user profile with default values
+            var userProfile = new UserProfile
+            {
+                UserId = userId,
+                Avatar = string.Empty,
+                Timezone = "UTC",
+                Language = "en-US",
+                Bio = string.Empty,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var createdProfile = await _userProfileRepository.CreateAsync(userProfile);
+
+            // Map to response
+            var response = new UserResponse
+            {
+                UserId = createdProfile.UserId,
+                Avatar = createdProfile.Avatar,
+                Timezone = createdProfile.Timezone,
+                Language = createdProfile.Language,
+                Bio = createdProfile.Bio,
+                UpdatedAt = createdProfile.UpdatedAt
+            };
+
+            return (response, null);
+        }
+
+
     }
 }
