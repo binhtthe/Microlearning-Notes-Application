@@ -61,7 +61,7 @@ namespace UserProfileFunction.Handlers
                 IsVerified = user.IsVerified,
                 SubscriptionTier = user.SubscriptionTier,
                 SubscriptionExpiry = user.SubscriptionExpiry,
-                //
+                
                 // User profile data
                 Avatar = userProfile.Avatar,
                 Timezone = userProfile.Timezone,
