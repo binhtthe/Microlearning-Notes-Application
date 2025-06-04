@@ -34,7 +34,7 @@ namespace AuthenticationFunction.Handlers
             }
 
             var verificationCode = new Random().Next(100000, 999999).ToString();
-            var verificationExpiry = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds();
+            var verificationExpiry = DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeSeconds();
 
             var user = new User
             {

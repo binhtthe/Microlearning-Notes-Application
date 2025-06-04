@@ -11,7 +11,7 @@ namespace Common.Requests
     {
         [JsonPropertyName("Email")]
         public string Email { get; set; }
-
+        
         [JsonPropertyName("Password")]
         public string Password { get; set; }
 
