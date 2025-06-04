@@ -27,4 +27,3 @@ interface DeleteModalProps {
       </div>
     );
   }
-  
