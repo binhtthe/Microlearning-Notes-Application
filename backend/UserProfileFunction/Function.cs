@@ -33,6 +33,7 @@ public class Function
         // Initialize repositories
         var userRepository = new UserRepository(_dynamoDbClient);
         var userProfileRepository = new UserProfileRepository(_dynamoDbClient);
+       
 
         // Initialize services
         var userService = new UserService(userRepository, userProfileRepository);
