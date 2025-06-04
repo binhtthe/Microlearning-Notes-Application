@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  Brain, Star, BarChart3, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
+  Brain, Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
   ClipboardPaste, MousePointer, Settings
 } from 'lucide-react';
@@ -153,7 +153,7 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
   };
 
   // Handlers for AI suggestions
-  const handleAcceptSuggestion = (suggestion: any) => {
+  const handleAcceptSuggestion = (suggestion: unknown) => {
     console.log('Accept suggestion:', suggestion);
     // Add logic to handle different suggestion types
   };
@@ -542,7 +542,7 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
               ) : (
                 <div className="text-center py-8 text-[var(--muted)]">
                   <p>No atoms extracted yet.</p>
-                  <p className="text-sm">Write some content and click "Extract Atoms"</p>
+                  <p className="text-sm">Write some content and click &quot;Extract Atoms&quot;</p>
                 </div>
               )}
             </div>

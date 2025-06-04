@@ -1,10 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
-import { 
-  Brain, Lightbulb, Sparkles, BookmarkPlus, Zap, Target, 
-  AlertCircle, CheckCircle, Clock, TrendingUp 
-} from 'lucide-react';
 
 interface Atom {
   id: string;
@@ -33,15 +29,16 @@ interface DetectedConcept {
 export default function SmartNoteEditor({ 
   value, 
   onChange, 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onAtomDetected,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   extractedAtoms,
   className = ""
 }: SmartNoteEditorProps) {
   const [detectedConcepts, setDetectedConcepts] = useState<DetectedConcept[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [cursorPosition, setCursorPosition] = useState(0);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [writingStats, setWritingStats] = useState({
     wordCount: 0,
     conceptCount: 0,
@@ -111,32 +108,6 @@ export default function SmartNoteEditor({
     setCursorPosition(e.target.selectionStart);
   };
 
-  const handleConceptClick = (concept: DetectedConcept) => {
-    if (onAtomDetected) {
-      onAtomDetected(concept.text, concept.start);
-    }
-  };
-
-  const getConceptTypeColor = (type: string) => {
-    switch (type) {
-      case 'definition': return 'bg-blue-100 border-blue-300 text-blue-800';
-      case 'concept': return 'bg-purple-100 border-purple-300 text-purple-800';
-      case 'formula': return 'bg-green-100 border-green-300 text-green-800';
-      case 'example': return 'bg-yellow-100 border-yellow-300 text-yellow-800';
-      default: return 'bg-gray-100 border-gray-300 text-gray-800';
-    }
-  };
-
-  const getConceptIcon = (type: string) => {
-    switch (type) {
-      case 'definition': return <Target className="w-3 h-3" />;
-      case 'concept': return <Brain className="w-3 h-3" />;
-      case 'formula': return <Zap className="w-3 h-3" />;
-      case 'example': return <Lightbulb className="w-3 h-3" />;
-      default: return <BookmarkPlus className="w-3 h-3" />;
-    }
-  };
-
   return (
     <div className={`relative ${className}`}>
       {/* Main Editor */}
@@ -171,29 +142,6 @@ export default function SmartNoteEditor({
           ))}
         </div>
       </div>
-
-      {/* AI Suggestions Panel */}
-      {false && showSuggestions && (
-        <div className="absolute top-full left-0 right-0 mt-2 p-4 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
-          <h4 className="text-sm font-medium text-gray-700 mb-2">AI Writing Suggestions</h4>
-          <div className="space-y-2 text-sm">
-            <div className="flex items-start space-x-2 p-2 bg-blue-50 rounded-md">
-              <Lightbulb className="w-4 h-4 text-blue-500 mt-0.5" />
-              <div>
-                <p className="text-blue-800 font-medium">Add more examples</p>
-                <p className="text-blue-600 text-xs">Consider adding concrete examples to illustrate your concepts</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-2 p-2 bg-green-50 rounded-md">
-              <CheckCircle className="w-4 h-4 text-green-500 mt-0.5" />
-              <div>
-                <p className="text-green-800 font-medium">Good concept density</p>
-                <p className="text-green-600 text-xs">Your note has a good balance of concepts and explanations</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
