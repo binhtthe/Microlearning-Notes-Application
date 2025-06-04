@@ -77,6 +77,7 @@ namespace AuthenticationFunction.Handlers
                 // 5. Xoá refresh token
                 user.RefreshToken = null;
                 user.RefreshTokenExpiry = 0;
+                user.LastLogin = DateTime.UtcNow.AddHours(7);
                 await _dbContext.SaveAsync(user);
 
                 return BuildResponse(200, corsHeaders, new { message = "Logout successful." });

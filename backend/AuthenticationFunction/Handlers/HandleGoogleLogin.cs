@@ -54,7 +54,7 @@ namespace AuthenticationFunction.Handlers
                     FirstName = payload.GivenName ?? "",
                     LastName = payload.FamilyName ?? "",
                     Role = "Basic",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow.AddHours(7),
                     IsVerified = true
                 };
             }
