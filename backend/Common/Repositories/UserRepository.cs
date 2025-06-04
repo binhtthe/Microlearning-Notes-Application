@@ -20,21 +20,41 @@ public class UserRepository : IUserRepository
 
     public async Task<User> GetByIdAsync(string userId)
     {
-        var request = new GetItemRequest
+        try
         {
-            TableName = _tableName,
-            Key = new Dictionary<string, AttributeValue>
+            Console.WriteLine($"[UserRepository] Getting user with ID: {userId} from table: {_tableName}");
+            
+            var request = new GetItemRequest
             {
-                ["UserId"] = new AttributeValue { S = userId }
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["UserId"] = new AttributeValue { S = userId }
+                }
+            };
+
+            Console.WriteLine($"[UserRepository] Sending GetItem request to DynamoDB");
+            var response = await _dynamoDb.GetItemAsync(request);
+            Console.WriteLine($"[UserRepository] DynamoDB response: IsItemSet={response.IsItemSet}");
+
+            if (!response.IsItemSet)
+            {
+                Console.WriteLine($"[UserRepository] No item found in DynamoDB");
+                return null;
             }
-        };
 
-        var response = await _dynamoDb.GetItemAsync(request);
-
-        if (!response.IsItemSet)
-            return null;
-
-        return MapFromDynamoDb(response.Item);
+            Console.WriteLine($"[UserRepository] Item found, mapping from DynamoDB");
+            var user = MapFromDynamoDb(response.Item);
+            Console.WriteLine($"[UserRepository] Mapped user: UserId={user.UserId}, Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
+            
+            return user;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[UserRepository] Error getting user: {ex.Message}");
+            Console.WriteLine($"[UserRepository] Stack trace: {ex.StackTrace}");
+            throw;
+        }
     }
 
     public async Task<List<User>> GetAllAsync()

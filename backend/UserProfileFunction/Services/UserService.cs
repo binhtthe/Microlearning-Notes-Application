@@ -19,15 +19,32 @@ namespace UserProfileFunction.Services
 
         public async Task<User> GetByIdAsync(string userId)
         {
-            var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null)
-                return null;
+            try
+            {
+                Console.WriteLine($"[UserService] Getting user with ID: {userId}");
+                var user = await _userRepository.GetByIdAsync(userId);
+                Console.WriteLine($"[UserService] User lookup result: {(user != null ? "Found" : "Not found")}");
 
-            // Load profile if user exists
-            var profile = await _userProfileRepository.GetByUserIdAsync(userId);
-            user.Profile = profile;
+                if (user == null)
+                {
+                    Console.WriteLine($"[UserService] User not found in database");
+                    return null;
+                }
 
-            return user;
+                // Load profile if user exists
+                Console.WriteLine($"[UserService] Loading profile for user ID: {userId}");
+                var profile = await _userProfileRepository.GetByUserIdAsync(userId);
+                Console.WriteLine($"[UserService] Profile lookup result: {(profile != null ? "Found" : "Not found")}");
+                user.Profile = profile;
+
+                return user;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[UserService] Error getting user: {ex.Message}");
+                Console.WriteLine($"[UserService] Stack trace: {ex.StackTrace}");
+                throw;
+            }
         }
 
         public async Task<IEnumerable<User>> GetAllAsync()
