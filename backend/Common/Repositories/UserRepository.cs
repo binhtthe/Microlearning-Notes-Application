@@ -20,21 +20,34 @@ public class UserRepository : IUserRepository
 
     public async Task<User> GetByIdAsync(string userId)
     {
-        var request = new GetItemRequest
+        try
         {
-            TableName = _tableName,
-            Key = new Dictionary<string, AttributeValue>
+            Console.WriteLine($"[UserRepository] Getting user with ID: {userId}");
+            
+            var request = new GetItemRequest
             {
-                ["UserId"] = new AttributeValue { S = userId }
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["UserId"] = new AttributeValue { S = userId }
+                }
+            };
+
+            var response = await _dynamoDb.GetItemAsync(request);
+            Console.WriteLine($"[UserRepository] DynamoDB response: IsItemSet={response.IsItemSet}");
+
+            if (!response.IsItemSet)
+            {
+                return null;
             }
-        };
 
-        var response = await _dynamoDb.GetItemAsync(request);
-
-        if (!response.IsItemSet)
-            return null;
-
-        return MapFromDynamoDb(response.Item);
+            return MapFromDynamoDb(response.Item);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[UserRepository] Error getting user: {ex.Message}");
+            throw;
+        }
     }
 
     public async Task<List<User>> GetAllAsync()
@@ -80,10 +93,6 @@ public class UserRepository : IUserRepository
 
     public async Task<User> UpdateAsync(User user)
     {
-        //Console.WriteLine($"[DEBUG] Updating user {user.UserId}");
-        //Console.WriteLine($"[DEBUG] User data: Email={user.Email}, FirstName={user.FirstName}, LastName={user.LastName}");
-
-        // Get existing user first to preserve values
         var existingUser = await GetByIdAsync(user.UserId);
         if (existingUser == null)
         {
@@ -124,10 +133,6 @@ public class UserRepository : IUserRepository
             [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
         };
 
-        //Console.WriteLine($"[DEBUG] Update expression: {updateExpression}");
-        //Console.WriteLine($"[DEBUG] Expression attribute names: {string.Join(", ", expressionAttributeNames.Select(x => $"{x.Key}={x.Value}"))}");
-        //Console.WriteLine($"[DEBUG] Expression attribute values: {string.Join(", ", expressionAttributeValues.Select(x => $"{x.Key}={x.Value.S}"))}");
-
         var request = new UpdateItemRequest
         {
             TableName = _tableName,
@@ -142,13 +147,7 @@ public class UserRepository : IUserRepository
         };
 
         var response = await _dynamoDb.UpdateItemAsync(request);
-        
-        //Console.WriteLine($"[DEBUG] Update response attributes: {string.Join(", ", response.Attributes.Select(x => $"{x.Key}={x.Value.S}"))}");
-        
-        var result = MapFromDynamoDb(response.Attributes);
-        //Console.WriteLine($"[DEBUG] Mapped result: UserId={result.UserId}, Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}, SubscriptionTier={result.SubscriptionTier}");
-        
-        return result;
+        return MapFromDynamoDb(response.Attributes);
     }
 
     public async Task<bool> DeleteAsync(string userId)

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { UserProfile, ApiResponse } from '@/types/user';
+import { UserProfile } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
 

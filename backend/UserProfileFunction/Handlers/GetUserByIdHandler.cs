@@ -4,6 +4,7 @@ using Common.Responses;
 using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
+using System;
 
 namespace UserProfileFunction.Handlers
 {
@@ -20,61 +21,80 @@ namespace UserProfileFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            if (!request.PathParameters.TryGetValue("userId", out string userId))
+            try
             {
-                return BadRequest("User ID is required");
-            }
-
-            var user = await _userService.GetByIdAsync(userId);
-
-            if (user == null)
-            {
-                return NotFound($"User with ID {userId} not found");
-            }
-
-            // Get user profile data
-            var userProfile = await _userProfileService.GetByUserIdAsync(userId);
-
-            // Create default profile if it doesn't exist
-            if (userProfile == null)
-            {
-                userProfile = new UserProfile
-                {
-                    UserId = userId,
-                    Avatar = string.Empty,
-                    Timezone = "UTC",
-                    Language = "en-US",
-                    Bio = string.Empty
-                };
-            }
-
-            // Map to response
-            var response = new UserResponse
-            {
-                // User data
-                UserId = user.UserId,
-                Email = user.Email,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                CreatedAt = user.CreatedAt,
-                LastLogin = user.LastLogin,
-                IsVerified = user.IsVerified,
-                SubscriptionTier = user.SubscriptionTier,
-                SubscriptionExpiry = user.SubscriptionExpiry,
                 
-                // User profile data
-                Avatar = userProfile.Avatar,
-                Timezone = userProfile.Timezone,
-                Language = userProfile.Language,
-                Bio = userProfile.Bio
-            };
 
+                if (!request.PathParameters.TryGetValue("userId", out string userId))
+                {
+                    
+                    return BadRequest("User ID is required");
+                }
 
-            return Ok(new ApiResponse<UserResponse>
+             
+
+                var user = await _userService.GetByIdAsync(userId);
+                
+
+                if (user == null)
+                {
+                   
+                    return NotFound($"User with ID {userId} not found");
+                }
+
+                // Get user profile data
+              
+                var userProfile = await _userProfileService.GetByUserIdAsync(userId);
+  
+
+                // Create default profile if it doesn't exist
+                if (userProfile == null)
+                {
+
+                    userProfile = new UserProfile
+                    {
+                        UserId = userId,
+                        Avatar = string.Empty,
+                        Timezone = "UTC",
+                        Language = "en-US",
+                        Bio = string.Empty
+                    };
+                }
+
+                // Map to response
+                var response = new UserResponse
+                {
+                    // User data
+                    UserId = user.UserId,
+                    Email = user.Email,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    CreatedAt = user.CreatedAt,
+                    LastLogin = user.LastLogin,
+                    IsVerified = user.IsVerified,
+                    SubscriptionTier = user.SubscriptionTier,
+                    SubscriptionExpiry = user.SubscriptionExpiry,
+                    
+                    // User profile data
+                    Avatar = userProfile.Avatar,
+                    Timezone = userProfile.Timezone,
+                    Language = userProfile.Language,
+                    Bio = userProfile.Bio
+                };
+
+                Console.WriteLine($"Successfully created response for user ID: {userId}");
+                return Ok(new ApiResponse<UserResponse>
+                {
+                    Success = true,
+                    Data = response
+                });
+            }
+            catch (Exception ex)
             {
-                Success = true,
-                Data = response
-            });
+                Console.WriteLine($"Error in GetUserByIdHandler: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BadRequest($"An error occurred: {ex.Message}");
+            }
         }
     }
 }
