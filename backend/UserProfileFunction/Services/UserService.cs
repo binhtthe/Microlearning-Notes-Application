@@ -21,28 +21,27 @@ namespace UserProfileFunction.Services
         {
             try
             {
-                Console.WriteLine($"[UserService] Getting user with ID: {userId}");
+                
                 var user = await _userRepository.GetByIdAsync(userId);
-                Console.WriteLine($"[UserService] User lookup result: {(user != null ? "Found" : "Not found")}");
+              
 
                 if (user == null)
                 {
-                    Console.WriteLine($"[UserService] User not found in database");
+                    
                     return null;
                 }
 
                 // Load profile if user exists
-                Console.WriteLine($"[UserService] Loading profile for user ID: {userId}");
+                
                 var profile = await _userProfileRepository.GetByUserIdAsync(userId);
-                Console.WriteLine($"[UserService] Profile lookup result: {(profile != null ? "Found" : "Not found")}");
+                
                 user.Profile = profile;
 
                 return user;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[UserService] Error getting user: {ex.Message}");
-                Console.WriteLine($"[UserService] Stack trace: {ex.StackTrace}");
+               
                 throw;
             }
         }

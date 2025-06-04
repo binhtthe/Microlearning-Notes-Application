@@ -23,34 +23,34 @@ namespace UserProfileFunction.Handlers
         {
             try
             {
-                Console.WriteLine($"Request path parameters: {string.Join(", ", request.PathParameters)}");
+                
 
                 if (!request.PathParameters.TryGetValue("userId", out string userId))
                 {
-                    Console.WriteLine("User ID not found in path parameters");
+                    
                     return BadRequest("User ID is required");
                 }
 
-                Console.WriteLine($"Looking up user with ID: {userId}");
+             
 
                 var user = await _userService.GetByIdAsync(userId);
-                Console.WriteLine($"User lookup result: {(user != null ? "Found" : "Not found")}");
+                
 
                 if (user == null)
                 {
-                    Console.WriteLine($"User with ID {userId} not found in database");
+                   
                     return NotFound($"User with ID {userId} not found");
                 }
 
                 // Get user profile data
-                Console.WriteLine($"Looking up profile for user ID: {userId}");
+              
                 var userProfile = await _userProfileService.GetByUserIdAsync(userId);
-                Console.WriteLine($"Profile lookup result: {(userProfile != null ? "Found" : "Not found")}");
+  
 
                 // Create default profile if it doesn't exist
                 if (userProfile == null)
                 {
-                    Console.WriteLine($"Creating default profile for user ID: {userId}");
+
                     userProfile = new UserProfile
                     {
                         UserId = userId,
