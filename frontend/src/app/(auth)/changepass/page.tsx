@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-
+import { API_URL } from "../../../API/URlB"
 export default function ChangePassword() {
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNew, setShowNew] = useState(false)
@@ -29,8 +29,8 @@ export default function ChangePassword() {
     try {
       setLoading(true)
       const token = localStorage.getItem('token')
-      const res = await axios.put(
-        'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/password-change',
+      await axios.put(
+        `${API_URL}/auth/password-change`,
         {
           currentPassword,
           newPassword,
@@ -48,10 +48,14 @@ export default function ChangePassword() {
       setCurrentPassword('')
       setNewPassword('')
       setRepeatPassword('')
-    } catch (error: any) {
-      const msg = error?.response?.data?.message || 'Failed to change password'
-      toast.error(msg)
-    } finally {
+   } catch (error) {
+  if (axios.isAxiosError(error)) {
+    const msg = error.response?.data?.message || 'Failed to change password';
+    toast.error(msg);
+  } else {
+    toast.error('Something went wrong');
+  }
+} finally {
       setLoading(false)
     }
   }

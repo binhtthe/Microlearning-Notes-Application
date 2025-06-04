@@ -30,10 +30,15 @@ export default function ForgotPasswordPage() {
       )
       toast.success('Check your email for reset instructions')
       setEmail('')
-    } catch (error: any) {
-      const msg = error?.response?.data?.message || 'Reset failed'
-      toast.error(msg)
-    } finally {
+    } catch (error) {
+  if (axios.isAxiosError(error)) {
+    const msg = error.response?.data?.message || 'Reset failed';
+    toast.error(msg);
+  } else {
+    toast.error('Something went wrong');
+  }
+}
+ finally {
       setLoading(false)
     }
   }
