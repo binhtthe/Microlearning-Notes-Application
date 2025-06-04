@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   Brain, Star, BarChart3, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
-  ClipboardPaste, MousePointer, Settings, ChevronLeft
+  ClipboardPaste, MousePointer, Settings
 } from 'lucide-react';
 import AtomSuggestionPanel from '@/components/notes/AtomSuggestionPanel';
 import AtomCard from '@/components/notes/AtomCard';
@@ -21,7 +21,6 @@ Deep Learning uses multiple layers of neural networks to model and understand co
 Supervised Learning is a type of machine learning where the algorithm learns from labeled training data. The model makes predictions based on input-output pairs.`);
   const [wordCount, setWordCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isExtractionSidebarOpen, setIsExtractionSidebarOpen] = useState(false);
   const [activeExtractionTab, setActiveExtractionTab] = useState('atoms');
 
   // Initial extracted atoms data - HARDCODED FOR EASY TESTING
@@ -77,14 +76,9 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
     setIsMenuOpen(!isMenuOpen);
   };
 
-  const toggleExtractionSidebar = () => {
-    setIsExtractionSidebarOpen(!isExtractionSidebarOpen);
-  };
-
   // Handle Extract Atoms button click - HARDCODED FOR TESTING
   const handleExtractAtoms = () => {
     console.log('🔥 Extract Atoms button clicked!');
-    console.log('🔥 Current isExtractionSidebarOpen:', isExtractionSidebarOpen);
     console.log('🔥 Current activeExtractionTab:', activeExtractionTab);
     console.log('🔥 Current extractedAtoms:', extractedAtoms);
 
@@ -133,16 +127,12 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
     setExtractedAtoms(testAtoms);
     console.log('🔥 Called setExtractedAtoms');
 
-    // Show the extraction sidebar
-    setIsExtractionSidebarOpen(true);
-    console.log('🔥 Called setIsExtractionSidebarOpen(true)');
-
     // Switch to atoms tab
     setActiveExtractionTab('atoms');
     console.log('🔥 Called setActiveExtractionTab("atoms")');
 
     // Success - no notification needed
-    console.log('🔥 Successfully extracted atoms and opened sidebar');
+    console.log('🔥 Successfully extracted atoms');
   };
 
   // Handlers for atom operations
@@ -172,57 +162,54 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
     console.log('Reject suggestion:', suggestionId);
   };
 
-  console.log('🔥 RENDER - isExtractionSidebarOpen:', isExtractionSidebarOpen);
-  console.log('🔥 RENDER - activeExtractionTab:', activeExtractionTab);
-  console.log('🔥 RENDER - extractedAtoms.length:', extractedAtoms.length);
-
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      {/* Header Section */}
-      <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
-        <div className={`flex items-center justify-between px-6 py-3 transition-all duration-300 ${isExtractionSidebarOpen ? 'pr-80' : ''}`}>
-          {/* Left Section - Brain Icon and Menu */}
-          <div className="flex items-center space-x-3">
-            {/* Brain Icon */}
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-                <span className="text-lg">🧠</span>
-              </div>
-              <button
-                onClick={toggleMenu}
-                className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
-              >
-                <Menu className="w-5 h-5 text-[var(--muted)]" />
-              </button>
-            </div>
-          </div>
-
-          {/* Center Section - Document Title */}
-          <div className="flex-1 flex justify-center">
-            <div className="flex items-center">
-              {isEditingTitle ? (
-                <input
-                  type="text"
-                  value={documentTitle}
-                  onChange={handleTitleChange}
-                  onBlur={handleTitleBlur}
-                  onKeyDown={handleTitleKeyDown}
-                  className="text-center text-[var(--foreground)] bg-transparent border-none outline-none focus:ring-0 text-sm font-medium px-2 py-1 rounded"
-                  autoFocus
-                />
-              ) : (
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
+      {/* Left Side - Main Content with Header */}
+      <div className="flex-1 flex flex-col">
+        {/* Header Section - Only spans the left side */}
+        <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
+          <div className="flex items-center justify-between px-6 py-3">
+            {/* Left Section - Brain Icon and Menu */}
+            <div className="flex items-center space-x-3">
+              {/* Brain Icon */}
+              <div className="flex items-center space-x-2">
+                <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
+                  <span className="text-lg">🧠</span>
+                </div>
                 <button
-                  onClick={handleTitleClick}
-                  className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
+                  onClick={toggleMenu}
+                  className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
                 >
-                  {documentTitle}
+                  <Menu className="w-5 h-5 text-[var(--muted)]" />
                 </button>
-              )}
+              </div>
             </div>
-          </div>
 
-          {/* Right Section - Extract Atoms Button */}
-          {!isExtractionSidebarOpen && (
+            {/* Center Section - Document Title */}
+            <div className="flex-1 flex justify-center">
+              <div className="flex items-center">
+                {isEditingTitle ? (
+                  <input
+                    type="text"
+                    value={documentTitle}
+                    onChange={handleTitleChange}
+                    onBlur={handleTitleBlur}
+                    onKeyDown={handleTitleKeyDown}
+                    className="text-center text-[var(--foreground)] bg-transparent border-none outline-none focus:ring-0 text-sm font-medium px-2 py-1 rounded"
+                    autoFocus
+                  />
+                ) : (
+                  <button
+                    onClick={handleTitleClick}
+                    className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
+                  >
+                    {documentTitle}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right Section - Extract Atoms Button */}
             <div className="flex items-center">
               <button
                 onClick={(e) => {
@@ -236,148 +223,145 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                 <span>Extract Atoms</span>
               </button>
             </div>
-          )}
-        </div>
-      </header>
+          </div>
+        </header>
 
-      {/* Slide-out Menu */}
-      {isMenuOpen && (
-        <>
-          {/* Menu Panel */}
-          <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-50 transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]">
-            {/* Menu Content */}
-            <div className="p-2 space-y-3 overflow-y-auto h-full">
-              {/* Close Button */}
-              <button
-                onClick={toggleMenu}
-                className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
-              >
-                <X className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                <span className="text-sm text-[var(--foreground)]">Close</span>
-              </button>
-
-              {/* MicroNotes Home */}
-              <div className="flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer">
-                <Home className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                <span className="text-sm text-[var(--foreground)] font-medium">MicroNotes Home</span>
-              </div>
-
-              {/* Document Section */}
-              <div>
-                <div className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
-                  Document
-                </div>
-                <div className="space-y-0.5">
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <Plus className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">New document</span>
-                    </div>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Upload file</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">.docx, .odt, .rtf, .txt</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <Download className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Download</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">as .docx</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <Printer className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Print</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+P</span>
-                  </button>
-
-                  <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <Clock className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                    <span className="text-sm text-[var(--foreground)]">Version history</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Edit Section */}
-              <div>
-                <div className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
-                  Edit
-                </div>
-                <div className="space-y-0.5">
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <Undo className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Undo</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+Z</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
-                    <div className="flex items-center space-x-2">
-                      <Redo className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Redo</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+Y</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
-                    <div className="flex items-center space-x-2">
-                      <Scissors className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Cut</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+X</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
-                    <div className="flex items-center space-x-2">
-                      <Copy className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Copy</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+C</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <ClipboardPaste className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Paste</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+V</span>
-                  </button>
-
-                  <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                    <div className="flex items-center space-x-2">
-                      <MousePointer className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                      <span className="text-sm text-[var(--foreground)]">Select all</span>
-                    </div>
-                    <span className="text-xs text-[var(--muted)]">Ctrl+A</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Editor Settings */}
-              <div className="pt-2 border-t border-[var(--border)]">
-                <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                  <Settings className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                  <span className="text-sm text-[var(--foreground)]">Editor settings</span>
+        {/* Slide-out Menu */}
+        {isMenuOpen && (
+          <>
+            {/* Menu Panel */}
+            <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-50 transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]">
+              {/* Menu Content */}
+              <div className="p-2 space-y-3 overflow-y-auto h-full">
+                {/* Close Button */}
+                <button
+                  onClick={toggleMenu}
+                  className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                >
+                  <X className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                  <span className="text-sm text-[var(--foreground)]">Close</span>
                 </button>
+
+                {/* MicroNotes Home */}
+                <div className="flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer">
+                  <Home className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                  <span className="text-sm text-[var(--foreground)] font-medium">MicroNotes Home</span>
+                </div>
+
+                {/* Document Section */}
+                <div>
+                  <div className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
+                    Document
+                  </div>
+                  <div className="space-y-0.5">
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <Plus className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">New document</span>
+                      </div>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Upload file</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">.docx, .odt, .rtf, .txt</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <Download className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Download</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">as .docx</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <Printer className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Print</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+P</span>
+                    </button>
+
+                    <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <Clock className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                      <span className="text-sm text-[var(--foreground)]">Version history</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Edit Section */}
+                <div>
+                  <div className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
+                    Edit
+                  </div>
+                  <div className="space-y-0.5">
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <Undo className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Undo</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+Z</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+                      <div className="flex items-center space-x-2">
+                        <Redo className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Redo</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+Y</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+                      <div className="flex items-center space-x-2">
+                        <Scissors className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Cut</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+X</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+                      <div className="flex items-center space-x-2">
+                        <Copy className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Copy</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+C</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <ClipboardPaste className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Paste</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+V</span>
+                    </button>
+
+                    <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                      <div className="flex items-center space-x-2">
+                        <MousePointer className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                        <span className="text-sm text-[var(--foreground)]">Select all</span>
+                      </div>
+                      <span className="text-xs text-[var(--muted)]">Ctrl+A</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Editor Settings */}
+                <div className="pt-2 border-t border-[var(--border)]">
+                  <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+                    <Settings className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                    <span className="text-sm text-[var(--foreground)]">Editor settings</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex">
-        {/* Note Editor Section */}
-        <div className={`transition-all duration-300 ${isExtractionSidebarOpen ? 'w-2/3' : 'w-full'} flex justify-center`}>
+        {/* Main Content Area */}
+        <main className="flex-1 flex justify-center">
           <div className="w-full max-w-2xl">
           {/* Note Editor Container */}
           <div className="min-h-[calc(100vh-73px)] relative">
@@ -504,87 +488,76 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
             </div>
           </div>
           </div>
+        </main>
+      </div>
+
+      {/* Extraction Sidebar - Right Side - Full Height */}
+      <aside className="w-1/3 border-l border-[var(--border)] bg-[var(--card)] h-screen overflow-hidden relative flex flex-col">
+        {/* Tab Navigation */}
+        <div className="flex border-b border-[var(--border)] flex-shrink-0">
+          <button
+            onClick={() => setActiveExtractionTab('atoms')}
+            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
+              activeExtractionTab === 'atoms'
+                ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
+                : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+            }`}
+          >
+            Extracted Atoms
+          </button>
+          <button
+            onClick={() => setActiveExtractionTab('suggestions')}
+            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
+              activeExtractionTab === 'suggestions'
+                ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
+                : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+            }`}
+          >
+            AI Suggestions
+          </button>
         </div>
 
-        {/* Extraction Sidebar - Right Side */}
-        {isExtractionSidebarOpen && (
-          <div className="w-1/3 border-l border-[var(--border)] bg-[var(--card)] h-screen overflow-hidden relative flex flex-col">
-            {/* Toggle Arrow Button */}
-            <button
-              onClick={toggleExtractionSidebar}
-              className="absolute -left-5 top-1/2 transform -translate-y-1/2 w-10 h-12 bg-[var(--primary)] border-2 border-white rounded-l-xl flex items-center justify-center hover:bg-[var(--primary-hover)] transition-all duration-200 z-20 shadow-xl hover:shadow-2xl hover:scale-105"
-              title="Close sidebar"
-            >
-              <ChevronLeft className="w-6 h-6 text-white" />
-            </button>
-
-            {/* Tab Navigation */}
-            <div className="flex border-b border-[var(--border)] flex-shrink-0">
-              <button
-                onClick={() => setActiveExtractionTab('atoms')}
-                className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-                  activeExtractionTab === 'atoms'
-                    ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
-                    : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                }`}
-              >
-                Extracted Atoms
-              </button>
-              <button
-                onClick={() => setActiveExtractionTab('suggestions')}
-                className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-                  activeExtractionTab === 'suggestions'
-                    ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
-                    : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                }`}
-              >
-                AI Suggestions
-              </button>
-            </div>
-
-            {/* Content Area */}
-            <div className="flex-1 overflow-y-auto h-full">
-              {activeExtractionTab === 'atoms' && (
-                <div className="p-4 space-y-4 h-full">
-                  <div className="text-sm text-[var(--muted)] mb-4">
-                    {extractedAtoms.length} atoms extracted
-                  </div>
-                  {extractedAtoms.length > 0 ? (
-                    <div className="space-y-4">
-                      {extractedAtoms.map((atom) => (
-                        <AtomCard
-                          key={atom.id}
-                          atom={atom}
-                          onEdit={handleEditAtom(atom.id)}
-                          onDelete={handleDeleteAtom(atom.id)}
-                          onCreateLink={handleCreateLink(atom.id)}
-                          onAddToCollection={handleAddToCollection(atom.id)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-[var(--muted)]">
-                      <p>No atoms extracted yet.</p>
-                      <p className="text-sm">Write some content and click "Extract Atoms"</p>
-                    </div>
-                  )}
+        {/* Content Area */}
+        <div className="flex-1 overflow-y-auto h-full">
+          {activeExtractionTab === 'atoms' && (
+            <div className="p-4 space-y-4 h-full">
+              <div className="text-sm text-[var(--muted)] mb-4">
+                {extractedAtoms.length} atoms extracted
+              </div>
+              {extractedAtoms.length > 0 ? (
+                <div className="space-y-4">
+                  {extractedAtoms.map((atom) => (
+                    <AtomCard
+                      key={atom.id}
+                      atom={atom}
+                      onEdit={handleEditAtom(atom.id)}
+                      onDelete={handleDeleteAtom(atom.id)}
+                      onCreateLink={handleCreateLink(atom.id)}
+                      onAddToCollection={handleAddToCollection(atom.id)}
+                    />
+                  ))}
                 </div>
-              )}
-
-              {activeExtractionTab === 'suggestions' && (
-                <div className="h-full">
-                  <AtomSuggestionPanel
-                    atoms={extractedAtoms}
-                    currentNote={noteContent}
-                    onAcceptSuggestion={handleAcceptSuggestion}
-                    onRejectSuggestion={handleRejectSuggestion}
-                  />
+              ) : (
+                <div className="text-center py-8 text-[var(--muted)]">
+                  <p>No atoms extracted yet.</p>
+                  <p className="text-sm">Write some content and click "Extract Atoms"</p>
                 </div>
               )}
             </div>
-          </div>
-        )}
-      </main>
+          )}
+
+          {activeExtractionTab === 'suggestions' && (
+            <div className="h-full">
+              <AtomSuggestionPanel
+                atoms={extractedAtoms}
+                currentNote={noteContent}
+                onAcceptSuggestion={handleAcceptSuggestion}
+                onRejectSuggestion={handleRejectSuggestion}
+              />
+            </div>
+          )}
+        </div>
+      </aside>
     </div>
   );
 }
