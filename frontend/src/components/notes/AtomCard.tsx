@@ -47,16 +47,16 @@ export default function AtomCard({
 }: AtomCardProps) {
   return (
     <div className={`
-      p-4 rounded-lg shadow transition-all
-      ${isLinkMode ? 'border-2 border-blue-500 bg-blue-50' : 'bg-white'}
+      p-4 rounded-lg shadow transition-all border border-[var(--border)]
+      ${isLinkMode ? 'border-2 border-blue-500 bg-blue-50' : 'bg-[var(--card)]'}
     `}>
       <div className="mb-3">
-        <p className="text-gray-800">{atom.content}</p>
+        <p className="text-[var(--foreground)]">{atom.content}</p>
       </div>
       
       <div className="flex flex-wrap gap-2 mb-3">
         {atom.tags?.map(tag => (
-          <div key={tag} className="flex items-center bg-blue-100 text-blue-800 px-2 py-1 rounded-md text-xs">
+          <div key={tag} className="flex items-center bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-2 py-1 rounded-md text-xs">
             <Tag size={12} className="mr-1" />
             <span>{tag}</span>
           </div>
@@ -72,7 +72,7 @@ export default function AtomCard({
               style={{ color: getStarColor(atom.importance) }}
               fill={getStarColor(atom.importance)}
             />
-            <span className="text-sm text-gray-600">{atom.importance}/5</span>
+            <span className="text-sm text-[var(--foreground-secondary)]">{atom.importance}/5</span>
           </div>
           <div className="flex items-center">
             <Brain
@@ -81,7 +81,7 @@ export default function AtomCard({
               style={{ color: getBrainColor(atom.difficulty) }}
               fill={getBrainColor(atom.difficulty)}
             />
-            <span className="text-sm text-gray-600">{atom.difficulty}/5</span>
+            <span className="text-sm text-[var(--foreground-secondary)]">{atom.difficulty}/5</span>
           </div>
         </div>
         
@@ -106,7 +106,7 @@ export default function AtomCard({
           )}
           <button
             onClick={onEdit}
-            className="p-1.5 rounded-full hover:bg-gray-100"
+            className="p-1.5 rounded-full hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
             title="Edit atom"
           >
             <Edit size={16} />
