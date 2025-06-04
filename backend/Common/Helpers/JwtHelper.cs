@@ -29,6 +29,8 @@ public static class JwtHelper
     //    var token = tokenHandler.CreateToken(tokenDescriptor);
     //    return tokenHandler.WriteToken(token);
     //}
+
+
     public static string GenerateToken(string userId, string email, string firstName, string lastName, string role, string secret, int expiryMinutes = 60)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
@@ -38,7 +40,8 @@ public static class JwtHelper
         {
             Subject = new ClaimsIdentity(new[]
             {
-            new Claim("sub", userId ?? ""),
+           new Claim("sub", userId ?? ""),
+           new Claim(ClaimTypes.NameIdentifier, userId ?? ""),
             new Claim("Email", email ?? ""),
              new Claim("FirstName", firstName ?? ""),
             new Claim("LastName", lastName ?? ""),
