@@ -4,6 +4,7 @@ using Common.Responses;
 using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using UserProfileFunction.Services;
+using System;
 
 namespace UserProfileFunction.Handlers
 {
@@ -20,61 +21,80 @@ namespace UserProfileFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            if (!request.PathParameters.TryGetValue("userId", out string userId))
+            try
             {
-                return BadRequest("User ID is required");
-            }
+                Console.WriteLine($"Request path parameters: {string.Join(", ", request.PathParameters)}");
 
-            var user = await _userService.GetByIdAsync(userId);
-
-            if (user == null)
-            {
-                return NotFound($"User with ID {userId} not found");
-            }
-
-            // Get user profile data
-            var userProfile = await _userProfileService.GetByUserIdAsync(userId);
-
-            // Create default profile if it doesn't exist
-            if (userProfile == null)
-            {
-                userProfile = new UserProfile
+                if (!request.PathParameters.TryGetValue("userId", out string userId))
                 {
-                    UserId = userId,
-                    Avatar = string.Empty,
-                    Timezone = "UTC",
-                    Language = "en-US",
-                    Bio = string.Empty
+                    Console.WriteLine("User ID not found in path parameters");
+                    return BadRequest("User ID is required");
+                }
+
+                Console.WriteLine($"Looking up user with ID: {userId}");
+
+                var user = await _userService.GetByIdAsync(userId);
+                Console.WriteLine($"User lookup result: {(user != null ? "Found" : "Not found")}");
+
+                if (user == null)
+                {
+                    Console.WriteLine($"User with ID {userId} not found in database");
+                    return NotFound($"User with ID {userId} not found");
+                }
+
+                // Get user profile data
+                Console.WriteLine($"Looking up profile for user ID: {userId}");
+                var userProfile = await _userProfileService.GetByUserIdAsync(userId);
+                Console.WriteLine($"Profile lookup result: {(userProfile != null ? "Found" : "Not found")}");
+
+                // Create default profile if it doesn't exist
+                if (userProfile == null)
+                {
+                    Console.WriteLine($"Creating default profile for user ID: {userId}");
+                    userProfile = new UserProfile
+                    {
+                        UserId = userId,
+                        Avatar = string.Empty,
+                        Timezone = "UTC",
+                        Language = "en-US",
+                        Bio = string.Empty
+                    };
+                }
+
+                // Map to response
+                var response = new UserResponse
+                {
+                    // User data
+                    UserId = user.UserId,
+                    Email = user.Email,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    CreatedAt = user.CreatedAt,
+                    LastLogin = user.LastLogin,
+                    IsVerified = user.IsVerified,
+                    SubscriptionTier = user.SubscriptionTier,
+                    SubscriptionExpiry = user.SubscriptionExpiry,
+                    
+                    // User profile data
+                    Avatar = userProfile.Avatar,
+                    Timezone = userProfile.Timezone,
+                    Language = userProfile.Language,
+                    Bio = userProfile.Bio
                 };
+
+                Console.WriteLine($"Successfully created response for user ID: {userId}");
+                return Ok(new ApiResponse<UserResponse>
+                {
+                    Success = true,
+                    Data = response
+                });
             }
-
-            // Map to response
-            var response = new UserResponse
+            catch (Exception ex)
             {
-                // User data
-                UserId = user.UserId,
-                Email = user.Email,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                CreatedAt = user.CreatedAt,
-                LastLogin = user.LastLogin,
-                IsVerified = user.IsVerified,
-                SubscriptionTier = user.SubscriptionTier,
-                SubscriptionExpiry = user.SubscriptionExpiry,
-                
-                // User profile data
-                Avatar = userProfile.Avatar,
-                Timezone = userProfile.Timezone,
-                Language = userProfile.Language,
-                Bio = userProfile.Bio
-            };
-
-
-            return Ok(new ApiResponse<UserResponse>
-            {
-                Success = true,
-                Data = response
-            });
+                Console.WriteLine($"Error in GetUserByIdHandler: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BadRequest($"An error occurred: {ex.Message}");
+            }
         }
     }
 }
