@@ -216,7 +216,7 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
                   console.log('🔥 BUTTON CLICKED - Event:', e);
                   handleExtractAtoms();
                 }}
-                className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
+                className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
                 style={{ boxShadow: 'var(--shadow-md)' }}
               >
                 <Brain className="w-4 h-4" />
@@ -362,7 +362,7 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
 
         {/* Main Content Area */}
         <main className="flex-1 flex justify-center">
-          <div className="w-full max-w-2xl">
+          <div className="w-full">
           {/* Note Editor Container */}
           <div className="min-h-[calc(100vh-73px)] relative">
             {/* Note Content Area */}
@@ -492,27 +492,29 @@ Supervised Learning is a type of machine learning where the algorithm learns fro
       </div>
 
       {/* Extraction Sidebar - Right Side - Full Height */}
-      <aside className="w-1/3 border-l border-[var(--border)] bg-[var(--card)] h-screen overflow-hidden relative flex flex-col">
+      <aside className="w-1/3 border-l border-[var(--border)] bg-[var(--card)] h-screen overflow-hidden relative flex flex-col border border-[var(--border)] shadow-md">
         {/* Tab Navigation */}
-        <div className="flex border-b border-[var(--border)] flex-shrink-0">
+        <div className="flex border-b border-[var(--border)] flex-shrink-0 border border-[var(--border)] rounded-t-md" style={{ marginTop: 'calc(var(--spacing) * 3)' }}>
           <button
             onClick={() => setActiveExtractionTab('atoms')}
-            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
+            className={`flex-1 px-4 py-2.5 text-sm font-medium transition-colors border-r border-[var(--border)] flex items-center justify-center gap-2 ${
               activeExtractionTab === 'atoms'
                 ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
                 : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
             }`}
           >
+            <Brain className="w-4 h-4" />
             Extracted Atoms
           </button>
           <button
             onClick={() => setActiveExtractionTab('suggestions')}
-            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
+            className={`flex-1 px-4 py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
               activeExtractionTab === 'suggestions'
                 ? 'text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]'
                 : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
             }`}
           >
+            <Star className="w-4 h-4" />
             AI Suggestions
           </button>
         </div>
