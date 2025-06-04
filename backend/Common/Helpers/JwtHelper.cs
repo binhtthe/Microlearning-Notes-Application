@@ -99,7 +99,10 @@ public static class JwtHelper
         };
 
         var principal = tokenHandler.ValidateToken(token, validationParameters, out _);
-        return principal?.Claims?.FirstOrDefault(c => c.Type == ClaimTypes.Email)?.Value;
+        return principal?.Claims?.FirstOrDefault(c =>
+    c.Type == "Email" || c.Type == ClaimTypes.Email
+)?.Value;
+
     }
 
 }
