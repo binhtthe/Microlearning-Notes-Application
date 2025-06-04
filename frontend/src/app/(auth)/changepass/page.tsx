@@ -2,11 +2,59 @@
 
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import axios from 'axios'
+import { toast } from 'react-toastify'
 
 export default function ChangePassword() {
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNew, setShowNew] = useState(false)
   const [showRepeat, setShowRepeat] = useState(false)
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [repeatPassword, setRepeatPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword || !repeatPassword) {
+      toast.error('Please fill in all fields')
+      return
+    }
+
+    if (newPassword !== repeatPassword) {
+      toast.error('New passwords do not match')
+      return
+    }
+
+    try {
+      setLoading(true)
+      const token = localStorage.getItem('token')
+      const res = await axios.put(
+        'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/password-change',
+        {
+          currentPassword,
+          newPassword,
+          repeatNewPassword: repeatPassword,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        }
+      )
+
+      toast.success('Password changed successfully')
+      setCurrentPassword('')
+      setNewPassword('')
+      setRepeatPassword('')
+    } catch (error: any) {
+      const msg = error?.response?.data?.message || 'Failed to change password'
+      toast.error(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4">
@@ -14,21 +62,22 @@ export default function ChangePassword() {
         {/* Header */}
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-3xl font-extrabold text-gray-800">Change Password</h2>
-          <button className="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
         </div>
 
         {/* Form Fields */}
         <div className="space-y-5">
           {[
-            { label: 'Current Password', shown: showCurrent, toggle: () => setShowCurrent(!showCurrent) },
-            { label: 'New Password', shown: showNew, toggle: () => setShowNew(!showNew) },
-            { label: 'Repeat Password', shown: showRepeat, toggle: () => setShowRepeat(!showRepeat) },
-          ].map(({ label, shown, toggle }, idx) => (
+            { label: 'Current Password', shown: showCurrent, toggle: () => setShowCurrent(!showCurrent), value: currentPassword, setValue: setCurrentPassword },
+            { label: 'New Password', shown: showNew, toggle: () => setShowNew(!showNew), value: newPassword, setValue: setNewPassword },
+            { label: 'Repeat Password', shown: showRepeat, toggle: () => setShowRepeat(!showRepeat), value: repeatPassword, setValue: setRepeatPassword },
+          ].map(({ label, shown, toggle, value, setValue }, idx) => (
             <div className="relative" key={idx}>
               <label className="block text-sm font-semibold text-gray-700 mb-1">{label}</label>
               <input
                 type={shown ? 'text' : 'password'}
                 placeholder="Enter password"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
                 className="w-full border border-gray-300 bg-white rounded-xl px-4 py-3 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all shadow-sm"
               />
               <button
@@ -44,16 +93,24 @@ export default function ChangePassword() {
 
         {/* Buttons */}
         <div className="mt-8 flex justify-between items-center gap-4">
-          <button className="w-full bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold px-6 py-3 rounded-full transition-all hover:shadow-lg">
-            Save
+          <button
+            onClick={handleChangePassword}
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold px-6 py-3 rounded-full transition-all hover:shadow-lg"
+          >
+            {loading ? 'Saving...' : 'Save'}
           </button>
-          <button className="w-full border border-gray-300 text-gray-700 font-medium px-6 py-3 rounded-full hover:bg-gray-100 transition-all">
+          <button
+            className="w-full border border-gray-300 text-gray-700 font-medium px-6 py-3 rounded-full hover:bg-gray-100 transition-all"
+            onClick={() => {
+              setCurrentPassword('')
+              setNewPassword('')
+              setRepeatPassword('')
+            }}
+          >
             Cancel
           </button>
         </div>
-
-        {/* Password Rules */}
-       
       </div>
     </div>
   )

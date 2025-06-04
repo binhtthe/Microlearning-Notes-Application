@@ -1,11 +1,46 @@
 'use client'
-import Link from "next/link"
 
+import { useState } from 'react'
+import Link from 'next/link'
+import axios from 'axios'
+import { toast } from 'react-toastify'
+import { API_URL } from "../../../API/URlB"
 export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (!email) {
+      toast.error('Please enter your email')
+      return
+    }
+
+    try {
+      setLoading(true)
+      await axios.post(
+        `${API_URL}/auth/resetpass`,
+        { email },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      )
+      toast.success('Check your email for reset instructions')
+      setEmail('')
+    } catch (error: any) {
+      const msg = error?.response?.data?.message || 'Reset failed'
+      toast.error(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4">
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md">
-        
         {/* Logo + tên */}
         <div className="flex items-center justify-center mb-6">
           <div className="relative w-10 h-10 bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 rounded-2xl flex items-center justify-center shadow-lg">
@@ -22,11 +57,13 @@ export default function ForgotPasswordPage() {
           Enter the email associated with your account and we’ll send you a link to reset your password.
         </p>
 
-        <form className="space-y-4">
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label className="block text-sm font-medium text-gray-700">Email Address</label>
             <input
               type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               className="mt-1 w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
               required
@@ -35,9 +72,10 @@ export default function ForgotPasswordPage() {
 
           <button
             type="submit"
+            disabled={loading}
             className="w-full bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-semibold py-2 rounded-lg shadow-md hover:shadow-lg transition"
           >
-            Continue
+            {loading ? 'Sending...' : 'Continue'}
           </button>
         </form>
 
