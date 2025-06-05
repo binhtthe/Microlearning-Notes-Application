@@ -11,8 +11,8 @@ import { API_URL } from "../../../API/URlB"
 
 export default function LoginPage() {
   const router = useRouter()
-  const [Email, setEmail] = useState("")
-  const [Password, setPassword] = useState("")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -24,8 +24,8 @@ export default function LoginPage() {
 
     try {
       const res = await axios.post(`${API_URL}/auth/login`, {
-        Email,
-        Password,
+        email,
+        password,
       }, {
         headers: {
           "Content-Type": "application/json"
@@ -82,11 +82,7 @@ export default function LoginPage() {
           <p className="text-base leading-relaxed mb-8 text-white/90">
             Transform complex subjects into digestible knowledge atoms. Master any topic through spaced repetition and AI-powered personalization.
           </p>
-          <Link href="/register">
-            <button className="bg-white text-indigo-600 font-semibold px-8 py-3 rounded-full hover:bg-purple-100 transition duration-300">
-              SIGN UP NOW
-            </button>
-          </Link>
+        
         </div>
 
         {/* Right Side */}
@@ -102,7 +98,7 @@ export default function LoginPage() {
               <input
                 type="email"
                 placeholder="Enter your email"
-                value={Email}
+                value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
                 required
@@ -114,7 +110,7 @@ export default function LoginPage() {
               <input
                 type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
-                value={Password}
+                value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
                 required
@@ -149,7 +145,7 @@ export default function LoginPage() {
           <p className="mt-6 text-center text-sm text-gray-600">
             Don’t have an account?{" "}
             <Link href="/register" className="text-indigo-600 font-medium hover:underline">
-              sign up
+              SIGN UP
             </Link>
           </p>
 

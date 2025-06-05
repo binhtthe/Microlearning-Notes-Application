@@ -48,9 +48,11 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(404, corsHeaders, "User not found.");
             }
 
-            var resetCode = new Random().Next(100000, 999999).ToString();
-            user.ResetCode = resetCode;
-            user.ResetCodeExpiry = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds();
+            // Tạo mật khẩu mới
+            var newPassword = GenerateRandomPassword();
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+            user.ResetCode = null;
+            user.ResetCodeExpiry = null;
             await _dbContext.SaveAsync(user);
 
             var sesClient = new AmazonSimpleEmailServiceClient();
@@ -60,10 +62,10 @@ namespace AuthenticationFunction.Handlers
                 Destination = new Destination { ToAddresses = new List<string> { user.Email } },
                 Message = new Message
                 {
-                    Subject = new Content("Reset Password Code"),
+                    Subject = new Content("Your New Password"),
                     Body = new Body
                     {
-                        Text = new Content($"Your password reset code is: {resetCode}")
+                        Text = new Content($"Your new password is: {newPassword}\n\nPlease login and change it as soon as possible.")
                     }
                 }
             });
@@ -72,8 +74,16 @@ namespace AuthenticationFunction.Handlers
             {
                 statusCode = 200,
                 headers = corsHeaders,
-                body = JsonSerializer.Serialize(new { message = "Reset code sent to email." })
+                body = JsonSerializer.Serialize(new { message = "New password sent to email." })
             };
+        }
+
+        private static string GenerateRandomPassword(int length = 10)
+        {
+            const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+            var random = new Random();
+            return new string(Enumerable.Repeat(chars, length)
+                .Select(s => s[random.Next(s.Length)]).ToArray());
         }
 
         private static object BuildResponse(int statusCode, Dictionary<string, string> headers, string message)

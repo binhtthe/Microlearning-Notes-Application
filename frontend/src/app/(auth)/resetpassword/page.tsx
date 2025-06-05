@@ -5,6 +5,7 @@ import Link from 'next/link'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { API_URL } from "../../../API/URlB"
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
@@ -19,8 +20,8 @@ export default function ForgotPasswordPage() {
 
     try {
       setLoading(true)
-      await axios.post(
-        `${API_URL}/auth/resetpass`,
+      const res = await axios.post(
+        `${API_URL}/auth/password-reset`,  // ✅ Đúng endpoint
         { email },
         {
           headers: {
@@ -28,17 +29,17 @@ export default function ForgotPasswordPage() {
           },
         }
       )
-      toast.success('Check your email for reset instructions')
+
+      toast.success(res.data.message || 'New password sent to email.')
       setEmail('')
     } catch (error) {
-  if (axios.isAxiosError(error)) {
-    const msg = error.response?.data?.message || 'Reset failed';
-    toast.error(msg);
-  } else {
-    toast.error('Something went wrong');
-  }
-}
- finally {
+      if (axios.isAxiosError(error)) {
+        const msg = error.response?.data?.message || 'Reset failed'
+        toast.error(msg)
+      } else {
+        toast.error('Something went wrong')
+      }
+    } finally {
       setLoading(false)
     }
   }
@@ -46,20 +47,27 @@ export default function ForgotPasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4">
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md">
-        {/* Logo + tên */}
+        
+        {/* Logo loading animation */}
         <div className="flex items-center justify-center mb-6">
           <div className="relative w-10 h-10 bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 rounded-2xl flex items-center justify-center shadow-lg">
             <div className="relative">
               <div className="w-2 h-2 bg-white rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2" />
-              <div className="w-6 h-6 border border-white/60 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 animate-spin" style={{ animationDuration: '8s' }} />
-              <div className="w-4 h-4 border border-white/40 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rotate-45 animate-spin" style={{ animationDuration: '6s', animationDirection: 'reverse' }} />
+              <div
+                className="w-6 h-6 border border-white/60 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 animate-spin"
+                style={{ animationDuration: '8s' }}
+              />
+              <div
+                className="w-4 h-4 border border-white/40 rounded-full absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rotate-45 animate-spin"
+                style={{ animationDuration: '6s', animationDirection: 'reverse' }}
+              />
             </div>
           </div>
         </div>
 
         <h2 className="text-2xl font-bold text-center text-gray-800 mb-2">Forgot Password?</h2>
         <p className="text-sm text-center text-gray-500 mb-6">
-          Enter the email associated with your account and we’ll send you a link to reset your password.
+          Enter the email associated with your account and we’ll send you a new password.
         </p>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
