@@ -1,3 +1,4 @@
+# AWS Lambda function for knowledge extraction using OpenAI API
 import json
 import os
 import openai
@@ -177,7 +178,6 @@ class KnowledgeProcessor:
                 "error": str(e),
                 "message": "Failed to extract knowledge from text"
             }
-
 
 def prepare_atoms_for_preview(extraction_result, user_id, note_id=None):
     """Prepare atom data for preview (without saving to DynamoDB)"""
