@@ -1,13 +1,19 @@
 "use client";
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
   ClipboardPaste, MousePointer, Settings, FileText
 } from 'lucide-react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import LinkExtension from '@tiptap/extension-link';
+import UnderlineExtension from '@tiptap/extension-underline';
+import Placeholder from '@tiptap/extension-placeholder';
 import AtomSuggestionPanel from '@/components/notes/AtomSuggestionPanel';
 import AtomCard from '@/components/notes/AtomCard';
+import '@/styles/tiptap.css';
 
 interface Atom {
   id: string;
@@ -20,63 +26,59 @@ interface Atom {
 export default function CreateNotePage() {
   const [documentTitle, setDocumentTitle] = useState('Untitled document');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [noteContent, setNoteContent] = useState('');
   const [wordCount, setWordCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeExtractionTab, setActiveExtractionTab] = useState('atoms');
   const [extractedAtoms, setExtractedAtoms] = useState<Atom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
-  const editorRef = useRef<HTMLDivElement>(null);
-  // Add state for active formatting options
-  const [activeFormats, setActiveFormats] = useState<{
-    bold: boolean;
-    italic: boolean;
-    underline: boolean;
-    h1: boolean;
-    h2: boolean;
-    bulletList: boolean;
-    numberedList: boolean;
-  }>({
-    bold: false,
-    italic: false,
-    underline: false,
-    h1: false,
-    h2: false,
-    bulletList: false,
-    numberedList: false,
+
+  // Initialize Tiptap editor
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: {
+          levels: [1, 2],
+        },
+      }),
+      LinkExtension.configure({
+        openOnClick: false,
+        HTMLAttributes: {
+          class: 'text-blue-600 underline cursor-pointer',
+        },
+      }),
+      UnderlineExtension,
+      Placeholder.configure({
+        placeholder: 'Type or paste (Ctrl+V) your text here or upload a document.',
+      }),
+    ],
+    content: '',
+    editorProps: {
+      attributes: {
+        class: 'w-full h-[calc(100vh-200px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none overflow-auto text-base leading-relaxed prose prose-lg max-w-none focus:outline-none',
+        style: 'font-family: var(--font-geist-sans), system-ui, sans-serif; outline: none;',
+      },
+    },
+    onUpdate: ({ editor }) => {
+      // Calculate word count
+      const text = editor.getText();
+      const words = text.trim().split(/\s+/).filter(word => word.length > 0);
+      setWordCount(words.length);
+    },
   });
 
-  // Initialize editor content
-  useEffect(() => {
-    if (editorRef.current && noteContent && !editorRef.current.innerHTML) {
-      editorRef.current.innerHTML = noteContent;
-    }
-  }, [noteContent, editorRef.current]);
+  // Helper functions to check active formatting states
+  const isActive = (name: string, attrs = {}) => {
+    return editor?.isActive(name, attrs) ?? false;
+  };
 
-  // Add effect to check for active formatting on selection change
+  // Cleanup effect for editor
   useEffect(() => {
-    const checkActiveFormats = () => {
-      if (!document.queryCommandEnabled('bold')) return;
-      
-      setActiveFormats({
-        bold: document.queryCommandState('bold'),
-        italic: document.queryCommandState('italic'),
-        underline: document.queryCommandState('underline'),
-        h1: !!window.getSelection()?.anchorNode?.parentElement?.closest('h1'),
-        h2: !!window.getSelection()?.anchorNode?.parentElement?.closest('h2'),
-        bulletList: document.queryCommandState('insertUnorderedList'),
-        numberedList: document.queryCommandState('insertOrderedList'),
-      });
-    };
-
-    //test
-    // Check formatting when selection changes
-    document.addEventListener('selectionchange', checkActiveFormats);
-    
     return () => {
-      document.removeEventListener('selectionchange', checkActiveFormats);
+      if (editor) {
+        editor.destroy();
+      }
     };
-  }, []);
+  }, [editor]);
 
   const handleTitleClick = () => {
     setIsEditingTitle(true);
@@ -102,104 +104,39 @@ export default function CreateNotePage() {
     }
   };
 
-  const handleNoteContentChange = () => {
-    if (!editorRef.current) return;
-    
-    const content = editorRef.current.innerHTML;
-    setNoteContent(content);
 
-    // Calculate word count (strip HTML tags for accurate count)
-    const textContent = editorRef.current.textContent || '';
-    const words = textContent.trim().split(/\s+/).filter(word => word.length > 0);
-    setWordCount(words.length);
-    
-    // Update active formats when content changes
-    if (document.queryCommandEnabled('bold')) {
-      setActiveFormats({
-        bold: document.queryCommandState('bold'),
-        italic: document.queryCommandState('italic'),
-        underline: document.queryCommandState('underline'),
-        h1: !!window.getSelection()?.anchorNode?.parentElement?.closest('h1'),
-        h2: !!window.getSelection()?.anchorNode?.parentElement?.closest('h2'),
-        bulletList: document.queryCommandState('insertUnorderedList'),
-        numberedList: document.queryCommandState('insertOrderedList'),
-      });
-    }
-  };
 
   const handleFormatting = (format: string) => {
-    if (!editorRef.current) return;
-    
-    // Focus the editor
-    editorRef.current.focus();
-    
-    // Apply formatting using execCommand
+    if (!editor) return;
+
+    // Apply formatting using Tiptap commands
     switch (format) {
       case 'bold':
-        document.execCommand('bold', false);
-        // Update bold state immediately
-        setActiveFormats(prev => ({
-          ...prev,
-          bold: !prev.bold
-        }));
+        editor.chain().focus().toggleBold().run();
         break;
       case 'italic':
-        document.execCommand('italic', false);
-        // Update italic state immediately
-        setActiveFormats(prev => ({
-          ...prev,
-          italic: !prev.italic
-        }));
+        editor.chain().focus().toggleItalic().run();
         break;
       case 'underline':
-        document.execCommand('underline', false);
-        // Update underline state immediately
-        setActiveFormats(prev => ({
-          ...prev,
-          underline: !prev.underline
-        }));
+        editor.chain().focus().toggleUnderline().run();
         break;
       case 'h1':
-        document.execCommand('formatBlock', false, '<h1>');
-        // Immediately update h1 state
-        setActiveFormats(prev => ({
-          ...prev,
-          h1: true,
-          h2: false
-        }));
+        editor.chain().focus().toggleHeading({ level: 1 }).run();
         break;
       case 'h2':
-        document.execCommand('formatBlock', false, '<h2>');
-        // Immediately update h2 state
-        setActiveFormats(prev => ({
-          ...prev,
-          h1: false,
-          h2: true
-        }));
+        editor.chain().focus().toggleHeading({ level: 2 }).run();
         break;
       case 'link':
         const url = prompt('Enter URL:', 'https://');
         if (url) {
-          document.execCommand('createLink', false, url);
+          editor.chain().focus().setLink({ href: url }).run();
         }
         break;
       case 'bulletList':
-        document.execCommand('insertUnorderedList', false);
-        // Update bulletList state immediately
-        setActiveFormats(prev => ({
-          ...prev,
-          bulletList: !prev.bulletList,
-          numberedList: false
-        }));
+        editor.chain().focus().toggleBulletList().run();
         break;
       case 'numberedList':
-        document.execCommand('insertOrderedList', false);
-        // Update numberedList state immediately
-        setActiveFormats(prev => ({
-          ...prev,
-          numberedList: !prev.numberedList,
-          bulletList: false
-        }));
+        editor.chain().focus().toggleOrderedList().run();
         break;
       case 'textStyle':
         // Font style options could be implemented here
@@ -207,9 +144,6 @@ export default function CreateNotePage() {
       default:
         break;
     }
-    
-    // Update state after formatting
-    handleNoteContentChange();
   };
 
   const toggleMenu = () => {
@@ -218,32 +152,32 @@ export default function CreateNotePage() {
 
   // Handle Extract Atoms button click
   const handleExtractAtoms = async () => {
-    if (!editorRef.current || !editorRef.current.textContent?.trim()) {
+    if (!editor || !editor.getText().trim()) {
       // Don't extract from empty content
       return;
     }
-    
+
     setIsExtracting(true);
-    
+
     try {
       // In a real app, this would be an API call to extract atoms
       // For now, we'll simulate a delay and extract based on paragraphs
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
       // Get plain text from HTML content for processing
-      const textContent = editorRef.current.textContent || '';
+      const textContent = editor.getText();
       const paragraphs = textContent
         .split('\n\n')
-        .filter(p => p.trim().length > 0);
-      
-      const extractedAtoms = paragraphs.map((content, index) => ({
+        .filter((p: string) => p.trim().length > 0);
+
+      const extractedAtoms = paragraphs.map((content: string, index: number) => ({
         id: `atom-${Date.now()}-${index}`,
         content,
         tags: generateTagsFromContent(content),
         importance: Math.floor(Math.random() * 3) + 3, // 3-5
         difficulty: Math.floor(Math.random() * 3) + 2  // 2-4
       }));
-      
+
       setExtractedAtoms(extractedAtoms);
       setActiveExtractionTab('atoms');
     } catch (error) {
@@ -377,7 +311,7 @@ export default function CreateNotePage() {
                 }}
                 className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
                 style={{ boxShadow: 'var(--shadow-md)' }}
-                disabled={isExtracting || !noteContent.trim()}
+                disabled={isExtracting || !editor?.getText().trim()}
               >
                 {isExtracting ? (
                   <>
@@ -536,21 +470,10 @@ export default function CreateNotePage() {
           <div className="min-h-[calc(100vh-73px)] relative">
             {/* Note Content Area */}
             <div className="relative">
-              <div
-                ref={editorRef}
-                contentEditable
-                onInput={handleNoteContentChange}
-                className="w-full h-[calc(100vh-200px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none overflow-auto text-base leading-relaxed"
-                style={{
-                  fontFamily: 'var(--font-geist-sans), system-ui, sans-serif',
-                  outline: 'none'
-                }}
+              <EditorContent
+                editor={editor}
+                className="tiptap-editor"
               />
-              {(!editorRef.current || !editorRef.current.textContent) && (
-                <div className="absolute top-12 left-16 text-[var(--muted)] pointer-events-none">
-                  Type or paste (Ctrl+V) your text here or upload a document.
-                </div>
-              )}
             </div>
 
             {/* Bottom Toolbar */}
@@ -563,33 +486,33 @@ export default function CreateNotePage() {
                   <button
                     onClick={() => handleFormatting('bold')}
                     className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
-                      activeFormats.bold ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('bold') ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Bold"
                   >
-                    <Bold className={`w-4 h-4 ${activeFormats.bold ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
+                    <Bold className={`w-4 h-4 ${isActive('bold') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Italic */}
                   <button
                     onClick={() => handleFormatting('italic')}
                     className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
-                      activeFormats.italic ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('italic') ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Italic"
                   >
-                    <Italic className={`w-4 h-4 ${activeFormats.italic ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
+                    <Italic className={`w-4 h-4 ${isActive('italic') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Underline */}
                   <button
                     onClick={() => handleFormatting('underline')}
                     className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
-                      activeFormats.underline ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('underline') ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Underline"
                   >
-                    <Underline className={`w-4 h-4 ${activeFormats.underline ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
+                    <Underline className={`w-4 h-4 ${isActive('underline') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Separator */}
@@ -599,7 +522,7 @@ export default function CreateNotePage() {
                   <button
                     onClick={() => handleFormatting('h1')}
                     className={`px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium ${
-                      activeFormats.h1 ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('heading', { level: 1 }) ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Heading 1"
                   >
@@ -608,7 +531,7 @@ export default function CreateNotePage() {
                   <button
                     onClick={() => handleFormatting('h2')}
                     className={`px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium ${
-                      activeFormats.h2 ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('heading', { level: 2 }) ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Heading 2"
                   >
@@ -631,22 +554,22 @@ export default function CreateNotePage() {
                   <button
                     onClick={() => handleFormatting('bulletList')}
                     className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
-                      activeFormats.bulletList ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('bulletList') ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Bullet List"
                   >
-                    <List className={`w-4 h-4 ${activeFormats.bulletList ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
+                    <List className={`w-4 h-4 ${isActive('bulletList') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Numbered List */}
                   <button
                     onClick={() => handleFormatting('numberedList')}
                     className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
-                      activeFormats.numberedList ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
+                      isActive('orderedList') ? 'bg-[var(--primary-light)] text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'
                     }`}
                     title="Numbered List"
                   >
-                    <ListOrdered className={`w-4 h-4 ${activeFormats.numberedList ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
+                    <ListOrdered className={`w-4 h-4 ${isActive('orderedList') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
                   {/* Separator */}
@@ -740,7 +663,7 @@ export default function CreateNotePage() {
             <div className="h-full">
               <AtomSuggestionPanel
                 atoms={extractedAtoms}
-                currentNote={noteContent}
+                currentNote={editor?.getHTML() || ''}
                 onAcceptSuggestion={handleAcceptSuggestion}
                 onRejectSuggestion={handleRejectSuggestion}
               />
