@@ -289,38 +289,38 @@ useEffect(() => {
               </div>
             )}
             <div className="space-y-2">
-              <a
-                href="#"
+              <Link
+                href="/home"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Dashboard" : ""}
               >
                 <BarChart3 className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Dashboard</span>}
-              </a>
-              <a
-                href="#"
+              </Link>
+              <Link
+                href="/notes"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "All Notes" : ""}
               >
                 <FileText className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>All Notes</span>}
-              </a>
-              <a
+              </Link>
+              <Link
                 href="#"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Knowledge Graph" : ""}
               >
                 <Network className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Knowledge Graph</span>}
-              </a>
-              <a
+              </Link>
+              <Link
                 href="#"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Recall Studio" : ""}
               >
                 <Target className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Recall Studio</span>}
-              </a>
+              </Link>
             </div>
 
             {!sidebarCollapsed && (
@@ -329,7 +329,7 @@ useEffect(() => {
               </div>
             )}
             <div className="space-y-2 mt-4">
-              <a
+              <Link
                 href="#"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
                 title={sidebarCollapsed ? `Review Queue (${todayReviewAtoms.length})` : ""}
@@ -348,23 +348,23 @@ useEffect(() => {
                     {todayReviewAtoms.length}
                   </span>
                 )}
-              </a>
-              <a
+              </Link>
+              <Link
                 href="#"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Progress" : ""}
               >
                 <TrendingUp className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Progress</span>}
-              </a>
-              <a
+              </Link>
+              <Link
                 href="#"
                 className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Favorites" : ""}
               >
                 <Star className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Favorites</span>}
-              </a>
+                </Link>
             </div>
           </nav>
         </aside>
