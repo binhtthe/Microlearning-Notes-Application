@@ -14,6 +14,25 @@ import Placeholder from '@tiptap/extension-placeholder';
 import AtomSuggestionPanel from '@/components/notes/AtomSuggestionPanel';
 import AtomCard from '@/components/notes/AtomCard';
 import '@/styles/tiptap.css';
+import MarkdownIt from 'markdown-it';
+
+const md = new MarkdownIt();
+
+function isMarkdown(text: string): boolean {
+  const markdownPatterns = [
+    /^#{1,6}\s/m, // Headers
+    /^\*\s/m, // Bullet lists
+    /^\d+\.\s/m, // Numbered lists
+    /\*\*.*\*\*/g, // Bold
+    /\*.*\*/g, // Italic
+    /\[.*\]\(.*\)/g, // Links
+    /```[\s\S]*```/g, // Code blocks
+    /`.*`/g, // Inline code
+    /^>\s/m, // Blockquotes
+  ];
+  
+  return markdownPatterns.some(pattern => pattern.test(text));
+}
 
 interface Atom {
   id: string;
@@ -56,6 +75,30 @@ export default function CreateNotePage() {
       attributes: {
         class: 'w-full h-[calc(100vh-200px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none overflow-auto text-base leading-relaxed prose prose-lg max-w-none focus:outline-none',
         style: 'font-family: var(--font-geist-sans), system-ui, sans-serif; outline: none;',
+      },
+      handlePaste: (view, event) => {
+        const clipboardData = event.clipboardData;
+        if (!clipboardData) return false;
+
+        const text = clipboardData.getData('text/plain');
+        
+        if (text && isMarkdown(text)) {
+          const html = md.render(text);
+          const tr = view.state.tr.replaceSelectionWith(
+            view.state.schema.nodes.paragraph.create({}, view.state.schema.text(' '))
+          );
+          view.dispatch(tr);
+          
+          setTimeout(() => {
+            if (editor) {
+              editor.commands.insertContent(html);
+            }
+          }, 0);
+          
+          return true;
+        }
+        
+        return false;
       },
     },
     onUpdate: ({ editor }) => {
