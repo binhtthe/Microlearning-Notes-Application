@@ -202,7 +202,7 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
         <div className="text-center mt-6 text-sm text-gray-600">
           Already have an account?{" "}
-          <Link href="/login" className="text-purple-600 font-semibold hover:underline">
+          <Link href="/login" className="text-indigo-600 font-semibold hover:underline">
             Sign in
           </Link>
         </div>
@@ -214,12 +214,15 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false)
             <span className="border-t border-gray-300 w-1/5"></span>
           </div>
 
-         <div className="mt-4 flex justify-center">
-          <GoogleLogin
-          onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
-          onError={() => setError("Google login failed.")}
-/>
-        </div>
+         <div className="mt-6 flex justify-center">
+           <div style={{ transform: "scale(1.2)", transformOrigin: "center" }}>
+             <GoogleLogin
+                onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
+                onError={() => setError("Google login failed.")}
+             />
+           </div>
+            </div>
+
         </div>
       </div>
     </div>

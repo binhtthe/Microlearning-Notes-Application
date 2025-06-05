@@ -104,7 +104,8 @@ function VerifyCodeInner() {
           <button
             type="submit"
             disabled={loading || expirySeconds <= 0}
-            className="bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium px-6 py-2 rounded-xl hover:shadow-lg transition disabled:opacity-40"
+            className="bg-gradient-to-br from-indigo-500 to-purple-500 
+ text-white font-medium px-6 py-2 rounded-xl hover:shadow-lg transition disabled:opacity-40"
           >
             {loading ? "Verifying..." : "Verify"}
           </button>
@@ -114,7 +115,7 @@ function VerifyCodeInner() {
           <button
             onClick={handleResend}
             disabled={resendCooldown > 0}
-            className="text-blue-600 font-medium hover:underline disabled:opacity-40"
+            className="text-indigo-600 font-medium hover:underline disabled:opacity-40"
           >
             {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend by mail"}
           </button>
