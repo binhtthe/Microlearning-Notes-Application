@@ -69,6 +69,7 @@ export default function CreateNotePage() {
       });
     };
 
+    //test
     // Check formatting when selection changes
     document.addEventListener('selectionchange', checkActiveFormats);
     
