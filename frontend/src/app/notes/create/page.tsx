@@ -17,6 +17,7 @@ import '@/styles/tiptap.css';
 import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
+import { API_URL } from '@/API/URlB';
 
 
 const md = new MarkdownIt();
@@ -48,7 +49,7 @@ export default function CreateNotePage() {
   const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
 
-  const [extractionSuccess, setExtractionSuccess] = useState<string | null>(null);
+
 
   // Initialize Tiptap editor
   const editor = useEditor({
@@ -200,11 +201,11 @@ export default function CreateNotePage() {
     }
 
     setIsExtracting(true);
-    setExtractionSuccess(null);
 
     try {
-      // Get plain text from HTML content for processing
+      // Get plain text and HTML content
       const textContent = editor.getText();
+      const htmlContent = editor.getHTML();
 
       // Calculate what parameters the backend will use (for logging/debugging)
       const extractionParams = atomService.getExtractionParameters(textContent);
@@ -214,8 +215,38 @@ export default function CreateNotePage() {
       const userId = "test-user-123"; // Temporary hardcoded user ID
       const noteId = `note-${Date.now()}`; // Generate a note ID
 
-      // Call the ExtractAtoms API using the service
-      // Let the backend calculate optimal chunk size and overlap based on content length
+      // Step 1: Save the note first
+      console.log('Saving note before extracting atoms...');
+      try {
+        const saveNoteResponse = await fetch(`${API_URL}/notes`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            Title: documentTitle, // Capital T to match backend
+            Content: htmlContent, // Capital C to match backend
+            Format: "plain",
+            Tags: [], // You can add tag extraction logic here
+            SourceType: "manual",
+            SourceUrl: null
+          }),
+        });
+
+        if (saveNoteResponse.ok) {
+          console.log('Note saved successfully');
+          const savedNote = await saveNoteResponse.json();
+          console.log('Saved note response:', savedNote);
+        } else {
+          console.warn('Failed to save note, status:', saveNoteResponse.status);
+          const errorText = await saveNoteResponse.text();
+          console.warn('Error response:', errorText);
+        }
+      } catch (noteError) {
+        console.warn('Error saving note:', noteError, 'but continuing with atom extraction');
+      }
+
+      // Step 2: Extract atoms from the content
       const apiResponse = await atomService.extractAtoms({
         userId: userId,
         noteId: noteId,
@@ -232,7 +263,7 @@ export default function CreateNotePage() {
 
       setExtractedAtoms(transformedAtoms);
       setActiveExtractionTab('atoms');
-      setExtractionSuccess(`Successfully extracted ${transformedAtoms.length} atoms using AI (chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap})`);
+      // setExtractionSuccess(`Successfully extracted ${transformedAtoms.length} atoms using AI (chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap})`);
 
       console.log(`Successfully extracted ${transformedAtoms.length} atoms from API`);
     } catch (error) {
@@ -668,12 +699,12 @@ export default function CreateNotePage() {
                 {extractedAtoms.length} atoms extracted
               </div>
 
-              {/* Status Messages */}
-              {extractionSuccess && (
+              {/* Status Messages - Removed success notification */}
+              {/* {extractionSuccess && (
                 <div className="bg-green-50 border border-green-200 text-green-800 px-3 py-2 rounded-md text-sm mb-4">
                   {extractionSuccess}
                 </div>
-              )}
+              )} */}
 
               {extractedAtoms.length > 0 ? (
                 <div className="space-y-4">

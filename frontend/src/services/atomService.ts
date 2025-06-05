@@ -14,7 +14,7 @@ export const atomService = {
   async extractAtoms(request: ExtractAtomsRequest): Promise<ExtractAtomsResponse> {
     try {
       // Prepare request body - only include chunk parameters if explicitly provided
-      const requestBody: any = {
+      const requestBody: Record<string, unknown> = {
         userId: request.userId,
         content: request.content,
       };
@@ -32,7 +32,7 @@ export const atomService = {
 
       console.log('Sending extraction request:', {
         ...requestBody,
-        content: `${requestBody.content.substring(0, 100)}...` // Log truncated content
+        content: `${(requestBody.content as string).substring(0, 100)}...` // Log truncated content
       });
 
       const response = await fetch(`${API_URL}/atoms/extract`, {
