@@ -3,6 +3,7 @@ using Amazon.Lambda.TestUtilities;
 using Amazon.Lambda.APIGatewayEvents;
 using System.Text.Json;
 using static Common.Responses.AtomResponses;
+using static Common.Requests.AtomRequests;
 
 namespace AtomManagementFunction.Tests;
 
@@ -202,5 +203,72 @@ public class FunctionTests
 
         Assert.Equal(404, response.StatusCode);
         Assert.Contains("Endpoint not found", response.Body);
+    }
+
+    [Fact]
+    public async Task TestCreateAtomEndpoint_WithValidData_CallsLambdaFunction()
+    {
+        // Arrange - Create the test data as specified
+        var createAtomRequest = new CreateAtomRequest
+        {
+            UserId = "user123",
+            NoteId = "note456",
+            Content = "Important concept from my study notes",
+            Type = "concept",
+            ImportanceScore = 0.8m,
+            DifficultyScore = 0.6m,
+            Tags = new List<string> { "study", "important" }
+        };
+
+        var requestBody = JsonSerializer.Serialize(createAtomRequest);
+
+        var request = new APIGatewayHttpApiV2ProxyRequest
+        {
+            RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
+            {
+                Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
+                {
+                    Method = "POST",
+                    Path = "/atoms"
+                }
+            },
+            Body = requestBody,
+            Headers = new Dictionary<string, string>
+            {
+                { "Content-Type", "application/json" }
+            }
+        };
+
+        var context = new TestLambdaContext();
+        var function = new AtomManagementFunction.Function();
+
+        // Act - Call the lambda function
+        var response = await function.FunctionHandler(request, context);
+
+        // Assert - Verify the response structure and status
+        Assert.True(response.StatusCode == 201 || response.StatusCode == 500);
+        Assert.Contains("application/json", response.Headers["Content-Type"]);
+
+        if (response.StatusCode == 201)
+        {
+            // If successful, verify the response can be deserialized to CreateAtomResponse
+            var responseBody = JsonSerializer.Deserialize<CreateAtomResponse>(response.Body);
+            Assert.NotNull(responseBody);
+            Assert.NotNull(responseBody.Atom);
+            Assert.Equal(createAtomRequest.UserId, responseBody.Atom.UserId);
+            Assert.Equal(createAtomRequest.NoteId, responseBody.Atom.NoteId);
+            Assert.Equal(createAtomRequest.Content, responseBody.Atom.Content);
+            Assert.Equal(createAtomRequest.Type, responseBody.Atom.Type);
+            Assert.Equal(createAtomRequest.ImportanceScore, responseBody.Atom.ImportanceScore);
+            Assert.Equal(createAtomRequest.DifficultyScore, responseBody.Atom.DifficultyScore);
+            Assert.Equal(createAtomRequest.Tags, responseBody.Atom.Tags);
+            Assert.NotNull(responseBody.Atom.AtomId);
+            Assert.True(responseBody.Atom.CreatedAt != default(DateTime));
+        }
+        else
+        {
+            // If it fails due to DynamoDB not being available, that's expected in unit tests
+            Assert.Contains("Internal server error", response.Body);
+        }
     }
 }

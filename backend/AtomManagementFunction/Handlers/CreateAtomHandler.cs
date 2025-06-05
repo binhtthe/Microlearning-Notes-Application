@@ -36,7 +36,10 @@ namespace AtomManagementFunction.Handlers
                 CreateAtomRequest createRequest;
                 try
                 {
-                    createRequest = JsonSerializer.Deserialize<CreateAtomRequest>(request.Body);
+                    createRequest = JsonSerializer.Deserialize<CreateAtomRequest>(request.Body, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    });
                 }
                 catch (JsonException ex)
                 {
