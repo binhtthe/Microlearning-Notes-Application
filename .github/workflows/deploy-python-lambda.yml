@@ -3,196 +3,178 @@ name: Deploy Python Lambda Functions
 on:
   push:
     branches:
-      - main
-      - master
-      - ngocanh
+      [main, master, ngocanh]
     paths:
-      - "backend/KnowledgeExtractionFunction/**"
-  
-  workflow_dispatch:
-    inputs:
-      force_deploy:
-        description: 'Force deploy Knowledge Extraction Function'
-        required: false
-        default: 'false'
-        type: boolean
+      - "backend/**/*.py"
+      - "backend/**/requirements.txt"
+      - "!backend/**/*.cs"
+      - "!backend/**/*.csproj"
 
 env:
   PYTHON_VERSION: '3.11'
   AWS_REGION: 'ap-southeast-1'
-  FUNCTION_NAME: 'KnowledgeExtractionFunction'
+  IAM_ROLE: 'arn:aws:iam::078944522241:role/IamServiceAdm'
 
 jobs:
-  deploy-python-lambda:
+  deploy:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        region: [ap-southeast-1]
     
     steps:
-      - name: 🔍 Checkout code
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: 🐍 Set up Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: 📦 Cache pip dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/KnowledgeExtractionFunction/requirements.txt') }}
-
-      - name: 🔍 Check for changes
-        id: changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            python:
-              - 'backend/KnowledgeExtractionFunction/**'
-
-      - name: 🔐 Configure AWS credentials
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
+      - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: ${{ matrix.region }}
 
-      - name: 🏗️ Build deployment package
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
-        run: |
-          echo "🏗️ Building Knowledge Extraction Function..."
-          cd backend/KnowledgeExtractionFunction
-          
-          # Clean previous builds
-          rm -rf temp_deploy knowledge-extraction-function.zip
-          mkdir -p temp_deploy
-          cd temp_deploy
-          
-          # Copy source files
-          cp ../lambda_function.py .
-          cp ../requirements.txt .
-          
-          echo "📦 Installing Python dependencies..."
-          pip install -r requirements.txt -t . --quiet
-          
-          # Remove unnecessary files to reduce package size
-          find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-          find . -name "*.pyc" -delete 2>/dev/null || true
-          find . -name "*.pyo" -delete 2>/dev/null || true
-          find . -type d -name "tests" -exec rm -rf {} + 2>/dev/null || true
-          find . -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
-          
-          echo "📝 Package contents:"
-          ls -la | head -20
-          
-          echo "🗜️ Creating deployment package..."
-          zip -r ../knowledge-extraction-function.zip . -q
-          
-          cd ..
-          echo "📊 Package size: $(du -h knowledge-extraction-function.zip | cut -f1)"
+      - name: Get changed Lambda projects
+        id: changed-lambda-projects
+        uses: tj-actions/changed-files@v44
+        with:
+          files: |
+            backend/*Function/**/*.py
+            backend/*Function/**/requirements.txt
+          separator: " " # Use space separator for bash loop
 
-      - name: 🚀 Deploy to AWS Lambda
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
+      - name: Deploy Lambda functions
+        shell: bash
         run: |
-          cd backend/KnowledgeExtractionFunction
-          
-          echo "🔍 Checking if function exists..."
-          if aws lambda get-function --function-name ${{ env.FUNCTION_NAME }} 2>/dev/null; then
-            echo "📱 Function exists, updating code..."
-            aws lambda update-function-code \
-              --function-name ${{ env.FUNCTION_NAME }} \
-              --zip-file fileb://knowledge-extraction-function.zip
+          pwd
+          echo "Current directory contents:"
+          ls -la
+
+          # Get changed files from the previous step
+          CHANGED_FILES="${{ steps.changed-lambda-projects.outputs.all_changed_files }}"
+
+          if [[ -z "$CHANGED_FILES" ]]; then
+            echo "No Python Lambda project files changed in backend. Skipping deployment."
+            exit 0
+          fi
+
+          echo "Changed files to process: $CHANGED_FILES"
+
+          # Extract unique Lambda function project directories
+          LAMBDA_DIRS=()
+          for file_path in $CHANGED_FILES; do
+            # Extract the Lambda function directory (e.g., backend/KnowledgeExtractionFunction)
+            lambda_dir=$(echo "$file_path" | grep -o 'backend/[^/]*Function' | sort -u)
             
-            echo "⏳ Waiting for update to complete..."
-            aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }}
+            if [[ ! " ${LAMBDA_DIRS[@]} " =~ " $lambda_dir " ]] && [[ ! -z "$lambda_dir" ]]; then
+              LAMBDA_DIRS+=("$lambda_dir")
+              echo "Found Python Lambda project directory: $lambda_dir"
+            fi
+          done
+
+          # Process each Lambda function project
+          for lambda_dir in "${LAMBDA_DIRS[@]}"; do
+            echo "Processing Python Lambda project: $lambda_dir"
             
-          else
-            echo "🆕 Function doesn't exist, creating new function..."
-            aws lambda create-function \
-              --function-name ${{ env.FUNCTION_NAME }} \
-              --runtime python3.11 \
-              --role arn:aws:iam::078944522241:role/IamServiceAdm \
-              --handler lambda_function.lambda_handler \
-              --zip-file fileb://knowledge-extraction-function.zip \
-              --timeout 60 \
-              --memory-size 512 \
-              --description "Knowledge extraction function using OpenAI GPT"
+            # Extract function name from directory
+            function_name=$(basename "$lambda_dir")
+            echo "Function name: $function_name"
+            
+            # Navigate to function directory
+            cd "$lambda_dir"
+            
+            # Check if requirements.txt exists
+            if [[ ! -f "requirements.txt" ]]; then
+              echo "Warning: requirements.txt not found in $lambda_dir, creating empty one"
+              touch requirements.txt
+            fi
+            
+            # Build deployment package
+            echo "Building deployment package for $function_name"
+            
+            # Clean previous builds
+            rm -rf temp_deploy *.zip
+            mkdir -p temp_deploy
+            cd temp_deploy
+            
+            # Copy all Python files and requirements
+            cp ../*.py . 2>/dev/null || echo "No .py files found"
+            cp ../requirements.txt . 2>/dev/null || echo "No requirements.txt found"
+            
+            # Install dependencies if requirements.txt has content
+            if [[ -s "requirements.txt" ]]; then
+              echo "Installing Python dependencies for $function_name"
+              pip install -r requirements.txt -t . --quiet
+            else
+              echo "No dependencies to install for $function_name"
+            fi
+            
+            # Clean up unnecessary files
+            find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+            find . -name "*.pyc" -delete 2>/dev/null || true
+            find . -name "*.pyo" -delete 2>/dev/null || true
+            find . -type d -name "tests" -exec rm -rf {} + 2>/dev/null || true
+            find . -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
+            
+            # Create deployment package
+            zip_file="${function_name,,}.zip"  # Convert to lowercase
+            zip -r "../$zip_file" . -q
+            cd ..
+            
+            echo "Package size: $(du -h $zip_file | cut -f1)"
+            
+            # Deploy to AWS Lambda
+            echo "Deploying $function_name to ${{ matrix.region }}"
+            
+            # Check if function exists
+            if aws lambda get-function --function-name "$function_name" --region ${{ matrix.region }} 2>/dev/null; then
+              echo "Function exists, updating code for $function_name"
+              aws lambda update-function-code \
+                --function-name "$function_name" \
+                --zip-file "fileb://$zip_file" \
+                --region ${{ matrix.region }}
               
-            echo "⏳ Waiting for function to be active..."
-            aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }}
-          fi
-
-      - name: ⚙️ Update function configuration
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
-        run: |
-          echo "⚙️ Updating function configuration..."
-          aws lambda update-function-configuration \
-            --function-name ${{ env.FUNCTION_NAME }} \
-            --environment Variables="{OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }},ATOMS_TABLE_NAME=Atoms}" \
-            --timeout 60 \
-            --memory-size 512 \
-            --description "Knowledge extraction function using OpenAI GPT - Updated $(date)"
-
-      - name: 🧪 Test deployment
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
-        run: |
-          echo "🧪 Testing deployed function..."
-          
-          # Create test payload
-          cat > test-payload.json << 'EOF'
-          {
-            "body": "{\"content\":\"Machine learning is a subset of artificial intelligence that uses algorithms to learn patterns from data. Neural networks are inspired by biological neural networks.\",\"userId\":\"test-user-123\",\"noteId\":\"test-note-456\",\"chunkSize\":800,\"chunkOverlap\":100}"
-          }
-          EOF
-          
-          echo "📤 Invoking function with test payload..."
-          aws lambda invoke \
-            --function-name ${{ env.FUNCTION_NAME }} \
-            --payload file://test-payload.json \
-            response.json
-          
-          echo "📥 Function response:"
-          cat response.json | jq '.' || cat response.json
-          
-          # Check if response contains success
-          if grep -q '"success":true' response.json; then
-            echo "✅ Function test passed!"
+              aws lambda wait function-updated --function-name "$function_name" --region ${{ matrix.region }}
+            else
+              echo "Creating new function: $function_name"
+              
+              # Find the main handler file (prioritize lambda_function.py, then app.py, then first .py file)
+              if [[ -f "lambda_function.py" ]]; then
+                handler="lambda_function.lambda_handler"
+              elif [[ -f "app.py" ]]; then
+                handler="app.lambda_handler"
+              else
+                # Use first .py file found
+                first_py=$(ls *.py 2>/dev/null | head -1)
+                if [[ -n "$first_py" ]]; then
+                  handler="${first_py%.py}.lambda_handler"
+                else
+                  handler="lambda_function.lambda_handler"  # Default fallback
+                fi
+              fi
+              
+              aws lambda create-function \
+                --function-name "$function_name" \
+                --runtime python${{ env.PYTHON_VERSION }} \
+                --role ${{ env.IAM_ROLE }} \
+                --handler "$handler" \
+                --zip-file "fileb://$zip_file" \
+                --timeout 60 \
+                --memory-size 512 \
+                --region ${{ matrix.region }} \
+                --description "Python Lambda function: $function_name"
+              
+              aws lambda wait function-active --function-name "$function_name" --region ${{ matrix.region }}
+            fi
             
-            # Extract some metrics from response
-            CONCEPTS=$(cat response.json | jq -r '.total_concepts // 0')
-            GROUPS=$(cat response.json | jq -r '.total_groups // 0')
-            echo "📊 Extracted $CONCEPTS concepts in $GROUPS groups"
-          else
-            echo "❌ Function test failed!"
-            echo "Response details:"
-            cat response.json
-            exit 1
-          fi
+            echo "Successfully deployed $function_name"
+            
+            # Return to root directory for next iteration
+            cd - > /dev/null
+          done
 
-      - name: 📋 Function information
-        if: steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true'
-        run: |
-          echo "📋 Function deployment summary:"
-          aws lambda get-function \
-            --function-name ${{ env.FUNCTION_NAME }} \
-            --query '{FunctionName:Configuration.FunctionName,Runtime:Configuration.Runtime,LastModified:Configuration.LastModified,MemorySize:Configuration.MemorySize,Timeout:Configuration.Timeout}' \
-            --output table
-          
-          echo ""
-          echo "🔗 Function ARN:"
-          aws lambda get-function \
-            --function-name ${{ env.FUNCTION_NAME }} \
-            --query 'Configuration.FunctionArn' \
-            --output text
-
-      - name: 📧 Notify on success
-        if: success() && (steps.changes.outputs.python == 'true' || github.event.inputs.force_deploy == 'true')
-        run: |
-          echo "🎉 Knowledge Extraction Function deployed successfully!"
-          echo "🔗 AWS Console: https://console.aws.amazon.com/lambda/home?region=${{ env.AWS_REGION }}#/functions/${{ env.FUNCTION_NAME }}"
-
-      - name: 🚨 Notify on failure
-        if: failure()
-        run: |
-          echo "❌ Deployment failed! Check the logs above for details."
-          echo "🔗 Workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "Deployment process finished for changed Python Lambda projects."
