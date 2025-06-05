@@ -1,0 +1,180 @@
+name: Deploy Python Lambda Functions
+
+on:
+  push:
+    branches:
+      [main, master, ngocanh]
+    paths:
+      - "backend/**/*.py"
+      - "backend/**/requirements.txt"
+      - "!backend/**/*.cs"
+      - "!backend/**/*.csproj"
+
+env:
+  PYTHON_VERSION: '3.11'
+  AWS_REGION: 'ap-southeast-1'
+  IAM_ROLE: 'arn:aws:iam::078944522241:role/IamServiceAdm'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        region: [ap-southeast-1]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ matrix.region }}
+
+      - name: Get changed Lambda projects
+        id: changed-lambda-projects
+        uses: tj-actions/changed-files@v44
+        with:
+          files: |
+            backend/*Function/**/*.py
+            backend/*Function/**/requirements.txt
+          separator: " " # Use space separator for bash loop
+
+      - name: Deploy Lambda functions
+        shell: bash
+        run: |
+          pwd
+          echo "Current directory contents:"
+          ls -la
+
+          # Get changed files from the previous step
+          CHANGED_FILES="${{ steps.changed-lambda-projects.outputs.all_changed_files }}"
+
+          if [[ -z "$CHANGED_FILES" ]]; then
+            echo "No Python Lambda project files changed in backend. Skipping deployment."
+            exit 0
+          fi
+
+          echo "Changed files to process: $CHANGED_FILES"
+
+          # Extract unique Lambda function project directories
+          LAMBDA_DIRS=()
+          for file_path in $CHANGED_FILES; do
+            # Extract the Lambda function directory (e.g., backend/KnowledgeExtractionFunction)
+            lambda_dir=$(echo "$file_path" | grep -o 'backend/[^/]*Function' | sort -u)
+            
+            if [[ ! " ${LAMBDA_DIRS[@]} " =~ " $lambda_dir " ]] && [[ ! -z "$lambda_dir" ]]; then
+              LAMBDA_DIRS+=("$lambda_dir")
+              echo "Found Python Lambda project directory: $lambda_dir"
+            fi
+          done
+
+          # Process each Lambda function project
+          for lambda_dir in "${LAMBDA_DIRS[@]}"; do
+            echo "Processing Python Lambda project: $lambda_dir"
+            
+            # Extract function name from directory
+            function_name=$(basename "$lambda_dir")
+            echo "Function name: $function_name"
+            
+            # Navigate to function directory
+            cd "$lambda_dir"
+            
+            # Check if requirements.txt exists
+            if [[ ! -f "requirements.txt" ]]; then
+              echo "Warning: requirements.txt not found in $lambda_dir, creating empty one"
+              touch requirements.txt
+            fi
+            
+            # Build deployment package
+            echo "Building deployment package for $function_name"
+            
+            # Clean previous builds
+            rm -rf temp_deploy *.zip
+            mkdir -p temp_deploy
+            cd temp_deploy
+            
+            # Copy all Python files and requirements
+            cp ../*.py . 2>/dev/null || echo "No .py files found"
+            cp ../requirements.txt . 2>/dev/null || echo "No requirements.txt found"
+            
+            # Install dependencies if requirements.txt has content
+            if [[ -s "requirements.txt" ]]; then
+              echo "Installing Python dependencies for $function_name"
+              pip install -r requirements.txt -t . --quiet
+            else
+              echo "No dependencies to install for $function_name"
+            fi
+            
+            # Clean up unnecessary files
+            find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+            find . -name "*.pyc" -delete 2>/dev/null || true
+            find . -name "*.pyo" -delete 2>/dev/null || true
+            find . -type d -name "tests" -exec rm -rf {} + 2>/dev/null || true
+            find . -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
+            
+            # Create deployment package
+            zip_file="${function_name,,}.zip"  # Convert to lowercase
+            zip -r "../$zip_file" . -q
+            cd ..
+            
+            echo "Package size: $(du -h $zip_file | cut -f1)"
+            
+            # Deploy to AWS Lambda
+            echo "Deploying $function_name to ${{ matrix.region }}"
+            
+            # Check if function exists
+            if aws lambda get-function --function-name "$function_name" --region ${{ matrix.region }} 2>/dev/null; then
+              echo "Function exists, updating code for $function_name"
+              aws lambda update-function-code \
+                --function-name "$function_name" \
+                --zip-file "fileb://$zip_file" \
+                --region ${{ matrix.region }}
+              
+              aws lambda wait function-updated --function-name "$function_name" --region ${{ matrix.region }}
+            else
+              echo "Creating new function: $function_name"
+              
+              # Find the main handler file (prioritize lambda_function.py, then app.py, then first .py file)
+              if [[ -f "lambda_function.py" ]]; then
+                handler="lambda_function.lambda_handler"
+              elif [[ -f "app.py" ]]; then
+                handler="app.lambda_handler"
+              else
+                # Use first .py file found
+                first_py=$(ls *.py 2>/dev/null | head -1)
+                if [[ -n "$first_py" ]]; then
+                  handler="${first_py%.py}.lambda_handler"
+                else
+                  handler="lambda_function.lambda_handler"  # Default fallback
+                fi
+              fi
+              
+              aws lambda create-function \
+                --function-name "$function_name" \
+                --runtime python${{ env.PYTHON_VERSION }} \
+                --role ${{ env.IAM_ROLE }} \
+                --handler "$handler" \
+                --zip-file "fileb://$zip_file" \
+                --timeout 60 \
+                --memory-size 512 \
+                --region ${{ matrix.region }} \
+                --description "Python Lambda function: $function_name"
+              
+              aws lambda wait function-active --function-name "$function_name" --region ${{ matrix.region }}
+            fi
+            
+            echo "Successfully deployed $function_name"
+            
+            # Return to root directory for next iteration
+            cd - > /dev/null
+          done
+
+          echo "Deployment process finished for changed Python Lambda projects."

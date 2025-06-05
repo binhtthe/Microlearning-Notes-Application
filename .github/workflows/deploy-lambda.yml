@@ -8,6 +8,7 @@ on:
       - "backend/**/*.cs"
       - "backend/**/*.csproj"
       - "backend/**/aws-lambda-tools-defaults.json"
+      - "!backend/KnowledgeExtractionFunction/**"
 
 jobs:
   deploy:

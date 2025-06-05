@@ -1,7 +1,7 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
-using System.Text.Json;
+using Common.Helpers;
 using static Common.Responses.AtomResponses;
 
 namespace AtomManagementFunction.Handlers
@@ -31,7 +31,7 @@ namespace AtomManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonSerializer.Serialize(new { Message = "UserId query parameter is required" }),
+                        Body = JsonHelper.Serialize(new { Message = "UserId query parameter is required" }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
                 }
@@ -43,7 +43,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonSerializer.Serialize(response),
+                    Body = JsonHelper.Serialize(response),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -53,7 +53,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { Message = "Internal server error", Error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }

@@ -21,6 +21,8 @@ public class Function
     private readonly CreateAtomHandler _createAtomHandler;
     private readonly UpdateAtomHandler _updateAtomHandler;
     private readonly DeleteAtomHandler _deleteAtomHandler;
+    private readonly ExtractAtomsHandler _extractAtomsHandler;
+    private readonly SaveExtractedAtomsHandler _saveExtractedAtomsHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -37,6 +39,9 @@ public class Function
         // Initialize the Service
         _atomService = new AtomService(atomRepository);
 
+        // Initialize Knowledge Extraction Service
+        var knowledgeExtractionService = new Services.KnowledgeExtractionService();
+
         // Initialize the Handlers with their dependencies
         _getAllAtomsHandler = new GetAllAtomsHandler(_atomService);
         _getAtomsByUserHandler = new GetAtomsByUserHandler(_atomService);
@@ -44,10 +49,13 @@ public class Function
         _createAtomHandler = new CreateAtomHandler(_atomService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
         _deleteAtomHandler = new DeleteAtomHandler(_atomService);
+        _extractAtomsHandler = new ExtractAtomsHandler(knowledgeExtractionService);
+        _saveExtractedAtomsHandler = new SaveExtractedAtomsHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
+        
         try
         {
             var method = request.RequestContext.Http.Method.ToUpper();
@@ -81,6 +89,14 @@ public class Function
             else if (method == "POST" && path == "/atoms")
             {
                 return await _createAtomHandler.HandleAsync(request, context);
+            }
+            else if (method == "POST" && path == "/atoms/extract")
+            {
+                return await _extractAtomsHandler.HandleAsync(request, context);
+            }
+            else if (method == "POST" && path == "/atoms/save-extracted")
+            {
+                return await _saveExtractedAtomsHandler.HandleAsync(request, context);
             }
             else if (method == "PUT" && path.StartsWith("/atoms/"))
             {

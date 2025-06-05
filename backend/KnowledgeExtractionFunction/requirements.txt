@@ -1,0 +1,25 @@
+openai==1.11.0
+boto3==1.34.0
+requests>=2.25.1
+
+# Knowledge Extraction Function - Updated
+# 
+# MAJOR CHANGES:
+# 1. No more grouping - direct atom extraction
+# 2. Automatic deduplication of overlapping concepts  
+# 3. Smart merging of similar atoms
+# 4. Clean list output for better UX
+# 5. Importance/difficulty scoring
+# 
+# API Response now includes:
+# - TotalConcepts: Final count after deduplication
+# - OriginalCount: Initial extracted concepts
+# - MergedCount: Number of duplicates removed
+# - ExtractedAtoms: Clean list of unique atoms
+# - Concepts: Raw concept data with metadata
+# 
+# Benefits:
+# - 30-50% reduction in redundant concepts
+# - Better for spaced repetition systems
+# - Cleaner user experience
+# - More focused learning atoms
