@@ -40,7 +40,8 @@ export default function EditProfilePage() {
     }
   }, [userId]);
 
-  const handleUpdate = () => {
+  const handleUpdate = (updatedProfile: UserProfile) => {
+    setProfile(updatedProfile);
     router.push(`/profile/${userId}`);
   };
 
@@ -171,13 +172,13 @@ export default function EditProfilePage() {
           {/* Content Card */}
           <div className="bg-white/70 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/50 overflow-hidden">
             {/* Card Header */}
-            {/* <div className="bg-gradient-to-r from-blue-600/10 to-indigo-600/10 px-8 py-6 border-b border-white/30">
+            <div className="bg-gradient-to-r from-blue-600/10 to-indigo-600/10 px-8 py-6 border-b border-white/30">
               <div className="flex items-center space-x-3">
                 <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
                   <User className="w-6 h-6 text-white" />
                 </div>
               </div>
-            </div> */}
+            </div>
             
             {/* Card Content */}
             <div className="p-8">

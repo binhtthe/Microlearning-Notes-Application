@@ -50,7 +50,9 @@ export const userProfileService = {
         },
         Profile: {
           Bio: profile.Bio,
-          Avatar: profile.Avatar
+          Avatar: profile.Avatar,
+          Timezone: profile.Timezone,
+          Language: profile.Language
         }
       });
       
