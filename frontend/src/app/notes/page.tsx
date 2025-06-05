@@ -9,6 +9,7 @@ import NoteCard from '@/components/notes/NoteCard';
 import TagBadge from '@/components/notes/TagBadge';
 import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal';
 import { toast } from 'react-toastify';
+import DashboardLayout from '@/components/DashboardLayout';
 
 interface ApiNote {
   NoteId: string;
@@ -140,7 +141,8 @@ export default function NotesListPage() {
   const totalPages = Math.ceil(filteredNotes.length / notesPerPage);
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] px-8 py-10">
+    <DashboardLayout>
+    {/* <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] px-8 py-10"> */}
       <div className="max-w-5xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-3xl font-bold">View Notes</h1>
@@ -220,6 +222,7 @@ export default function NotesListPage() {
           />
         )}
       </div>
-    </div>
+    {/* </div> */}
+    </DashboardLayout>
   );
 }
