@@ -1,6 +1,6 @@
 'use client'
 import { jwtDecode } from 'jwt-decode'
-
+import Link from 'next/link'
 
 import { useEffect } from 'react'
 import { useState } from 'react'
@@ -264,17 +264,21 @@ useEffect(() => {
           </button>
           <div className="p-4">
             {sidebarCollapsed ? (
-              <button
-                className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
-                title="New Note"
-              >
-                <Plus className="w-7 h-7" />
-              </button>
+              <Link href="/notes/create">
+                <button
+                  className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
+                  title="New Note"
+                >
+                  <Plus className="w-7 h-7" />
+                </button>
+              </Link>
             ) : (
-              <button className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors">
-                <Plus className="w-4 h-4" />
-                <span>New Note</span>
-              </button>
+              <Link href="/notes/create">
+                <button className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors">
+                  <Plus className="w-4 h-4" />
+                  <span>New Note</span>
+                </button>
+              </Link>
             )}
           </div>
 
@@ -577,10 +581,12 @@ useEffect(() => {
                     <h3 className="font-semibold">Quick Actions</h3>
                   </div>
                   <div className="p-4 space-y-2">
-                    <button className="w-full flex items-center space-x-3 p-3 hover:bg-[var(--accent)] rounded-lg transition-colors text-left">
-                      <Plus className="w-4 h-4 text-[var(--primary)]" />
-                      <span className="text-sm">Create New Note</span>
-                    </button>
+                    <Link href="/notes/create">
+                      <button className="w-full flex items-center space-x-3 p-3 hover:bg-[var(--accent)] rounded-lg transition-colors text-left">
+                        <Plus className="w-4 h-4 text-[var(--primary)]" />
+                        <span className="text-sm">Create New Note</span>
+                      </button>
+                    </Link>
                     <button className="w-full flex items-center space-x-3 p-3 hover:bg-[var(--accent)] rounded-lg transition-colors text-left">
                       <Network className="w-4 h-4 text-[var(--primary)]" />
                       <span className="text-sm">Explore Knowledge Graph</span>
