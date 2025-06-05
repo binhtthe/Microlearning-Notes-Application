@@ -21,6 +21,10 @@ public class Function
     private readonly IHandler _createUserHandler;
     private readonly IHandler _updateUserHandler;
     private readonly IHandler _deleteUserHandler;
+    private readonly IHandler _getUserPreferenceByIdHandler;
+    private readonly IHandler _createUserPreferenceHandler;
+    private readonly IHandler _updateUserPreferenceHandler;
+    private readonly IHandler _deleteUserPreferenceHandler;
 
     private static IAmazonDynamoDB _dynamoDbClient;
 
@@ -33,11 +37,13 @@ public class Function
         // Initialize repositories
         var userRepository = new UserRepository(_dynamoDbClient);
         var userProfileRepository = new UserProfileRepository(_dynamoDbClient);
+        var userPreferenceRepository = new UserPreferenceRepository(_dynamoDbClient);
        
 
         // Initialize services
         var userService = new UserService(userRepository, userProfileRepository);
         var userProfileService = new UserProfileService(userProfileRepository);
+        var userPreferenceService = new UserPreferenceService(userPreferenceRepository);
 
         // Initialize handlers
         _getUserByIdHandler = new GetUserByIdHandler(userService, userProfileService);
@@ -45,13 +51,20 @@ public class Function
         _createUserHandler = new CreateUserHandler(userService, userProfileService);
         _updateUserHandler = new UpdateUserHandler(userService, userProfileService);
         _deleteUserHandler = new DeleteUserHandler(userService, userProfileService);
+
+        // Initialize user preference handlers
+        _getUserPreferenceByIdHandler = new GetUserPreferenceByIdHandler(userPreferenceService);
+        _createUserPreferenceHandler = new CreateUserPreferenceHandler(userPreferenceService);
+        _updateUserPreferenceHandler = new UpdateUserPreferenceHandler(userPreferenceService);
+        _deleteUserPreferenceHandler = new DeleteUserPreferenceHandler(userPreferenceService);
     }
 
     // Constructor for testing with dependency injection
-    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository)
+    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository, IUserPreferenceRepository userPreferenceRepository)
     {
         var userService = new UserService(userRepository, userProfileRepository);
         var userProfileService = new UserProfileService(userProfileRepository);
+        var userPreferenceService = new UserPreferenceService(userPreferenceRepository);
 
         // Initialize handlers
         _getUserByIdHandler = new GetUserByIdHandler(userService, userProfileService);
@@ -59,6 +72,12 @@ public class Function
         _createUserHandler = new CreateUserHandler(userService, userProfileService);
         _updateUserHandler = new UpdateUserHandler(userService, userProfileService);
         _deleteUserHandler = new DeleteUserHandler(userService, userProfileService);
+
+        // Initialize user preference handlers
+        _getUserPreferenceByIdHandler = new GetUserPreferenceByIdHandler(userPreferenceService);
+        _createUserPreferenceHandler = new CreateUserPreferenceHandler(userPreferenceService);
+        _updateUserPreferenceHandler = new UpdateUserPreferenceHandler(userPreferenceService);
+        _deleteUserPreferenceHandler = new DeleteUserPreferenceHandler(userPreferenceService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -77,6 +96,12 @@ public class Function
             "POST /users/profile" => await _createUserHandler.HandleAsync(request),
             "PUT /users/profile/{userId}" => await _updateUserHandler.HandleAsync(request),
             "DELETE /users/profile/{userId}" => await _deleteUserHandler.HandleAsync(request),
+
+            // User preference routes
+            "GET /users/preferences/{userId}" => await _getUserPreferenceByIdHandler.HandleAsync(request),
+            "POST /users/preferences" => await _createUserPreferenceHandler.HandleAsync(request),
+            "PUT /users/preferences/{userId}" => await _updateUserPreferenceHandler.HandleAsync(request),
+            "DELETE /users/preferences/{userId}" => await _deleteUserPreferenceHandler.HandleAsync(request),
 
             _ => new APIGatewayHttpApiV2ProxyResponse
             {
