@@ -1,0 +1,155 @@
+import { API_URL } from '@/API/URlB';
+import {
+  ExtractAtomsRequest,
+  ExtractedAtom,
+  ExtractAtomsResponse,
+  UIAtom,
+} from '@/types/atom';
+
+export const atomService = {
+  /**
+   * Extract atoms from text content using the backend API
+   * The backend will automatically calculate optimal chunk size and overlap based on content length
+   */
+  async extractAtoms(request: ExtractAtomsRequest): Promise<ExtractAtomsResponse> {
+    try {
+      // Prepare request body - only include chunk parameters if explicitly provided
+      const requestBody: any = {
+        userId: request.userId,
+        content: request.content,
+      };
+
+      // Add optional fields only if provided
+      if (request.noteId) {
+        requestBody.noteId = request.noteId;
+      }
+      if (request.chunkSize !== undefined) {
+        requestBody.chunkSize = request.chunkSize;
+      }
+      if (request.chunkOverlap !== undefined) {
+        requestBody.chunkOverlap = request.chunkOverlap;
+      }
+
+      console.log('Sending extraction request:', {
+        ...requestBody,
+        content: `${requestBody.content.substring(0, 100)}...` // Log truncated content
+      });
+
+      const response = await fetch(`${API_URL}/atoms/extract`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('Error extracting atoms:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Transform API response atoms to UI-friendly format
+   */
+  transformAtomsForUI(apiAtoms: ExtractedAtom[]): UIAtom[] {
+    return apiAtoms.map((atom, index) => ({
+      id: atom.atomId || `atom-${Date.now()}-${index}`,
+      content: atom.content,
+      tags: atom.tags || [],
+      importance: Math.ceil((atom.importanceScore || 0.5) * 5), // Convert 0-1 to 1-5
+      difficulty: Math.ceil((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+    }));
+  },
+
+  /**
+   * Generate fallback atoms from text content (for when API fails)
+   */
+  generateFallbackAtoms(textContent: string): UIAtom[] {
+    const paragraphs = textContent
+      .split('\n\n')
+      .filter((p: string) => p.trim().length > 0);
+
+    return paragraphs.map((content: string, index: number) => ({
+      id: `atom-${Date.now()}-${index}`,
+      content,
+      tags: this.generateTagsFromContent(content),
+      importance: Math.floor(Math.random() * 3) + 3, // 3-5
+      difficulty: Math.floor(Math.random() * 3) + 2, // 2-4
+    }));
+  },
+
+  /**
+   * Calculate optimal chunk size based on content length (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkSize(contentLength: number): number {
+    return contentLength < 2000 ? 400 :   // Short note
+           contentLength < 5000 ? 600 :   // Medium note
+           contentLength < 10000 ? 800 :  // Long note
+           1000;                          // Very long note
+  },
+
+  /**
+   * Calculate optimal chunk overlap based on chunk size (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkOverlap(chunkSize: number): number {
+    return Math.max(50, Math.floor(chunkSize / 8)); // 12.5% overlap, minimum 50
+  },
+
+  /**
+   * Get extraction parameters that would be used for given content
+   * This is for display/debugging purposes only
+   */
+  getExtractionParameters(content: string): { chunkSize: number; chunkOverlap: number } {
+    const chunkSize = this.calculateOptimalChunkSize(content.length);
+    const chunkOverlap = this.calculateOptimalChunkOverlap(chunkSize);
+    return { chunkSize, chunkOverlap };
+  },
+
+  /**
+   * Generate tags based on content keywords
+   */
+  generateTagsFromContent(content: string): string[] {
+    const tags: string[] = [];
+    
+    // Simple keyword extraction
+    const keywords = [
+      { word: 'machine learning', tag: 'machine-learning' },
+      { word: 'neural network', tag: 'neural-networks' },
+      { word: 'deep learning', tag: 'deep-learning' },
+      { word: 'supervised learning', tag: 'supervised-learning' },
+      { word: 'unsupervised learning', tag: 'unsupervised-learning' },
+      { word: 'reinforcement learning', tag: 'reinforcement-learning' },
+      { word: 'AI', tag: 'AI' },
+      { word: 'algorithm', tag: 'algorithm' },
+      { word: 'data', tag: 'data' },
+      { word: 'model', tag: 'model' },
+      { word: 'training', tag: 'training' },
+      { word: 'example', tag: 'example' },
+      { word: 'concept', tag: 'concept' },
+      { word: 'definition', tag: 'definition' },
+    ];
+    
+    const contentLower = content.toLowerCase();
+    keywords.forEach(({ word, tag }) => {
+      if (contentLower.includes(word.toLowerCase()) && !tags.includes(tag)) {
+        tags.push(tag);
+      }
+    });
+    
+    // Add a default tag if none found
+    if (tags.length === 0) {
+      tags.push('general');
+    }
+    
+    return tags.slice(0, 3); // Limit to 3 tags
+  },
+};

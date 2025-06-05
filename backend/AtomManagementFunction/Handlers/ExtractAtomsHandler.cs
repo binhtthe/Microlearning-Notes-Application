@@ -81,13 +81,19 @@ public class ExtractAtomsHandler
             context.Logger.LogInformation($"ExtractAtomsHandler: Processing extraction for user {extractRequest.UserId}");
             context.Logger.LogInformation($"ExtractAtomsHandler: Content length: {extractRequest.Content.Length} characters");
 
+            // Calculate optimal chunk parameters
+            var optimalChunkSize = extractRequest.GetOptimalChunkSize();
+            var optimalChunkOverlap = extractRequest.GetOptimalChunkOverlap();
+
+            context.Logger.LogInformation($"ExtractAtomsHandler: Using chunk size: {optimalChunkSize}, overlap: {optimalChunkOverlap}");
+
             // Extract atoms from the content
             var result = await _knowledgeExtractionService.ExtractAtomsFromTextAsync(
                 extractRequest.Content,
                 extractRequest.UserId,
                 extractRequest.NoteId,
-                extractRequest.ChunkSize,
-                extractRequest.ChunkOverlap
+                optimalChunkSize,
+                optimalChunkOverlap
             );
 
             if (result.Success)

@@ -1,0 +1,56 @@
+// Types for the ExtractAtoms API
+export interface ExtractAtomsRequest {
+  userId: string;
+  noteId?: string;
+  content: string;
+  chunkSize?: number; // Optional - backend will calculate optimal size if not provided
+  chunkOverlap?: number; // Optional - backend will calculate optimal overlap if not provided
+}
+
+export interface ExtractedAtom {
+  atomId: string;
+  userId: string;
+  noteId?: string;
+  content: string;
+  type: string;
+  importanceScore?: number;
+  difficultyScore?: number;
+  currentInterval: number;
+  easeFactor: number;
+  reviewCount: number;
+  nextReviewDate?: string;
+  lastReviewDate?: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ExtractedConcept {
+  title: string;
+  summary: string;
+  keywords: string[];
+  importance: string;
+  difficulty: string;
+  mergedFromCount?: number;
+}
+
+export interface ExtractAtomsResponse {
+  success: boolean;
+  extractedAtoms: ExtractedAtom[];
+  totalConcepts: number;
+  originalCount: number;
+  mergedCount: number;
+  concepts: ExtractedConcept[];
+  warnings: string[];
+  message: string;
+  error?: string;
+}
+
+// UI-friendly atom interface
+export interface UIAtom {
+  id: string;
+  content: string;
+  tags: string[];
+  importance: number; // 1-5 scale
+  difficulty: number; // 1-5 scale
+}
