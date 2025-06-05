@@ -54,8 +54,10 @@ public class AtomResponses
         public bool Success { get; set; }
         public List<AtomResponse> ExtractedAtoms { get; set; } = new List<AtomResponse>();
         public int TotalConcepts { get; set; }
-        public int TotalGroups { get; set; }
-        public Dictionary<string, List<ExtractedConcept>> Groups { get; set; } = new Dictionary<string, List<ExtractedConcept>>();
+        public int OriginalCount { get; set; }
+        public int MergedCount { get; set; }
+        public List<ExtractedConcept> Concepts { get; set; } = new List<ExtractedConcept>();
+        public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
         public string Error { get; set; }
     }
@@ -65,6 +67,9 @@ public class AtomResponses
         public string Title { get; set; }
         public string Summary { get; set; }
         public List<string> Keywords { get; set; } = new List<string>();
+        public string Importance { get; set; } = "medium";
+        public string Difficulty { get; set; } = "medium";
+        public int? MergedFromCount { get; set; }
     }
 
     public class SaveExtractedAtomsResponse

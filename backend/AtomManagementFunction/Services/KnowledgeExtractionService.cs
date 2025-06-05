@@ -87,10 +87,31 @@ public class KnowledgeExtractionService
                 bodyJson = responsePayload; // Direct response without API Gateway wrapper
             }
 
+            if (string.IsNullOrEmpty(bodyJson))
+            {
+                return new ExtractAtomsResponse
+                {
+                    Success = false,
+                    Error = "Empty response body from knowledge extraction function",
+                    Message = "The AI service returned an empty response"
+                };
+            }
+
             var extractionResult = JsonSerializer.Deserialize<ExtractAtomsResponse>(bodyJson, new JsonSerializerOptions
             {
-                PropertyNameCaseInsensitive = true
+                PropertyNameCaseInsensitive = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             });
+
+            if (extractionResult == null)
+            {
+                return new ExtractAtomsResponse
+                {
+                    Success = false,
+                    Error = "Failed to parse response from knowledge extraction function",
+                    Message = "Could not deserialize the AI service response"
+                };
+            }
 
             Console.WriteLine($"Successfully extracted {extractionResult.TotalConcepts} concepts");
             return extractionResult;
