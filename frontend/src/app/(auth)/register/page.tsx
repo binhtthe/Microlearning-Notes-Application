@@ -67,10 +67,10 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false)
     try {
       setLoading(true)
       const res = await axios.post(`${API_URL}/auth/register`, {
-        Email: email,
-        Password: password,
-        FirstName: firstName,
-        LastName: lastName
+        email: email,
+        password: password,
+        firstName: firstName,
+        lastName: lastName
       })
       const data = res.data
       alert(data.message)

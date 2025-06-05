@@ -41,13 +41,13 @@ function VerifyCodeInner() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    setMessage("")
+    setMessage("") 
     setLoading(true)
 
     try {
       const res = await axios.post(`${API_URL}/auth/verify`, {
-        Email: email,
-        Code: code
+        email: email,
+        code: code
       })
       const data = res.data
       setMessage(data.message)
@@ -65,7 +65,7 @@ function VerifyCodeInner() {
     setError("")
     setMessage("")
     try {
-      await axios.post(`${API_URL}/auth/resend-code`, { Email: email })
+      await axios.post(`${API_URL}/auth/resend-code`, { email: email })
       setMessage("Verification code resent to your email.")
       setResendCooldown(30)
       setExpirySeconds(30)

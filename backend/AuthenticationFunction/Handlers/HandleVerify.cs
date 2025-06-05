@@ -18,16 +18,25 @@ namespace AuthenticationFunction.Handlers
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
         {
+            Console.WriteLine("🔍 Request body: " + request.Body);
+
             VerifyRequest? verifyRequest;
 
             try
             {
-                verifyRequest = JsonSerializer.Deserialize<VerifyRequest>(request.Body);
+                var options = new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true // ✅ Rất quan trọng để camelCase (email/code) hoạt động
+                };
+
+                verifyRequest = JsonSerializer.Deserialize<VerifyRequest>(request.Body, options);
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine("Deserialization error: " + ex.Message);
                 return BuildResponse(400, corsHeaders, "Invalid request format");
             }
+
 
             if (string.IsNullOrWhiteSpace(verifyRequest?.Email) || string.IsNullOrWhiteSpace(verifyRequest?.Code))
             {
