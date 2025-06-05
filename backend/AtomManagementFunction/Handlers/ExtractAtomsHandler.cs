@@ -21,6 +21,14 @@ public class ExtractAtomsHandler
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
+        context.Logger.LogInformation($"Starting handler at {DateTime.UtcNow}");
+
+        var requestJson = System.Text.Json.JsonSerializer.Serialize(request, new JsonSerializerOptions
+        {
+            WriteIndented = true
+        });
+        context.Logger.LogInformation($"Request ExtractAtoms: {requestJson}");
+
         try
         {
             context.Logger.LogInformation("ExtractAtomsHandler: Starting atom extraction");

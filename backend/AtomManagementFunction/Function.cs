@@ -55,6 +55,7 @@ public class Function
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
+        
         try
         {
             var method = request.RequestContext.Http.Method.ToUpper();
