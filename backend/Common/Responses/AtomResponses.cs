@@ -48,4 +48,33 @@ public class AtomResponses
         public bool Success { get; set; }
         public string Message { get; set; }
     }
+
+    public class ExtractAtomsResponse
+    {
+        public bool Success { get; set; }
+        public List<AtomResponse> ExtractedAtoms { get; set; } = new List<AtomResponse>();
+        public int TotalConcepts { get; set; }
+        public int TotalGroups { get; set; }
+        public Dictionary<string, List<ExtractedConcept>> Groups { get; set; } = new Dictionary<string, List<ExtractedConcept>>();
+        public string Message { get; set; }
+        public string Error { get; set; }
+    }
+
+    public class ExtractedConcept
+    {
+        public string Title { get; set; }
+        public string Summary { get; set; }
+        public List<string> Keywords { get; set; } = new List<string>();
+    }
+
+    public class SaveExtractedAtomsResponse
+    {
+        public bool Success { get; set; }
+        public List<AtomResponse> SavedAtoms { get; set; } = new List<AtomResponse>();
+        public int TotalRequested { get; set; }
+        public int TotalSaved { get; set; }
+        public int TotalFailed { get; set; }
+        public List<string> FailedReasons { get; set; } = new List<string>();
+        public string Message { get; set; }
+    }
 }

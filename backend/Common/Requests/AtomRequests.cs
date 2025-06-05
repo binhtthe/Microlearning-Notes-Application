@@ -50,4 +50,40 @@ public class AtomRequests
         [Required]
         public string AtomId { get; set; }
     }
+
+    public class ExtractAtomsRequest
+    {
+        [Required]
+        public string UserId { get; set; }
+
+        public string NoteId { get; set; }
+
+        [Required]
+        public string Content { get; set; }
+
+        public int ChunkSize { get; set; } = 800;
+        public int ChunkOverlap { get; set; } = 100;
+    }
+
+    public class SaveExtractedAtomsRequest
+    {
+        [Required]
+        public string UserId { get; set; }
+
+        public string NoteId { get; set; }
+
+        [Required]
+        public List<ExtractedAtomData> Atoms { get; set; } = new List<ExtractedAtomData>();
+    }
+
+    public class ExtractedAtomData
+    {
+        public string AtomId { get; set; }
+        public string NoteId { get; set; }
+        public string Content { get; set; }
+        public string Type { get; set; }
+        public decimal? ImportanceScore { get; set; }
+        public decimal? DifficultyScore { get; set; }
+        public List<string> Tags { get; set; } = new List<string>();
+    }
 }
