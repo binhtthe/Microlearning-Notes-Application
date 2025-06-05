@@ -1,7 +1,7 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
-using System.Text.Json;
+using Common.Helpers;
 using static Common.Responses.AtomResponses;
 
 namespace AtomManagementFunction.Handlers
@@ -35,7 +35,7 @@ namespace AtomManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonSerializer.Serialize(new { Message = "AtomId path parameter is required", Path = request.RequestContext.Http.Path }),
+                        Body = JsonHelper.Serialize(new { Message = "AtomId path parameter is required", Path = request.RequestContext.Http.Path }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
                 }
@@ -49,7 +49,7 @@ namespace AtomManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
-                        Body = JsonSerializer.Serialize(new { Message = "Atom not found" }),
+                        Body = JsonHelper.Serialize(new { Message = "Atom not found" }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
                 }
@@ -57,7 +57,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonSerializer.Serialize(response),
+                    Body = JsonHelper.Serialize(response),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -67,7 +67,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { Message = "Internal server error", Error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }

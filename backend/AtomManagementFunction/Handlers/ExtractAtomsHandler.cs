@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
+using Common.Helpers;
 using Common.Requests;
 using static Common.Responses.AtomResponses;
 
@@ -23,10 +23,7 @@ public class ExtractAtomsHandler
     {
         context.Logger.LogInformation($"Starting handler at {DateTime.UtcNow}");
 
-        var requestJson = System.Text.Json.JsonSerializer.Serialize(request, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var requestJson = JsonHelper.SerializePretty(request);
         context.Logger.LogInformation($"Request ExtractAtoms: {requestJson}");
 
         try
@@ -40,15 +37,12 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "Request body is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "Request body is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
 
-            var extractRequest = JsonSerializer.Deserialize<AtomRequests.ExtractAtomsRequest>(request.Body, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
+            var extractRequest = JsonHelper.Deserialize<AtomRequests.ExtractAtomsRequest>(request.Body);
 
             if (extractRequest == null)
             {
@@ -56,7 +50,7 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "Invalid request format" }),
+                    Body = JsonHelper.Serialize(new { Message = "Invalid request format" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -68,7 +62,7 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "UserId is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "UserId is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -79,7 +73,7 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "Content is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "Content is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -102,7 +96,7 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonSerializer.Serialize(result),
+                    Body = JsonHelper.Serialize(result),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -112,7 +106,7 @@ public class ExtractAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(result),
+                    Body = JsonHelper.Serialize(result),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -125,7 +119,7 @@ public class ExtractAtomsHandler
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 500,
-                Body = JsonSerializer.Serialize(new ExtractAtomsResponse
+                Body = JsonHelper.Serialize(new ExtractAtomsResponse
                 {
                     Success = false,
                     Error = ex.Message,

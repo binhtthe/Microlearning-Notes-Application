@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
+using Common.Helpers;
 using Common.Requests;
 using static Common.Responses.AtomResponses;
 
@@ -32,15 +32,17 @@ public class SaveExtractedAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "Request body is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "Request body is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
 
-            var saveRequest = JsonSerializer.Deserialize<AtomRequests.SaveExtractedAtomsRequest>(request.Body, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
+            // Log the raw request body for debugging
+            context.Logger.LogInformation($"SaveExtractedAtomsHandler: Raw request body: {request.Body}");
+            context.Logger.LogInformation($"SaveExtractedAtomsHandler: Request body length: {request.Body.Length}");
+            context.Logger.LogInformation($"SaveExtractedAtomsHandler: First 100 chars: {request.Body.Substring(0, Math.Min(100, request.Body.Length))}");
+
+            var saveRequest = JsonHelper.Deserialize<AtomRequests.SaveExtractedAtomsRequest>(request.Body);
 
             if (saveRequest == null)
             {
@@ -48,7 +50,7 @@ public class SaveExtractedAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "Invalid request format" }),
+                    Body = JsonHelper.Serialize(new { Message = "Invalid request format" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -60,7 +62,7 @@ public class SaveExtractedAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "UserId is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "UserId is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -71,7 +73,7 @@ public class SaveExtractedAtomsHandler
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonSerializer.Serialize(new { Message = "At least one atom is required" }),
+                    Body = JsonHelper.Serialize(new { Message = "At least one atom is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -139,7 +141,7 @@ public class SaveExtractedAtomsHandler
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = savedAtoms.Count > 0 ? 200 : 500,
-                Body = JsonSerializer.Serialize(response),
+                Body = JsonHelper.Serialize(response),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
@@ -151,7 +153,7 @@ public class SaveExtractedAtomsHandler
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 500,
-                Body = JsonSerializer.Serialize(new SaveExtractedAtomsResponse
+                Body = JsonHelper.Serialize(new SaveExtractedAtomsResponse
                 {
                     Success = false,
                     Message = "Internal server error while saving atoms",
