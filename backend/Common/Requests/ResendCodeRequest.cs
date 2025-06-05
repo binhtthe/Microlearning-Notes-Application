@@ -9,7 +9,7 @@ namespace Common.Requests
 {
     public class ResendCodeRequest
     {
-        [JsonPropertyName("Email")]
+        [JsonPropertyName("email")]
         public string Email { get; set; }
     }
 

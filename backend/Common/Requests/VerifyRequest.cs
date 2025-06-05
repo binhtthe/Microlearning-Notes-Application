@@ -4,9 +4,9 @@ namespace Common.Requests
 {
     public class VerifyRequest
     {
-        [JsonPropertyName("Email")]
+        [JsonPropertyName("email")]
         public string Email { get; set; }
-        [JsonPropertyName("Code")]
+        [JsonPropertyName("code")]
         public string Code { get; set; }
     }
 

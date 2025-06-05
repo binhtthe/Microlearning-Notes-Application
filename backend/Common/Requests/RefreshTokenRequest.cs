@@ -4,7 +4,7 @@ namespace Common.Requests
 {
     public class RefreshTokenRequest
     {
-        [JsonPropertyName("RefreshToken")]
+        [JsonPropertyName("refreshToken")]
         public string RefreshToken { get; set; }
     }
 }
