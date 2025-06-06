@@ -31,7 +31,10 @@ namespace NoteManagementFunction.Handlers
                 };
             }
 
-            var note = await _noteService.CreateNoteAsync(createRequest, userId);
+            // Use userId from request body if available, otherwise use from JWT/header
+            var effectiveUserId = !string.IsNullOrEmpty(createRequest.UserId) ? createRequest.UserId : userId;
+
+            var note = await _noteService.CreateNoteAsync(createRequest, effectiveUserId);
 
             return new APIGatewayHttpApiV2ProxyResponse
             {

@@ -71,8 +71,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["UserId"] = new AttributeValue { S = userId },
-                    ["NoteId"] = new AttributeValue { S = noteId }
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = userId }
                 }
             };
 
@@ -86,9 +86,11 @@ namespace Common.Repositories
 
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
         {
+            // Use the Global Secondary Index for querying by UserId
             var request = new QueryRequest
             {
                 TableName = _tableName,
+                IndexName = "UserNotesIndex", // Use GSI instead of main table
                 KeyConditionExpression = "UserId = :userId",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
@@ -115,8 +117,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["UserId"] = new AttributeValue { S = note.UserId },
-                    ["NoteId"] = new AttributeValue { S = note.NoteId }
+                    ["NoteId"] = new AttributeValue { S = note.NoteId },
+                    ["UserId"] = new AttributeValue { S = note.UserId }
                 },
                 UpdateExpression = note.Tags?.Count > 0
                     ? "SET Title = :title, Content = :content, #fmt = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount"
@@ -156,8 +158,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["UserId"] = new AttributeValue { S = userId },
-                    ["NoteId"] = new AttributeValue { S = noteId }
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = userId }
                 }
             };
 
@@ -180,9 +182,11 @@ namespace Common.Repositories
 
         public async Task<List<Note>> GetByTagAsync(string userId, string tag)
         {
+            // Use GSI to query by UserId then filter by tag
             var request = new QueryRequest
             {
                 TableName = _tableName,
+                IndexName = "UserNotesIndex",
                 KeyConditionExpression = "UserId = :userId",
                 FilterExpression = "contains(Tags, :tag)",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -218,8 +222,8 @@ namespace Common.Repositories
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
-                    ["UserId"] = new AttributeValue { S = userId },
-                    ["NoteId"] = new AttributeValue { S = noteId }
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = userId }
                 },
                 UpdateExpression = "SET IsArchived = :archived, UpdatedAt = :updatedAt",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>

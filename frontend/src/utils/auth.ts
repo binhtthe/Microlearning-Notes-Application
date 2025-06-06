@@ -133,5 +133,13 @@ export function getCurrentUserId(): string {
   
   // Log warning and use fallback
   console.warn('No valid user ID from token, using fallback for development');
+  
+  // TEMP FIX: Clear old user-123 and generate new ID
+  const currentFallback = localStorage.getItem('dev_user_id');
+  if (currentFallback === 'user-123') {
+    localStorage.removeItem('dev_user_id');
+    console.log('Cleared old hardcoded user-123 ID');
+  }
+  
   return getFallbackUserId();
 }

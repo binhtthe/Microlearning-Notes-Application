@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
@@ -57,7 +58,13 @@ namespace NoteManagementFunction
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 200,
-                        Headers = GetCorsHeaders()
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                            { "Access-Control-Max-Age", "86400" }
+                        }
                     };
                 }
 
@@ -139,14 +146,18 @@ namespace NoteManagementFunction
                     return request.Headers["x-user-id"];
                 }
 
-                // Default fallback for development/testing
-                return "user-123";
+                // Default fallback for development/testing - use dynamic userId
+                var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
+                Console.WriteLine($"No authentication found, using fallback: {fallbackUserId}");
+                return fallbackUserId;
             }
             catch (Exception ex)
             {
                 // Log the error but don't throw - use fallback
                 Console.WriteLine($"Error extracting user ID from JWT: {ex.Message}");
-                return "user-123";
+                var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
+                Console.WriteLine($"Using fallback userId: {fallbackUserId}");
+                return fallbackUserId;
             }
         }
 

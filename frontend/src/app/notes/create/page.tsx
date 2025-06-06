@@ -229,19 +229,25 @@ export default function CreateNotePage() {
       console.log('Saving note before extracting atoms...');
       try {
         // Get authentication token
-        const headers = getAuthHeaders(); // Using utility function
+        const headers = {
+          'Content-Type': 'application/json',
+        };
+        
+        // Add user ID in request body instead of header to avoid preflight
+        const requestBody = {
+          Title: documentTitle,
+          Content: htmlContent,
+          Format: "plain",
+          Tags: [],
+          SourceType: "manual",
+          SourceUrl: null,
+          UserId: userId // Add userId to body instead of header
+        };
 
         const saveNoteResponse = await fetch(`${API_URL}/notes`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({
-            Title: documentTitle, // Capital T to match backend
-            Content: htmlContent, // Capital C to match backend
-            Format: "plain",
-            Tags: [], // You can add tag extraction logic here
-            SourceType: "manual",
-            SourceUrl: null
-          }),
+          body: JSON.stringify(requestBody),
         });
 
         if (saveNoteResponse.ok) {
