@@ -1,4 +1,4 @@
-import { API_URL } from '@/API/URlB';
+import { API_URL } from '@/API/URIB';
 import {
   ExtractAtomsRequest,
   ExtractedAtom,

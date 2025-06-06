@@ -17,7 +17,7 @@ import '@/styles/tiptap.css';
 import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
-import { API_URL } from '@/API/URlB';
+import { API_URL } from '@/API/URIB';
 import { getCurrentUserId } from '@/utils/auth';
 
 

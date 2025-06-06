@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
-import { API_URL } from '@/API/URlB';
+import { API_URL } from '@/API/URIB';
 import { ArrowLeft, Download, Pin } from 'lucide-react';
 import jsPDF from 'jspdf';
 

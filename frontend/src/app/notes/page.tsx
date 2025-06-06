@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import { API_URL } from '@/API/URlB';
+import { API_URL } from '@/API/URIB';
 import Link from 'next/link';
 import { FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';

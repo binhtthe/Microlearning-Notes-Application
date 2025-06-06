@@ -7,6 +7,7 @@ import { toast } from 'react-toastify'
 import { API_URL } from "@/API/URIB";
 
 
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
