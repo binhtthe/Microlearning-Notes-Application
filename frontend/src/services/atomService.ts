@@ -122,7 +122,7 @@ export const atomService = {
   async saveExtractedAtoms(atoms: UIAtom[], userId?: string): Promise<boolean> {
     try {
       // Get userId from auth if not provided
-      const finalUserId = userId || this.getCurrentUserId();
+      const finalUserId = userId || await this.getCurrentUserId();
       
       if (!finalUserId) {
         console.error('UserId is required to save atoms');
@@ -174,12 +174,13 @@ export const atomService = {
   /**
    * Get current user ID from localStorage or auth context
    */
-  getCurrentUserId(): string | null {
+  async getCurrentUserId(): Promise<string | null> {
     try {
       // Try to get from auth utils first
       if (typeof window !== 'undefined') {
         // Dynamic import to avoid SSR issues
-        return require('@/utils/auth').getCurrentUserId() || null;
+        const authUtils = await import('@/utils/auth');
+        return authUtils.getCurrentUserId() || null;
       }
     } catch (error) {
       console.warn('Could not get userId from auth utils:', error);

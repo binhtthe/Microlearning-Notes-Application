@@ -50,6 +50,7 @@ export default function CreateNotePage() {
   const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isAllSaved, setIsAllSaved] = useState(false);
 
 
 
@@ -288,6 +289,7 @@ export default function CreateNotePage() {
 
       setExtractedAtoms(transformedAtoms);
       setActiveExtractionTab('atoms');
+      setIsAllSaved(false); // Reset saved state when new atoms are extracted
       // setExtractionSuccess(`Successfully extracted ${transformedAtoms.length} atoms using AI (chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap})`);
 
       console.log(`Successfully extracted ${transformedAtoms.length} atoms from API`);
@@ -301,6 +303,7 @@ export default function CreateNotePage() {
 
       setExtractedAtoms(fallbackAtoms);
       setActiveExtractionTab('atoms');
+      setIsAllSaved(false); // Reset saved state when new atoms are extracted
     } finally {
       setIsExtracting(false);
     }
@@ -338,10 +341,68 @@ export default function CreateNotePage() {
     setExtractedAtoms(atoms => atoms.filter(atom => atom.id !== atomId));
   };
 
+  // Custom notification component
+  const showNotification = (title: string, message: string, type: 'success' | 'error' = 'success') => {
+    // Create notification element
+    const notification = document.createElement('div');
+    notification.className = `fixed top-4 right-4 z-50 max-w-md w-full bg-white rounded-lg shadow-lg border-l-4 transform transition-all duration-500 translate-x-full ${
+      type === 'success' ? 'border-green-500' : 'border-red-500'
+    }`;
+    
+    notification.innerHTML = `
+      <div class="p-4">
+        <div class="flex items-start">
+          <div class="flex-shrink-0">
+            <div class="w-6 h-6 rounded-full flex items-center justify-center ${
+              type === 'success' ? 'bg-green-100' : 'bg-red-100'
+            }">
+              <svg class="w-4 h-4 ${
+                type === 'success' ? 'text-green-600' : 'text-red-600'
+              }" fill="currentColor" viewBox="0 0 20 20">
+                ${type === 'success' 
+                  ? '<path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path>'
+                  : '<path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>'
+                }
+              </svg>
+            </div>
+          </div>
+          <div class="ml-3 flex-1">
+            <h3 class="text-sm font-semibold text-gray-900">${title}</h3>
+            <p class="mt-1 text-sm text-gray-600">${message}</p>
+          </div>
+          <div class="ml-4 flex-shrink-0">
+            <button onclick="this.parentElement.parentElement.parentElement.parentElement.remove()" class="inline-flex text-gray-400 hover:text-gray-600 focus:outline-none">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // Animate in
+    setTimeout(() => {
+      notification.classList.remove('translate-x-full');
+    }, 100);
+    
+    // Auto remove after 5 seconds
+    setTimeout(() => {
+      notification.classList.add('translate-x-full');
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.parentNode.removeChild(notification);
+        }
+      }, 500);
+    }, 5000);
+  };
+
   // Save all remaining atoms to database
   const handleSaveAllAtoms = async () => {
     if (extractedAtoms.length === 0) {
-      alert('No atoms to save');
+      showNotification('No Atoms Available', 'There are no atoms to save. Please extract atoms first.', 'error');
       return;
     }
 
@@ -352,7 +413,7 @@ export default function CreateNotePage() {
       const userId = getCurrentUserId();
       
       if (!userId) {
-        alert('Please log in to save atoms');
+        showNotification('Authentication Required', 'Please log in to save atoms to your knowledge base.', 'error');
         setIsSaving(false);
         return;
       }
@@ -363,15 +424,30 @@ export default function CreateNotePage() {
       
       if (success) {
         console.log(`Successfully saved ${extractedAtoms.length} atoms`);
-        alert(`Successfully saved ${extractedAtoms.length} atoms to your knowledge base!`);
+        setIsAllSaved(true);
+        
+        showNotification(
+          'Knowledge Base Updated! 🎉',
+          `Successfully saved ${extractedAtoms.length} knowledge atoms to your personal library. They're now ready for spaced repetition learning.`,
+          'success'
+        );
+        
         // Optional: Clear the extracted atoms after saving
         // setExtractedAtoms([]);
       } else {
-        alert('Failed to save atoms. Please check the console for details and try again.');
+        showNotification(
+          'Save Failed',
+          'Unable to save atoms to your knowledge base. Please check your connection and try again.',
+          'error'
+        );
       }
     } catch (error) {
       console.error('Error saving atoms:', error);
-      alert('Error saving atoms. Please check the console for details and try again.');
+      showNotification(
+        'Unexpected Error',
+        'An error occurred while saving your atoms. Please try again or contact support if the issue persists.',
+        'error'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -788,13 +864,26 @@ export default function CreateNotePage() {
                 {extractedAtoms.length > 0 && (
                   <button
                     onClick={handleSaveAllAtoms}
-                    disabled={isSaving}
-                    className="text-sm px-3 py-1.5 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 min-w-[120px] justify-center"
+                    disabled={isSaving || isAllSaved}
+                    className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center ${
+                      isAllSaved 
+                        ? 'bg-green-500 text-white cursor-default'
+                        : isSaving
+                        ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
+                        : 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
+                    }`}
                   >
                     {isSaving ? (
                       <>
                         <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                         <span>Saving...</span>
+                      </>
+                    ) : isAllSaved ? (
+                      <>
+                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path>
+                        </svg>
+                        <span>Saved All ✓</span>
                       </>
                     ) : (
                       <>
