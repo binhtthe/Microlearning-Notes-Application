@@ -18,7 +18,7 @@ import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
 import { API_URL } from '@/API/URlB';
-import { getCurrentUserId, getAuthHeaders } from '@/utils/auth';
+import { getCurrentUserId } from '@/utils/auth';
 
 
 const md = new MarkdownIt();

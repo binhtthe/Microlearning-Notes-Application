@@ -3,9 +3,10 @@
 interface JWTPayload {
   sub?: string;
   userId?: string;
+  user_id?: string;
   iat?: number;
   exp?: number;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /**
@@ -55,13 +56,13 @@ export function getUserIdFromToken(): string | null {
 
     // Try different possible fields for user ID
     const userId = payload.sub || payload.userId || payload.user_id;
-    
+
     if (!userId) {
       console.error('No user ID found in token payload:', payload);
       return null;
     }
 
-    return userId;
+    return String(userId);
   } catch (error) {
     console.error('Error extracting user ID from token:', error);
     return null;
