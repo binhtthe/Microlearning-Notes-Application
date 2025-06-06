@@ -4,6 +4,7 @@ import { Star, Brain, Tag, Edit, Trash, LinkIcon, FolderPlus } from 'lucide-reac
 
 interface Atom {
   id: string;
+  title: string;
   content: string;
   importance: number;
   difficulty: number;
@@ -37,6 +38,8 @@ const getBrainColor = (difficulty: number): string => {
   return `hsl(270, ${saturation}%, ${lightness}%)`;
 };
 
+
+
 export default function AtomCard({ 
   atom, 
   onEdit, 
@@ -51,7 +54,12 @@ export default function AtomCard({
       ${isLinkMode ? 'border-2 border-blue-500 bg-blue-50' : 'bg-[var(--card)]'}
     `}>
       <div className="mb-3">
-        <p className="text-[var(--foreground)]">{atom.content}</p>
+        <div className="font-bold text-[var(--foreground)] mb-2">
+          {atom.title}
+        </div>
+        <div className="text-[var(--foreground)]">
+          {atom.content}
+        </div>
       </div>
       
       <div className="flex flex-wrap gap-2 mb-3">

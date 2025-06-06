@@ -61,6 +61,7 @@ export const atomService = {
   transformAtomsForUI(apiAtoms: ExtractedAtom[]): UIAtom[] {
     return apiAtoms.map((atom, index) => ({
       id: atom.atomId || `atom-${Date.now()}-${index}`,
+      title: atom.title || this.generateTitleFromContent(atom.content),
       content: atom.content,
       tags: atom.tags || [],
       importance: Math.ceil((atom.importanceScore || 0.5) * 5), // Convert 0-1 to 1-5
@@ -78,6 +79,7 @@ export const atomService = {
 
     return paragraphs.map((content: string, index: number) => ({
       id: `atom-${Date.now()}-${index}`,
+      title: this.generateTitleFromContent(content),
       content,
       tags: this.generateTagsFromContent(content),
       importance: Math.floor(Math.random() * 3) + 3, // 3-5
@@ -112,6 +114,27 @@ export const atomService = {
     const chunkSize = this.calculateOptimalChunkSize(content.length);
     const chunkOverlap = this.calculateOptimalChunkOverlap(chunkSize);
     return { chunkSize, chunkOverlap };
+  },
+
+  /**
+   * Generate title from content
+   */
+  generateTitleFromContent(content: string): string {
+    // Try to extract the first meaningful phrase or sentence
+    const firstSentence = content.split(/[.!?]\s+/)[0].trim();
+    
+    if (firstSentence.length > 60) {
+      // If first sentence is too long, try to find a shorter meaningful phrase
+      const words = firstSentence.split(' ');
+      let title = '';
+      for (const word of words) {
+        if ((title + ' ' + word).length > 50) break;
+        title += (title ? ' ' : '') + word;
+      }
+      return title + '...';
+    }
+    
+    return firstSentence || content.substring(0, 50) + '...';
   },
 
   /**

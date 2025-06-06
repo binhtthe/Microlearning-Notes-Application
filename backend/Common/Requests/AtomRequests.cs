@@ -27,6 +27,9 @@ public class AtomRequests
         [JsonPropertyName("noteId")]
         public string NoteId { get; set; }
 
+        [JsonPropertyName("title")]
+        public string Title { get; set; } // Added title field
+
         [Required]
         [JsonPropertyName("content")]
         public string Content { get; set; }
@@ -52,6 +55,9 @@ public class AtomRequests
 
         [JsonPropertyName("noteId")]
         public string NoteId { get; set; }
+        
+        [JsonPropertyName("title")]
+        public string Title { get; set; } // Added title field
         
         [JsonPropertyName("content")]
         public string Content { get; set; }
@@ -148,6 +154,9 @@ public class AtomRequests
         
         [JsonPropertyName("noteId")]
         public string NoteId { get; set; }
+        
+        [JsonPropertyName("title")]
+        public string Title { get; set; } // Added title field
         
         [JsonPropertyName("content")]
         public string Content { get; set; }

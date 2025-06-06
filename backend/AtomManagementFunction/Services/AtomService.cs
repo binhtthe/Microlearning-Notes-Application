@@ -24,6 +24,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                Title = atom.Title, // Added Title mapping
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -89,6 +90,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                Title = atom.Title, // Added Title mapping
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -147,6 +149,7 @@ namespace AtomManagementFunction.Services
                 AtomId = Guid.NewGuid().ToString(),
                 UserId = request.UserId,
                 NoteId = request.NoteId,
+                Title = request.Title ?? string.Empty, // Added Title mapping
                 Content = request.Content,
                 Type = request.Type ?? "concept",
                 ImportanceScore = request.ImportanceScore ?? 0.5m,
@@ -167,6 +170,7 @@ namespace AtomManagementFunction.Services
                 AtomId = createdAtom.AtomId,
                 UserId = createdAtom.UserId,
                 NoteId = createdAtom.NoteId,
+                Title = createdAtom.Title, // Added Title mapping
                 Content = createdAtom.Content,
                 Type = createdAtom.Type,
                 ImportanceScore = createdAtom.ImportanceScore,
@@ -197,6 +201,9 @@ namespace AtomManagementFunction.Services
                 return null;
 
             // Update only the provided fields
+            if (!string.IsNullOrEmpty(request.Title))
+                existingAtom.Title = request.Title;
+
             if (!string.IsNullOrEmpty(request.Content))
                 existingAtom.Content = request.Content;
 
@@ -225,6 +232,7 @@ namespace AtomManagementFunction.Services
                 AtomId = updatedAtom.AtomId,
                 UserId = updatedAtom.UserId,
                 NoteId = updatedAtom.NoteId,
+                Title = updatedAtom.Title, // Added Title mapping
                 Content = updatedAtom.Content,
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,

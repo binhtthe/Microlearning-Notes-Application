@@ -154,6 +154,7 @@ public class AtomRepository : IAtomRepository
             AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
             UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
             NoteId = item.GetValueOrDefault("NoteId")?.S,
+            Title = item.GetValueOrDefault("Title")?.S ?? string.Empty, // Added Title mapping
             Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
             Type = item.GetValueOrDefault("Type")?.S ?? "concept",
             ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
@@ -175,6 +176,7 @@ public class AtomRepository : IAtomRepository
         {
             ["AtomId"] = new AttributeValue { S = atom.AtomId },
             ["UserId"] = new AttributeValue { S = atom.UserId ?? string.Empty },
+            ["Title"] = new AttributeValue { S = atom.Title ?? string.Empty }, // Added Title mapping
             ["Content"] = new AttributeValue { S = atom.Content ?? string.Empty },
             ["Type"] = new AttributeValue { S = atom.Type ?? "concept" },
             ["CurrentInterval"] = new AttributeValue { N = atom.CurrentInterval.ToString() },

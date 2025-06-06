@@ -11,6 +11,7 @@ export interface ExtractedAtom {
   atomId: string;
   userId: string;
   noteId?: string;
+  title: string; // Added title field
   content: string;
   type: string;
   importanceScore?: number;
@@ -49,6 +50,7 @@ export interface ExtractAtomsResponse {
 // UI-friendly atom interface
 export interface UIAtom {
   id: string;
+  title: string; // Added title field
   content: string;
   tags: string[];
   importance: number; // 1-5 scale

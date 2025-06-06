@@ -197,11 +197,15 @@ def lambda_handler(event, context):
         # Convert to API format
         formatted_atoms = []
         for i, atom in enumerate(all_atoms):
+            title = atom.get('title', f'Atom {i+1}')
+            content = atom.get('content', 'Learning concept')
+            
             formatted_atoms.append({
                 'AtomId': str(uuid.uuid4()),
                 'UserId': user_id,
                 'NoteId': note_id,
-                'Content': f"{atom.get('title', f'Atom {i+1}')}: {atom.get('content', 'Learning concept')}",
+                'Title': title,  # Separate title field
+                'Content': content,  # Content without title
                 'Type': 'concept',
                 'ImportanceScore': float(atom.get('importance', 0.5)),
                 'DifficultyScore': float(atom.get('difficulty', 0.5)),
