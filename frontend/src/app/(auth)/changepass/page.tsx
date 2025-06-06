@@ -5,7 +5,8 @@ import { Eye, EyeOff } from 'lucide-react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { useRouter } from 'next/navigation'
-import { API_URL } from '../../../API/URlB'
+import { API_URL } from "@/API/URIB";
+
 
 export default function ChangePassword() {
   const [showCurrent, setShowCurrent] = useState(false)

@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import axios from "axios"
-import { API_URL } from "../../../API/URlB"
+import { API_URL } from "@/API/URIB";
 import Link from "next/link"
 import { CredentialResponse } from '@react-oauth/google'
 import { GoogleLogin } from '@react-oauth/google'

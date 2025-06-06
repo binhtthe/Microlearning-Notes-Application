@@ -7,7 +7,8 @@ import { Eye, EyeOff } from 'lucide-react'
 import Link from "next/link"
 import { GoogleLogin } from '@react-oauth/google'
 import { CredentialResponse } from '@react-oauth/google'
-import { API_URL } from "../../../API/URlB"
+import { API_URL } from "@/API/URIB";
+
 
 export default function LoginPage() {
   const router = useRouter()
@@ -73,7 +74,7 @@ export default function LoginPage() {
         
         {/* Left Side */}
         <div className="w-1/2 bg-gradient-to-br from-indigo-500 to-purple-600 text-white px-10 py-16 flex flex-col justify-center rounded-l-3xl">
-          <h1 className="text-5xl lg:text-6xl font-bold leading-tight mb-6">
+          <h1 className="!text-white text-5xl lg:text-6xl font-bold leading-tight mb-6">
             Learn Faster with
             <span className="block bg-gradient-to-r from-yellow-300 via-pink-400 to-purple-500 bg-clip-text text-transparent">
               Knowledge Atoms

@@ -4,7 +4,8 @@ import { Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
 import axios from "axios"
-import { API_URL } from "../../../API/URlB"
+import { API_URL } from "@/API/URIB";
+
 
 function VerifyCodeInner() {
   const searchParams = useSearchParams()

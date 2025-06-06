@@ -4,7 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { API_URL } from "../../../API/URlB"
+import { API_URL } from "@/API/URIB";
+
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
