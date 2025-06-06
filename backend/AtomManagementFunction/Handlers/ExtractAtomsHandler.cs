@@ -134,6 +134,7 @@ public class ExtractAtomsHandler
                 Headers = GetCorsHeaders()
             };
         }
+    }
 
     private static Dictionary<string, string> GetCorsHeaders()
     {
@@ -145,6 +146,5 @@ public class ExtractAtomsHandler
             { "Access-Control-Allow-Methods", "GET,HEAD,OPTIONS,POST,PUT,DELETE" },
             { "Access-Control-Max-Age", "86400" }
         };
-    }
     }
 }
