@@ -33,7 +33,6 @@ namespace Common.Repositories
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
-                ["Tags"] = new AttributeValue { SS = note.Tags.ToList() },
                 ["CreatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.CreatedAt).ToUnixTimeSeconds().ToString() },
                 ["UpdatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
                 ["IsArchived"] = new AttributeValue { BOOL = note.IsArchived },
@@ -43,6 +42,12 @@ namespace Common.Repositories
                 ["WordCount"] = new AttributeValue { N = note.WordCount.ToString() },
                 ["AtomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
             };
+
+            // Only add Tags if the set is not empty (DynamoDB doesn't allow empty StringSets)
+            if (note.Tags != null && note.Tags.Count > 0)
+            {
+                item["Tags"] = new AttributeValue { SS = note.Tags.ToList() };
+            }
 
             if (!string.IsNullOrEmpty(note.SourceUrl))
             {
@@ -113,7 +118,9 @@ namespace Common.Repositories
                     ["UserId"] = new AttributeValue { S = note.UserId },
                     ["NoteId"] = new AttributeValue { S = note.NoteId }
                 },
-                UpdateExpression = "SET Title = :title, Content = :content, #fmt = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount",
+                UpdateExpression = note.Tags?.Count > 0
+                    ? "SET Title = :title, Content = :content, #fmt = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount"
+                    : "SET Title = :title, Content = :content, #fmt = :format, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount REMOVE Tags",
                 ExpressionAttributeNames = new Dictionary<string, string>
                 {
                     ["#fmt"] = "Format"
@@ -123,7 +130,6 @@ namespace Common.Repositories
                     [":title"] = new AttributeValue { S = note.Title },
                     [":content"] = new AttributeValue { S = note.Content },
                     [":format"] = new AttributeValue { S = note.Format },
-                    [":tags"] = new AttributeValue { SS = note.Tags.ToList() },
                     [":updatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
                     [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
                     [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
@@ -132,6 +138,12 @@ namespace Common.Repositories
                 },
                 ReturnValues = ReturnValue.ALL_NEW
             };
+
+            // Add tags to expression values only if they exist
+            if (note.Tags?.Count > 0)
+            {
+                request.ExpressionAttributeValues[":tags"] = new AttributeValue { SS = note.Tags.ToList() };
+            }
 
             var response = await _dynamoDb.UpdateItemAsync(request);
             return MapFromDynamoDb(response.Attributes);
@@ -252,7 +264,9 @@ namespace Common.Repositories
                 Title = item["Title"].S,
                 Content = item["Content"].S,
                 Format = item["Format"].S,
-                Tags = new HashSet<string>(item["Tags"].SS),
+                Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0 
+                    ? new HashSet<string>(item["Tags"].SS) 
+                    : new HashSet<string>(),
                 CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime,
                 UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime,
                 IsArchived = item["IsArchived"].BOOL ?? false,
