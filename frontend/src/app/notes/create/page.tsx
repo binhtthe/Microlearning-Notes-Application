@@ -18,6 +18,7 @@ import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
 import { API_URL } from '@/API/URlB';
+import { getCurrentUserId, getAuthHeaders } from '@/utils/auth';
 
 
 const md = new MarkdownIt();
@@ -211,23 +212,24 @@ export default function CreateNotePage() {
       const extractionParams = atomService.getExtractionParameters(textContent);
       console.log(`Content length: ${textContent.length} chars, will use chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap}`);
 
-      // TODO: Replace with actual user ID from authentication context
-      const userId = "test-user-123"; // Temporary hardcoded user ID
+      // Get user ID and log authentication info
+      const userId = getCurrentUserId();
+      console.log('🔐 Authentication Info:');
+      console.log('  - User ID:', userId);
+      console.log('  - Token exists:', !!localStorage.getItem('token'));
+      console.log('  - Token expired:', import('@/utils/auth').then(auth => {
+        const token = localStorage.getItem('token');
+        if (token) {
+          console.log('  - Token payload:', auth.decodeJWT(token));
+        }
+      }));
       const noteId = `note-${Date.now()}`; // Generate a note ID
 
       // Step 1: Save the note first
       console.log('Saving note before extracting atoms...');
       try {
         // Get authentication token
-        const token = localStorage.getItem('token');
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        
-        // Add Authorization header if token exists
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
+        const headers = getAuthHeaders(); // Using utility function
 
         const saveNoteResponse = await fetch(`${API_URL}/notes`, {
           method: 'POST',
