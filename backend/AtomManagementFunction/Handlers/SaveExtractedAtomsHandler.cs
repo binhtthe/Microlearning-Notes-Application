@@ -92,6 +92,7 @@ public class SaveExtractedAtomsHandler
                     {
                         UserId = saveRequest.UserId,
                         NoteId = atomData.NoteId,
+                        Title = atomData.Title, // Added Title mapping
                         Content = atomData.Content,
                         Type = atomData.Type ?? "concept",
                         ImportanceScore = atomData.ImportanceScore ?? 0.5m,

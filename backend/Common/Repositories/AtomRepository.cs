@@ -101,8 +101,14 @@ public class AtomRepository : IAtomRepository
             atom.AtomId = Guid.NewGuid().ToString();
         }
 
-        atom.CreatedAt = DateTime.UtcNow;
-        atom.UpdatedAt = DateTime.UtcNow;
+        // Set CreatedAt only if not already set
+        if (atom.CreatedAt == default(DateTime))
+        {
+            atom.CreatedAt = DateTime.UtcNow;
+        }
+
+        // UpdatedAt should remain null for newly created atoms
+        // It will only be set when the atom is actually updated
 
         var item = MapToDynamoDb(atom);
 
@@ -118,7 +124,8 @@ public class AtomRepository : IAtomRepository
 
     public async Task<Atom> UpdateAsync(Atom atom)
     {
-        atom.UpdatedAt = DateTime.UtcNow;
+        // Don't automatically set UpdatedAt here - let the service layer handle this logic
+        // The service layer will set UpdatedAt only when there are actual changes
 
         var item = MapToDynamoDb(atom);
 

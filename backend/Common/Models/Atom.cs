@@ -19,7 +19,7 @@ public class Atom
     public string NextReviewDate { get; set; }
     public string LastReviewDate { get; set; }
     public HashSet<string> Tags { get; set; } = new HashSet<string>();
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     //test
 }
