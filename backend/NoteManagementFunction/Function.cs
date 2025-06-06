@@ -51,7 +51,17 @@ namespace NoteManagementFunction
                     }
                 }
 
-                return method switch
+                // Handle CORS preflight requests
+                if (method == "OPTIONS")
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = GetCorsHeaders()
+                    };
+                }
+
+                var response = method switch
                 {
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes") => await new GetNotesHandler(_noteService).HandleAsync(request, userId),
@@ -66,9 +76,20 @@ namespace NoteManagementFunction
                     {
                         StatusCode = 404,
                         Body = JsonConvert.SerializeObject(new { message = "Endpoint not found" }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = GetCorsHeaders()
                     }
                 };
+
+                // Add CORS headers to all responses
+                if (response.Headers == null)
+                    response.Headers = new Dictionary<string, string>();
+                
+                foreach (var header in GetCorsHeaders())
+                {
+                    response.Headers[header.Key] = header.Value;
+                }
+
+                return response;
             }
             catch (Exception ex)
             {
@@ -77,7 +98,7 @@ namespace NoteManagementFunction
                 {
                     StatusCode = 500,
                     Body = JsonConvert.SerializeObject(new { message = "Internal server error", error = ex.Message }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
         }
@@ -127,6 +148,18 @@ namespace NoteManagementFunction
                 Console.WriteLine($"Error extracting user ID from JWT: {ex.Message}");
                 return "user-123";
             }
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
+            };
         }
     }
 }

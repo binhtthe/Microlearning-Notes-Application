@@ -65,6 +65,18 @@ public class Function
             context.Logger.LogInformation($"Raw path: {request.RawPath}");
             context.Logger.LogInformation($"Route key: {request.RouteKey}");
 
+            // Handle CORS preflight requests
+            if (method == "OPTIONS")
+            {
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = GetCorsHeaders()
+                };
+            }
+
+            APIGatewayHttpApiV2ProxyResponse response;
+
             // Route based on HTTP method and path
             if (method == "GET" && path == "/atoms")
             {
@@ -72,51 +84,62 @@ public class Function
                 if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                 {
                     context.Logger.LogInformation($"Routing to GetAtomsByUserHandler with query parameter");
-                    return await _getAtomsByUserHandler.HandleAsync(request, context);
+                    response = await _getAtomsByUserHandler.HandleAsync(request, context);
                 }
                 else
                 {
                     // Otherwise, get all atoms
-                    return await _getAllAtomsHandler.HandleAsync(request, context);
+                    response = await _getAllAtomsHandler.HandleAsync(request, context);
                 }
             }
             else if (method == "GET" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {
                 // This is for getting a single atom by ID using path parameter: /atoms/{atomId}
                 context.Logger.LogInformation($"Routing to GetAtomByIdHandler for path: {path}");
-                return await _getAtomByIdHandler.HandleAsync(request, context);
+                response = await _getAtomByIdHandler.HandleAsync(request, context);
             }
             else if (method == "POST" && path == "/atoms")
             {
-                return await _createAtomHandler.HandleAsync(request, context);
+                response = await _createAtomHandler.HandleAsync(request, context);
             }
             else if (method == "POST" && path == "/atoms/extract")
             {
-                return await _extractAtomsHandler.HandleAsync(request, context);
+                response = await _extractAtomsHandler.HandleAsync(request, context);
             }
             else if (method == "POST" && path == "/atoms/save-extracted")
             {
-                return await _saveExtractedAtomsHandler.HandleAsync(request, context);
+                response = await _saveExtractedAtomsHandler.HandleAsync(request, context);
             }
             else if (method == "PUT" && path.StartsWith("/atoms/"))
             {
-                return await _updateAtomHandler.HandleAsync(request, context);
+                response = await _updateAtomHandler.HandleAsync(request, context);
             }
             else if (method == "DELETE" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {
                 // This is for deleting a single atom by ID using path parameter: /atoms/{atomId}
                 context.Logger.LogInformation($"Routing to DeleteAtomHandler for path: {path}");
-                return await _deleteAtomHandler.HandleAsync(request, context);
+                response = await _deleteAtomHandler.HandleAsync(request, context);
             }
             else
             {
-                return new APIGatewayHttpApiV2ProxyResponse
+                response = new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
                     Body = JsonSerializer.Serialize(new { Message = "Endpoint not found", Method = method, Path = path }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
+
+            // Add CORS headers to all responses
+            if (response.Headers == null)
+                response.Headers = new Dictionary<string, string>();
+            
+            foreach (var header in GetCorsHeaders())
+            {
+                response.Headers[header.Key] = header.Value;
+            }
+
+            return response;
         }
         catch (Exception ex)
         {
@@ -125,8 +148,20 @@ public class Function
             {
                 StatusCode = 500,
                 Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
             };
         }
+    }
+
+    private Dictionary<string, string> GetCorsHeaders()
+    {
+        return new Dictionary<string, string>
+        {
+            { "Access-Control-Allow-Origin", "*" },
+            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+            { "Access-Control-Max-Age", "86400" },
+            { "Content-Type", "application/json" }
+        };
     }
 }
