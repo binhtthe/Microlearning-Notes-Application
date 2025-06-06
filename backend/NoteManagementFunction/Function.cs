@@ -6,6 +6,7 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
 using Newtonsoft.Json;
 using Common.Repositories;
+using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
 
@@ -83,22 +84,49 @@ namespace NoteManagementFunction
 
         private string GetUserIdFromClaims(APIGatewayHttpApiV2ProxyRequest request)
         {
-            // Extract user ID from JWT claims or headers
-            if (request.Headers?.ContainsKey("authorization") == true)
+            try
             {
-                // In production, decode JWT token and extract userId
-                // For now, return a placeholder
+                // Check for Authorization header with Bearer token
+                if (request.Headers?.ContainsKey("authorization") == true)
+                {
+                    var authHeader = request.Headers["authorization"];
+                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var token = authHeader.Substring(7); // Remove "Bearer " prefix
+                        var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
+                        
+                        var principal = JwtHelper.ValidateToken(token, jwtSecret);
+                        if (principal != null)
+                        {
+                            // Try to get user ID from different claim types
+                            var userIdClaim = principal.Claims.FirstOrDefault(c => 
+                                c.Type == "sub" || 
+                                c.Type == System.Security.Claims.ClaimTypes.NameIdentifier ||
+                                c.Type == "userId");
+                            
+                            if (userIdClaim != null && !string.IsNullOrEmpty(userIdClaim.Value))
+                            {
+                                return userIdClaim.Value;
+                            }
+                        }
+                    }
+                }
+
+                // Check for custom user header (fallback)
+                if (request.Headers?.ContainsKey("x-user-id") == true)
+                {
+                    return request.Headers["x-user-id"];
+                }
+
+                // Default fallback for development/testing
                 return "user-123";
             }
-
-            // Check for custom user header
-            if (request.Headers?.ContainsKey("x-user-id") == true)
+            catch (Exception ex)
             {
-                return request.Headers["x-user-id"];
+                // Log the error but don't throw - use fallback
+                Console.WriteLine($"Error extracting user ID from JWT: {ex.Message}");
+                return "user-123";
             }
-
-            // Default fallback
-            return "user-123";
         }
     }
 }

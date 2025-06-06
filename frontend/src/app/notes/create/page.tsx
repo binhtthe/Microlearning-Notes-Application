@@ -218,11 +218,20 @@ export default function CreateNotePage() {
       // Step 1: Save the note first
       console.log('Saving note before extracting atoms...');
       try {
+        // Get authentication token
+        const token = localStorage.getItem('token');
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        
+        // Add Authorization header if token exists
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
         const saveNoteResponse = await fetch(`${API_URL}/notes`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             Title: documentTitle, // Capital T to match backend
             Content: htmlContent, // Capital C to match backend
@@ -241,6 +250,13 @@ export default function CreateNotePage() {
           console.warn('Failed to save note, status:', saveNoteResponse.status);
           const errorText = await saveNoteResponse.text();
           console.warn('Error response:', errorText);
+          
+          // Handle authentication errors
+          if (saveNoteResponse.status === 401) {
+            console.error('Authentication failed - redirecting to login');
+            // Optional: redirect to login or show auth error
+            // window.location.href = '/login';
+          }
         }
       } catch (noteError) {
         console.warn('Error saving note:', noteError, 'but continuing with atom extraction');
