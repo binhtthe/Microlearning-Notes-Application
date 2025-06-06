@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Common.Models;
 using Common.Repositories;
+using ReviewSystemFunction.Services;
+using Amazon.Lambda.Core;
 using static Common.Requests.AtomRequests;
 using static Common.Responses.AtomResponses;
 
@@ -9,38 +14,94 @@ namespace AtomManagementFunction.Services
     public class AtomService
     {
         private readonly IAtomRepository _atomRepository;
+        private readonly ISuperMemoService _superMemoService;
 
-        public AtomService(IAtomRepository atomRepository)
+        public AtomService(IAtomRepository atomRepository, ISuperMemoService superMemoService = null)
         {
             _atomRepository = atomRepository;
+            _superMemoService = superMemoService ?? new SuperMemoService();
         }
 
         /// <summary>
-        /// Calculate initial review date for new atoms based on difficulty score
-        /// Uses SuperMemo-2 principles for optimal initial spacing
+        /// Calculate initial review date for new atoms using SuperMemo-2 algorithm
+        /// Simulates a neutral initial review to get proper SuperMemo spacing
         /// </summary>
+        /// <param name="atomId">The atom ID</param>
         /// <param name="difficultyScore">Difficulty score between 0.1 and 1.0</param>
         /// <returns>Calculated initial review date</returns>
-        private DateTime CalculateInitialReviewDate(decimal difficultyScore)
+        private async Task<DateTime> CalculateInitialReviewDateAsync(string atomId, decimal difficultyScore)
         {
-            // Convert difficulty score to double for calculations
-            var difficulty = (double)difficultyScore;
-            
-            // Base interval for new atoms (in hours)
-            // Easy atoms (low difficulty): 4-8 hours
-            // Medium atoms: 2-4 hours  
-            // Hard atoms (high difficulty): 1-2 hours
-            var baseHours = 1.0 + (7.0 * (1.0 - difficulty));
-            
-            // Add some randomization to avoid clustering (-10% to +10%)
-            var random = new Random();
-            var randomFactor = 0.9 + (random.NextDouble() * 0.2); // 0.9 to 1.1
-            var finalHours = baseHours * randomFactor;
-            
-            // Ensure minimum 1 hour, maximum 24 hours for initial review
-            finalHours = Math.Max(1.0, Math.Min(24.0, finalHours));
-            
-            return DateTime.UtcNow.AddHours(finalHours);
+            // Create a ReviewAtom for the SuperMemo calculation
+            var reviewAtom = new ReviewAtom
+            {
+                AtomId = atomId,
+                UserId = "temp-user", // Temporary value for calculation
+                Content = "temp-content", // Temporary value for calculation
+                DifficultyScore = difficultyScore,
+                NextReviewDate = DateTime.UtcNow.ToString("o"), // Temporary value
+                LastReviewDate = DateTime.UtcNow.ToString("o"), // Temporary value
+                CreatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
+                UpdatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
+                NoteId = "temp-note", // Temporary value for calculation
+                ReviewSchedule = new ReviewSchedule
+                {
+                    IntervalDays = 1,
+                    EaseFactor = 2.5,
+                    ReviewCount = 0
+                }
+            };
+
+            // Use a neutral performance rating for initial calculation
+            // 0.7 represents "good" performance - not too easy, not too hard
+            var neutralSuccessRating = 0.7;
+            var neutralResponseTime = 3000; // 3 seconds - reasonable response time
+
+            // Create a simple lambda context for logging
+            var context = new SimpleLambdaContext();
+
+            try
+            {
+                var result = await _superMemoService.CalculateNextReviewIntervalAsync(
+                    reviewAtom,
+                    neutralSuccessRating,
+                    neutralResponseTime,
+                    context
+                );
+
+                return result.NextReviewDate;
+            }
+            catch (Exception)
+            {
+                // Fallback to a simple 1-day interval if SuperMemo calculation fails
+                return DateTime.UtcNow.AddDays(1);
+            }
+        }
+
+        /// <summary>
+        /// Simple lambda context implementation for SuperMemo service calls
+        /// </summary>
+        private class SimpleLambdaContext : ILambdaContext
+        {
+            public string AwsRequestId => Guid.NewGuid().ToString();
+            public IClientContext ClientContext => null;
+            public string FunctionName => "AtomService";
+            public string FunctionVersion => "1.0";
+            public ICognitoIdentity Identity => null;
+            public string InvokedFunctionArn => "";
+            public ILambdaLogger Logger => new SimpleLambdaLogger();
+            public string LogGroupName => "";
+            public string LogStreamName => "";
+            public int MemoryLimitInMB => 128;
+            public TimeSpan RemainingTime => TimeSpan.FromMinutes(1);
+        }
+
+        /// <summary>
+        /// Simple lambda logger implementation
+        /// </summary>
+        private class SimpleLambdaLogger : ILambdaLogger
+        {
+            public void Log(string message) => Console.WriteLine(message);
+            public void LogLine(string message) => Console.WriteLine(message);
         }
 
         /// <summary>
@@ -238,12 +299,15 @@ namespace AtomManagementFunction.Services
 
         public async Task<CreateAtomResponse> CreateAtomAsync(CreateAtomRequest request)
         {
+            // Generate atom ID first so we can use it in the calculation
+            var atomId = Guid.NewGuid().ToString();
+
             // Calculate initial NextReviewDate using SuperMemo algorithm for new atoms
-            var initialReviewDate = CalculateInitialReviewDate(request.DifficultyScore ?? 0.5m);
-            
+            var initialReviewDate = await CalculateInitialReviewDateAsync(atomId, request.DifficultyScore ?? 0.5m);
+
             var atom = new Atom
             {
-                AtomId = Guid.NewGuid().ToString(),
+                AtomId = atomId,
                 UserId = request.UserId,
                 NoteId = request.NoteId,
                 Title = request.Title ?? string.Empty, // Added Title mapping
@@ -254,7 +318,7 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = initialReviewDate.ToString("o"), // Calculated based on difficulty
+                NextReviewDate = initialReviewDate.ToString("o"), // Calculated using SuperMemo algorithm
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = null // Should be null for newly created atoms

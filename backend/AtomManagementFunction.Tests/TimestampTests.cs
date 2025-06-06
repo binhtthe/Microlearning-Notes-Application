@@ -177,5 +177,51 @@ namespace AtomManagementFunction.Tests
             Assert.Null(atom.UpdatedAt); // Should be null by default
             Assert.Null(atom.NextReviewDate); // Should not have default value
         }
+
+        [Fact]
+        public async Task CreateAtom_UsingSuperMemoAlgorithm_ShouldCalculateCorrectInterval()
+        {
+            // Arrange
+            var mockRepository = new Mock<IAtomRepository>();
+            var atomService = new AtomService(mockRepository.Object);
+
+            mockRepository.Setup(r => r.CreateAsync(It.IsAny<Atom>()))
+                         .ReturnsAsync((Atom atom) => atom);
+
+            var request = new AtomRequests.CreateAtomRequest
+            {
+                UserId = "test-user",
+                NoteId = "test-note",
+                Title = "Test Atom",
+                Content = "Test content",
+                Type = "concept",
+                ImportanceScore = 0.5m,
+                DifficultyScore = 0.5m // Medium difficulty
+            };
+
+            // Act
+            var result = await atomService.CreateAtomAsync(request);
+
+            // Assert
+            Assert.NotNull(result);
+            Assert.NotNull(result.Atom);
+
+            // Verify that NextReviewDate was calculated (not null/empty)
+            Assert.NotNull(result.Atom.NextReviewDate);
+            Assert.NotEmpty(result.Atom.NextReviewDate);
+
+            // Verify that the review date is in the future
+            Assert.True(DateTime.TryParse(result.Atom.NextReviewDate, out var reviewDate));
+            Assert.True(reviewDate > DateTime.UtcNow);
+
+            // For a new atom with medium difficulty, the interval should be reasonable (1-3 days)
+            var intervalHours = (reviewDate - DateTime.UtcNow).TotalHours;
+            Assert.True(intervalHours >= 24 && intervalHours <= 72,
+                $"Expected interval between 24-72 hours, got {intervalHours:F2} hours");
+
+            // Verify timestamps are correct
+            Assert.NotEqual(default(DateTime), result.Atom.CreatedAt);
+            Assert.Null(result.Atom.UpdatedAt);
+        }
     }
 }
