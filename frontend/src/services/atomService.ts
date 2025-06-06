@@ -117,6 +117,114 @@ export const atomService = {
   },
 
   /**
+   * Save extracted atoms to database
+   */
+  async saveExtractedAtoms(atoms: UIAtom[], userId?: string): Promise<boolean> {
+    try {
+      // Get userId from auth if not provided
+      const finalUserId = userId || this.getCurrentUserId();
+      
+      if (!finalUserId) {
+        console.error('UserId is required to save atoms');
+        return false;
+      }
+
+      const requestBody = {
+        userId: finalUserId,
+        atoms: atoms.map(atom => ({
+          atomId: atom.id,
+          title: atom.title,
+          content: atom.content,
+          tags: atom.tags,
+          importanceScore: atom.importance / 5, // Convert back to 0-1 scale
+          difficultyScore: atom.difficulty / 5,
+          type: 'concept'
+        }))
+      };
+
+      console.log('Saving atoms with request:', {
+        userId: finalUserId,
+        atomCount: atoms.length,
+        atoms: requestBody.atoms.map(a => ({ id: a.atomId, title: a.title }))
+      });
+
+      const response = await fetch(`${API_URL}/atoms/save-extracted`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
+      }
+
+      const data = await response.json();
+      console.log('Atoms saved successfully:', data);
+      return data.success === true;
+    } catch (error) {
+      console.error('Error saving extracted atoms:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Get current user ID from localStorage or auth context
+   */
+  getCurrentUserId(): string | null {
+    try {
+      // Try to get from auth utils first
+      if (typeof window !== 'undefined') {
+        // Dynamic import to avoid SSR issues
+        return require('@/utils/auth').getCurrentUserId() || null;
+      }
+    } catch (error) {
+      console.warn('Could not get userId from auth utils:', error);
+    }
+    
+    // Fallback to localStorage
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('userId') || null;
+    }
+    
+    return null;
+  },
+
+  /**
+   * Update an existing atom
+   */
+  async updateAtom(atomId: string, updatedAtom: { title: string; content: string; tags: string[] }): Promise<boolean> {
+    try {
+      const response = await fetch(`${API_URL}/atoms/${atomId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          atomId: atomId,
+          title: updatedAtom.title,
+          content: updatedAtom.content,
+          tags: updatedAtom.tags
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('Atom updated successfully:', data);
+      return true;
+    } catch (error) {
+      console.error('Error updating atom:', error);
+      return false;
+    }
+  },
+
+  /**
    * Generate title from content
    */
   generateTitleFromContent(content: string): string {

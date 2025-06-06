@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import {
   Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
-  ClipboardPaste, MousePointer, Settings, FileText
+  ClipboardPaste, MousePointer, Settings, FileText, Save
 } from 'lucide-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -49,6 +49,7 @@ export default function CreateNotePage() {
   const [activeExtractionTab, setActiveExtractionTab] = useState('atoms');
   const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
 
 
@@ -308,13 +309,72 @@ export default function CreateNotePage() {
 
 
   // Handlers for atom operations
-  const handleEditAtom = (atomId: string) => () => {
-    console.log('Edit atom:', atomId);
-    // Implementation would open an edit modal or inline editor
+  const handleEditAtom = async (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => {
+    console.log('Edit atom:', atomId, updatedAtom);
+    
+    // Update the atom in the local state immediately for better UX
+    setExtractedAtoms(atoms => 
+      atoms.map(atom => 
+        atom.id === atomId 
+          ? { ...atom, ...updatedAtom }
+          : atom
+      )
+    );
+    
+    // Call API to update atom in backend
+    try {
+      const success = await atomService.updateAtom(atomId, updatedAtom);
+      if (!success) {
+        console.error('Failed to update atom on server');
+        // Optionally revert the local change or show error message
+      }
+    } catch (error) {
+      console.error('Error updating atom:', error);
+      // Optionally revert the local change or show error message
+    }
   };
 
   const handleDeleteAtom = (atomId: string) => () => {
     setExtractedAtoms(atoms => atoms.filter(atom => atom.id !== atomId));
+  };
+
+  // Save all remaining atoms to database
+  const handleSaveAllAtoms = async () => {
+    if (extractedAtoms.length === 0) {
+      alert('No atoms to save');
+      return;
+    }
+
+    setIsSaving(true);
+    
+    try {
+      // Get current user ID
+      const userId = getCurrentUserId();
+      
+      if (!userId) {
+        alert('Please log in to save atoms');
+        setIsSaving(false);
+        return;
+      }
+
+      console.log(`Attempting to save ${extractedAtoms.length} atoms for user ${userId}`);
+      
+      const success = await atomService.saveExtractedAtoms(extractedAtoms, userId);
+      
+      if (success) {
+        console.log(`Successfully saved ${extractedAtoms.length} atoms`);
+        alert(`Successfully saved ${extractedAtoms.length} atoms to your knowledge base!`);
+        // Optional: Clear the extracted atoms after saving
+        // setExtractedAtoms([]);
+      } else {
+        alert('Failed to save atoms. Please check the console for details and try again.');
+      }
+    } catch (error) {
+      console.error('Error saving atoms:', error);
+      alert('Error saving atoms. Please check the console for details and try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCreateLink = (atomId: string) => () => {
@@ -719,8 +779,31 @@ export default function CreateNotePage() {
         <div className="flex-1 overflow-y-auto h-full">
           {activeExtractionTab === 'atoms' && (
             <div className="p-4 space-y-4 h-full">
-              <div className="text-sm text-[var(--muted)] mb-4">
-                {extractedAtoms.length} atoms extracted
+              <div className="flex items-center justify-between mb-4">
+                <div className="text-sm text-[var(--muted)]">
+                  {extractedAtoms.length} atoms extracted
+                </div>
+                
+                {/* Save All Button */}
+                {extractedAtoms.length > 0 && (
+                  <button
+                    onClick={handleSaveAllAtoms}
+                    disabled={isSaving}
+                    className="text-sm px-3 py-1.5 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 min-w-[120px] justify-center"
+                  >
+                    {isSaving ? (
+                      <>
+                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3 h-3" />
+                        <span>Save All ({extractedAtoms.length})</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
 
               {/* Status Messages - Removed success notification */}
@@ -736,7 +819,7 @@ export default function CreateNotePage() {
                     <AtomCard
                       key={atom.id}
                       atom={atom}
-                      onEdit={handleEditAtom(atom.id)}
+                      onEdit={handleEditAtom}
                       onDelete={handleDeleteAtom(atom.id)}
                       onCreateLink={handleCreateLink(atom.id)}
                       onAddToCollection={handleAddToCollection(atom.id)}
