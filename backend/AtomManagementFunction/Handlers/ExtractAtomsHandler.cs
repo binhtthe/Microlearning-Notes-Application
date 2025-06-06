@@ -38,7 +38,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 400,
                     Body = JsonHelper.Serialize(new { Message = "Request body is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -51,7 +51,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 400,
                     Body = JsonHelper.Serialize(new { Message = "Invalid request format" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -63,7 +63,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 400,
                     Body = JsonHelper.Serialize(new { Message = "UserId is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -74,7 +74,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 400,
                     Body = JsonHelper.Serialize(new { Message = "Content is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -103,7 +103,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 200,
                     Body = JsonHelper.Serialize(result),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
             else
@@ -113,7 +113,7 @@ public class ExtractAtomsHandler
                 {
                     StatusCode = 500,
                     Body = JsonHelper.Serialize(result),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
         }
@@ -131,8 +131,20 @@ public class ExtractAtomsHandler
                     Error = ex.Message,
                     Message = "Internal server error during atom extraction"
                 }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
             };
         }
+
+    private static Dictionary<string, string> GetCorsHeaders()
+    {
+        return new Dictionary<string, string>
+        {
+            { "Content-Type", "application/json" },
+            { "Access-Control-Allow-Origin", "*" }, // In production, replace * with your frontend domain
+            { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+            { "Access-Control-Allow-Methods", "GET,HEAD,OPTIONS,POST,PUT,DELETE" },
+            { "Access-Control-Max-Age", "86400" }
+        };
+    }
     }
 }

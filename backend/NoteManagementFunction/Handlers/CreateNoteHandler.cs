@@ -27,7 +27,7 @@ namespace NoteManagementFunction.Handlers
                 {
                     StatusCode = 400,
                     Body = JsonConvert.SerializeObject(new { message = "Title and Content are required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -42,7 +42,19 @@ namespace NoteManagementFunction.Handlers
                     Data = note,
                     Message = "Note created successfully"
                 }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
+            };
+        }
+
+        private static Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Content-Type", "application/json" },
+                { "Access-Control-Allow-Origin", "*" }, // In production, replace * with your frontend domain
+                { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                { "Access-Control-Allow-Methods", "GET,HEAD,OPTIONS,POST,PUT,DELETE" },
+                { "Access-Control-Max-Age", "86400" }
             };
         }
     }
