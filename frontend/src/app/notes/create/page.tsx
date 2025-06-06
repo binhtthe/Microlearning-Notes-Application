@@ -15,6 +15,10 @@ import AtomSuggestionPanel from '@/components/notes/AtomSuggestionPanel';
 import AtomCard from '@/components/notes/AtomCard';
 import '@/styles/tiptap.css';
 import MarkdownIt from 'markdown-it';
+import { atomService } from '@/services/atomService';
+import { UIAtom } from '@/types/atom';
+import { API_URL } from '@/API/URlB';
+
 
 const md = new MarkdownIt();
 
@@ -34,13 +38,7 @@ function isMarkdown(text: string): boolean {
   return markdownPatterns.some(pattern => pattern.test(text));
 }
 
-interface Atom {
-  id: string;
-  content: string;
-  tags: string[];
-  importance: number;
-  difficulty: number;
-}
+// Using UIAtom from atomService instead of local interface
 
 export default function CreateNotePage() {
   const [documentTitle, setDocumentTitle] = useState('Untitled document');
@@ -48,8 +46,10 @@ export default function CreateNotePage() {
   const [wordCount, setWordCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeExtractionTab, setActiveExtractionTab] = useState('atoms');
-  const [extractedAtoms, setExtractedAtoms] = useState<Atom[]>([]);
+  const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
+
+
 
   // Initialize Tiptap editor
   const editor = useEditor({
@@ -203,69 +203,85 @@ export default function CreateNotePage() {
     setIsExtracting(true);
 
     try {
-      // In a real app, this would be an API call to extract atoms
-      // For now, we'll simulate a delay and extract based on paragraphs
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Get plain text from HTML content for processing
+      // Get plain text and HTML content
       const textContent = editor.getText();
-      const paragraphs = textContent
-        .split('\n\n')
-        .filter((p: string) => p.trim().length > 0);
+      const htmlContent = editor.getHTML();
 
-      const extractedAtoms = paragraphs.map((content: string, index: number) => ({
-        id: `atom-${Date.now()}-${index}`,
-        content,
-        tags: generateTagsFromContent(content),
-        importance: Math.floor(Math.random() * 3) + 3, // 3-5
-        difficulty: Math.floor(Math.random() * 3) + 2  // 2-4
-      }));
+      // Calculate what parameters the backend will use (for logging/debugging)
+      const extractionParams = atomService.getExtractionParameters(textContent);
+      console.log(`Content length: ${textContent.length} chars, will use chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap}`);
 
-      setExtractedAtoms(extractedAtoms);
+      // TODO: Replace with actual user ID from authentication context
+      const userId = "test-user-123"; // Temporary hardcoded user ID
+      const noteId = `note-${Date.now()}`; // Generate a note ID
+
+      // Step 1: Save the note first
+      console.log('Saving note before extracting atoms...');
+      try {
+        const saveNoteResponse = await fetch(`${API_URL}/notes`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            Title: documentTitle, // Capital T to match backend
+            Content: htmlContent, // Capital C to match backend
+            Format: "plain",
+            Tags: [], // You can add tag extraction logic here
+            SourceType: "manual",
+            SourceUrl: null
+          }),
+        });
+
+        if (saveNoteResponse.ok) {
+          console.log('Note saved successfully');
+          const savedNote = await saveNoteResponse.json();
+          console.log('Saved note response:', savedNote);
+        } else {
+          console.warn('Failed to save note, status:', saveNoteResponse.status);
+          const errorText = await saveNoteResponse.text();
+          console.warn('Error response:', errorText);
+        }
+      } catch (noteError) {
+        console.warn('Error saving note:', noteError, 'but continuing with atom extraction');
+      }
+
+      // Step 2: Extract atoms from the content
+      const apiResponse = await atomService.extractAtoms({
+        userId: userId,
+        noteId: noteId,
+        content: textContent,
+        // chunkSize and chunkOverlap are omitted to let backend calculate optimal values
+      });
+
+      if (!apiResponse.success) {
+        throw new Error(apiResponse.error || 'Failed to extract atoms');
+      }
+
+      // Transform API response to UI-friendly format
+      const transformedAtoms = atomService.transformAtomsForUI(apiResponse.extractedAtoms || []);
+
+      setExtractedAtoms(transformedAtoms);
       setActiveExtractionTab('atoms');
+      // setExtractionSuccess(`Successfully extracted ${transformedAtoms.length} atoms using AI (chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap})`);
+
+      console.log(`Successfully extracted ${transformedAtoms.length} atoms from API`);
     } catch (error) {
       console.error('Error extracting atoms:', error);
+
+      // Fallback to mock extraction if API fails
+      console.log('Falling back to mock extraction...');
+      const textContent = editor.getText();
+      const fallbackAtoms = atomService.generateFallbackAtoms(textContent);
+
+      setExtractedAtoms(fallbackAtoms);
+      setActiveExtractionTab('atoms');
     } finally {
       setIsExtracting(false);
     }
   };
-  
-  // Generate tags based on content
-  const generateTagsFromContent = (content: string): string[] => {
-    const tags: string[] = [];
-    
-    // Simple keyword extraction
-    const keywords = [
-      { word: 'machine learning', tag: 'machine-learning' },
-      { word: 'neural network', tag: 'neural-networks' },
-      { word: 'deep learning', tag: 'deep-learning' },
-      { word: 'supervised learning', tag: 'supervised-learning' },
-      { word: 'unsupervised learning', tag: 'unsupervised-learning' },
-      { word: 'reinforcement learning', tag: 'reinforcement-learning' },
-      { word: 'AI', tag: 'AI' },
-      { word: 'algorithm', tag: 'algorithm' },
-      { word: 'data', tag: 'data' },
-      { word: 'model', tag: 'model' },
-      { word: 'training', tag: 'training' },
-      { word: 'example', tag: 'example' },
-      { word: 'concept', tag: 'concept' },
-      { word: 'definition', tag: 'definition' }
-    ];
-    
-    const contentLower = content.toLowerCase();
-    keywords.forEach(({ word, tag }) => {
-      if (contentLower.includes(word.toLowerCase()) && !tags.includes(tag)) {
-        tags.push(tag);
-      }
-    });
-    
-    // Add a default tag if none found
-    if (tags.length === 0) {
-      tags.push('general');
-    }
-    
-    return tags.slice(0, 3); // Limit to 3 tags
-  };
+
+
 
   // Handlers for atom operations
   const handleEditAtom = (atomId: string) => () => {
@@ -346,7 +362,7 @@ export default function CreateNotePage() {
             </div>
 
             {/* Right Section - Extract Atoms Button */}
-            <div className="flex items-center">
+            <div className="flex items-center space-x-2">
               <button
                 onClick={(e) => {
                   console.log('🔥 BUTTON CLICKED - Event:', e);
@@ -368,6 +384,8 @@ export default function CreateNotePage() {
                   </>
                 )}
               </button>
+
+
             </div>
           </div>
         </header>
@@ -680,6 +698,14 @@ export default function CreateNotePage() {
               <div className="text-sm text-[var(--muted)] mb-4">
                 {extractedAtoms.length} atoms extracted
               </div>
+
+              {/* Status Messages - Removed success notification */}
+              {/* {extractionSuccess && (
+                <div className="bg-green-50 border border-green-200 text-green-800 px-3 py-2 rounded-md text-sm mb-4">
+                  {extractionSuccess}
+                </div>
+              )} */}
+
               {extractedAtoms.length > 0 ? (
                 <div className="space-y-4">
                   {extractedAtoms.map((atom) => (

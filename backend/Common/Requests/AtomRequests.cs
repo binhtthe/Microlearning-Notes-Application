@@ -90,10 +90,41 @@ public class AtomRequests
         public string Content { get; set; }
 
         [JsonPropertyName("chunkSize")]
-        public int ChunkSize { get; set; } = 800;
-        
+        public int? ChunkSize { get; set; }
+
         [JsonPropertyName("chunkOverlap")]
-        public int ChunkOverlap { get; set; } = 100;
+        public int? ChunkOverlap { get; set; }
+
+        /// <summary>
+        /// Calculate optimal chunk size based on content length
+        /// </summary>
+        /// <returns>Optimal chunk size for the content</returns>
+        public int GetOptimalChunkSize()
+        {
+            if (ChunkSize.HasValue) return ChunkSize.Value;
+
+            var contentLength = Content?.Length ?? 0;
+
+            return contentLength switch
+            {
+                < 2000 => 400,   // Short note
+                < 5000 => 600,   // Medium note
+                < 10000 => 800,  // Long note
+                _ => 1000        // Very long note
+            };
+        }
+
+        /// <summary>
+        /// Calculate optimal chunk overlap based on chunk size
+        /// </summary>
+        /// <returns>Optimal chunk overlap (12.5% of chunk size, minimum 50)</returns>
+        public int GetOptimalChunkOverlap()
+        {
+            if (ChunkOverlap.HasValue) return ChunkOverlap.Value;
+
+            var chunkSize = GetOptimalChunkSize();
+            return Math.Max(50, chunkSize / 8); // 12.5% overlap, minimum 50
+        }
     }
 
     public class SaveExtractedAtomsRequest
