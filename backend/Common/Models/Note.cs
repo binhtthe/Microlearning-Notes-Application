@@ -7,11 +7,11 @@ namespace Common.Models
     [DynamoDBTable("Notes")]
     public class Note
     {
-        [DynamoDBHashKey("UserId")]
-        public string UserId { get; set; }
-
-        [DynamoDBRangeKey("NoteId")]
+        [DynamoDBHashKey("NoteId")]
         public string NoteId { get; set; } = Guid.NewGuid().ToString();
+
+        [DynamoDBRangeKey("UserId")]
+        public string UserId { get; set; }
 
         [DynamoDBProperty]
         public string Title { get; set; }
