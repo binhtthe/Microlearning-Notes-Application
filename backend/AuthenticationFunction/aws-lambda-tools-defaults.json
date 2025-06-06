@@ -21,7 +21,7 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"EMAIL_SOURCE\"=\"binhlop789@gmail.com\"",
+    "environment-variables"    : "\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"RESEND_API_KEY\"=\"re_PMyn1wNt_NrFyfB3tfULzKMjReXKNDm92\";\"EMAIL_SOURCE\"=\"binhlop789@gmail.com\"",
     "image-tag"                : "",
     "function-description"     : ""
 }

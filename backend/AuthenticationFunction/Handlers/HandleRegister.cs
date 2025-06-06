@@ -11,12 +11,10 @@ namespace AuthenticationFunction.Handlers
     public class HandleRegister
     {
         private readonly DynamoDBContext _dbContext;
-        private readonly string _emailSource;
 
-        public HandleRegister(DynamoDBContext dbContext, string emailSource)
+        public HandleRegister(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
-            _emailSource = emailSource;
         }
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
@@ -51,20 +49,8 @@ namespace AuthenticationFunction.Handlers
 
             await _dbContext.SaveAsync(user);
 
-            var sesClient = new Amazon.SimpleEmail.AmazonSimpleEmailServiceClient();
-            await sesClient.SendEmailAsync(new Amazon.SimpleEmail.Model.SendEmailRequest
-            {
-                Source = _emailSource,
-                Destination = new Amazon.SimpleEmail.Model.Destination { ToAddresses = new List<string> { user.Email } },
-                Message = new Amazon.SimpleEmail.Model.Message
-                {
-                    Subject = new Amazon.SimpleEmail.Model.Content("Verify Your Email"),
-                    Body = new Amazon.SimpleEmail.Model.Body
-                    {
-                        Text = new Amazon.SimpleEmail.Model.Content($"Your verification code is: {verificationCode}")
-                    }
-                }
-            });
+            var verificationLink = $"https://your-frontend.com/verify?email={user.Email}&code={verificationCode}";
+            await EmailHelper.SendVerificationEmailAsync(user.Email, verificationCode);
 
             return new
             {
@@ -85,4 +71,3 @@ namespace AuthenticationFunction.Handlers
         }
     }
 }
-
