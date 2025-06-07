@@ -2,50 +2,69 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 
+// Define user data structure to match backend
+interface UserData {
+  role: string;
+  // Add other user fields as needed
+}
+
 // Define the shape of the auth context
 interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (token: string, userData: any) => Promise<void>;
+  user: UserData | null;
+  login: (token: string, refreshToken: string, role: string) => Promise<void>;
   logout: () => Promise<void>;
   getToken: () => Promise<string | null>;
+  getRefreshToken: () => Promise<string | null>;
 }
 
 // Create the auth context
 const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   isLoading: true,
+  user: null,
   login: async () => {},
   logout: async () => {},
   getToken: async () => null,
+  getRefreshToken: async () => null,
 });
 
-// Token storage key
+// Storage keys
 const TOKEN_KEY = 'notesprint_auth_token';
+const REFRESH_TOKEN_KEY = 'notesprint_refresh_token';
 const USER_DATA_KEY = 'notesprint_user_data';
 
 // Auth provider component
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<UserData | null>(null);
 
   // Check for existing token on mount
   useEffect(() => {
     const checkAuth = async () => {
       try {
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
+        const userData = await SecureStore.getItemAsync(USER_DATA_KEY);
         const isLoggedIn = !!token;
+
         setIsAuthenticated(isLoggedIn);
-        
+
+        if (isLoggedIn && userData) {
+          setUser(JSON.parse(userData));
+        }
+
         // Force redirect to login when not authenticated
         if (!isLoggedIn) {
-          router.replace('/login');
+          router.replace('/(auth)/login');
         }
       } catch (error) {
         console.error('Error checking authentication:', error);
         setIsAuthenticated(false);
+        setUser(null);
         // On error, redirect to login for safety
-        router.replace('/login');
+        router.replace('/(auth)/login');
       } finally {
         setIsLoading(false);
       }
@@ -58,17 +77,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.replace('/login');
+        router.replace('/(auth)/login');
       }
     }
   }, [isLoading, isAuthenticated]);
 
   // Store token and set authenticated state
-  const login = async (token: string, userData: any) => {
+  const login = async (token: string, refreshToken: string, role: string) => {
     try {
+      const userData: UserData = { role };
+
       await SecureStore.setItemAsync(TOKEN_KEY, token);
+      await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
       await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
+
       setIsAuthenticated(true);
+      setUser(userData);
     } catch (error) {
       console.error('Error storing auth token:', error);
       throw error;
@@ -79,9 +103,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     try {
       await SecureStore.deleteItemAsync(TOKEN_KEY);
+      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
       await SecureStore.deleteItemAsync(USER_DATA_KEY);
       setIsAuthenticated(false);
-      router.replace('/login');
+      setUser(null);
+      router.replace('/(auth)/login');
     } catch (error) {
       console.error('Error removing auth token:', error);
       throw error;
@@ -98,14 +124,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Get the current refresh token
+  const getRefreshToken = async () => {
+    try {
+      return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    } catch (error) {
+      console.error('Error getting refresh token:', error);
+      return null;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
         isAuthenticated,
         isLoading,
+        user,
         login,
         logout,
         getToken,
+        getRefreshToken,
       }}
     >
       {children}

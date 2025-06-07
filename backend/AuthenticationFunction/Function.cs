@@ -64,6 +64,7 @@ public class Function
             "/auth/password-reset-confirm" => method == "POST" ? await new HandlePasswordResetConfirm(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/password-change" => method == "PUT" ? await new HandleChangePassword(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/logout" => method == "POST" ? await new HandleLogout(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/check-email" when method == "POST" => await new HandleCheckEmail(_dbContext).HandleAsync(request, corsHeaders),
             _ => NotFound(corsHeaders)
         };
     }

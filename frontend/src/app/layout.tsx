@@ -1,4 +1,5 @@
 import "./globals.css"
+import "./scrollbar.css"
 import { Geist, Geist_Mono } from "next/font/google"
 import type { Metadata } from "next"
 import GoogleProviderWrapper from "../components/GoogleProviderWrapper"
