@@ -1,0 +1,262 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { jwtDecode } from 'jwt-decode'
+import Link from 'next/link'
+import {
+  Search,
+  Plus,
+  Target,
+  TrendingUp,
+  BarChart3,
+  Network,
+  FileText,
+  Star,
+  ChevronRight,
+  ChevronLeft,
+  Settings,
+  Clock
+} from 'lucide-react'
+
+interface JwtPayload {
+  Email: string
+  FirstName?: string
+  LastName?: string
+}
+
+interface NotionSidebarProps {
+  todayReviewCount: number
+}
+
+export default function NotionSidebar({ todayReviewCount }: NotionSidebarProps) {
+  const [userName, setUserName] = useState('')
+  const [userEmail, setUserEmail] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
+  useEffect(() => {
+    try {
+      const token = localStorage.getItem("token")
+      if (token) {
+        const decoded = jwtDecode<JwtPayload>(token)
+        const email = decoded.Email
+        const firstName = decoded.FirstName ?? ""
+        const lastName = decoded.LastName ?? ""
+        const fullName = `${firstName} ${lastName}`.trim()
+        setUserEmail(email)
+        setUserName(fullName)
+      }
+    } catch (error) {
+      console.error("Failed to decode token:", error)
+    }
+  }, [])
+
+  const getInitials = () => {
+    if (userName) {
+      return userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+    }
+    if (userEmail) {
+      return userEmail.slice(0, 2).toUpperCase()
+    }
+    return 'JD'
+  }
+
+  return (
+    <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-[var(--card)] border-r border-[var(--border)] min-h-screen transition-all duration-300 ease-in-out relative flex flex-col`}>
+      {/* User Profile Section at top - Notion-style */}
+      <div className="p-3 border-b border-[var(--border)]">
+        {sidebarCollapsed ? (
+          <div className="flex justify-center">
+            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer">
+              <span className="text-white font-semibold text-sm">
+                {getInitials()}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <button className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
+            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
+              <span className="text-white font-semibold text-sm">
+                {getInitials()}
+              </span>
+            </div>
+            <div className="flex-1 text-left min-w-0">
+              <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
+                {userName || userEmail || 'John Doe'}
+              </p>
+              <p className="text-xs text-[var(--muted)] leading-tight">Pro Plan</p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--foreground)] transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100" />
+          </button>
+        )}
+      </div>
+
+      {/* Search Bar - Notion-style */}
+      {!sidebarCollapsed && (
+        <div className="p-3 border-b border-[var(--border)]">
+          <div className="relative group">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-[var(--muted)] group-focus-within:text-[var(--primary)] transition-colors" />
+            <input
+              type="text"
+              placeholder="Search..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-3 py-2.5 bg-[var(--accent)] border border-[var(--border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)] transition-all duration-200 text-sm placeholder:text-[var(--muted)] hover:bg-[var(--background)]"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Toggle Button - positioned on the border */}
+      <button
+        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+        className="absolute -right-3 top-6 w-6 h-6 bg-[var(--secondary)] text-white rounded-full flex items-center justify-center hover:bg-[var(--secondary-hover)] transition-colors shadow-md border-2 border-white z-20"
+        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        {sidebarCollapsed ? (
+          <ChevronRight className="w-4 h-4" />
+        ) : (
+          <ChevronLeft className="w-4 h-4" />
+        )}
+      </button>
+
+      {/* New Note Button */}
+      <div className="p-4">
+        {sidebarCollapsed ? (
+          <Link href="/notes/create">
+            <button
+              className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
+              title="New Note"
+            >
+              <Plus className="w-7 h-7" />
+            </button>
+          </Link>
+        ) : (
+          <Link href="/notes/create">
+            <button className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors">
+              <Plus className="w-4 h-4" />
+              <span>New Note</span>
+            </button>
+          </Link>
+        )}
+      </div>
+
+      <nav className="px-3 space-y-1 flex-1 flex flex-col">
+        <div className="flex-1">
+          {!sidebarCollapsed && (
+            <div className="mb-3">
+              <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">Workspace</h3>
+            </div>
+          )}
+          
+          {/* Workspace Navigation */}
+          <div className="space-y-1">
+            <Link
+              href="/home"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Home" : ""}
+            >
+              <BarChart3 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm font-medium">Home</span>}
+            </Link>
+            <Link
+              href="/notes"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "All Notes" : ""}
+            >
+              <FileText className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">All Notes</span>}
+            </Link>
+            <Link
+              href="#"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Knowledge Graph" : ""}
+            >
+              <Network className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">Knowledge Graph</span>}
+            </Link>
+            <Link
+              href="#"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Recall Studio" : ""}
+            >
+              <Target className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">Recall Studio</span>}
+            </Link>
+          </div>
+
+          {!sidebarCollapsed && (
+            <div className="mb-3 mt-6">
+              <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">Private</h3>
+            </div>
+          )}
+          
+          {/* Private Section */}
+          <div className="space-y-1 mt-4">
+            <Link
+              href="/review"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
+              title={sidebarCollapsed ? `Review Queue (${todayReviewCount})` : ""}
+            >
+              <Clock className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="text-sm">Review Queue</span>
+                  <span className="ml-auto bg-[var(--primary)] text-white text-xs px-2 py-1 rounded-full min-w-[20px] text-center">
+                    {todayReviewCount}
+                  </span>
+                </>
+              )}
+              {sidebarCollapsed && (
+                <span className="absolute -top-1 -right-1 bg-[var(--primary)] text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
+                  {todayReviewCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="#"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Progress" : ""}
+            >
+              <TrendingUp className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">Progress</span>}
+            </Link>
+            <Link
+              href="#"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Favorites" : ""}
+            >
+              <Star className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">Favorites</span>}
+            </Link>
+            
+            {/* Add new button */}
+            {!sidebarCollapsed && (
+              <Link
+                href="/notes/create"
+                className="flex items-center space-x-3 px-2 py-2 rounded-lg hover:bg-[var(--accent)] transition-all hover:shadow-sm text-[var(--muted)] hover:text-[var(--foreground)] group"
+              >
+                <Plus className="w-4 h-4 group-hover:text-[var(--primary)]" />
+                <span className="text-sm">Add new</span>
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom section - Settings and other options */}
+        <div className="pt-4 border-t border-[var(--border)]">
+          <div className="space-y-1">
+            <Link
+              href="#"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "Settings" : ""}
+            >
+              <Settings className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">Settings</span>}
+            </Link>
+          </div>
+        </div>
+      </nav>
+    </aside>
+  )
+}
