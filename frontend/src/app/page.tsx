@@ -8,7 +8,7 @@ import HowItWorksSection from '@/components/landing/HowItWorksSection'
 import TestimonialsSection from '@/components/landing/TestimonialsSection'
 import CTASection from '@/components/landing/CTASection'
 import Footer from '@/components/landing/Footer'
-
+//test
 export default function LandingPage() {
   const [isVisible, setIsVisible] = useState(false)
   const [isLogin, setIsLogin] = useState(true)
