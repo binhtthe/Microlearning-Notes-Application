@@ -1,5 +1,11 @@
 /.github/
-/MobileUI/
-*/module/
-*/venv/
+/.vs/
+/.claude/
+*/.next/
+*/node_modules/
+*/.expo/
+*/.vscode/
+*/android/
+*/package/
+
 
