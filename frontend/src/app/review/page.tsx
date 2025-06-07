@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { Clock, Play, ChevronRight, X, BookOpen, Target, BarChart3, ChevronLeft } from 'lucide-react'
-import Link from 'next/link'
+
 import NotionSidebar from '@/components/NotionSidebar'
 
 interface Atom {
@@ -574,7 +574,7 @@ export default function ReviewPage() {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center space-x-6">
                   <div>
-                    <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today's Learning</h1>
+                    <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today&apos;s Learning</h1>
                     <p className="text-sm text-[var(--foreground-secondary)]">
                       {totalAtoms - learnedToday} atoms remaining • {reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)} min total
                     </p>
