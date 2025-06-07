@@ -7,8 +7,8 @@
 
 import { withAuthToken, isAuthError } from './authMiddleware';
 
-// Base API URL - should be moved to environment variables in production
-const API_BASE_URL = 'https://api.notesprint.com/v1';
+// Base API URL - AWS Lambda endpoint
+const API_BASE_URL = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
 
 // Default request timeout in milliseconds
 const DEFAULT_TIMEOUT = 30000;

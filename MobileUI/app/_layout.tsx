@@ -1,24 +1,34 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Stack, Redirect } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { AuthProvider } from '@/src/context/AuthContext';
 
-// Simple navigation without authentication checks
+// Navigation with feature-based route groups
 function RootLayoutNav() {
   return (
-    <Stack initialRouteName="login">
-      {/* Redirect root to login */}
-      <Stack.Screen name="index" redirect />
-      <Stack.Screen name="login" options={{ headerShown: false }} />
-      <Stack.Screen name="register" options={{ headerShown: false }} />
-      <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
+    <Stack initialRouteName="index">
+      {/* Root index redirects to login */}
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+
+      {/* Authentication screens */}
+      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+
+      {/* Main app screens */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+
+      {/* Feature-specific screens */}
+      <Stack.Screen name="(notes)" options={{ headerShown: false }} />
+      <Stack.Screen name="(review)" options={{ headerShown: false }} />
+      <Stack.Screen name="(profile)" options={{ headerShown: false }} />
+
+      {/* Modal screens */}
       <Stack.Screen name="(modals)" options={{ presentation: 'modal', headerShown: false }} />
-      <Stack.Screen name="+not-found" />      
+
+      <Stack.Screen name="+not-found" />
     </Stack>
   );
 }

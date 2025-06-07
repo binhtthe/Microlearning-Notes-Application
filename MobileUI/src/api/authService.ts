@@ -6,23 +6,17 @@
 
 import { api } from './client';
 
-// Response types
+// Response types - Updated to match backend API
 export interface LoginResponse {
   token: string;
-  user: {
-    id: string;
-    email: string;
-    username: string;
-  };
+  refreshToken: string;
+  role: string;
+  message: string;
 }
 
 export interface RegisterResponse {
-  token: string;
-  user: {
-    id: string;
-    email: string;
-    username: string;
-  };
+  message: string;
+  // Backend register returns verification message, not immediate token
 }
 
 // Request types
@@ -33,7 +27,8 @@ export interface LoginRequest {
 
 export interface RegisterRequest {
   email: string;
-  username: string;
+  firstName: string;
+  lastName: string;
   password: string;
 }
 

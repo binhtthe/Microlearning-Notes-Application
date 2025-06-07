@@ -8,7 +8,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 // Token storage key
-const TOKEN_KEY = 'notesprint_auth_token';
+const TOKEN_KEY = 'micronotes_auth_token';
 
 /**
  * Middleware to inject authentication token into request headers
@@ -29,7 +29,7 @@ export async function withAuthToken(headers: Record<string, string> = {}): Promi
     
     return headers;
   } catch (error) {
-    console.error('Error retrieving auth token for request:', error);
+    console.error('Error retrieving auth token for MicroNotes request:', error);
     return headers;
   }
 }
