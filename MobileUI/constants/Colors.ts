@@ -52,6 +52,9 @@ export const Colors = {
     // Social colors
     google: '#DB4437',
     apple: '#000000',
+    
+    // Special colors
+    brainEmoji: '#e879f9', // Pink-purple for brain emoji
   },
   
   // Dark theme colors (for future implementation)

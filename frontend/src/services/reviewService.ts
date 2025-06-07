@@ -138,11 +138,6 @@ export const reviewService = {
       const allAtoms = await this.getScheduledAtoms(userId);
       const now = new Date();
       
-      const dueToday = allAtoms.filter(atom => {
-        const dueDate = new Date(atom.nextReviewDate!);
-        return dueDate.toDateString() === now.toDateString();
-      }).length;
-      
       const overdue = allAtoms.filter(atom => new Date(atom.nextReviewDate!) < now).length;
       
       const totalMastery = allAtoms.reduce((sum, atom) => sum + (atom.easeFactor || 0), 0);

@@ -1,17 +1,13 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { ExtractedAtom } from '../../types/atom';
 import { ReviewResult, reviewService } from '../../services/reviewService';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { 
-  Eye, 
-  RotateCcw, 
-  ArrowRight, 
-  CheckCircle, 
-  XCircle,
+import {
+  Eye,
+  CheckCircle,
   Clock,
   Target,
   Brain
@@ -28,7 +24,6 @@ export default function ReviewSession({
   onSessionComplete, 
   className = "" 
 }: ReviewSessionProps) {
-  const router = useRouter();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
   const [sessionResults, setSessionResults] = useState<ReviewResult[]>([]);

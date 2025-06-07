@@ -1,18 +1,13 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ExtractedAtom } from '../../types/atom';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { 
-  Clock, 
-  Target, 
-  TrendingUp, 
-  AlertTriangle, 
-  CheckCircle, 
-  Brain,
-  Zap,
-  Calendar
+import {
+  Target,
+  CheckCircle,
+  Brain
 } from 'lucide-react';
 
 interface ReviewSummaryProps {
@@ -46,11 +41,7 @@ export default function ReviewSummary({
     estimatedTime: 0
   });
 
-  useEffect(() => {
-    calculateStats();
-  }, [atoms]);
-
-  const calculateStats = () => {
+  const calculateStats = useCallback(() => {
     const now = new Date();
     
     const overdue = atoms.filter(atom => new Date(atom.nextReviewDate!) < now).length;
@@ -86,7 +77,11 @@ export default function ReviewSummary({
       averageMastery,
       estimatedTime: Math.round(estimatedTime)
     });
-  };
+  }, [atoms]);
+
+  useEffect(() => {
+    calculateStats();
+  }, [calculateStats]);
 
   const formatTime = (minutes: number) => {
     if (minutes < 60) return `${minutes}m`;

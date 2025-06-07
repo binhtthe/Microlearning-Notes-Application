@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '../../../components/DashboardLayout';
 import ReviewSession from '../../../components/review/ReviewSession';
@@ -8,17 +8,17 @@ import { ExtractedAtom } from '../../../types/atom';
 import { ReviewResult, reviewService } from '../../../services/reviewService';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardContent } from '../../../components/ui/Card';
-import { 
-  RefreshCw, 
-  ArrowLeft, 
-  CheckCircle, 
+import {
+  RefreshCw,
+  ArrowLeft,
+  CheckCircle,
   TrendingUp,
   Target,
   Clock,
   Award
 } from 'lucide-react';
 
-export default function ReviewSessionPage() {
+function ReviewSessionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [atoms, setAtoms] = useState<ExtractedAtom[]>([]);
@@ -27,11 +27,7 @@ export default function ReviewSessionPage() {
   const [sessionComplete, setSessionComplete] = useState(false);
   const [sessionResults, setSessionResults] = useState<ReviewResult[]>([]);
 
-  useEffect(() => {
-    loadAtoms();
-  }, []);
-
-  const loadAtoms = async () => {
+  const loadAtoms = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -70,7 +66,11 @@ export default function ReviewSessionPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchParams]);
+
+  useEffect(() => {
+    loadAtoms();
+  }, [loadAtoms]);
 
   const handleSessionComplete = (results: ReviewResult[]) => {
     setSessionResults(results);
@@ -159,7 +159,7 @@ export default function ReviewSessionPage() {
               Session Complete!
             </h1>
             <p className="text-[var(--muted)]">
-              Great job! You've completed your review session.
+              Great job! You&apos;ve completed your review session.
             </p>
           </div>
 
@@ -230,7 +230,7 @@ export default function ReviewSessionPage() {
                 {stats.accuracy < 60 && (
                   <div className="flex items-center space-x-2 text-[var(--error)]">
                     <RefreshCw className="w-4 h-4" />
-                    <span className="text-sm">These concepts need more practice. Don't worry, that's how learning works!</span>
+                    <span className="text-sm">These concepts need more practice. Don&apos;t worry, that&apos;s how learning works!</span>
                   </div>
                 )}
 
@@ -288,5 +288,22 @@ export default function ReviewSessionPage() {
         />
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function ReviewSessionPage() {
+  return (
+    <Suspense fallback={
+      <DashboardLayout>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="text-center">
+            <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
+            <p className="text-[var(--muted)]">Loading review session...</p>
+          </div>
+        </div>
+      </DashboardLayout>
+    }>
+      <ReviewSessionContent />
+    </Suspense>
   );
 }

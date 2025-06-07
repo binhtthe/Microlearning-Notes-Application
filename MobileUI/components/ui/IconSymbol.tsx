@@ -1,45 +1,69 @@
-// Fallback for using MaterialIcons on Android and web.
+import { Platform } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { StyleProp, ViewStyle } from 'react-native';
 
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { SymbolWeight, SymbolViewProps } from 'expo-symbols';
-import { ComponentProps } from 'react';
-import { OpaqueColorValue, type StyleProp, type TextStyle } from 'react-native';
+// Import iOS-specific component when available
+let IconSymbolIOS: any = null;
+if (Platform.OS === 'ios') {
+  try {
+    IconSymbolIOS = require('./IconSymbol.ios').IconSymbol;
+  } catch (e) {
+    // Fall back to Ionicons if iOS symbols are not available
+  }
+}
 
-type IconMapping = Record<SymbolViewProps['name'], ComponentProps<typeof MaterialIcons>['name']>;
-type IconSymbolName = keyof typeof MAPPING;
-
-/**
- * Add your SF Symbols to Material Icons mappings here.
- * - see Material Icons in the [Icons Directory](https://icons.expo.fyi).
- * - see SF Symbols in the [SF Symbols](https://developer.apple.com/sf-symbols/) app.
- */
-const MAPPING = {
+// Map SF Symbols to Ionicons for cross-platform compatibility
+const symbolToIonicon: Record<string, keyof typeof Ionicons.glyphMap> = {
   'house.fill': 'home',
-  'paperplane.fill': 'send',
-  'chevron.left.forwardslash.chevron.right': 'code',
-  'chevron.right': 'chevron-right',
-  'note.text': 'edit-note',
-  'brain.head.profile': 'auto-stories',
-  'network': 'bubble-chart',
+  'note.text': 'document-text',
+  'brain.head.profile': 'head',
+  'network': 'git-network',
   'person.fill': 'person',
-} as IconMapping;
+  'plus': 'add',
+  'magnifyingglass': 'search',
+  'bell': 'notifications',
+  'gear': 'settings',
+  'arrow.right': 'arrow-forward',
+  'arrow.left': 'arrow-back',
+  'checkmark': 'checkmark',
+  'xmark': 'close',
+};
 
-/**
- * An icon component that uses native SF Symbols on iOS, and Material Icons on Android and web.
- * This ensures a consistent look across platforms, and optimal resource usage.
- * Icon `name`s are based on SF Symbols and require manual mapping to Material Icons.
- */
 export function IconSymbol({
   name,
   size = 24,
   color,
   style,
+  weight = 'regular',
 }: {
-  name: IconSymbolName;
+  name: string;
   size?: number;
-  color: string | OpaqueColorValue;
-  style?: StyleProp<TextStyle>;
-  weight?: SymbolWeight;
+  color: string;
+  style?: StyleProp<ViewStyle>;
+  weight?: string;
 }) {
-  return <MaterialIcons color={color} size={size} name={MAPPING[name]} style={style} />;
+  // Use iOS-specific IconSymbol on iOS if available
+  if (Platform.OS === 'ios' && IconSymbolIOS) {
+    return (
+      <IconSymbolIOS
+        name={name}
+        size={size}
+        color={color}
+        style={style}
+        weight={weight}
+      />
+    );
+  }
+
+  // Fall back to Ionicons for Android or when iOS symbols are not available
+  const ioniconName = symbolToIonicon[name] || 'help-circle';
+  
+  return (
+    <Ionicons
+      name={ioniconName}
+      size={size}
+      color={color}
+      style={style}
+    />
+  );
 }

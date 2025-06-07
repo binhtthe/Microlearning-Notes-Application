@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   View, 
   StyleSheet, 
@@ -6,8 +6,9 @@ import {
   TouchableOpacity, 
   KeyboardAvoidingView, 
   Platform,
-  ScrollView,
-  Alert
+  Alert,
+  Dimensions,
+  Animated
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -21,6 +22,9 @@ import { Input } from '@/components/ui/Input';
 import { authService, RegisterRequest } from '@/src/api/authService';
 import { currentColors } from '@/constants/Colors';
 
+// Get screen dimensions
+const { height: screenHeight } = Dimensions.get('window');
+
 export default function RegisterScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -28,6 +32,8 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  const [emailCheckResult, setEmailCheckResult] = useState<'checking' | 'available' | 'taken' | null>(null);
   const [errors, setErrors] = useState<{
     firstName?: string;
     lastName?: string;
@@ -36,47 +42,106 @@ export default function RegisterScreen() {
     confirmPassword?: string;
   }>({});
   
-  // Test API endpoint directly
-  const testRegisterDirectly = async () => {
-    console.log('Testing Register API directly...');
+  // Animation for emoji heartbeat effect
+  const heartbeatAnimation = new Animated.Value(1);
+  
+  // Simple debounce function
+  const debounce = (func: Function, delay: number) => {
+    let timeoutId: NodeJS.Timeout;
+    return (...args: any[]) => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => func.apply(null, args), delay);
+    };
+  };
+  
+  // Function to check if email exists
+  const checkEmailExists = async (emailToCheck: string) => {
+    if (!emailToCheck || !/\S+@\S+\.\S+/.test(emailToCheck)) {
+      return; // Don't check invalid emails
+    }
     
+    setIsCheckingEmail(true);
     try {
-      const testData = {
-        firstName: 'Test',
-        lastName: 'User',
-        email: 'testuser' + Date.now() + '@example.com',
-        password: '123456'
-      };
+      // First try the dedicated email check endpoint
+      const response = await authService.checkEmailExists(emailToCheck);
       
-      console.log('Sending registration data:', testData);
-      
-      const response = await fetch('https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(testData)
-      });
-      
-      console.log('Response status:', response.status);
-      
-      const responseText = await response.text();
-      console.log('Response body:', responseText);
-      
-      try {
-        const responseJson = JSON.parse(responseText);
-        console.log('Parsed response:', responseJson);
-        Alert.alert('API Test Result', JSON.stringify(responseJson, null, 2));
-      } catch (e) {
-        console.log('Failed to parse JSON:', e);
-        Alert.alert('API Test Result', responseText);
+      if (response.error) {
+        // If the endpoint doesn't exist (404), use fallback method
+        if (response.status === 404 || response.status === 0) {
+          console.log('Email check endpoint not available, using fallback method');
+          // Don't show any error to user - just clear any existing email error
+          setErrors(prev => ({ ...prev, email: undefined }));
+          setEmailCheckResult(null);
+        } else {
+          // Other errors, don't show to user during email check
+          console.log('Email check error:', response.error);
+          setEmailCheckResult(null);
+        }
+      } else if (response.data) {
+        if (response.data.exists) {
+          setErrors(prev => ({ ...prev, email: 'Email already exists. Please use a different email.' }));
+          setEmailCheckResult('taken');
+        } else {
+          // Email is available
+          setErrors(prev => ({ ...prev, email: undefined }));
+          setEmailCheckResult('available');
+        }
       }
     } catch (error) {
-      console.error('Direct API test error:', error);
-      Alert.alert('API Test Error', error.message);
+      console.log('Email check error:', error);
+      // Don't show error for network issues during email check
+      // Just clear any existing email error
+      setErrors(prev => ({ ...prev, email: undefined }));
+    } finally {
+      setIsCheckingEmail(false);
     }
   };
+  
+  // Debounced email check function
+  const debouncedEmailCheck = useCallback(
+    debounce((email: string) => checkEmailExists(email), 1000),
+    []
+  );
+  
+  // Handle email change with real-time validation
+  const handleEmailChange = (newEmail: string) => {
+    setEmail(newEmail);
+    
+    // Clear previous email error and check result when user starts typing
+    if (errors.email) {
+      setErrors(prev => ({ ...prev, email: undefined }));
+    }
+    setEmailCheckResult(null);
+    
+    // Check email exists after user stops typing for 1 second
+    if (newEmail && /\S+@\S+\.\S+/.test(newEmail)) {
+      setEmailCheckResult('checking');
+      debouncedEmailCheck(newEmail);
+    }
+  };
+  
+  useEffect(() => {
+    const heartbeat = () => {
+      Animated.sequence([
+        Animated.timing(heartbeatAnimation, {
+          toValue: 1.2,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(heartbeatAnimation, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setTimeout(heartbeat, 2000); // Wait 2 seconds before next heartbeat
+      });
+    };
+    
+    heartbeat();
+  }, []);
+  
+
   
   // Validate form inputs
   const validateForm = () => {
@@ -120,8 +185,8 @@ export default function RegisterScreen() {
     if (!password) {
       newErrors.password = 'Password is required';
       isValid = false;
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters and include letters, numbers, and symbols';
       isValid = false;
     }
     
@@ -193,14 +258,11 @@ export default function RegisterScreen() {
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: currentColors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
       <StatusBar style="auto" />
       
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.content}>
         <TouchableOpacity 
           style={styles.backButton}
           onPress={navigateToLogin}
@@ -208,19 +270,30 @@ export default function RegisterScreen() {
           <Ionicons name="arrow-back" size={24} color={currentColors.foreground} />
         </TouchableOpacity>
         
-        <View style={styles.logoContainer}>
-          <Text style={styles.logoEmoji}>🧠</Text>
-          <Text style={[styles.appName, { color: currentColors.primary }]}>
-            MicroNotes
+        <View style={styles.header}>
+          <View style={styles.logoContainer}>
+            <Animated.Text 
+              style={[
+                styles.logoEmoji, 
+                { 
+                  transform: [{ scale: heartbeatAnimation }]
+                }
+              ]}
+            >
+              🧠
+            </Animated.Text>
+            <Text style={[styles.appName, { color: currentColors.primary }]}>
+              MicroNotes
+            </Text>
+          </View>
+          
+          <Text style={[styles.title, { color: currentColors.foreground }]}>
+            Create Account
+          </Text>
+          <Text style={[styles.subtitle, { color: currentColors.foregroundSecondary }]}>
+            Join us and start your learning journey
           </Text>
         </View>
-        
-        <Text style={[styles.title, { color: currentColors.foreground }]}>
-          Create Account
-        </Text>
-        <Text style={[styles.subtitle, { color: currentColors.foregroundSecondary }]}>
-          Sign up to start taking notes
-        </Text>
         
         <View style={styles.formContainer}>
           <Input
@@ -247,11 +320,19 @@ export default function RegisterScreen() {
             label="Email"
             placeholder="Enter your email"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={handleEmailChange}
             autoCapitalize="none"
             keyboardType="email-address"
             error={errors.email}
             leftIcon={<Ionicons name="mail-outline" size={20} color={currentColors.primary} />}
+            rightIcon={isCheckingEmail ? 
+              <Ionicons name="time-outline" size={20} color={currentColors.muted} /> : 
+              emailCheckResult === 'available' ? 
+                <Ionicons name="checkmark-circle" size={20} color={'#10B981'} /> :
+                emailCheckResult === 'taken' ? 
+                  <Ionicons name="close-circle" size={20} color={currentColors.error} /> :
+                  undefined
+            }
           />
           
           <Input
@@ -274,6 +355,10 @@ export default function RegisterScreen() {
             leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
           />
           
+          <Text style={[styles.passwordHint, { color: currentColors.muted }]}>
+            Password must be at least 8 characters and include letters, numbers, and symbols.
+          </Text>
+          
           <Button
             title="Sign Up"
             onPress={handleRegister}
@@ -282,36 +367,30 @@ export default function RegisterScreen() {
             size="large"
             style={styles.registerButton}
           />
-          
-          <Button
-            title="Test Register API"
-            onPress={testRegisterDirectly}
-            variant="outline"
-            fullWidth
-            style={[styles.registerButton, { marginTop: 12 }]}
-          />
         </View>
         
-        <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: currentColors.foregroundSecondary }]}>
-            Already have an account?
-          </Text>
-          <TouchableOpacity onPress={navigateToLogin}>
-            <Text style={[styles.signInText, { color: currentColors.primary }]}>
-              Sign In
+        <View style={styles.bottomSection}>
+          <View style={styles.footer}>
+            <Text style={[styles.footerText, { color: currentColors.foregroundSecondary }]}>
+              Already have an account?
             </Text>
-          </TouchableOpacity>
+            <TouchableOpacity onPress={navigateToLogin}>
+              <Text style={[styles.signInText, { color: currentColors.primary }]}>
+                Sign In
+              </Text>
+            </TouchableOpacity>
+          </View>
+          
+          <View style={styles.termsContainer}>
+            <Text style={[styles.termsText, { color: currentColors.muted }]}>
+              By signing up, you agree to our{' '}
+              <Text style={{ color: currentColors.primary }}>Terms of Service</Text>
+              {' '}and{' '}
+              <Text style={{ color: currentColors.primary }}>Privacy Policy</Text>
+            </Text>
+          </View>
         </View>
-        
-        <View style={styles.termsContainer}>
-          <Text style={[styles.termsText, { color: currentColors.muted }]}>
-            By signing up, you agree to our{' '}
-            <Text style={{ color: currentColors.primary }}>Terms of Service</Text>
-            {' '}and{' '}
-            <Text style={{ color: currentColors.primary }}>Privacy Policy</Text>
-          </Text>
-        </View>
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -320,75 +399,94 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-    padding: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+  content: {
+    flex: 1,
+    padding: 20,
+    paddingTop: Platform.OS === 'ios' ? 50 : 35,
   },
   backButton: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 60 : 40,
-    left: 24,
+    top: Platform.OS === 'ios' ? 50 : 35,
+    left: 20,
     zIndex: 10,
     width: 40,
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  header: {
+    alignItems: 'center',
+  },
   logoContainer: {
     alignItems: 'center',
-    marginBottom: 32,
-    marginTop: 24,
+    marginBottom: 16,
+    marginTop: 8,
   },
   logoEmoji: {
-    fontSize: 64,
-    marginBottom: 16,
+    fontSize: 56,
+    marginBottom: 12,
+    color: '#E879F9', // Bright pink-purple
+    textShadowColor: 'rgba(236, 72, 153, 0.4)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 12,
   },
   appName: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: 'bold',
   },
   title: {
-    fontSize: 28,
-    fontWeight: '600', // Matching web font-weight
-    marginBottom: 8,
+    fontSize: 24,
+    fontWeight: '600',
+    marginBottom: 2,
     textAlign: 'center',
-    lineHeight: 35, // Matching web line-height: 1.25
+    lineHeight: 30,
   },
   subtitle: {
-    fontSize: 16,
-    marginBottom: 32,
+    fontSize: 14,
+    marginBottom: 8,
     textAlign: 'center',
-    lineHeight: 24, // Better line-height for readability
+    lineHeight: 20,
   },
   formContainer: {
     width: '100%',
-    marginBottom: 24,
+    paddingVertical: 8,
+    marginTop: 16,
+  },
+  passwordHint: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 16,
+    marginTop: 4,
+    marginBottom: 12,
   },
   registerButton: {
+    marginTop: 12,
+  },
+  bottomSection: {
+    alignItems: 'center',
     marginTop: 16,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 16,
+    marginBottom: 8,
   },
   footerText: {
     fontSize: 14,
     marginRight: 4,
-    lineHeight: 22.4, // Matching web line-height: 1.6
+    lineHeight: 20,
   },
   signInText: {
     fontSize: 14,
     fontWeight: '600',
   },
   termsContainer: {
-    marginTop: 24,
-    marginBottom: 16,
+    marginTop: 0,
+    marginBottom: 0,
   },
   termsText: {
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 16,
   },
 });

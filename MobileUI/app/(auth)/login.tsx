@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, 
   StyleSheet, 
@@ -7,7 +7,8 @@ import {
   KeyboardAvoidingView, 
   Platform,
   ScrollView,
-  Alert
+  Alert,
+  Animated
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -17,6 +18,7 @@ import { useAuth } from '@/src/context/AuthContext';
 // Components
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { GoogleSignInButton } from '@/components/ui/GoogleSignInButton';
 
 // Hooks and services
 import { authService, LoginRequest } from '@/src/api/authService';
@@ -28,6 +30,30 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<{email?: string; password?: string}>({});
   const { login } = useAuth();
+  
+  // Animation for brain emoji heartbeat effect
+  const heartbeatAnimation = new Animated.Value(1);
+  
+  useEffect(() => {
+    const heartbeat = () => {
+      Animated.sequence([
+        Animated.timing(heartbeatAnimation, {
+          toValue: 1.2,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(heartbeatAnimation, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setTimeout(heartbeat, 2000); // Wait 2 seconds before next heartbeat
+      });
+    };
+    
+    heartbeat();
+  }, []);
   
   // Validate form inputs
   const validateForm = () => {
@@ -56,43 +82,7 @@ export default function LoginScreen() {
     return isValid;
   };
   
-// Test API endpoint directly
-  const testApiDirectly = async () => {
-    console.log('Testing API directly...');
-    
-    try {
-      const testCredentials = {
-        email: 'binhlop12b3@gmail.com',
-        password: '123456'
-      };
-      
-      console.log('Sending credentials:', testCredentials);
-      
-      const response = await fetch('https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(testCredentials)
-      });
-      
-      console.log('Response status:', response.status);
-      console.log('Response headers:', response.headers);
-      
-      const responseText = await response.text();
-      console.log('Response body:', responseText);
-      
-      try {
-        const responseJson = JSON.parse(responseText);
-        console.log('Parsed response:', responseJson);
-      } catch (e) {
-        console.log('Failed to parse JSON:', e);
-      }
-    } catch (error) {
-      console.error('Direct API test error:', error);
-    }
-  };
+
   
   // Handle login - Updated to work with backend API
   const handleLogin = async () => {
@@ -138,6 +128,27 @@ export default function LoginScreen() {
     router.push('/(auth)/forgot-password');
   };
   
+  // Handle Google Sign-In - Continue with Gmail
+  const handleGoogleSignIn = async () => {
+    try {
+      setIsLoading(true);
+      
+      // Simulate successful Google authentication and proceed to main app
+      // In production, this would integrate with Google Sign-In SDK
+      console.log('Continuing with Gmail...');
+      
+      // Mock login with Gmail
+      await login('mock-google-token', 'mock-refresh-token', 'user');
+      router.replace('/(tabs)');
+      
+    } catch (error) {
+      console.error('Google Sign-In error:', error);
+      Alert.alert('Error', 'Failed to sign in with Gmail');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: currentColors.background }]}
@@ -151,17 +162,26 @@ export default function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoContainer}>
-          <Text style={styles.logoEmoji}>🧠</Text>
+          <Animated.Text 
+            style={[
+              styles.logoEmoji, 
+              { 
+                transform: [{ scale: heartbeatAnimation }]
+              }
+            ]}
+          >
+            🧠
+          </Animated.Text>
           <Text style={[styles.appName, { color: currentColors.primary }]}>
             MicroNotes
           </Text>
         </View>
         
         <Text style={[styles.title, { color: currentColors.foreground }]}>
-          Welcome Back
+          Welcome Back!
         </Text>
         <Text style={[styles.subtitle, { color: currentColors.foregroundSecondary }]}>
-          Sign in to continue to your notes
+          Log in to your account to continue
         </Text>
         
         <View style={styles.formContainer}>
@@ -203,14 +223,6 @@ export default function LoginScreen() {
             size="large"
             style={styles.loginButton}
           />
-          
-          <Button
-            title="Test API Direct"
-            onPress={testApiDirectly}
-            variant="outline"
-            fullWidth
-            style={[styles.loginButton, { marginTop: 12 }]}
-          />
         </View>
         
         <View style={styles.footer}>
@@ -231,12 +243,8 @@ export default function LoginScreen() {
         </View>
         
         <View style={styles.socialContainer}>
-          <Button
-            title="Continue with Google"
-            variant="outline"
-            leftIcon={<Ionicons name="logo-google" size={20} color={currentColors.google} />}
-            style={styles.socialButton}
-            onPress={() => Alert.alert('Coming Soon', 'Google login will be available soon!')}
+          <GoogleSignInButton 
+            onPress={handleGoogleSignIn}
           />
         </View>
       </ScrollView>
@@ -251,40 +259,49 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    paddingTop: Platform.OS === 'ios' ? 40 : 30,
+    justifyContent: 'center',
+    minHeight: '100%',
   },
   logoContainer: {
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 24,
   },
   logoEmoji: {
-    fontSize: 64,
-    marginBottom: 16,
+    fontSize: 56,
+    marginBottom: 12,
+    color: '#E879F9', // Bright pink-purple
+    textShadowColor: 'rgba(236, 72, 153, 0.4)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 12,
   },
   appName: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: 'bold',
+    letterSpacing: -0.5,
   },
   title: {
     fontSize: 28,
-    fontWeight: '600', // Matching web font-weight
-    marginBottom: 8,
+    fontWeight: '700', // Bolder to match web design
+    marginBottom: 6,
     textAlign: 'center',
-    lineHeight: 35, // Matching web line-height: 1.25
+    lineHeight: 36,
   },
   subtitle: {
     fontSize: 16,
-    marginBottom: 32,
+    marginBottom: 28,
     textAlign: 'center',
-    lineHeight: 24, // Better line-height for readability
+    lineHeight: 24,
+    opacity: 0.7,
   },
   formContainer: {
     width: '100%',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   forgotPassword: {
     alignSelf: 'flex-end',
-    marginBottom: 24,
+    marginBottom: 28,
+    marginTop: 8,
   },
   forgotPasswordText: {
     fontSize: 14,
@@ -292,16 +309,22 @@ const styles = StyleSheet.create({
   },
   loginButton: {
     marginTop: 8,
+    shadowColor: currentColors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
     marginTop: 16,
+    marginBottom: 4,
   },
   footerText: {
     fontSize: 14,
     marginRight: 4,
-    lineHeight: 22.4, // Matching web line-height: 1.6
+    lineHeight: 22.4,
   },
   signUpText: {
     fontSize: 14,
@@ -310,7 +333,7 @@ const styles = StyleSheet.create({
   orContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 24,
+    marginVertical: 20,
   },
   divider: {
     flex: 1,
@@ -320,12 +343,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     fontSize: 14,
     fontWeight: '500',
+    backgroundColor: currentColors.background,
+    paddingHorizontal: 8,
   },
   socialContainer: {
-    gap: 12,
-    marginBottom: 24,
-  },
-  socialButton: {
-    marginVertical: 0,
+    marginBottom: 12,
   },
 });

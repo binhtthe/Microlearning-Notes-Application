@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   TextInput, 
   View, 
@@ -6,9 +6,9 @@ import {
   StyleSheet, 
   TextInputProps,
   TouchableOpacity,
-  Platform
+  Animated
 } from 'react-native';
-import { useThemeColor } from '@/src/hooks/useThemeColor';
+import { currentColors } from '@/constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 
 interface InputProps extends TextInputProps {
@@ -30,37 +30,75 @@ export function Input({
   helperText,
   containerStyle,
   style,
+  value,
   ...rest
 }: InputProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(!isPassword);
-  
-  const textColor = useThemeColor({}, 'text');
-  const backgroundColor = useThemeColor({}, 'background');
-  const tintColor = useThemeColor({}, 'tint');
-  const iconColor = useThemeColor({}, 'icon');
+  const labelAnimation = useRef(new Animated.Value(value ? 1 : 0)).current;
 
-  const handleFocus = () => setIsFocused(true);
-  const handleBlur = () => setIsFocused(false);
+  useEffect(() => {
+    if (value) {
+      labelAnimation.setValue(1);
+    } else {
+      labelAnimation.setValue(0);
+    }
+  }, [value, labelAnimation]);
+
+  const handleFocus = () => {
+    setIsFocused(true);
+    Animated.timing(labelAnimation, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: false,
+    }).start();
+  };
+
+  const handleBlur = () => {
+    setIsFocused(false);
+    if (!value) {
+      Animated.timing(labelAnimation, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: false,
+      }).start();
+    }
+  };
   
   const togglePasswordVisibility = () => setIsPasswordVisible(!isPasswordVisible);
 
+  const labelStyle = {
+    position: 'absolute' as const,
+    left: leftIcon ? 50 : 16,
+    top: labelAnimation.interpolate({
+      inputRange: [0, 1],
+      outputRange: [16, -8],
+    }),
+    fontSize: labelAnimation.interpolate({
+      inputRange: [0, 1],
+      outputRange: [16, 12],
+    }),
+    color: error ? currentColors.error : isFocused ? currentColors.primary : currentColors.muted,
+    backgroundColor: currentColors.background,
+    paddingHorizontal: 4,
+    zIndex: 1,
+  };
+
   return (
     <View style={[styles.container, containerStyle]}>
-      {label && (
-        <Text style={[styles.label, { color: textColor }]}>
-          {label}
-        </Text>
-      )}
-      
       <View style={[
         styles.inputContainer,
         {
-          borderColor: error ? '#e53935' : isFocused ? tintColor : '#ddd',
-          backgroundColor: Platform.OS === 'ios' ? backgroundColor : '#f5f5f5',
+          borderColor: error ? currentColors.error : isFocused ? currentColors.primary : currentColors.border,
+          backgroundColor: currentColors.card,
         },
         isFocused && styles.focused
       ]}>
+        {label && (
+          <Animated.Text style={labelStyle}>
+            {label}
+          </Animated.Text>
+        )}
         {leftIcon && (
           <View style={styles.leftIcon}>
             {leftIcon}
@@ -70,15 +108,16 @@ export function Input({
         <TextInput
           style={[
             styles.input,
-            { color: textColor },
+            { color: currentColors.foreground },
             leftIcon && styles.inputWithLeftIcon,
             (rightIcon || isPassword) && styles.inputWithRightIcon,
             style
           ]}
-          placeholderTextColor="#999"
+          placeholderTextColor="transparent"
           onFocus={handleFocus}
           onBlur={handleBlur}
           secureTextEntry={isPassword && !isPasswordVisible}
+          value={value}
           {...rest}
         />
         
@@ -91,7 +130,7 @@ export function Input({
             <Ionicons 
               name={isPasswordVisible ? 'eye-off' : 'eye'} 
               size={20} 
-              color={iconColor} 
+              color={currentColors.muted} 
             />
           </TouchableOpacity>
         )}
@@ -106,7 +145,7 @@ export function Input({
       {(error || helperText) && (
         <Text style={[
           styles.helperText,
-          { color: error ? '#e53935' : '#757575' }
+          { color: error ? currentColors.error : currentColors.muted }
         ]}>
           {error || helperText}
         </Text>
@@ -117,25 +156,21 @@ export function Input({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 12,
     width: '100%',
   },
-  label: {
-    marginBottom: 6,
-    fontSize: 14,
-    fontWeight: '500',
-  },
   inputContainer: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 8,
-    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderRadius: 12,
+    minHeight: 56,
   },
   input: {
     flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
     fontSize: 16,
   },
   inputWithLeftIcon: {
@@ -145,10 +180,10 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   leftIcon: {
-    paddingLeft: 12,
+    paddingLeft: 16,
   },
   rightIcon: {
-    paddingRight: 12,
+    paddingRight: 16,
   },
   focused: {
     borderWidth: 2,

@@ -69,4 +69,13 @@ export const authService = {
    */
   validateToken: () => 
     api.get('/auth/validate'),
+  
+  /**
+   * Check if an email already exists in the system
+   * 
+   * @param email - Email to check
+   * @returns Promise with email check response
+   */
+  checkEmailExists: (email: string) => 
+    api.post<{ exists: boolean; message: string }>('/auth/check-email', { email }),
 };

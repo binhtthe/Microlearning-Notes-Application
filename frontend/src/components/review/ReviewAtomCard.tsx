@@ -23,9 +23,6 @@ export default function ReviewAtomCard({
 
   // Calculate if atom is overdue
   const isOverdue = new Date(atom.nextReviewDate!) < new Date();
-  const daysSinceLastReview = atom.lastReviewDate 
-    ? Math.floor((Date.now() - new Date(atom.lastReviewDate).getTime()) / (1000 * 60 * 60 * 24))
-    : 0;
 
   // Get mastery level color
   const getMasteryColor = (level: number) => {

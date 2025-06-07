@@ -7,7 +7,7 @@ import {
   TouchableOpacityProps,
   View
 } from 'react-native';
-import { useThemeColor } from '@/src/hooks/useThemeColor';
+import { currentColors } from '@/constants/Colors';
 
 interface ButtonProps extends TouchableOpacityProps {
   title: string;
@@ -31,33 +31,30 @@ export function Button({
   disabled,
   ...rest 
 }: ButtonProps) {
-  const tintColor = useThemeColor({}, 'tint');
-  const textColor = useThemeColor({}, 'text');
-  const backgroundColor = useThemeColor({}, 'background');
 
   // Determine button styles based on variant
   const getButtonStyle = () => {
     switch (variant) {
       case 'primary':
         return {
-          backgroundColor: tintColor,
-          borderColor: tintColor,
+          backgroundColor: currentColors.primary,
+          borderColor: currentColors.primary,
         };
       case 'secondary':
         return {
-          backgroundColor: 'transparent',
-          borderColor: 'transparent',
+          backgroundColor: currentColors.secondary,
+          borderColor: currentColors.secondary,
         };
       case 'outline':
         return {
           backgroundColor: 'transparent',
-          borderColor: tintColor,
-          borderWidth: 1,
+          borderColor: currentColors.border,
+          borderWidth: 2,
         };
       default:
         return {
-          backgroundColor: tintColor,
-          borderColor: tintColor,
+          backgroundColor: currentColors.primary,
+          borderColor: currentColors.primary,
         };
     }
   };
@@ -68,9 +65,9 @@ export function Button({
       case 'primary':
         return '#ffffff';
       case 'secondary':
-        return textColor;
+        return '#ffffff';
       case 'outline':
-        return tintColor;
+        return currentColors.foreground;
       default:
         return '#ffffff';
     }
@@ -129,7 +126,7 @@ export function Button({
       {isLoading ? (
         <ActivityIndicator 
           size="small" 
-          color={variant === 'primary' ? '#ffffff' : tintColor} 
+          color={variant === 'outline' ? currentColors.primary : '#ffffff'} 
         />
       ) : (
         <View style={styles.contentContainer}>
@@ -144,13 +141,13 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 8,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
   },
   text: {
-    fontWeight: '600',
+    fontWeight: '700',
     textAlign: 'center',
   },
   fullWidth: {
