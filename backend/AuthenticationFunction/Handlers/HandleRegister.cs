@@ -131,6 +131,7 @@ namespace AuthenticationFunction.Handlers
         {
             return new
             {
+                //test
                 statusCode,
                 headers,
                 body = JsonSerializer.Serialize(new { message })
