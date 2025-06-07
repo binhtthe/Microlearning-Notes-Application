@@ -1,8 +1,7 @@
 ﻿using Amazon.DynamoDBv2.DataModel;
 using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.Lambda.APIGatewayEvents;
-using Amazon.SimpleEmail;
-using Amazon.SimpleEmail.Model;
+using Common.Helpers;
 using Common.Models;
 using Common.Requests;
 using System.Text.Json;
@@ -12,12 +11,10 @@ namespace AuthenticationFunction.Handlers
     public class HandleResendCode
     {
         private readonly DynamoDBContext _dbContext;
-        private readonly string _emailSource;
 
-        public HandleResendCode(DynamoDBContext dbContext, string emailSource)
+        public HandleResendCode(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
-            _emailSource = emailSource;
         }
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
@@ -54,20 +51,8 @@ namespace AuthenticationFunction.Handlers
 
             await _dbContext.SaveAsync(user);
 
-            var sesClient = new AmazonSimpleEmailServiceClient();
-            await sesClient.SendEmailAsync(new SendEmailRequest
-            {
-                Source = _emailSource,
-                Destination = new Destination { ToAddresses = new List<string> { user.Email } },
-                Message = new Message
-                {
-                    Subject = new Content("Resend Verification Code"),
-                    Body = new Body
-                    {
-                        Text = new Content($"Your new verification code is: {newCode}")
-                    }
-                }
-            });
+            var resendLink = $"https://your-frontend.com/verify?email={user.Email}&code={newCode}";
+            await EmailHelper.SendVerificationEmailAsync(user.Email, newCode);
 
             return new
             {

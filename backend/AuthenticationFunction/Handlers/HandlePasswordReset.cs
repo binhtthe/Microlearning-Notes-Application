@@ -1,8 +1,7 @@
 ﻿using Amazon.DynamoDBv2.DataModel;
 using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.Lambda.APIGatewayEvents;
-using Amazon.SimpleEmail;
-using Amazon.SimpleEmail.Model;
+using Common.Helpers;
 using Common.Models;
 using Common.Requests;
 using System.Text.Json;
@@ -12,12 +11,10 @@ namespace AuthenticationFunction.Handlers
     public class HandlePasswordReset
     {
         private readonly DynamoDBContext _dbContext;
-        private readonly string _emailSource;
 
-        public HandlePasswordReset(DynamoDBContext dbContext, string emailSource)
+        public HandlePasswordReset(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
-            _emailSource = emailSource;
         }
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
@@ -48,27 +45,14 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(404, corsHeaders, "User not found.");
             }
 
-            // Tạo mật khẩu mới
             var newPassword = GenerateRandomPassword();
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
             user.ResetCode = null;
             user.ResetCodeExpiry = null;
+
             await _dbContext.SaveAsync(user);
 
-            var sesClient = new AmazonSimpleEmailServiceClient();
-            await sesClient.SendEmailAsync(new SendEmailRequest
-            {
-                Source = _emailSource,
-                Destination = new Destination { ToAddresses = new List<string> { user.Email } },
-                Message = new Message
-                {
-                    Subject = new Content("Your New Password"),
-                    Body = new Body
-                    {
-                        Text = new Content($"Your new password is: {newPassword}\n\nPlease login and change it as soon as possible.")
-                    }
-                }
-            });
+            await EmailHelper.SendResetPasswordEmailAsync(user.Email, newPassword);
 
             return new
             {
