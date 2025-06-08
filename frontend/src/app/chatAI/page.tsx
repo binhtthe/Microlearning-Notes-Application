@@ -4,10 +4,10 @@ import { useState } from "react"
 import { Plus, MessageSquare, Sun, LogOut, User, Send } from 'lucide-react'
 
 export default function SidebarLayout() {
-  const [conversations, setConversations] = useState([
-    "Explain quantum computing in simple terms",
+  const [conversations] = useState([
+    'Explain quantum computing in simple terms',
     "Got any creative ideas for a 10 year old's birthday?",
-    "How do I make an HTTP request in Javascript?"
+    'How do I make an HTTP request in Javascript?'
   ])
 
   return (
@@ -55,23 +55,41 @@ export default function SidebarLayout() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center text-sm">
           <div>
             <p className="font-semibold text-lg mb-3">Examples</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">"Explain quantum computing in simple terms"</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">"Got any creative ideas for a 10 year old's birthday?"</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">"How do I make an HTTP request in Javascript?"</div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              &quot;Explain quantum computing in simple terms&quot;
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              Got any creative ideas for a 10 year old&apos;s birthday?
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
+              &quot;How do I make an HTTP request in Javascript?&quot;
+            </div>
           </div>
 
           <div>
             <p className="font-semibold text-lg mb-3">Capabilities</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">Remembers what user said earlier in the conversation</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">Allows user to provide follow-up corrections</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">Trained to decline inappropriate requests</div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              Remembers what user said earlier in the conversation
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              Allows user to provide follow-up corrections
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
+              Trained to decline inappropriate requests
+            </div>
           </div>
 
           <div>
             <p className="font-semibold text-lg mb-3">Limitations</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">May occasionally generate incorrect information</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">May produce harmful instructions or biased content</div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">Limited knowledge of world and events after 2021</div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              May occasionally generate incorrect information
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
+              May produce harmful instructions or biased content
+            </div>
+            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
+              Limited knowledge of world and events after 2021
+            </div>
           </div>
         </div>
 
@@ -90,4 +108,3 @@ export default function SidebarLayout() {
     </div>
   )
 }
-    
