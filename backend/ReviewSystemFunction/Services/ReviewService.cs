@@ -57,8 +57,9 @@ namespace ReviewSystemFunction.Services
 
         public async Task<List<ReviewAtom>> GetDueAtomsAsync(string userId, int limit, ILambdaContext context)
         {
-            var currentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-            context.Logger.LogLine($"Getting due atoms for user {userId}, current time: {currentTime}, limit: {limit}");
+            var currentTimeUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            var currentDateTime = DateTime.UtcNow; // Store the same DateTime for consistent comparison
+            context.Logger.LogLine($"Getting due atoms for user {userId}, current UTC time: {currentTimeUtc}, limit: {limit}");
 
             // Use UserReviewDateIndex for efficient querying
             var request = new QueryRequest
@@ -69,10 +70,11 @@ namespace ReviewSystemFunction.Services
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":userId"] = new AttributeValue { S = userId },
-                    [":currentTime"] = new AttributeValue { S = currentTime }
+                    [":currentTime"] = new AttributeValue { S = currentTimeUtc }
                 },
                 Limit = Math.Max(limit * 2, 50), // Ensure minimum limit
-                ScanIndexForward = true // Sort by NextReviewDate ascending
+                ScanIndexForward = true, // Sort by NextReviewDate ascending
+                ConsistentRead = false // Note: GSI queries cannot use strongly consistent reads
             };
 
             var dueAtoms = new List<ReviewAtom>();
@@ -124,13 +126,15 @@ namespace ReviewSystemFunction.Services
                         try
                         {
                             var atom = MapDynamoDbItemToReviewAtom(item);
+                            context.Logger.LogLine($"Processing atom {atom.AtomId} with NextReviewDate: {atom.NextReviewDate}");
 
-                            // Double-check điều kiện due date (phòng trường hợp có sai lệch thời gian)
+                            // Double-check điều kiện due date using the same timestamp for consistency
                             if (DateTime.TryParse(atom.NextReviewDate, out var nextReviewDate))
                             {
-                                if (nextReviewDate <= DateTime.UtcNow)
+                                if (nextReviewDate <= currentDateTime)
                                 {
                                     dueAtoms.Add(atom);
+                                    context.Logger.LogLine($"✅ Added atom {atom.AtomId} to due list (NextReview: {atom.NextReviewDate} <= Current: {currentTimeUtc})");
 
                                     if (dueAtoms.Count >= limit)
                                     {
@@ -140,19 +144,19 @@ namespace ReviewSystemFunction.Services
                                 }
                                 else
                                 {
-                                    context.Logger.LogLine($"Atom {atom.AtomId} not due yet: {atom.NextReviewDate}");
+                                    context.Logger.LogLine($"❌ Atom {atom.AtomId} not due yet: {atom.NextReviewDate} > {currentTimeUtc}");
                                 }
                             }
                             else
                             {
                                 // Nếu không parse được date, vẫn add để tránh bỏ sót
                                 dueAtoms.Add(atom);
-                                context.Logger.LogLine($"Warning: Could not parse NextReviewDate for atom {atom.AtomId}");
+                                context.Logger.LogLine($"⚠️ Warning: Could not parse NextReviewDate for atom {atom.AtomId}, adding anyway");
                             }
                         }
                         catch (Exception ex)
                         {
-                            context.Logger.LogLine($"Error mapping item to ReviewAtom: {ex.Message}");
+                            context.Logger.LogLine($"❌ Error mapping item to ReviewAtom: {ex.Message}");
                             // Tiếp tục với item tiếp theo thay vì throw exception
                         }
                     }
@@ -216,6 +220,7 @@ namespace ReviewSystemFunction.Services
             {
                 AtomId = item.TryGetValue("AtomId", out var atomId) ? atomId.S : null,
                 UserId = item.TryGetValue("UserId", out var userId) ? userId.S : null,
+                Title = item.TryGetValue("Title", out var title) ? title.S : null,
                 Content = item.TryGetValue("Content", out var content) ? content.S : null,
                 CreatedAt = item.TryGetValue("CreatedAt", out var createdAt) ? createdAt.S : null,
                 UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,

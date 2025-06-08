@@ -305,11 +305,13 @@ useEffect(() => {
 
                     {/* Action Button */}
                     <div className="mt-8 pt-6 border-t border-gray-100">
-                      <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
-                        <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                        <span>Start Review Session</span>
-                        <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
-                      </button>
+                      <Link href="/review">
+                        <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
+                          <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                          <span>Start Review Session</span>
+                          <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
+                        </button>
+                      </Link>
                     </div>
                   </div>
                 </div>

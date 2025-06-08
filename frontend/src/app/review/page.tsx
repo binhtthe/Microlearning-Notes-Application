@@ -1,11 +1,15 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Clock, Play, ChevronRight, X, BookOpen, Target, BarChart3, ChevronLeft } from 'lucide-react'
 
 import NotionSidebar from '@/components/NotionSidebar'
+import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/services/reviewService'
+import { getCurrentUserId } from '@/utils/auth'
+import { formatRelativeTime, isOverdue, debugTimezone } from '@/utils/timezone'
 
 interface Atom {
   id: number
+  title: string
   content: string
   preview: string
   source: string
@@ -35,493 +39,175 @@ interface Atom {
 export default function ReviewPage() {
   const [selectedAtom, setSelectedAtom] = useState<Atom | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
-  const atomsPerPage = 4
-  const totalAtoms = 15
-  const learnedToday = 12
+  const [reviewAtoms, setReviewAtoms] = useState<Atom[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
 
-  // Mock data for review atoms with detailed information
-  const reviewAtoms: Atom[] = [
-    {
-      id: 1,
-      content: "React hooks allow functional components to use state",
-      preview: "React hooks are functions that let you use state and other React features in functional components...",
-      source: "React Fundamentals - State Management",
-      difficulty: 3,
-      lastReview: "2 days ago",
-      masteryLevel: 60,
-      category: "React",
-      reviewCount: 8,
-      nextReview: "Today",
-      details: {
-        fullContent: "React hooks are functions that let you use state and other React features in functional components. The useState hook allows you to add state to functional components, while useEffect lets you perform side effects.",
-        examples: [
-          "const [count, setCount] = useState(0)",
-          "useEffect(() => { document.title = count }, [count])",
-          "Custom hooks for reusable stateful logic"
-        ],
-        relatedNote: {
-          title: "React Fundamentals - State Management",
-          createdAt: "March 15, 2024",
-          id: 101
-        },
-        tags: ["React", "Hooks", "State", "Frontend"],
-        studyHistory: [
-          { date: "March 20, 2024", performance: 85 },
-          { date: "March 18, 2024", performance: 70 },
-          { date: "March 15, 2024", performance: 60 }
-        ],
-        estimatedStudyTime: "5 min"
+  const atomsPerPage = 4
+  const totalAtoms = reviewMetadata?.TotalCount || reviewAtoms.length
+  const learnedToday = Math.max(0, totalAtoms - reviewAtoms.length) // Atoms completed today
+
+  // Function to convert ReviewAtom to Atom interface
+  const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): Atom => {
+    const masteryLevel = Math.round((reviewAtom.EaseFactor || 2.5) * 20); // Convert ease factor to percentage
+    const difficulty = Math.round((reviewAtom.DifficultyScore || 0.5) * 5); // Convert to 1-5 scale
+
+    const content = reviewAtom.Content || 'No content available';
+
+    // Use Title field if available, otherwise extract from content
+    const getTitle = (): string => {
+      if (reviewAtom.Title && reviewAtom.Title.trim()) {
+        console.log('🔍 Using provided title:', reviewAtom.Title.trim());
+        return reviewAtom.Title.trim();
       }
-    },
-    {
-      id: 2,
-      content: "Spaced repetition improves long-term retention",
-      preview: "Spaced repetition is a learning technique that involves reviewing information at increasing intervals...",
-      source: "Effective Learning Strategies",
-      difficulty: 2,
-      lastReview: "5 days ago",
-      masteryLevel: 85,
-      category: "Learning Theory",
-      reviewCount: 12,
-      nextReview: "Today",
+
+      // Fallback: Extract title from content with improved logic
+      const extractTitle = (text: string): string => {
+        if (!text || text.trim().length === 0) {
+          return 'Untitled Atom';
+        }
+
+        // Clean the text first
+        const cleanText = text.trim();
+
+        // Try to get first sentence (ending with . ! or ?)
+        const firstSentence = cleanText.match(/^[^.!?]*[.!?]/);
+        if (firstSentence && firstSentence[0].length > 10 && firstSentence[0].length <= 100) {
+          const extractedTitle = firstSentence[0].trim().replace(/[.!?]+$/, '');
+          console.log('🔍 Extracted title from first sentence:', extractedTitle);
+          return extractedTitle;
+        }
+
+        // Try to get first line if it's reasonable length
+        const firstLine = cleanText.split('\n')[0];
+        if (firstLine.length > 10 && firstLine.length <= 100) {
+          console.log('🔍 Extracted title from first line:', firstLine.trim());
+          return firstLine.trim();
+        }
+
+        // Fallback to first 80 characters, but try to break at word boundary
+        if (cleanText.length <= 80) {
+          console.log('🔍 Using full content as title (short):', cleanText);
+          return cleanText;
+        }
+
+        const truncated = cleanText.substring(0, 80);
+        const lastSpace = truncated.lastIndexOf(' ');
+        if (lastSpace > 40) {
+          const extractedTitle = truncated.substring(0, lastSpace) + '...';
+          console.log('🔍 Extracted title (truncated at word):', extractedTitle);
+          return extractedTitle;
+        }
+
+        const extractedTitle = truncated + '...';
+        console.log('🔍 Extracted title (truncated):', extractedTitle);
+        return extractedTitle;
+      };
+
+      return extractTitle(content);
+    };
+
+    return {
+      id: index + 1,
+      title: getTitle(),
+      content: content,
+      preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
+      source: `Note ${reviewAtom.NoteId || 'Unknown'}`,
+      difficulty,
+      lastReview: reviewAtom.LastReviewDate ? formatRelativeTime(reviewAtom.LastReviewDate) : 'Never',
+      masteryLevel,
+      category: reviewAtom.Type || 'General',
+      reviewCount: reviewAtom.ReviewCount || 0,
+      nextReview: reviewAtom.NextReviewDate ? (isOverdue(reviewAtom.NextReviewDate) ? 'Overdue' : 'Today') : 'Today',
       details: {
-        fullContent: "Spaced repetition is a learning technique that involves reviewing information at increasing intervals. This method leverages the psychological spacing effect to improve long-term retention and reduce forgetting.",
-        examples: [
-          "Review after 1 day, then 3 days, then 1 week",
-          "Anki flashcard system implementation",
-          "Forgetting curve optimization"
-        ],
+        fullContent: content,
+        examples: [], // We don't have examples in ReviewAtom, so empty array
         relatedNote: {
-          title: "Effective Learning Strategies",
-          createdAt: "March 10, 2024",
-          id: 102
+          title: `Note ${reviewAtom.NoteId || 'Unknown'}`,
+          createdAt: reviewAtom.CreatedAt ? new Date(reviewAtom.CreatedAt).toLocaleDateString() : 'Unknown',
+          id: parseInt(reviewAtom.NoteId || '0') || index + 100
         },
-        tags: ["Learning", "Memory", "Retention", "Psychology"],
-        studyHistory: [
-          { date: "March 19, 2024", performance: 95 },
-          { date: "March 16, 2024", performance: 88 },
-          { date: "March 12, 2024", performance: 80 }
-        ],
-        estimatedStudyTime: "3 min"
+        tags: reviewAtom.Tags || [],
+        studyHistory: [], // We don't have study history in ReviewAtom, so empty array
+        estimatedStudyTime: '5 min' // Default estimate
       }
-    },
-    {
-      id: 3,
-      content: "Knowledge graphs visualize relationships between concepts",
-      preview: "Knowledge graphs are structured representations of information that show relationships between entities...",
-      source: "Data Structures and Visualization",
-      difficulty: 4,
-      lastReview: "1 week ago",
-      masteryLevel: 35,
-      category: "Data Visualization",
-      reviewCount: 4,
-      nextReview: "Overdue",
-      details: {
-        fullContent: "Knowledge graphs are structured representations of information that show relationships between entities. They use nodes to represent concepts and edges to represent relationships, making complex information networks more understandable.",
-        examples: [
-          "Google Knowledge Graph for search results",
-          "Neo4j graph database implementation",
-          "Semantic web and linked data"
-        ],
-        relatedNote: {
-          title: "Data Structures and Visualization",
-          createdAt: "March 8, 2024",
-          id: 103
-        },
-        tags: ["Graphs", "Visualization", "Data", "Relationships"],
-        studyHistory: [
-          { date: "March 14, 2024", performance: 45 },
-          { date: "March 10, 2024", performance: 30 },
-          { date: "March 6, 2024", performance: 25 }
-        ],
-        estimatedStudyTime: "8 min"
+    };
+  };
+
+
+
+  // Apply no-scroll to body when component mounts
+  useEffect(() => {
+    // Add no-scroll class to body
+    document.body.classList.add('no-scroll-body');
+
+    // Cleanup: remove no-scroll class when component unmounts
+    return () => {
+      document.body.classList.remove('no-scroll-body');
+    };
+  }, []);
+
+  // Fetch review atoms on component mount
+  useEffect(() => {
+    const fetchReviewAtoms = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const userId = getCurrentUserId();
+        console.log('Fetching review atoms for user:', userId);
+
+        // Get both the atoms and metadata
+        const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+
+        if (metadata) {
+          setReviewMetadata(metadata);
+
+          // Debug timezone information
+          console.log('🕐 Server Time (UTC):', metadata.ServerTimeUtc);
+          console.log('🌍 User Timezone:', metadata.UserTimezone);
+          if (metadata.DueAtoms.length > 0) {
+            debugTimezone(metadata.DueAtoms[0].NextReviewDate || '');
+          }
+
+          // Debug: Check if Title field is present in the API response
+          if (metadata.DueAtoms.length > 0) {
+            console.log('🔍 Sample ReviewAtom from API:', metadata.DueAtoms[0]);
+            console.log('🔍 Title field present:', !!metadata.DueAtoms[0].Title);
+            console.log('🔍 Title value:', metadata.DueAtoms[0].Title);
+            console.log('🔍 Content preview:', metadata.DueAtoms[0].Content?.substring(0, 100));
+          }
+
+          // Convert ReviewAtom[] to Atom[]
+          const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToAtom);
+          setReviewAtoms(convertedAtoms);
+
+          console.log('Successfully loaded review atoms:', convertedAtoms.length);
+          if (convertedAtoms.length > 0) {
+            console.log('🔍 Sample converted atom title:', convertedAtoms[0]?.title);
+            console.log('🔍 Sample converted atom content preview:', convertedAtoms[0]?.content?.substring(0, 100));
+          }
+        } else {
+          // No data available from API
+          console.warn('No review atoms data received from API');
+          setReviewAtoms([]);
+        }
+      } catch (err) {
+        console.error('Error fetching review atoms:', err);
+        setError('Failed to load review atoms. Please try again.');
+        setReviewAtoms([]);
+      } finally {
+        setLoading(false);
       }
-    },
-    {
-      id: 4,
-      content: "CSS Grid provides two-dimensional layout control",
-      preview: "CSS Grid Layout is a two-dimensional layout system for the web. It lets you lay content out in rows and columns...",
-      source: "Modern CSS Layout Techniques",
-      difficulty: 3,
-      lastReview: "3 days ago",
-      masteryLevel: 70,
-      category: "CSS",
-      reviewCount: 6,
-      nextReview: "Today",
-      details: {
-        fullContent: "CSS Grid Layout is a two-dimensional layout system for the web. It lets you lay content out in rows and columns, and has many features that make building complex layouts straightforward.",
-        examples: [
-          "display: grid; grid-template-columns: 1fr 2fr 1fr",
-          "grid-area for named grid areas",
-          "Responsive layouts with grid-template-areas"
-        ],
-        relatedNote: {
-          title: "Modern CSS Layout Techniques",
-          createdAt: "March 12, 2024",
-          id: 104
-        },
-        tags: ["CSS", "Layout", "Grid", "Frontend"],
-        studyHistory: [
-          { date: "March 18, 2024", performance: 80 },
-          { date: "March 15, 2024", performance: 65 },
-          { date: "March 11, 2024", performance: 55 }
-        ],
-        estimatedStudyTime: "6 min"
-      }
-    },
-    {
-      id: 5,
-      content: "Binary search has O(log n) time complexity",
-      preview: "Binary search is an efficient algorithm for finding an item from a sorted list of items...",
-      source: "Algorithm Analysis",
-      difficulty: 4,
-      lastReview: "1 week ago",
-      masteryLevel: 45,
-      category: "Algorithms",
-      reviewCount: 5,
-      nextReview: "Today",
-      details: {
-        fullContent: "Binary search is a search algorithm that finds the position of a target value within a sorted array. It compares the target value to the middle element of the array.",
-        examples: [
-          "function binarySearch(arr, target) { ... }",
-          "Time complexity: O(log n)",
-          "Space complexity: O(1) iterative, O(log n) recursive"
-        ],
-        relatedNote: {
-          title: "Data Structures and Algorithms",
-          createdAt: "March 5, 2024",
-          id: 105
-        },
-        tags: ["Algorithms", "Search", "Complexity", "Binary"],
-        studyHistory: [
-          { date: "March 17, 2024", performance: 50 },
-          { date: "March 13, 2024", performance: 40 },
-          { date: "March 9, 2024", performance: 35 }
-        ],
-        estimatedStudyTime: "7 min"
-      }
-    },
-    {
-      id: 6,
-      content: "REST APIs follow stateless communication principles",
-      preview: "REST (Representational State Transfer) is an architectural style for designing networked applications...",
-      source: "Web Development Fundamentals",
-      difficulty: 3,
-      lastReview: "4 days ago",
-      masteryLevel: 75,
-      category: "Web Development",
-      reviewCount: 9,
-      nextReview: "Today",
-      details: {
-        fullContent: "REST APIs are stateless, meaning each request from client to server must contain all information needed to understand the request.",
-        examples: [
-          "GET /api/users - Retrieve users",
-          "POST /api/users - Create user",
-          "PUT /api/users/123 - Update user"
-        ],
-        relatedNote: {
-          title: "API Design Patterns",
-          createdAt: "March 7, 2024",
-          id: 106
-        },
-        tags: ["REST", "API", "HTTP", "Stateless"],
-        studyHistory: [
-          { date: "March 19, 2024", performance: 80 },
-          { date: "March 15, 2024", performance: 70 },
-          { date: "March 11, 2024", performance: 65 }
-        ],
-        estimatedStudyTime: "4 min"
-      }
-    },
-    {
-      id: 7,
-      content: "Machine learning models require feature engineering",
-      preview: "Feature engineering is the process of selecting, modifying, or creating features from raw data...",
-      source: "Machine Learning Basics",
-      difficulty: 5,
-      lastReview: "2 weeks ago",
-      masteryLevel: 25,
-      category: "Machine Learning",
-      reviewCount: 3,
-      nextReview: "Overdue",
-      details: {
-        fullContent: "Feature engineering involves transforming raw data into features that better represent the underlying problem to predictive models.",
-        examples: [
-          "Normalization: (x - mean) / std",
-          "One-hot encoding for categorical variables",
-          "Feature scaling and dimensionality reduction"
-        ],
-        relatedNote: {
-          title: "ML Pipeline Design",
-          createdAt: "February 28, 2024",
-          id: 107
-        },
-        tags: ["ML", "Features", "Data", "Preprocessing"],
-        studyHistory: [
-          { date: "March 8, 2024", performance: 30 },
-          { date: "March 1, 2024", performance: 20 },
-          { date: "February 25, 2024", performance: 15 }
-        ],
-        estimatedStudyTime: "10 min"
-      }
-    },
-    {
-      id: 8,
-      content: "Git branching enables parallel development workflows",
-      preview: "Git branches allow developers to diverge from the main line of development and work on features...",
-      source: "Version Control Best Practices",
-      difficulty: 2,
-      lastReview: "1 day ago",
-      masteryLevel: 90,
-      category: "Version Control",
-      reviewCount: 15,
-      nextReview: "Today",
-      details: {
-        fullContent: "Git branching allows multiple developers to work on different features simultaneously without interfering with each other's work.",
-        examples: [
-          "git checkout -b feature/new-feature",
-          "git merge feature/new-feature",
-          "git rebase main"
-        ],
-        relatedNote: {
-          title: "Git Workflow Strategies",
-          createdAt: "March 20, 2024",
-          id: 108
-        },
-        tags: ["Git", "Branching", "Workflow", "Collaboration"],
-        studyHistory: [
-          { date: "March 21, 2024", performance: 95 },
-          { date: "March 18, 2024", performance: 88 },
-          { date: "March 15, 2024", performance: 85 }
-        ],
-        estimatedStudyTime: "3 min"
-      }
-    },
-    {
-      id: 9,
-      content: "Database normalization reduces data redundancy",
-      preview: "Database normalization is the process of structuring a database to reduce redundancy and improve data integrity...",
-      source: "Database Design Principles",
-      difficulty: 4,
-      lastReview: "6 days ago",
-      masteryLevel: 55,
-      category: "Database",
-      reviewCount: 7,
-      nextReview: "Today",
-      details: {
-        fullContent: "Database normalization involves organizing data to minimize redundancy and dependency by dividing large tables into smaller ones.",
-        examples: [
-          "1NF: Eliminate repeating groups",
-          "2NF: Remove partial dependencies",
-          "3NF: Remove transitive dependencies"
-        ],
-        relatedNote: {
-          title: "Database Architecture",
-          createdAt: "March 3, 2024",
-          id: 109
-        },
-        tags: ["Database", "Normalization", "Design", "SQL"],
-        studyHistory: [
-          { date: "March 16, 2024", performance: 60 },
-          { date: "March 10, 2024", performance: 50 },
-          { date: "March 4, 2024", performance: 45 }
-        ],
-        estimatedStudyTime: "8 min"
-      }
-    },
-    {
-      id: 10,
-      content: "Microservices architecture promotes service independence",
-      preview: "Microservices is an architectural approach that structures an application as a collection of loosely coupled services...",
-      source: "System Architecture Patterns",
-      difficulty: 5,
-      lastReview: "10 days ago",
-      masteryLevel: 40,
-      category: "Architecture",
-      reviewCount: 4,
-      nextReview: "Overdue",
-      details: {
-        fullContent: "Microservices architecture decomposes applications into small, independent services that communicate over well-defined APIs.",
-        examples: [
-          "Service discovery patterns",
-          "API Gateway implementation",
-          "Circuit breaker pattern"
-        ],
-        relatedNote: {
-          title: "Distributed Systems Design",
-          createdAt: "February 25, 2024",
-          id: 110
-        },
-        tags: ["Microservices", "Architecture", "Distributed", "APIs"],
-        studyHistory: [
-          { date: "March 12, 2024", performance: 45 },
-          { date: "March 5, 2024", performance: 35 },
-          { date: "February 28, 2024", performance: 30 }
-        ],
-        estimatedStudyTime: "12 min"
-      }
-    },
-    {
-      id: 11,
-      content: "Async/await simplifies asynchronous JavaScript code",
-      preview: "Async/await is syntactic sugar built on top of promises, making asynchronous code easier to write and read...",
-      source: "Modern JavaScript Patterns",
-      difficulty: 3,
-      lastReview: "2 days ago",
-      masteryLevel: 80,
-      category: "JavaScript",
-      reviewCount: 11,
-      nextReview: "Today",
-      details: {
-        fullContent: "Async/await allows you to write asynchronous code that looks and behaves more like synchronous code.",
-        examples: [
-          "async function fetchData() { ... }",
-          "const result = await apiCall()",
-          "try/catch for error handling"
-        ],
-        relatedNote: {
-          title: "JavaScript Asynchronous Programming",
-          createdAt: "March 18, 2024",
-          id: 111
-        },
-        tags: ["JavaScript", "Async", "Promises", "ES2017"],
-        studyHistory: [
-          { date: "March 20, 2024", performance: 85 },
-          { date: "March 17, 2024", performance: 75 },
-          { date: "March 14, 2024", performance: 70 }
-        ],
-        estimatedStudyTime: "5 min"
-      }
-    },
-    {
-      id: 12,
-      content: "Docker containers provide application isolation",
-      preview: "Docker containers package applications with their dependencies into lightweight, portable units...",
-      source: "DevOps and Containerization",
-      difficulty: 3,
-      lastReview: "5 days ago",
-      masteryLevel: 65,
-      category: "DevOps",
-      reviewCount: 8,
-      nextReview: "Today",
-      details: {
-        fullContent: "Docker containers encapsulate applications and their dependencies, ensuring consistent execution across different environments.",
-        examples: [
-          "FROM node:16-alpine",
-          "COPY . /app",
-          "docker run -p 3000:3000 myapp"
-        ],
-        relatedNote: {
-          title: "Container Orchestration",
-          createdAt: "March 13, 2024",
-          id: 112
-        },
-        tags: ["Docker", "Containers", "DevOps", "Deployment"],
-        studyHistory: [
-          { date: "March 17, 2024", performance: 70 },
-          { date: "March 12, 2024", performance: 60 },
-          { date: "March 8, 2024", performance: 55 }
-        ],
-        estimatedStudyTime: "6 min"
-      }
-    },
-    {
-      id: 13,
-      content: "Big O notation describes algorithm efficiency",
-      preview: "Big O notation is a mathematical notation that describes the limiting behavior of a function...",
-      source: "Computer Science Fundamentals",
-      difficulty: 4,
-      lastReview: "1 week ago",
-      masteryLevel: 50,
-      category: "Algorithms",
-      reviewCount: 6,
-      nextReview: "Today",
-      details: {
-        fullContent: "Big O notation characterizes functions according to their growth rates, helping analyze algorithm performance.",
-        examples: [
-          "O(1) - Constant time",
-          "O(n) - Linear time",
-          "O(n²) - Quadratic time"
-        ],
-        relatedNote: {
-          title: "Algorithm Complexity Analysis",
-          createdAt: "March 1, 2024",
-          id: 113
-        },
-        tags: ["BigO", "Complexity", "Algorithms", "Performance"],
-        studyHistory: [
-          { date: "March 15, 2024", performance: 55 },
-          { date: "March 8, 2024", performance: 45 },
-          { date: "March 2, 2024", performance: 40 }
-        ],
-        estimatedStudyTime: "7 min"
-      }
-    },
-    {
-      id: 14,
-      content: "SOLID principles guide object-oriented design",
-      preview: "SOLID is an acronym for five design principles intended to make software designs more understandable...",
-      source: "Software Design Patterns",
-      difficulty: 4,
-      lastReview: "8 days ago",
-      masteryLevel: 60,
-      category: "Design Patterns",
-      reviewCount: 7,
-      nextReview: "Today",
-      details: {
-        fullContent: "SOLID principles help create maintainable, understandable, and flexible software through better object-oriented design.",
-        examples: [
-          "Single Responsibility Principle",
-          "Open/Closed Principle",
-          "Liskov Substitution Principle"
-        ],
-        relatedNote: {
-          title: "Object-Oriented Design",
-          createdAt: "February 20, 2024",
-          id: 114
-        },
-        tags: ["SOLID", "OOP", "Design", "Principles"],
-        studyHistory: [
-          { date: "March 14, 2024", performance: 65 },
-          { date: "March 6, 2024", performance: 55 },
-          { date: "February 28, 2024", performance: 50 }
-        ],
-        estimatedStudyTime: "9 min"
-      }
-    },
-    {
-      id: 15,
-      content: "GraphQL provides flexible API query language",
-      preview: "GraphQL is a query language for APIs and a runtime for fulfilling those queries with existing data...",
-      source: "Modern API Development",
-      difficulty: 4,
-      lastReview: "3 days ago",
-      masteryLevel: 70,
-      category: "Web Development",
-      reviewCount: 9,
-      nextReview: "Today",
-      details: {
-        fullContent: "GraphQL allows clients to request exactly the data they need, making APIs more efficient and flexible.",
-        examples: [
-          "query { user(id: 1) { name email } }",
-          "mutation { createUser(input: {...}) }",
-          "subscription { messageAdded }"
-        ],
-        relatedNote: {
-          title: "API Design Evolution",
-          createdAt: "March 16, 2024",
-          id: 115
-        },
-        tags: ["GraphQL", "API", "Query", "Flexible"],
-        studyHistory: [
-          { date: "March 19, 2024", performance: 75 },
-          { date: "March 13, 2024", performance: 65 },
-          { date: "March 9, 2024", performance: 60 }
-        ],
-        estimatedStudyTime: "8 min"
-      }
-    }
-  ]
+    };
+
+    fetchReviewAtoms();
+  }, []);
+
+
+
+
 
 
 
@@ -561,22 +247,22 @@ export default function ReviewPage() {
 
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <div className="flex relative">
+    <div className="no-scroll bg-[var(--background)] text-[var(--foreground)]">
+      <div className="flex relative h-full">
         {/* Notion-style Sidebar */}
         <NotionSidebar todayReviewCount={totalAtoms - learnedToday} />
 
         {/* Main Content */}
-        <main className="flex-1 bg-[var(--background-secondary)]">
+        <main className="flex-1 bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden">
           {/* Header */}
-          <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] sticky top-0 z-10">
+          <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10">
             <div className="px-6 py-4">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center space-x-6">
                   <div>
                     <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today&apos;s Learning</h1>
                     <p className="text-sm text-[var(--foreground-secondary)]">
-                      {totalAtoms - learnedToday} atoms remaining • {reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)} min total
+                      {totalAtoms - learnedToday} atoms remaining • {reviewMetadata?.EstimatedReviewTimeMinutes || reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)} min total
                     </p>
                   </div>
                 </div>
@@ -595,7 +281,8 @@ export default function ReviewPage() {
                 >
                   {/* Progress text on the bar */}
                   <span className="absolute right-2 top-0 transform -translate-y-6 text-xs text-purple-600 font-medium">
-                    {learnedToday}/{totalAtoms}
+                    {learnedToday}
+                    {/* /{totalAtoms} */}
                   </span>
                 </div>
               </div>
@@ -603,10 +290,54 @@ export default function ReviewPage() {
           </header>
 
           {/* Main Content Area */}
-          <div className="p-6">
-            <div className="max-w-7xl mx-auto">
+          <div className="flex-1 overflow-hidden p-6">
+            <div className="max-w-7xl mx-auto h-full flex flex-col">
+              {/* Loading State */}
+              {loading && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                    <p className="text-[var(--foreground-secondary)]">Loading your review atoms...</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Error State */}
+              {error && !loading && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="text-red-500 mb-4">
+                      <X className="w-12 h-12 mx-auto" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Failed to Load Review Atoms</h3>
+                    <p className="text-[var(--foreground-secondary)] mb-4">{error}</p>
+                    <button
+                      onClick={() => window.location.reload()}
+                      className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors"
+                    >
+                      Try Again
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Empty State */}
+              {!loading && !error && reviewAtoms.length === 0 && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="text-[var(--foreground-secondary)] mb-4">
+                      <Target className="w-12 h-12 mx-auto" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Review Atoms Due</h3>
+                    <p className="text-[var(--foreground-secondary)]">Great job! You&apos;re all caught up with your reviews.</p>
+                  </div>
+                </div>
+              )}
+
               {/* Atoms Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+              {!loading && !error && reviewAtoms.length > 0 && (
+                <div className="flex-1 overflow-hidden">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 h-full">
                 {currentAtoms.map((atom) => (
                   <div
                     key={atom.id}
@@ -632,8 +363,8 @@ export default function ReviewPage() {
 
                     {/* Content */}
                     <div className="mb-4">
-                      <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
-                        {atom.content}
+                      <h3 className="text-lg font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
+                        {atom.title}
                       </h3>
                       <p className="text-sm text-[var(--foreground-secondary)] line-clamp-2 mb-3">
                         {atom.preview}
@@ -664,10 +395,13 @@ export default function ReviewPage() {
                     </div>
                   </div>
                 ))}
-              </div>
+                  </div>
+                </div>
+              )}
 
               {/* Pagination Controls */}
-              <div className="flex items-center justify-between">
+              {!loading && !error && reviewAtoms.length > 0 && (
+              <div className="flex items-center justify-between mt-2.5">
                 <div className="text-sm text-[var(--foreground-secondary)]">
                   Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms} atoms
                 </div>
@@ -705,6 +439,7 @@ export default function ReviewPage() {
                   </button>
                 </div>
               </div>
+              )}
             </div>
           </div>
 
@@ -714,9 +449,9 @@ export default function ReviewPage() {
       {/* Atom Detail Modal */}
       {selectedAtom && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-[var(--card)] rounded-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+          <div className="bg-[var(--card)] rounded-xl max-w-4xl w-full h-[90vh] overflow-hidden flex flex-col">
             {/* Modal Header */}
-            <div className="border-b border-[var(--border)] p-6">
+            <div className="border-b border-[var(--border)] p-6 flex-shrink-0">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-3">
@@ -733,7 +468,7 @@ export default function ReviewPage() {
                     )}
                   </div>
                   <h1 className="text-2xl font-bold text-[var(--foreground)] mb-3 leading-tight">
-                    {selectedAtom.content}
+                    {selectedAtom.title}
                   </h1>
                   <div className="flex items-center gap-4 text-sm text-[var(--foreground-secondary)]">
                     <span>{selectedAtom.reviewCount} reviews</span>
@@ -753,10 +488,10 @@ export default function ReviewPage() {
             </div>
 
             {/* Modal Content */}
-            <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
-              <div className="space-y-6">
+            <div className="p-6 flex-1 overflow-hidden">
+              <div className="space-y-4 h-full overflow-hidden flex flex-col">
                 {/* Progress */}
-                <div className="bg-gradient-to-r from-[var(--primary-light)] to-[var(--accent)] rounded-lg p-6 border border-[var(--border)]">
+                <div className="bg-gradient-to-r from-[var(--primary-light)] to-[var(--accent)] rounded-lg p-4 border border-[var(--border)] flex-shrink-0">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold text-[var(--foreground)]">Mastery Progress</h3>
                     <span className="text-3xl font-bold text-[var(--primary)]">{selectedAtom.masteryLevel}%</span>
@@ -768,15 +503,15 @@ export default function ReviewPage() {
                     ></div>
                   </div>
                   <div className="grid grid-cols-3 gap-4 text-center">
-                    <div className="bg-[var(--card)]/60 rounded-lg p-3">
+                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
                       <div className="text-lg font-bold text-[var(--foreground)]">{selectedAtom.reviewCount}</div>
                       <div className="text-sm text-[var(--foreground-secondary)]">Reviews</div>
                     </div>
-                    <div className="bg-[var(--card)]/60 rounded-lg p-3">
+                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
                       <div className="text-lg font-bold text-[var(--foreground)]">Level {selectedAtom.difficulty}</div>
                       <div className="text-sm text-[var(--foreground-secondary)]">Difficulty</div>
                     </div>
-                    <div className="bg-[var(--card)]/60 rounded-lg p-3">
+                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
                       <div className="text-lg font-bold text-[var(--foreground)]">{selectedAtom.lastReview}</div>
                       <div className="text-sm text-[var(--foreground-secondary)]">Last Review</div>
                     </div>
@@ -784,7 +519,7 @@ export default function ReviewPage() {
                 </div>
 
                 {/* Content */}
-                <div className="space-y-6">
+                <div className="space-y-4 flex-1 overflow-hidden">
                   <div>
                     <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Description</h3>
                     <p className="text-[var(--foreground-secondary)] leading-relaxed bg-[var(--accent)] rounded-lg p-4">

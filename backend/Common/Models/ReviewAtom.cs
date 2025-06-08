@@ -9,6 +9,7 @@ public class ReviewAtom
     
     public required string AtomId { get; set; }
     public required string UserId { get; set; }
+    public string Title { get; set; } // Optional title field
     public required string Content { get; set; }
     public string Type { get; set; } = "concept";
     public decimal? ImportanceScore { get; set; } = 0.5m;

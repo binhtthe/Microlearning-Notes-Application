@@ -127,20 +127,14 @@ export function getFallbackUserId(): string {
 export function getCurrentUserId(): string {
   // First try to get from authentication token
   const userIdFromToken = getUserIdFromToken();
-  
+
   if (userIdFromToken) {
     return userIdFromToken;
   }
-  
+
   // Log warning and use fallback
   console.warn('No valid user ID from token, using fallback for development');
-  
-  // TEMP FIX: Clear old user-123 and generate new ID
-  const currentFallback = localStorage.getItem('dev_user_id');
-  if (currentFallback === 'user-123') {
-    localStorage.removeItem('dev_user_id');
-    console.log('Cleared old hardcoded user-123 ID');
-  }
-  
-  return getFallbackUserId();
+
+  // TEMP FIX: Use the specific user ID that has atoms in the database for testing
+  return '9369c9ee-0298-4799-b15a-c547cf5d8f2d';
 }
