@@ -281,7 +281,8 @@ export default function ReviewPage() {
                 >
                   {/* Progress text on the bar */}
                   <span className="absolute right-2 top-0 transform -translate-y-6 text-xs text-purple-600 font-medium">
-                    {learnedToday}/{totalAtoms}
+                    {learnedToday}
+                    {/* /{totalAtoms} */}
                   </span>
                 </div>
               </div>
@@ -400,7 +401,7 @@ export default function ReviewPage() {
 
               {/* Pagination Controls */}
               {!loading && !error && reviewAtoms.length > 0 && (
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mt-2.5">
                 <div className="text-sm text-[var(--foreground-secondary)]">
                   Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms} atoms
                 </div>
