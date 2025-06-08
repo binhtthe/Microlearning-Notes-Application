@@ -203,7 +203,7 @@ export default function ReviewPage() {
     };
 
     fetchReviewAtoms();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
 
 
