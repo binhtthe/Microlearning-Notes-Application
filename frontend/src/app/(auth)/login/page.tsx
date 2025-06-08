@@ -68,6 +68,7 @@ export default function LoginPage() {
       setError("Google login failed.")
     }
   }
+  
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4 py-10">
@@ -129,7 +130,7 @@ export default function LoginPage() {
             {error && <p className="text-sm text-red-500">{error}</p>}
 
             <div className="text-right text-sm">
-              <Link href="/resetpassword" className="text-blue-600 hover:underline">
+              <Link href="/resetpassword" className="text-indigo-600 hover:underline">
                 Forgot your password?
               </Link>
             </div>
@@ -157,15 +158,19 @@ export default function LoginPage() {
             <span className="border-t border-gray-300 w-1/5"></span>
           </div>
 
-         <div className="mt-6 flex justify-center">
-           <div style={{ transform: "scale(1.2)", transformOrigin: "center" }}>
-             <GoogleLogin
-                onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
-                onError={() => setError("Google login failed.")}
-                 locale="en"
-             />
-           </div>
-            </div>
+        <div className="mt-6 flex justify-center">
+  <div style={{ transform: "scale(1.2)", transformOrigin: "center" }}>
+    <GoogleLogin
+      onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
+      onError={() => setError("Google login failed.")}
+      locale="en"
+      theme="outline"
+      size="large"
+      text="signin_with"
+      shape="rectangular"
+    />
+  </div>
+</div>
 
 
 
