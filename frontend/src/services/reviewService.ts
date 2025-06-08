@@ -1,5 +1,5 @@
 import { ExtractedAtom } from '../types/atom';
-import { API_URL } from '@/API/URlB';
+import { API_URL } from '@/API/URIB';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
 
 export interface ReviewResult {
