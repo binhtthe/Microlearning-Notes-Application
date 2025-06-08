@@ -1,4 +1,6 @@
 import { ExtractedAtom } from '../types/atom';
+import { API_URL } from '@/API/URlB';
+import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
 
 export interface ReviewResult {
   atomId: string;
@@ -15,99 +17,165 @@ export interface ReviewStats {
   averageMastery: number;
 }
 
+// Backend response interfaces - Updated to match actual backend response format
+export interface ReviewAtom {
+  AtomId: string;
+  UserId: string;
+  Title?: string;
+  Content: string;
+  Type?: string;
+  ImportanceScore?: number;
+  DifficultyScore?: number;
+  CurrentInterval?: number;
+  EaseFactor?: number;
+  ReviewCount?: number;
+  NextReviewDate?: string;
+  LastReviewDate?: string;
+  Tags?: string[];
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  NoteId?: string;
+}
+
+export interface GetDueReviewsResponse {
+  DueAtoms: ReviewAtom[];
+  TotalCount: number;
+  ReviewLimitReached: boolean;
+  EstimatedReviewTimeMinutes: number;
+  NextReviewTime: string;
+
+  // Timezone context
+  ServerTimeUtc: string;
+  UserTimezone: string;
+}
+
+export interface ApiResponse<T> {
+  Success: boolean;
+  Data?: T;
+  Message?: string;
+  Error?: string;
+  Timestamp?: string;
+}
+
+// Helper function to convert ReviewAtom to ExtractedAtom
+function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom {
+  return {
+    atomId: reviewAtom.AtomId,
+    userId: reviewAtom.UserId,
+    title: reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
+    content: reviewAtom.Content || '',
+    type: reviewAtom.Type || 'concept',
+    importanceScore: reviewAtom.ImportanceScore || 0.5,
+    difficultyScore: reviewAtom.DifficultyScore || 0.5,
+    currentInterval: reviewAtom.CurrentInterval || 1,
+    easeFactor: reviewAtom.EaseFactor || 2.5,
+    reviewCount: reviewAtom.ReviewCount || 0,
+    nextReviewDate: reviewAtom.NextReviewDate,
+    lastReviewDate: reviewAtom.LastReviewDate,
+    tags: reviewAtom.Tags || [],
+    createdAt: reviewAtom.CreatedAt || new Date().toISOString(),
+    updatedAt: reviewAtom.UpdatedAt || new Date().toISOString(),
+    noteId: reviewAtom.NoteId
+  };
+}
+
 export const reviewService = {
   /**
-   * Get atoms scheduled for review today
+   * Get atoms scheduled for review today from the backend
    */
   async getScheduledAtoms(userId?: string): Promise<ExtractedAtom[]> {
     try {
-      // For now, return mock data since we don't have the backend endpoint yet
-      // In production, this would be: const response = await fetch(`${API_URL}/review/scheduled/${userId}`);
-      
-      const mockAtoms: ExtractedAtom[] = [
-        {
-          atomId: "atom-1",
-          userId: userId || "user-1",
-          title: "React Hooks Fundamentals",
-          content: "React hooks allow functional components to use state and other React features without writing a class component. The most commonly used hooks are useState for managing component state and useEffect for handling side effects like API calls, subscriptions, or manually changing the DOM.",
-          type: "concept",
-          importanceScore: 0.8,
-          difficultyScore: 0.6,
-          currentInterval: 3,
-          easeFactor: 2.5,
-          reviewCount: 5,
-          nextReviewDate: new Date().toISOString(),
-          lastReviewDate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-          tags: ["react", "hooks", "frontend"],
-          createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-          updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          atomId: "atom-2",
-          userId: userId || "user-1",
-          title: "Spaced Repetition Algorithm",
-          content: "Spaced repetition is a learning technique that incorporates increasing intervals of time between subsequent review of previously learned material. The SM-2 algorithm uses an ease factor that adjusts based on how well you remember the information.",
-          type: "concept",
-          importanceScore: 0.9,
-          difficultyScore: 0.7,
-          currentInterval: 1,
-          easeFactor: 2.3,
-          reviewCount: 2,
-          nextReviewDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(), // Overdue
-          lastReviewDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-          tags: ["learning", "memory", "algorithm"],
-          createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-          updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          atomId: "atom-3",
-          userId: userId || "user-1",
-          title: "TypeScript Generics",
-          content: "TypeScript generics provide a way to create reusable components that can work with multiple types while maintaining type safety. They allow you to define functions, classes, and interfaces that work with various types without losing type information.",
-          type: "concept",
-          importanceScore: 0.7,
-          difficultyScore: 0.8,
-          currentInterval: 7,
-          easeFactor: 2.8,
-          reviewCount: 8,
-          nextReviewDate: new Date().toISOString(),
-          lastReviewDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-          tags: ["typescript", "generics", "types"],
-          createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-          updatedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          atomId: "atom-4",
-          userId: userId || "user-1",
-          title: "Database Indexing",
-          content: "Database indexes are data structures that improve the speed of data retrieval operations on a database table. They work like an index in a book, providing a fast path to locate specific rows without scanning the entire table.",
-          type: "concept",
-          importanceScore: 0.8,
-          difficultyScore: 0.6,
-          currentInterval: 14,
-          easeFactor: 2.6,
-          reviewCount: 12,
-          nextReviewDate: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000).toISOString(), // Due tomorrow
-          lastReviewDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-          tags: ["database", "performance", "indexing"],
-          createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-          updatedAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString()
-        }
-      ];
+      // Get userId from token if not provided
+      const currentUserId = userId || getCurrentUserId();
 
-      // Filter atoms that are due today or overdue
-      const today = new Date();
-      today.setHours(23, 59, 59, 999); // End of today
-      
-      const dueAtoms = mockAtoms.filter(atom => {
-        const dueDate = new Date(atom.nextReviewDate!);
-        return dueDate <= today;
+      if (!currentUserId) {
+        console.warn('No user ID available for fetching scheduled atoms');
+        return [];
+      }
+
+      console.log('Fetching due review atoms for user:', currentUserId);
+
+      // Call the GetDueReviewsHandler endpoint
+      const response = await fetch(`${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=15`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
       });
 
-      return dueAtoms;
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const apiResponse: ApiResponse<GetDueReviewsResponse> = await response.json();
+
+      if (!apiResponse.Success || !apiResponse.Data) {
+        console.warn('API returned unsuccessful response:', apiResponse.Message);
+        return [];
+      }
+
+      console.log('Successfully fetched due review atoms:', apiResponse.Data.DueAtoms.length);
+
+      // Convert ReviewAtom[] to ExtractedAtom[]
+      return apiResponse.Data.DueAtoms.map(convertReviewAtomToExtractedAtom);
+
     } catch (error) {
-      console.error('Error fetching scheduled atoms:', error);
-      throw error;
+      console.error('Error fetching scheduled atoms from backend:', error);
+
+      // Return empty array if API fails
+      console.log('No fallback data available, returning empty array');
+      return [];
+    }
+  },
+
+  /**
+   * Get due review atoms with additional metadata
+   */
+  async getDueReviewsWithMetadata(userId?: string, limit: number = 15): Promise<GetDueReviewsResponse | null> {
+    try {
+      // Get userId from token if not provided
+      const currentUserId = userId || getCurrentUserId();
+
+      if (!currentUserId) {
+        console.warn('No user ID available for fetching due reviews');
+        return null;
+      }
+
+      console.log('Fetching due reviews with metadata for user:', currentUserId);
+      console.log('API URL:', `${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=${limit}`);
+
+      // Call the GetDueReviewsHandler endpoint
+      const response = await fetch(`${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=${limit}`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+      });
+
+      console.log('Response status:', response.status);
+      console.log('Response ok:', response.ok);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+      }
+
+      const apiResponse: ApiResponse<GetDueReviewsResponse> = await response.json();
+      console.log('Raw API response:', apiResponse);
+
+      if (!apiResponse.Success || !apiResponse.Data) {
+        console.warn('API returned unsuccessful response:', apiResponse.Message);
+        return null;
+      }
+
+      console.log('Successfully fetched due reviews metadata:', {
+        totalCount: apiResponse.Data.TotalCount,
+        estimatedTime: apiResponse.Data.EstimatedReviewTimeMinutes,
+        limitReached: apiResponse.Data.ReviewLimitReached
+      });
+
+      return apiResponse.Data;
+
+    } catch (error) {
+      console.error('Error fetching due reviews metadata:', error);
+      return null;
     }
   },
 
@@ -134,20 +202,35 @@ export const reviewService = {
    */
   async getReviewStats(userId?: string): Promise<ReviewStats> {
     try {
-      // Calculate stats from mock data
-      const allAtoms = await this.getScheduledAtoms(userId);
+      // Get real data from API
+      const metadata = await this.getDueReviewsWithMetadata(userId);
+
+      if (!metadata) {
+        // Return default stats if no data available
+        return {
+          totalAtoms: 0,
+          dueToday: 0,
+          overdue: 0,
+          reviewStreak: 0,
+          averageMastery: 0
+        };
+      }
+
+      // Calculate stats from real API data
       const now = new Date();
-      
-      const overdue = allAtoms.filter(atom => new Date(atom.nextReviewDate!) < now).length;
-      
-      const totalMastery = allAtoms.reduce((sum, atom) => sum + (atom.easeFactor || 0), 0);
-      const averageMastery = allAtoms.length > 0 ? Math.round((totalMastery / allAtoms.length) * 20) : 0; // Convert to percentage
-      
+      const overdue = metadata.DueAtoms.filter(atom => {
+        const dueDate = new Date(atom.NextReviewDate || '');
+        return dueDate < now;
+      }).length;
+
+      const totalMastery = metadata.DueAtoms.reduce((sum, atom) => sum + (atom.EaseFactor || 0), 0);
+      const averageMastery = metadata.DueAtoms.length > 0 ? Math.round((totalMastery / metadata.DueAtoms.length) * 20) : 0; // Convert to percentage
+
       return {
-        totalAtoms: 347, // Mock total
-        dueToday: allAtoms.length,
+        totalAtoms: metadata.TotalCount,
+        dueToday: metadata.DueAtoms.length,
         overdue,
-        reviewStreak: 15, // Mock streak
+        reviewStreak: 0, // TODO: Get from backend when available
         averageMastery
       };
     } catch (error) {

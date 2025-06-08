@@ -10,5 +10,9 @@ namespace Common.Responses
         public bool ReviewLimitReached { get; set; }
         public int EstimatedReviewTimeMinutes { get; set; }
         public string NextReviewTime { get; set; }
+
+        // Timezone context for frontend
+        public string ServerTimeUtc { get; set; }
+        public string UserTimezone { get; set; } = "UTC";
     }
 }

@@ -76,7 +76,11 @@ namespace ReviewSystemFunction.Handlers
                 TotalCount = reviewData.SortedAtoms.Count,
                 ReviewLimitReached = reviewData.SortedAtoms.Count >= limit,
                 EstimatedReviewTimeMinutes = reviewData.EstimatedTimeMinutes,
-                NextReviewTime = reviewData.NextReviewTime
+                NextReviewTime = reviewData.NextReviewTime,
+
+                // Add timezone context for frontend
+                ServerTimeUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                UserTimezone = "UTC" // TODO: Get from user profile when implemented
             };
 
             context.Logger.LogInformation($"Found {reviewData.SortedAtoms.Count} due atoms");

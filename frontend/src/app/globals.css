@@ -285,3 +285,13 @@ button:disabled, [role="button"]:disabled {
 .pl-16 {
   padding-left: calc(var(--spacing) * 15);
 }
+
+/* No scroll utility classes */
+.no-scroll {
+  overflow: hidden !important;
+  height: 100vh !important;
+}
+
+.no-scroll-body {
+  overflow: hidden !important;
+}

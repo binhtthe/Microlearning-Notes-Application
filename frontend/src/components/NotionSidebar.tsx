@@ -176,7 +176,7 @@ export default function NotionSidebar({ todayReviewCount }: NotionSidebarProps) 
               {!sidebarCollapsed && <span className="text-sm">Knowledge Graph</span>}
             </Link>
             <Link
-              href="#"
+              href="/review"
               className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
               title={sidebarCollapsed ? "Recall Studio" : ""}
             >
