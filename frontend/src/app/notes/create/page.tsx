@@ -208,7 +208,8 @@ export default function CreateNotePage() {
     try {
       // Get plain text and HTML content
       const textContent = editor.getText();
-      const htmlContent = editor.getHTML();
+      // const htmlContent = editor.getHTML();
+      const plainTextContent = editor.getText();
 
       // Calculate what parameters the backend will use (for logging/debugging)
       const extractionParams = atomService.getExtractionParameters(textContent);
@@ -238,7 +239,8 @@ export default function CreateNotePage() {
         // Add user ID in request body instead of header to avoid preflight
         const requestBody = {
           Title: documentTitle,
-          Content: htmlContent,
+          // Content: htmlContent,
+          Content: plainTextContent,
           Format: "plain",
           Tags: [],
           SourceType: "manual",
