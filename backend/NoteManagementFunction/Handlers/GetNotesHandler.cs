@@ -17,6 +17,7 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
+            Console.WriteLine($"[DEBUG] Handler received userId: {userId}");
             var getRequest = new GetNotesRequest();
 
             // Parse query parameters
