@@ -24,15 +24,25 @@ interface JwtPayload {
   LastName?: string
 }
 
-interface NotionSidebarProps {
+interface SidebarProps {
   todayReviewCount: number
+  sidebarCollapsed?: boolean
+  setSidebarCollapsed?: (collapsed: boolean) => void
 }
 
-export default function NotionSidebar({ todayReviewCount }: NotionSidebarProps) {
+export default function Sidebar({
+  todayReviewCount,
+  sidebarCollapsed: externalSidebarCollapsed,
+  setSidebarCollapsed: externalSetSidebarCollapsed
+}: SidebarProps) {
   const [userName, setUserName] = useState('')
   const [userEmail, setUserEmail] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false)
+
+  // Use external state if provided, otherwise use internal state
+  const sidebarCollapsed = externalSidebarCollapsed !== undefined ? externalSidebarCollapsed : internalSidebarCollapsed
+  const setSidebarCollapsed = externalSetSidebarCollapsed || setInternalSidebarCollapsed
 
   useEffect(() => {
     try {
@@ -62,7 +72,7 @@ export default function NotionSidebar({ todayReviewCount }: NotionSidebarProps) 
   }
 
   return (
-    <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-[var(--card)] border-r border-[var(--border)] min-h-screen transition-all duration-300 ease-in-out relative flex flex-col`}>
+    <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-[var(--card)] border-r border-[var(--border)] h-screen transition-all duration-300 ease-in-out fixed left-0 top-0 z-30 flex flex-col`}>
       {/* User Profile Section at top - Notion-style */}
       <div className="p-3 border-b border-[var(--border)]">
         {sidebarCollapsed ? (

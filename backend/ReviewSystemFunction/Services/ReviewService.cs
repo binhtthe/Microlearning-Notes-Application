@@ -222,6 +222,7 @@ namespace ReviewSystemFunction.Services
                 UserId = item.TryGetValue("UserId", out var userId) ? userId.S : null,
                 Title = item.TryGetValue("Title", out var title) ? title.S : null,
                 Content = item.TryGetValue("Content", out var content) ? content.S : null,
+                Type = item.TryGetValue("Type", out var type) ? type.S : "concept",
                 CreatedAt = item.TryGetValue("CreatedAt", out var createdAt) ? createdAt.S : null,
                 UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,
                 NextReviewDate = item.TryGetValue("NextReviewDate", out var nextReviewDate) ? nextReviewDate.S : null,
@@ -229,6 +230,12 @@ namespace ReviewSystemFunction.Services
                 ReviewCount = ParseInt(item.TryGetValue("ReviewCount", out var reviewCount) ? reviewCount : null),
                 DifficultyScore = ParseDecimal(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
                 ImportanceScore = ParseDecimal(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
+                EaseFactor = ParseEaseFactor(item.TryGetValue("EaseFactor", out var easeFactor) ? easeFactor : null),
+                CurrentInterval = ParseInt(item.TryGetValue("CurrentInterval", out var currentInterval) ? currentInterval : null),
+                // Fix Tags mapping: support both List (L) and String Set (SS) formats
+                Tags = item.TryGetValue("Tags", out var tags) ? 
+                    (tags.L?.Select(av => av.S).Where(s => s != null).ToList() ?? tags.SS?.ToList() ?? new List<string>()) : 
+                    new List<string>(),
                 NoteId = item.TryGetValue("NoteId", out var noteId) ? noteId.S : null
             };
         }
@@ -297,9 +304,19 @@ namespace ReviewSystemFunction.Services
             if (attributeValue?.N == null)
                 return 0.5m;
 
-            return decimal.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result) 
-                ? result 
+            return decimal.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
                 : 0.5m;
+        }
+
+        private decimal ParseEaseFactor(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return 2.5m;
+
+            return decimal.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
+                : 2.5m;
         }
 
         private int ParseInt(AttributeValue attributeValue)

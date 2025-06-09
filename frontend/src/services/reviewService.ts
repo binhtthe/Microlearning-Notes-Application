@@ -62,7 +62,7 @@ function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom
   return {
     atomId: reviewAtom.AtomId,
     userId: reviewAtom.UserId,
-    title: reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
+    title: reviewAtom.Title || reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
     content: reviewAtom.Content || '',
     type: reviewAtom.Type || 'concept',
     importanceScore: reviewAtom.ImportanceScore || 0.5,

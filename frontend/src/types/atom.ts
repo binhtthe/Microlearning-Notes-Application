@@ -55,4 +55,13 @@ export interface UIAtom {
   tags: string[];
   importance: number; // 1-5 scale
   difficulty: number; // 1-5 scale
+  // Additional metadata
+  noteId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  reviewCount?: number;
+  nextReviewDate?: string;
+  lastReviewDate?: string;
+  easeFactor?: number;
+  currentInterval?: number;
 }

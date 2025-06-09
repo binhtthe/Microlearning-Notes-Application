@@ -8,6 +8,58 @@ import {
 
 export const atomService = {
   /**
+   * Get a specific atom by ID directly from the backend
+   */
+  async getAtomById(atomId: string, userId?: string): Promise<UIAtom | null> {
+    try {
+      const finalUserId = userId || await this.getCurrentUserId();
+      
+      if (!finalUserId) {
+        console.error('UserId is required to fetch atom');
+        return null;
+      }
+
+      console.log('Fetching atom by ID:', atomId, 'for user:', finalUserId);
+
+      const response = await fetch(`${API_URL}/atoms/${atomId}?userId=${encodeURIComponent(finalUserId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        console.error(`HTTP error! status: ${response.status}`);
+        return null;
+      }
+
+      const data = await response.json();
+      
+      // Transform the response to UIAtom format
+      return {
+        id: data.AtomId || atomId,
+        title: data.Title || this.generateTitleFromContent(data.Content || ''),
+        content: data.Content || '',
+        tags: data.Tags || [],
+        importance: Math.ceil((data.ImportanceScore || 0.5) * 5),
+        difficulty: Math.ceil((data.DifficultyScore || 0.5) * 5),
+        // Additional metadata
+        noteId: data.NoteId,
+        createdAt: data.CreatedAt,
+        updatedAt: data.UpdatedAt,
+        reviewCount: data.ReviewCount || 0,
+        nextReviewDate: data.NextReviewDate,
+        lastReviewDate: data.LastReviewDate,
+        easeFactor: data.EaseFactor || 2.5,
+        currentInterval: data.CurrentInterval || 1
+      };
+    } catch (error) {
+      console.error('Error fetching atom by ID:', error);
+      return null;
+    }
+  },
+
+  /**
    * Extract atoms from text content using the backend API
    * The backend will automatically calculate optimal chunk size and overlap based on content length
    */
