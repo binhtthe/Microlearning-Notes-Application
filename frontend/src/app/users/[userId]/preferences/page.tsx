@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Loader2, Clock, Target, Bell, Brain } from 'lucide-react';
+import { Loader2, Clock, Target, Bell, Brain, Settings, User, Edit3, ArrowLeft } from 'lucide-react';
 import { userPreferenceService, UserPreference } from '@/services/userPreferenceService';
 
 export default function UserPreferencesPage() {
@@ -35,126 +35,204 @@ export default function UserPreferencesPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin" />
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="text-center">
+          <div className="relative">
+            <div className="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto"></div>
+            <div className="absolute inset-0 w-16 h-16 border-4 border-transparent border-t-indigo-400 rounded-full animate-ping mx-auto"></div>
+          </div>
+          <p className="mt-4 text-gray-600 font-medium">Loading preferences...</p>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen">
-        <p className="text-red-500 mb-4">{error}</p>
-        <Button onClick={() => router.back()}>Go Back</Button>
+      <div className="min-h-screen bg-gradient-to-br from-red-50 via-pink-50 to-rose-100 flex items-center justify-center">
+        <div className="text-center p-8 bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-red-100">
+          <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Settings className="w-8 h-8 text-red-500" />
+          </div>
+          <h2 className="text-xl font-semibold text-gray-800 mb-2">Oops! Something went wrong</h2>
+          <p className="text-red-600 mb-6">{error}</p>
+          <Button 
+            onClick={() => router.back()}
+            className="bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white shadow-lg hover:shadow-xl transition-all duration-300"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Go Back
+          </Button>
+        </div>
       </div>
     );
   }
 
   if (!preferences) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen">
-        <p className="text-gray-500 mb-4">No preferences found</p>
-        <Button onClick={() => router.push(`/users/${params.userId}/preferences/edit`)}>
-          Create Preferences
-        </Button>
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-cyan-100 flex items-center justify-center">
+        <div className="text-center p-8 bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-100">
+          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <User className="w-8 h-8 text-blue-500" />
+          </div>
+          <h2 className="text-xl font-semibold text-gray-800 mb-2">No Preferences Found</h2>
+          <p className="text-gray-500 mb-6">Let's set up your learning preferences to get started</p>
+          <Button 
+            onClick={() => router.push(`/users/${params.userId}/preferences/edit`)}
+            className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white shadow-lg hover:shadow-xl transition-all duration-300"
+          >
+            <Settings className="w-4 h-4 mr-2" />
+            Create Preferences
+          </Button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto py-8">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold">User Preferences</h1>
-        <Button onClick={() => router.push(`/users/${params.userId}/preferences/edit`)}>
-          Edit Preferences
-        </Button>
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
+      {/* Header Section */}
+      <div className="bg-white/80 backdrop-blur-sm border-b border-white/20 sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-6">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
+                <Settings className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <h1 className="text-3xl font-bold bg-gradient-to-r from-gray-800 to-gray-600 bg-clip-text text-transparent">
+                  User Preferences
+                </h1>
+                <p className="text-gray-500 text-sm mt-1">Customize your learning experience</p>
+              </div>
+            </div>
+            <Button 
+              onClick={() => router.push(`/users/${params.userId}/preferences/edit`)}
+              className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+            >
+              <Edit3 className="w-4 h-4 mr-2" />
+              Edit Preferences
+            </Button>
+          </div>
+        </div>
       </div>
 
-      <div className="grid gap-6">
-        {/* Study Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-blue-500" />
-              Study Settings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Optimal Study Times</span>
-                <span className="text-gray-600">{preferences.optimalStudyTimes} minutes</span>
+      {/* Content Section */}
+      <div className="container mx-auto px-4 py-8">
+        <div className="grid gap-6 md:grid-cols-2">
+          {/* Study Settings */}
+          <Card className="group hover:shadow-2xl transition-all duration-300 border-0 bg-white/80 backdrop-blur-sm hover:bg-white/90 transform hover:-translate-y-1">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow duration-300">
+                  <Clock className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-800">Study Settings</h3>
+                  <p className="text-sm text-gray-500 font-normal">Your optimal learning times</p>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-blue-100">
+                <span className="text-sm font-medium text-gray-700">Optimal Study Times</span>
+                <div className="flex items-center space-x-2">
+                  <span className="text-blue-600 font-semibold">{preferences.optimalStudyTimes}</span>
+                  <span className="text-xs text-gray-500 bg-white px-2 py-1 rounded-full">minutes</span>
+                </div>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Daily Review Goal</span>
-                <span className="text-gray-600">{preferences.dailyReviewGoal} items</span>
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-blue-100">
+                <span className="text-sm font-medium text-gray-700">Daily Review Goal</span>
+                <div className="flex items-center space-x-2">
+                  <span className="text-blue-600 font-semibold">{preferences.dailyReviewGoal}</span>
+                  <span className="text-xs text-gray-500 bg-white px-2 py-1 rounded-full">items</span>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        {/* Review Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-green-500" />
-              Review Settings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Review Difficulty</span>
-                <span className="text-gray-600 capitalize">{preferences.reviewDifficulty}</span>
+          {/* Review Settings */}
+          <Card className="group hover:shadow-2xl transition-all duration-300 border-0 bg-white/80 backdrop-blur-sm hover:bg-white/90 transform hover:-translate-y-1">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-green-400 to-emerald-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow duration-300">
+                  <Target className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-800">Review Settings</h3>
+                  <p className="text-sm text-gray-500 font-normal">How you want to review</p>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-100">
+                <span className="text-sm font-medium text-gray-700">Review Difficulty</span>
+                <span className="text-green-600 font-semibold capitalize bg-white px-3 py-1 rounded-full text-xs">{preferences.reviewDifficulty}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Review Mode</span>
-                <span className="text-gray-600 capitalize">{preferences.reviewMode}</span>
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-100">
+                <span className="text-sm font-medium text-gray-700">Review Mode</span>
+                <span className="text-green-600 font-semibold capitalize bg-white px-3 py-1 rounded-full text-xs">{preferences.reviewMode}</span>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        {/* Notification Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bell className="w-5 h-5 text-purple-500" />
-              Notification Settings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Notification Type</span>
-                <span className="text-gray-600 capitalize">{preferences.notificationSettings}</span>
+          {/* Notification Settings */}
+          <Card className="group hover:shadow-2xl transition-all duration-300 border-0 bg-white/80 backdrop-blur-sm hover:bg-white/90 transform hover:-translate-y-1">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-purple-400 to-violet-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow duration-300">
+                  <Bell className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-800">Notifications</h3>
+                  <p className="text-sm text-gray-500 font-normal">Stay updated with reminders</p>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-purple-50 to-violet-50 rounded-lg border border-purple-100">
+                <span className="text-sm font-medium text-gray-700">Notification Type</span>
+                <span className="text-purple-600 font-semibold capitalize bg-white px-3 py-1 rounded-full text-xs">{preferences.notificationSettings}</span>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        {/* Learning Preferences */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Brain className="w-5 h-5 text-indigo-500" />
-              Learning Preferences
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Learning Style</span>
-                <span className="text-gray-600 capitalize">{preferences.learningStyle}</span>
+          {/* Learning Preferences */}
+          <Card className="group hover:shadow-2xl transition-all duration-300 border-0 bg-white/80 backdrop-blur-sm hover:bg-white/90 transform hover:-translate-y-1">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-indigo-400 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow duration-300">
+                  <Brain className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-800">Learning Style</h3>
+                  <p className="text-sm text-gray-500 font-normal">Your personalized approach</p>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg border border-indigo-100">
+                <span className="text-sm font-medium text-gray-700">Learning Style</span>
+                <span className="text-indigo-600 font-semibold capitalize bg-white px-3 py-1 rounded-full text-xs">{preferences.learningStyle}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-medium">Auto Extract Atoms</span>
-                <span className="text-gray-600">{preferences.autoExtractAtoms ? 'Enabled' : 'Disabled'}</span>
+              <div className="flex justify-between items-center p-3 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg border border-indigo-100">
+                <span className="text-sm font-medium text-gray-700">Auto Extract Atoms</span>
+                <div className="flex items-center">
+                  <div className={`w-12 h-6 rounded-full transition-colors duration-300 ${preferences.autoExtractAtoms ? 'bg-indigo-500' : 'bg-gray-300'}`}>
+                    <div className={`w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-300 mt-0.5 ${preferences.autoExtractAtoms ? 'translate-x-6' : 'translate-x-0.5'}`}></div>
+                  </div>
+                  <span className="ml-2 text-xs text-gray-500">{preferences.autoExtractAtoms ? 'Enabled' : 'Disabled'}</span>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="mt-16 text-center pb-8">
+        <p className="text-gray-400 text-sm">Last updated: {new Date().toLocaleDateString()}</p>
       </div>
     </div>
   );
-} 
+}
