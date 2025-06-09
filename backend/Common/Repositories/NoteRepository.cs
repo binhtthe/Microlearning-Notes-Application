@@ -28,8 +28,8 @@ namespace Common.Repositories
 
             var item = new Dictionary<string, AttributeValue>
             {
-                ["UserId"] = new AttributeValue { S = note.UserId },
                 ["NoteId"] = new AttributeValue { S = note.NoteId },
+                ["UserId"] = new AttributeValue { S = note.UserId },
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
@@ -86,6 +86,7 @@ namespace Common.Repositories
 
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
         {
+
             // Use the Global Secondary Index for querying by UserId
             var request = new QueryRequest
             {
