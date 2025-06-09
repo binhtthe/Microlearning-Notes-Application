@@ -139,7 +139,7 @@ export default function EditUserPreferencesPage() {
             <Settings className="w-8 h-8 text-blue-500" />
           </div>
           <h2 className="text-xl font-semibold text-gray-800 mb-2">No Preferences Found</h2>
-          <p className="text-gray-500 mb-6">Let's set up your learning preferences to get started</p>
+          <p className="text-gray-500 mb-6">Let&apos;s set up your learning preferences to get started</p>
           <Button 
             onClick={() => router.push(`/users/${params.userId}/preferences/edit`)}
             className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white shadow-lg hover:shadow-xl transition-all duration-300"
