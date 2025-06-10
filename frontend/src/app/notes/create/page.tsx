@@ -19,6 +19,8 @@ import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
 import { API_URL } from '@/API/URIB';
 import { getCurrentUserId } from '@/utils/auth';
+import axios from 'axios';
+import { toast } from 'react-toastify';
 
 
 const md = new MarkdownIt();
@@ -51,6 +53,7 @@ export default function CreateNotePage() {
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
+  const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
 
 
 
@@ -226,20 +229,16 @@ export default function CreateNotePage() {
           console.log('  - Token payload:', auth.decodeJWT(token));
         }
       }));
-      const noteId = `note-${Date.now()}`; // Generate a note ID
 
       // Step 1: Save the note first
       console.log('Saving note before extracting atoms...');
       try {
-        // Get authentication token
         const headers = {
           'Content-Type': 'application/json',
         };
-        
-        // Add user ID in request body instead of header to avoid preflight
+
         const requestBody = {
           Title: documentTitle,
-          // Content: htmlContent,
           Content: plainTextContent,
           Format: "plain",
           Tags: [],
@@ -248,53 +247,51 @@ export default function CreateNotePage() {
           UserId: userId // Add userId to body instead of header
         };
 
-        const saveNoteResponse = await fetch(`${API_URL}/notes`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(requestBody),
-        });
+        const noteSaveResponse = await axios.post(`${API_URL}/notes`, requestBody, { headers });
+        const actualNoteId = noteSaveResponse.data?.Data?.NoteId; // Capture the NoteId from backend
 
-        if (saveNoteResponse.ok) {
-          console.log('Note saved successfully');
-          const savedNote = await saveNoteResponse.json();
-          console.log('Saved note response:', savedNote);
-        } else {
-          console.warn('Failed to save note, status:', saveNoteResponse.status);
-          const errorText = await saveNoteResponse.text();
-          console.warn('Error response:', errorText);
-          
-          // Handle authentication errors
-          if (saveNoteResponse.status === 401) {
-            console.error('Authentication failed - redirecting to login');
-            // Optional: redirect to login or show auth error
-            // window.location.href = '/login';
-          }
+        console.log(`Backend note save response data: ${JSON.stringify(noteSaveResponse.data)}`);
+        console.log(`Captured actualNoteId: ${actualNoteId}`);
+
+        if (!actualNoteId) {
+          console.error('Backend did not return a NoteId for the created note.');
+          setIsExtracting(false);
+          return;
         }
-      } catch (noteError) {
-        console.warn('Error saving note:', noteError, 'but continuing with atom extraction');
+
+        console.log(`Note saved with ID: ${actualNoteId}. Proceeding to extract atoms...`);
+        setSavedNoteId(actualNoteId); // Store the actualNoteId in state
+
+        const extractRequest = {
+          userId: userId,
+          content: textContent,
+          chunkSize: extractionParams.chunkSize,
+          chunkOverlap: extractionParams.chunkOverlap,
+          noteId: actualNoteId, // Use the actual NoteId from the backend
+        };
+
+        const extractionResult = await atomService.extractAtoms(extractRequest);
+        const apiAtoms = extractionResult.extractedAtoms || [];
+
+        const uiAtoms = atomService.transformAtomsForUI(apiAtoms);
+        setExtractedAtoms(uiAtoms);
+
+        // Removed automatic save: Only display if there are atoms to save
+        if (uiAtoms.length > 0) {
+          setIsAllSaved(false); // Reset saved state for new extraction
+          toast.success('Atoms extracted successfully! Review and save.');
+        } else {
+          toast.info('No atoms extracted from the content.');
+        }
+
+      } catch (error) {
+        console.error('Error saving note or extracting atoms:', error);
+        toast.error('Failed to save note or extract atoms.');
+      } finally {
+        setIsExtracting(false);
       }
 
-      // Step 2: Extract atoms from the content
-      const apiResponse = await atomService.extractAtoms({
-        userId: userId,
-        noteId: noteId,
-        content: textContent,
-        // chunkSize and chunkOverlap are omitted to let backend calculate optimal values
-      });
-
-      if (!apiResponse.success) {
-        throw new Error(apiResponse.error || 'Failed to extract atoms');
-      }
-
-      // Transform API response to UI-friendly format
-      const transformedAtoms = atomService.transformAtomsForUI(apiResponse.extractedAtoms || []);
-
-      setExtractedAtoms(transformedAtoms);
-      setActiveExtractionTab('atoms');
-      setIsAllSaved(false); // Reset saved state when new atoms are extracted
-      // setExtractionSuccess(`Successfully extracted ${transformedAtoms.length} atoms using AI (chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap})`);
-
-      console.log(`Successfully extracted ${transformedAtoms.length} atoms from API`);
+      // Additional logic for handling the extracted atoms, e.g., displaying them
     } catch (error) {
       console.error('Error extracting atoms:', error);
 
@@ -306,8 +303,6 @@ export default function CreateNotePage() {
       setExtractedAtoms(fallbackAtoms);
       setActiveExtractionTab('atoms');
       setIsAllSaved(false); // Reset saved state when new atoms are extracted
-    } finally {
-      setIsExtracting(false);
     }
   };
 
@@ -422,7 +417,7 @@ export default function CreateNotePage() {
 
       console.log(`Attempting to save ${extractedAtoms.length} atoms for user ${userId}`);
       
-      const success = await atomService.saveExtractedAtoms(extractedAtoms, userId);
+      const success = await atomService.saveExtractedAtoms(extractedAtoms, userId, savedNoteId);
       
       if (success) {
         console.log(`Successfully saved ${extractedAtoms.length} atoms`);
