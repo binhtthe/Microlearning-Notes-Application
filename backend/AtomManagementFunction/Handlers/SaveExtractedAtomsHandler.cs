@@ -55,6 +55,9 @@ public class SaveExtractedAtomsHandler
                 };
             }
 
+            // Log the deserialized request
+            context.Logger.LogInformation($"SaveExtractedAtomsHandler: Deserialized request - UserId: {saveRequest.UserId}, NoteId: {saveRequest.NoteId}, Atom count: {saveRequest.Atoms?.Count ?? 0}");
+
             // Validate required fields
             if (string.IsNullOrEmpty(saveRequest.UserId))
             {
@@ -86,13 +89,14 @@ public class SaveExtractedAtomsHandler
             // Save each atom
             foreach (var atomData in saveRequest.Atoms)
             {
+                context.Logger.LogInformation($"SaveExtractedAtomsHandler: Processing atom: {atomData.AtomId}, NoteId: {atomData.NoteId}");
                 try
                 {
                     var createRequest = new AtomRequests.CreateAtomRequest
                     {
                         UserId = saveRequest.UserId,
                         NoteId = atomData.NoteId,
-                        Title = atomData.Title, // Added Title mapping
+                        Title = atomData.Title,
                         Content = atomData.Content,
                         Type = atomData.Type ?? "concept",
                         ImportanceScore = atomData.ImportanceScore ?? 0.5m,
@@ -100,12 +104,14 @@ public class SaveExtractedAtomsHandler
                         Tags = atomData.Tags ?? new List<string>()
                     };
 
+                    context.Logger.LogInformation($"SaveExtractedAtomsHandler: Created CreateAtomRequest - NoteId: {createRequest.NoteId}");
+
                     var createResponse = await _atomService.CreateAtomAsync(createRequest);
 
                     if (createResponse?.Atom != null)
                     {
+                        context.Logger.LogInformation($"SaveExtractedAtomsHandler: Successfully saved atom: {createResponse.Atom.AtomId}, NoteId: {createResponse.Atom.NoteId}");
                         savedAtoms.Add(createResponse.Atom);
-                        context.Logger.LogInformation($"SaveExtractedAtomsHandler: Successfully saved atom: {createResponse.Atom.AtomId}");
                     }
                     else
                     {
