@@ -65,6 +65,9 @@ public class AtomResponses
         
         [JsonPropertyName("updatedAt")]
         public DateTime? UpdatedAt { get; set; }
+        
+        [JsonPropertyName("isArchived")]
+        public bool IsArchived { get; set; }
     }
 
     public class CreateAtomResponse
@@ -167,5 +170,17 @@ public class AtomResponses
         
         [JsonPropertyName("message")]
         public string Message { get; set; }
+    }
+
+    public class BatchArchiveAtomsResponse
+    {
+        [JsonPropertyName("updatedAtoms")]
+        public List<AtomResponse> UpdatedAtoms { get; set; }
+        
+        [JsonPropertyName("errors")]
+        public List<string> Errors { get; set; }
+        
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
     }
 }
