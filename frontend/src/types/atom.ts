@@ -56,3 +56,15 @@ export interface UIAtom {
   importance: number; // 1-5 scale
   difficulty: number; // 1-5 scale
 }
+
+// Interface for the atom structure sent to the backend in saveExtractedAtoms
+export interface SaveAtomPayload {
+  atomId: string;
+  noteId?: string;
+  title: string;
+  content: string;
+  tags: string[];
+  importanceScore: number;
+  difficultyScore: number;
+  type: string;
+}
