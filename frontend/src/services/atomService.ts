@@ -4,6 +4,7 @@ import {
   ExtractedAtom,
   ExtractAtomsResponse,
   UIAtom,
+  SaveAtomPayload,
 } from '@/types/atom';
 
 export const atomService = {
@@ -119,7 +120,7 @@ export const atomService = {
   /**
    * Save extracted atoms to database
    */
-  async saveExtractedAtoms(atoms: UIAtom[], userId?: string): Promise<boolean> {
+  async saveExtractedAtoms(atoms: UIAtom[], userId?: string, noteId?: string): Promise<boolean> {
     try {
       // Get userId from auth if not provided
       const finalUserId = userId || await this.getCurrentUserId();
@@ -129,7 +130,7 @@ export const atomService = {
         return false;
       }
 
-      const requestBody = {
+      const requestBody: { userId: string; atoms: SaveAtomPayload[]; noteId?: string } = {
         userId: finalUserId,
         atoms: atoms.map(atom => ({
           atomId: atom.id,
@@ -138,15 +139,14 @@ export const atomService = {
           tags: atom.tags,
           importanceScore: atom.importance / 5, // Convert back to 0-1 scale
           difficultyScore: atom.difficulty / 5,
-          type: 'concept'
+          type: 'concept',
+          noteId: noteId // Pass the noteId to each atom payload
         }))
       };
 
-      console.log('Saving atoms with request:', {
-        userId: finalUserId,
-        atomCount: atoms.length,
-        atoms: requestBody.atoms.map(a => ({ id: a.atomId, title: a.title }))
-      });
+      // Log the exact request body being sent
+      console.log('Saving atoms with request body:', JSON.stringify(requestBody, null, 2));
+      console.log('First atom in request:', JSON.stringify(requestBody.atoms[0], null, 2));
 
       const response = await fetch(`${API_URL}/atoms/save-extracted`, {
         method: 'POST',
