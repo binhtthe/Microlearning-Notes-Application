@@ -28,7 +28,7 @@ public class AtomRequests
         public string NoteId { get; set; }
 
         [JsonPropertyName("title")]
-        public string Title { get; set; } // Added title field
+        public string Title { get; set; }
 
         [Required]
         [JsonPropertyName("content")]
@@ -57,7 +57,7 @@ public class AtomRequests
         public string NoteId { get; set; }
         
         [JsonPropertyName("title")]
-        public string Title { get; set; } // Added title field
+        public string Title { get; set; }
         
         [JsonPropertyName("content")]
         public string Content { get; set; }
@@ -72,7 +72,7 @@ public class AtomRequests
         public decimal? DifficultyScore { get; set; }
         
         [JsonPropertyName("tags")]
-        public List<string> Tags { get; set; }
+        public List<string> Tags { get; set; } = new List<string>();
     }
 
     public class DeleteAtomRequest
@@ -156,7 +156,7 @@ public class AtomRequests
         public string NoteId { get; set; }
         
         [JsonPropertyName("title")]
-        public string Title { get; set; } // Added title field
+        public string Title { get; set; }
         
         [JsonPropertyName("content")]
         public string Content { get; set; }
@@ -172,5 +172,14 @@ public class AtomRequests
         
         [JsonPropertyName("tags")]
         public List<string> Tags { get; set; } = new List<string>();
+    }
+
+    public class BatchArchiveAtomsRequest
+    {
+        [JsonPropertyName("atomIds")]
+        public List<string> AtomIds { get; set; }
+
+        [JsonPropertyName("archive")]
+        public bool Archive { get; set; }
     }
 }
