@@ -1,108 +1,103 @@
 'use client'
 
 import { useState } from "react"
-import { Plus, MessageSquare, Sun, LogOut, User, Send } from 'lucide-react'
+import NotionSidebar from '@/components/NotionSidebar'
+import { Send } from 'lucide-react'
 
-export default function SidebarLayout() {
-  const [conversations] = useState([
-    'Explain quantum computing in simple terms',
-    "Got any creative ideas for a 10 year old's birthday?",
-    'How do I make an HTTP request in Javascript?'
+export default function ChatAIPage() {
+  const [messages, setMessages] = useState([
+    'How can I organize my notes for better microlearning?',
+    'What are effective strategies to extract atoms from long notes?',
+    'How do I identify knowledge gaps in my MicroNote system?'
   ])
+  const [input, setInput] = useState('')
+
+  const handleSend = () => {
+    if (!input.trim()) return
+    setMessages(prev => [...prev, input])
+    setInput('')
+  }
 
   return (
-    <div className="flex h-screen bg-gray-900 text-white font-sans">
-      {/* Sidebar */}
-      <div className="w-64 bg-gray-800 flex flex-col justify-between p-4 border-r border-gray-700">
-        <div>
-          <button className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:opacity-90 text-white px-4 py-2 rounded-xl w-full font-semibold transition">
-            <Plus size={16} />
-            New Thread
-          </button>
+    <div className="flex h-screen bg-white text-gray-900 font-sans">
+      <NotionSidebar todayReviewCount={3} />
 
-          <div className="mt-6 space-y-2">
-            {conversations.map((title, index) => (
-              <div key={index} className="flex items-center gap-2 px-3 py-2 hover:bg-gray-700 rounded-lg cursor-pointer text-sm transition">
-                <MessageSquare size={16} />
-                <span className="truncate">{title}</span>
-              </div>
-            ))}
-          </div>
+      <div className="flex-1 p-8 md:p-12 overflow-y-auto flex flex-col">
+        <h1 className="text-4xl font-bold text-center mb-10 text-gray-800">MicroNote Chat</h1>
+
+        {/* Features Section */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center text-sm mb-12">
+          {[
+            {
+              title: 'Examples',
+              items: [
+                '"How can I break this note into smaller knowledge atoms?"',
+                '"Give me tips to improve my spaced repetition schedule."',
+                '"How do I review my notes more effectively?"'
+              ]
+            },
+            {
+              title: 'Capabilities',
+              items: [
+                'Helps you extract knowledge atoms from your notes',
+                'Suggests review schedules based on your activity',
+                'Identifies potential knowledge gaps in your learning'
+              ]
+            },
+            {
+              title: 'Limitations',
+              items: [
+                'Does not sync directly with external note apps',
+                'May suggest general advice that needs customization',
+                'Depends on quality of input notes to provide good feedback'
+              ]
+            }
+          ].map((section, idx) => (
+            <div key={idx}>
+              <p className="font-semibold text-lg mb-3 text-gray-700">{section.title}</p>
+              {section.items.map((item, i) => (
+                <div
+                  key={i}
+                  className="bg-gray-100 hover:bg-gray-200 transition rounded-xl p-4 mb-2 shadow-sm cursor-pointer"
+                >
+                  {item}
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
 
-        <div className="space-y-2 text-sm">
-          <button className="flex items-center gap-2 px-3 py-2 hover:bg-gray-700 rounded-lg w-full transition">
-            <Sun size={16} />
-            Light Mode
-          </button>
-
-          <button className="flex items-center gap-2 px-3 py-2 hover:bg-gray-700 rounded-lg w-full transition">
-            <User size={16} />
-            Account
-          </button>
-
-          <button className="flex items-center gap-2 px-3 py-2 hover:bg-red-600 bg-gray-700 rounded-lg w-full transition">
-            <LogOut size={16} />
-            Log out
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 bg-gray-900 p-10 overflow-y-auto">
-        <h1 className="text-4xl font-bold text-center mb-12">MicroNote Chat</h1>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center text-sm">
-          <div>
-            <p className="font-semibold text-lg mb-3">Examples</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              &quot;Explain quantum computing in simple terms&quot;
+        {/* Chat Messages */}
+        <div className="flex-1 space-y-4 mb-10 overflow-y-auto">
+          {messages.map((msg, idx) => (
+            <div
+              key={idx}
+              className="bg-purple-100 px-5 py-3 rounded-xl text-sm text-gray-800 shadow-sm w-fit max-w-xl"
+            >
+              {msg}
             </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              Got any creative ideas for a 10 year old&apos;s birthday?
-            </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
-              &quot;How do I make an HTTP request in Javascript?&quot;
-            </div>
-          </div>
-
-          <div>
-            <p className="font-semibold text-lg mb-3">Capabilities</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              Remembers what user said earlier in the conversation
-            </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              Allows user to provide follow-up corrections
-            </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
-              Trained to decline inappropriate requests
-            </div>
-          </div>
-
-          <div>
-            <p className="font-semibold text-lg mb-3">Limitations</p>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              May occasionally generate incorrect information
-            </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4 mb-2">
-              May produce harmful instructions or biased content
-            </div>
-            <div className="bg-gray-700 hover:bg-gray-600 transition rounded-xl p-4">
-              Limited knowledge of world and events after 2021
-            </div>
-          </div>
+          ))}
         </div>
 
-        <div className="mt-12 flex justify-center">
-          <input 
-            type="text" 
-            placeholder="Send a message..."
-            className="w-2/3 px-5 py-3 rounded-l-full bg-gray-800 border border-gray-600 text-white placeholder-gray-400 focus:outline-none"
-          />
-          <button className="px-6 py-3 rounded-r-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center gap-2 transition">
-            <Send size={16} />
-            Send
-          </button>
+        {/* Input Box */}
+        <div className="flex justify-center sticky bottom-0 bg-white pt-4">
+          <div className="flex w-full max-w-3xl shadow-md rounded-full overflow-hidden border border-gray-300">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder="Type your question about MicroNote..."
+              className="flex-1 px-6 py-3 text-gray-800 focus:outline-none placeholder-gray-400"
+            />
+            <button
+              onClick={handleSend}
+              className="bg-purple-600 hover:bg-purple-700 text-white px-6 flex items-center gap-2 font-semibold transition"
+            >
+              <Send size={16} />
+              Send
+            </button>
+          </div>
         </div>
       </div>
     </div>
