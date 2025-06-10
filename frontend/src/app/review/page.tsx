@@ -45,6 +45,7 @@ export default function ReviewPage() {
   const [error, setError] = useState<string | null>(null)
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [startingSession, setStartingSession] = useState(false)
 
   const atomsPerPage = 4
   const totalAtoms = reviewMetadata?.TotalCount || reviewAtoms.length
@@ -207,7 +208,27 @@ export default function ReviewPage() {
     fetchReviewAtoms();
   }, []);
 
+  // Handle starting a review session
+  const handleStartReview = async () => {
+    setStartingSession(true);
+    try {
+      const userId = getCurrentUserId();
+      console.log('Starting review session from main review page...');
 
+      // Start a review session
+      const sessionData = await reviewService.startReviewSession(userId, 20);
+      console.log('Session started successfully:', sessionData.sessionId);
+
+      // Navigate to explanation page with the session ID, so user sees the explanation but session is already created
+      router.push(`/review/explanation?sessionId=${sessionData.sessionId}`);
+    } catch (error) {
+      console.error('Error starting review session:', error);
+      // Fallback: navigate to explanation page if session creation fails
+      router.push('/review/explanation');
+    } finally {
+      setStartingSession(false);
+    }
+  };
 
 
 
@@ -272,9 +293,22 @@ export default function ReviewPage() {
                   </div>
                 </div>
 
-                <button className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center space-x-2 text-sm shadow-sm">
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Start Review</span>
+                <button
+                  onClick={handleStartReview}
+                  disabled={startingSession || reviewAtoms.length === 0}
+                  className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center space-x-2 text-sm shadow-sm"
+                >
+                  {startingSession ? (
+                    <>
+                      <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
+                      <span>Starting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Start Review</span>
+                    </>
+                  )}
                 </button>
               </div>
 

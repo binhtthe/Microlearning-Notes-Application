@@ -9,21 +9,27 @@ export interface ExtractAtomsRequest {
 
 export interface ExtractedAtom {
   atomId: string;
-  userId: string;
+  userId?: string;
   noteId?: string;
   title: string; // Added title field
   content: string;
-  type: string;
+  type?: string;
   importanceScore?: number;
   difficultyScore?: number;
-  currentInterval: number;
-  easeFactor: number;
+  currentInterval?: number;
+  easeFactor?: number;
   reviewCount: number;
   nextReviewDate?: string;
   lastReviewDate?: string;
   tags: string[];
-  createdAt: string;
+  createdAt?: string;
   updatedAt?: string;
+  // Additional UI fields
+  source?: string;
+  difficulty?: number; // 1-5 scale for UI
+  masteryLevel?: number; // 0-100 percentage for UI
+  lastReviewed?: string | null;
+  nextReview?: string | null;
 }
 
 export interface ExtractedConcept {

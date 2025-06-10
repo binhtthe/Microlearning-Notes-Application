@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, Target, BarChart3, BookOpen, ChevronRight, Play, Tag } from 'lucide-react'
-import Sidebar from '@/components/Sidebar'
+
 import { atomService } from '@/services/atomService'
 import { reviewService, ReviewAtom } from '@/services/reviewService'
 import { noteService, Note } from '@/services/noteService'
@@ -37,7 +37,7 @@ export default function AtomDetailPage() {
   const [note, setNote] = useState<Note | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
 
   // Convert ReviewAtom to AtomDetail
   const convertReviewAtomToDetail = (reviewAtom: ReviewAtom): AtomDetail => {
@@ -327,12 +327,7 @@ export default function AtomDetailPage() {
   if (loading) {
     return (
       <div className="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
-        <Sidebar
-          todayReviewCount={0}
-          sidebarCollapsed={sidebarCollapsed}
-          setSidebarCollapsed={setSidebarCollapsed}
-        />
-        <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] p-6 min-h-screen transition-all duration-300 ease-in-out`}>
+        <main className="bg-[var(--background-secondary)] p-6 min-h-screen">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
@@ -347,12 +342,7 @@ export default function AtomDetailPage() {
   if (error || !atom) {
     return (
       <div className="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
-        <Sidebar
-          todayReviewCount={0}
-          sidebarCollapsed={sidebarCollapsed}
-          setSidebarCollapsed={setSidebarCollapsed}
-        />
-        <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] p-6 min-h-screen transition-all duration-300 ease-in-out`}>
+        <main className="bg-[var(--background-secondary)] p-6 min-h-screen">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Atom Not Found</h3>
@@ -372,13 +362,7 @@ export default function AtomDetailPage() {
 
   return (
     <div className="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
-      <Sidebar
-        todayReviewCount={0}
-        sidebarCollapsed={sidebarCollapsed}
-        setSidebarCollapsed={setSidebarCollapsed}
-      />
-
-      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] min-h-screen transition-all duration-300 ease-in-out`}>
+      <main className="bg-[var(--background-secondary)] min-h-screen">
           {/* Header */}
           <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] sticky top-0 z-10">
             <div className="px-6 py-4">

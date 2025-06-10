@@ -1,307 +1,325 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import DashboardLayout from '../../../components/DashboardLayout';
-import ReviewSession from '../../../components/review/ReviewSession';
+import AtomReviewFlow from '../../../components/review/AtomReviewFlow';
 import { ExtractedAtom } from '../../../types/atom';
-import { ReviewResult, reviewService } from '../../../services/reviewService';
-import { Button } from '../../../components/ui/Button';
-import { Card, CardContent } from '../../../components/ui/Card';
+import { reviewService, ReviewAtom } from '../../../services/reviewService';
+import { AtomReviewResult, ReviewSessionResult } from '../../../types/reviewSession';
+import { getCurrentUserId } from '../../../utils/auth';
 import {
   RefreshCw,
-  ArrowLeft,
   CheckCircle,
-  TrendingUp,
+  Award,
+  ArrowLeft,
   Target,
-  Clock,
-  Award
+  X
 } from 'lucide-react';
 
 function ReviewSessionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [atoms, setAtoms] = useState<ExtractedAtom[]>([]);
+  const [currentAtomIndex, setCurrentAtomIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sessionComplete, setSessionComplete] = useState(false);
-  const [sessionResults, setSessionResults] = useState<ReviewResult[]>([]);
+  const [atomResults, setAtomResults] = useState<AtomReviewResult[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
 
-  const loadAtoms = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const atomId = searchParams.get('atomId');
-      
-      if (atomId) {
-        // Single atom review
-        const allAtoms = await reviewService.getScheduledAtoms();
-        const singleAtom = allAtoms.find(atom => atom.atomId === atomId);
-        if (singleAtom) {
-          setAtoms([singleAtom]);
+  // Convert ReviewAtom to ExtractedAtom
+  const convertReviewAtomToExtractedAtom = (reviewAtom: ReviewAtom): ExtractedAtom => {
+    return {
+      atomId: reviewAtom.AtomId || '',
+      title: reviewAtom.Title || 'Untitled Atom',
+      content: reviewAtom.Content || '',
+      tags: reviewAtom.Tags || [],
+      source: `Note ${reviewAtom.NoteId || 'Unknown'}`,
+      difficulty: Math.round((reviewAtom.DifficultyScore || 0.5) * 5),
+      masteryLevel: Math.round((reviewAtom.EaseFactor || 2.5) * 20),
+      lastReviewed: reviewAtom.LastReviewDate || null,
+      nextReview: reviewAtom.NextReviewDate || null,
+      reviewCount: reviewAtom.ReviewCount || 0
+    };
+  };
+
+  // Start review session and load atoms
+  useEffect(() => {
+    const startSession = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const userId = getCurrentUserId();
+
+        // Check if we already have a session ID from URL parameters
+        const existingSessionId = searchParams.get('sessionId');
+
+        if (existingSessionId) {
+          console.log('Using existing session ID from URL:', existingSessionId);
+          setSessionId(existingSessionId);
+
+          // Load atoms for the existing session (fallback to due atoms)
+          // In a full implementation, we could call GET /reviews/sessions/{sessionId} to get session atoms
+          const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+
+          if (metadata && metadata.DueAtoms.length > 0) {
+            const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
+            setAtoms(convertedAtoms);
+          } else {
+            setAtoms([]);
+          }
         } else {
-          setError('Atom not found');
+          // Start a new review session
+          console.log('Starting new review session...');
+          const sessionData = await reviewService.startReviewSession(userId, 20);
+
+          setSessionId(sessionData.sessionId);
+          console.log('Review session started with ID:', sessionData.sessionId);
+
+          // If we have atoms from the session, use them
+          if (sessionData.atomsToReview && sessionData.atomsToReview.length > 0) {
+            // Convert session atoms to ExtractedAtom format
+            const convertedAtoms = sessionData.atomsToReview.map((atom: any, index: number) => ({
+              atomId: atom.AtomId || `atom-${index}`,
+              title: atom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
+              content: atom.Content || '',
+              tags: atom.Tags || [],
+              source: `Note ${atom.NoteId || 'Unknown'}`,
+              difficulty: Math.round((atom.DifficultyScore || 0.5) * 5),
+              masteryLevel: Math.round((atom.EaseFactor || 2.5) * 20),
+              lastReviewed: atom.LastReviewDate || null,
+              nextReview: atom.NextReviewDate || null,
+              reviewCount: atom.ReviewCount || 0
+            }));
+            setAtoms(convertedAtoms);
+          } else {
+            // Fallback: get due atoms if session didn't return any
+            console.log('No atoms from session, fetching due atoms...');
+            const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+
+            if (metadata && metadata.DueAtoms.length > 0) {
+              const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
+              setAtoms(convertedAtoms);
+            } else {
+              setAtoms([]);
+            }
+          }
         }
-      } else {
-        // Full session review
-        const scheduledAtoms = await reviewService.getScheduledAtoms();
-        if (scheduledAtoms.length === 0) {
-          setError('No atoms available for review');
-        } else {
-          // Sort by due date (overdue first)
-          const sortedAtoms = scheduledAtoms.sort((a, b) => {
-            const aOverdue = new Date(a.nextReviewDate!) < new Date();
-            const bOverdue = new Date(b.nextReviewDate!) < new Date();
-            if (aOverdue && !bOverdue) return -1;
-            if (!aOverdue && bOverdue) return 1;
-            return new Date(a.nextReviewDate!).getTime() - new Date(b.nextReviewDate!).getTime();
-          });
-          setAtoms(sortedAtoms);
-        }
+      } catch (err) {
+        console.error('Error starting review session:', err);
+        setError('Failed to start review session. Please try again.');
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError('Failed to load atoms for review. Please try again.');
-      console.error('Error loading atoms:', err);
-    } finally {
-      setLoading(false);
-    }
+    };
+
+    startSession();
   }, [searchParams]);
 
-  useEffect(() => {
-    loadAtoms();
-  }, [loadAtoms]);
+  const handleAtomComplete = async (result: AtomReviewResult) => {
+    const newResults = [...atomResults, result];
+    setAtomResults(newResults);
 
-  const handleSessionComplete = (results: ReviewResult[]) => {
-    setSessionResults(results);
-    setSessionComplete(true);
+    // Move to next atom or complete session
+    if (currentAtomIndex < atoms.length - 1) {
+      setCurrentAtomIndex(currentAtomIndex + 1);
+    } else {
+      // Session complete
+      setSessionComplete(true);
+
+      // Create session result
+      const sessionResult: ReviewSessionResult = {
+        sessionId: sessionId || `session-${Date.now()}`,
+        atomResults: newResults,
+        sessionDuration: 0, // Calculate based on start time
+        totalScore: newResults.reduce((sum, r) => sum + r.levelResults.reduce((s, l) => s + l.score, 0), 0) / newResults.length,
+        completionRate: newResults.length / atoms.length
+      };
+
+      console.log('Session completed:', sessionResult);
+
+      // Optionally call the backend to complete the session
+      if (sessionId) {
+        try {
+          await reviewService.completeReviewSession(sessionId, sessionResult);
+        } catch (error) {
+          console.error('Error completing session on backend:', error);
+          // Don't fail the UI if backend completion fails
+        }
+      }
+    }
+  };
+
+  const handleGiveUp = (atomId: string, level: number) => {
+    // Create a "gave up" result
+    const gaveUpResult: AtomReviewResult = {
+      atomId,
+      levelResults: [{
+        level: level as 1 | 2 | 3,
+        score: 0,
+        timeSpent: 0,
+        attempts: 1,
+        passed: false,
+        gaveUp: true
+      }],
+      finalStatus: 'needs-review',
+      nextReviewDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // Review tomorrow
+    };
+
+    handleAtomComplete(gaveUpResult);
   };
 
   const handleBackToReview = () => {
     router.push('/review');
   };
 
-  const handleStartNewSession = () => {
-    setSessionComplete(false);
-    setSessionResults([]);
-    loadAtoms();
-  };
-
-  const calculateSessionStats = () => {
-    const totalReviewed = sessionResults.length;
-    const correctAnswers = sessionResults.filter(r => r.wasCorrect).length;
-    const averageTime = totalReviewed > 0 
-      ? Math.round(sessionResults.reduce((sum, r) => sum + r.responseTime, 0) / totalReviewed)
-      : 0;
-    const accuracy = totalReviewed > 0 ? Math.round((correctAnswers / totalReviewed) * 100) : 0;
-    
-    return {
-      totalReviewed,
-      correctAnswers,
-      averageTime,
-      accuracy
-    };
-  };
-
+  // Loading state
   if (loading) {
     return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center">
-            <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
-            <p className="text-[var(--muted)]">Preparing your review session...</p>
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+          <div className="flex items-center justify-center min-h-[400px]">
+            <div className="text-center">
+              <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
+              <p className="text-[var(--muted)]">Loading review session...</p>
+            </div>
           </div>
-        </div>
-      </DashboardLayout>
+        </main>
+      </div>
     );
   }
 
+  // Error state
   if (error) {
     return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center max-w-md">
-            <div className="w-12 h-12 bg-[var(--error)]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Target className="w-6 h-6 text-[var(--error)]" />
-            </div>
-            <h3 className="text-lg font-medium text-[var(--foreground)] mb-2">
-              Unable to Start Review Session
-            </h3>
-            <p className="text-[var(--muted)] mb-6">{error}</p>
-            <div className="flex items-center justify-center space-x-3">
-              <Button variant="outline" onClick={handleBackToReview}>
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back to Review
-              </Button>
-              <Button onClick={loadAtoms}>
-                <RefreshCw className="w-4 h-4 mr-2" />
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+          <div className="flex items-center justify-center min-h-[400px]">
+            <div className="text-center">
+              <X className="w-12 h-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Error Loading Session</h3>
+              <p className="text-[var(--foreground-secondary)] mb-4">{error}</p>
+              <button
+                onClick={() => window.location.reload()}
+                className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors"
+              >
                 Try Again
-              </Button>
+              </button>
             </div>
           </div>
-        </div>
-      </DashboardLayout>
+        </main>
+      </div>
     );
   }
 
-  if (sessionComplete) {
-    const stats = calculateSessionStats();
-    
+  // No atoms state
+  if (atoms.length === 0) {
     return (
-      <DashboardLayout>
-        <div className="max-w-4xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-[var(--success)]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <CheckCircle className="w-8 h-8 text-[var(--success)]" />
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+          <div className="flex items-center justify-center min-h-[400px]">
+            <div className="text-center">
+              <Target className="w-12 h-12 text-[var(--foreground-secondary)] mx-auto mb-4" />
+              <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Atoms to Review</h3>
+              <p className="text-[var(--foreground-secondary)] mb-4">Great job! You're all caught up.</p>
+              <button
+                onClick={handleBackToReview}
+                className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 mx-auto"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Review</span>
+              </button>
             </div>
-            <h1 className="text-2xl font-bold text-[var(--foreground)] mb-2">
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Session complete state
+  if (sessionComplete) {
+    const averageScore = atomResults.length > 0
+      ? Math.round((atomResults.reduce((sum, result) =>
+          sum + result.levelResults.reduce((s, l) => s + l.score, 0) / result.levelResults.length, 0
+        ) / atomResults.length) * 100)
+      : 0;
+
+    return (
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+          <div className="max-w-2xl mx-auto text-center py-12">
+            <Award className="w-16 h-16 text-emerald-500 mx-auto mb-6" />
+            <h1 className="text-3xl font-bold text-[var(--foreground)] mb-4">
               Session Complete!
             </h1>
-            <p className="text-[var(--muted)]">
-              Great job! You&apos;ve completed your review session.
+            <p className="text-[var(--foreground-secondary)] mb-8">
+              You've completed {atomResults.length} atoms with an average score of {averageScore}%
             </p>
-          </div>
 
-          {/* Session Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-[var(--primary)] mb-1">
-                  {stats.totalReviewed}
-                </div>
-                <div className="text-sm text-[var(--muted)]">Atoms Reviewed</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-[var(--success)] mb-1">
-                  {stats.accuracy}%
-                </div>
-                <div className="text-sm text-[var(--muted)]">Accuracy</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-[var(--foreground)] mb-1">
-                  {stats.averageTime}s
-                </div>
-                <div className="text-sm text-[var(--muted)]">Avg Time</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-[var(--warning)] mb-1">
-                  {stats.correctAnswers}
-                </div>
-                <div className="text-sm text-[var(--muted)]">Correct</div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Performance Feedback */}
-          <Card className="mb-8">
-            <CardContent className="p-6">
-              <div className="flex items-center space-x-2 mb-4">
-                <TrendingUp className="w-5 h-5 text-[var(--primary)]" />
-                <h3 className="text-lg font-medium text-[var(--foreground)]">
-                  Performance Summary
-                </h3>
+            <div className="grid grid-cols-3 gap-4 mb-8">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+                <div className="text-2xl font-bold text-emerald-500">{atomResults.length}</div>
+                <div className="text-sm text-[var(--foreground-secondary)]">Atoms Completed</div>
               </div>
-              
-              <div className="space-y-3">
-                {stats.accuracy >= 80 && (
-                  <div className="flex items-center space-x-2 text-[var(--success)]">
-                    <Award className="w-4 h-4" />
-                    <span className="text-sm">Excellent recall! Your memory is strong for these concepts.</span>
-                  </div>
-                )}
-                
-                {stats.accuracy >= 60 && stats.accuracy < 80 && (
-                  <div className="flex items-center space-x-2 text-[var(--warning)]">
-                    <Target className="w-4 h-4" />
-                    <span className="text-sm">Good progress! Some concepts may need more review.</span>
-                  </div>
-                )}
-                
-                {stats.accuracy < 60 && (
-                  <div className="flex items-center space-x-2 text-[var(--error)]">
-                    <RefreshCw className="w-4 h-4" />
-                    <span className="text-sm">These concepts need more practice. Don&apos;t worry, that&apos;s how learning works!</span>
-                  </div>
-                )}
-
-                {stats.averageTime <= 10 && (
-                  <div className="flex items-center space-x-2 text-[var(--success)]">
-                    <Clock className="w-4 h-4" />
-                    <span className="text-sm">Fast recall times indicate strong memory consolidation.</span>
-                  </div>
-                )}
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+                <div className="text-2xl font-bold text-blue-500">{averageScore}%</div>
+                <div className="text-sm text-[var(--foreground-secondary)]">Average Score</div>
               </div>
-            </CardContent>
-          </Card>
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+                <div className="text-2xl font-bold text-purple-500">
+                  {atomResults.filter(r => r.finalStatus === 'mastered').length}
+                </div>
+                <div className="text-sm text-[var(--foreground-secondary)]">Mastered</div>
+              </div>
+            </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-center space-x-4">
-            <Button variant="outline" onClick={handleBackToReview}>
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Review
-            </Button>
-            <Button onClick={handleStartNewSession}>
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Start New Session
-            </Button>
+            <button
+              onClick={handleBackToReview}
+              className="bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium py-3 px-8 rounded-lg transition-all duration-200 flex items-center space-x-2 mx-auto shadow-lg hover:shadow-xl"
+            >
+              <CheckCircle className="w-5 h-5" />
+              <span>Back to Review Dashboard</span>
+            </button>
           </div>
-        </div>
-      </DashboardLayout>
+        </main>
+      </div>
     );
   }
 
-  return (
-    <DashboardLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <Button variant="ghost" onClick={handleBackToReview}>
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold text-[var(--foreground)]">
-                Review Session
-              </h1>
-              <p className="text-[var(--muted)]">
-                {atoms.length === 1 ? 'Single atom review' : `${atoms.length} atoms to review`}
-              </p>
-            </div>
-          </div>
-        </div>
+  // Main review flow
+  const currentAtom = atoms[currentAtomIndex];
 
-        {/* Review Session */}
-        <ReviewSession 
-          atoms={atoms}
-          onSessionComplete={handleSessionComplete}
+  return (
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <main className="bg-[var(--background-secondary)] min-h-screen">
+        <AtomReviewFlow
+          atom={currentAtom}
+          onAtomComplete={handleAtomComplete}
+          onGiveUp={handleGiveUp}
+          onBackToReview={handleBackToReview}
+          atomIndex={currentAtomIndex}
+          totalAtoms={atoms.length}
+          sessionId={sessionId}
         />
-      </div>
-    </DashboardLayout>
+      </main>
+    </div>
   );
 }
 
 export default function ReviewSessionPage() {
   return (
     <Suspense fallback={
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center">
-            <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
-            <p className="text-[var(--muted)]">Loading review session...</p>
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+          <div className="flex items-center justify-center min-h-[400px]">
+            <div className="text-center">
+              <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
+              <p className="text-[var(--muted)]">Loading review session...</p>
+            </div>
           </div>
-        </div>
-      </DashboardLayout>
+        </main>
+      </div>
     }>
       <ReviewSessionContent />
     </Suspense>
