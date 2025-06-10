@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { API_URL } from '@/API/URIB';
 import Link from 'next/link';
@@ -8,6 +8,7 @@ import { FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
 import TagBadge from '@/components/notes/TagBadge';
 import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal';
+import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
 import DashboardLayout from '@/components/DashboardLayout';
 import { decodeJWT } from '@/utils/auth';
@@ -40,64 +41,65 @@ export default function NotesListPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
   const [selectedNoteIdToDelete, setSelectedNoteIdToDelete] = useState<string | null>(null);
+  const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
+
+  const fetchNotes = useCallback(async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.warn('No token found');
+        return;
+      }
+  
+      const decoded = decodeJWT(token);
+      const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
+  
+      if (!userId) {
+        console.warn('No userId found in token');
+        return;
+      }
+  
+      const res = await axios.get(`${API_URL}/notes`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'x-user-id': userId
+        }
+      });
+  
+      const notes = res.data?.Data?.Notes;
+  
+      if (!Array.isArray(notes)) {
+        console.error('Unexpected response format:', res.data);
+        return;
+      }
+  
+      const mapped = notes.map((note: ApiNote) => ({
+        id: note.NoteId,
+        title: note.Title,
+        preview: note.Content,
+        isArchived: note.IsArchived,
+        createdAt: note.CreatedAt,
+        tags: note.Tags
+      }));
+  
+      const sorted = mapped.sort((a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+  
+      setNotes(sorted);
+      setFilteredNotes(sorted);
+      extractTags(sorted);
+    } catch (error) {
+      console.error('Failed to fetch notes', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchNotes = async () => {
-      setLoading(true);
-      try {
-        const token = localStorage.getItem('token');
-        if (!token) {
-          console.warn('No token found');
-          return;
-        }
-
-        const decoded = decodeJWT(token);
-        const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
-
-        if (!userId) {
-          console.warn('No userId found in token');
-          return;
-        }
-
-        const res = await axios.get(`${API_URL}/notes`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'x-user-id': userId
-          }
-        });
-
-        const notes = res.data?.Data?.Notes;
-
-        if (!Array.isArray(notes)) {
-          console.error('Unexpected response format:', res.data);
-          return;
-        }
-
-        const mapped = notes.map((note: ApiNote) => ({
-          id: note.NoteId,
-          title: note.Title,
-          preview: note.Content,
-          isArchived: note.IsArchived,
-          createdAt: note.CreatedAt,
-          tags: note.Tags
-        }));
-
-        const sorted = mapped.sort((a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-
-        setNotes(sorted);
-        setFilteredNotes(sorted);
-        extractTags(sorted);
-      } catch (error) {
-        console.error('Failed to fetch notes', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchNotes();
-  }, []);
+  }, [fetchNotes]);
 
   const extractTags = (notes: Note[]) => {
     const tagSet = new Set<string>();
@@ -107,13 +109,13 @@ export default function NotesListPage() {
     setTags(Array.from(tagSet));
   };
 
-  const handleArchiveToggle = async (noteId: string, archive: boolean) => {
-    try {
-      await axios.put(`${API_URL}/notes/${noteId}/${archive ? 'archive' : 'restore'}`);
-      location.reload();
-    } catch (error) {
-      console.error('Error updating archive status', error);
-    }
+  const handleArchiveToggle = (noteId: string) => {
+    setSelectedNoteIdToArchive(noteId);
+  };
+
+  const handleArchiveConfirm = () => {
+    setSelectedNoteIdToArchive(null);
+    fetchNotes();
   };
 
   const confirmDeleteNote = (noteId: string) => {
@@ -238,6 +240,14 @@ export default function NotesListPage() {
           <DeleteConfirmationModal
             onCancel={() => setSelectedNoteIdToDelete(null)}
             onConfirm={handleDelete}
+          />
+        )}
+
+        {selectedNoteIdToArchive && (
+          <ArchiveNoteModal
+            noteId={selectedNoteIdToArchive}
+            onCancel={() => setSelectedNoteIdToArchive(null)}
+            onConfirm={handleArchiveConfirm}
           />
         )}
       </div>
