@@ -54,17 +54,17 @@ public class Function
 
         return path switch
         {
-            "/auth/register" => method == "POST" ? await new HandleRegister(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/login" => method == "POST" ? await new HandleLogin(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/google-login" => method == "POST" ? await new HandleGoogleLogin(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/refresh" => method == "POST" ? await new HandleRefresh(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/verify" => method == "POST" ? await new HandleVerify(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/resend-code" => method == "POST" ? await new HandleResendCode(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/password-reset" => method == "POST" ? await new HandlePasswordReset(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/password-reset-confirm" => method == "POST" ? await new HandlePasswordResetConfirm(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/password-change" => method == "PUT" ? await new HandleChangePassword(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/logout" => method == "POST" ? await new HandleLogout(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
-            "/auth/check-email" when method == "POST" => await new HandleCheckEmail(_dbContext).HandleAsync(request, corsHeaders),
+            "/auth/register" => method == "POST" ? await new RegisterHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/login" => method == "POST" ? await new LoginHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/google-login" => method == "POST" ? await new GoogleLoginHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/refresh" => method == "POST" ? await new RefreshHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/verify" => method == "POST" ? await new VerifyHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/resend-code" => method == "POST" ? await new ResendCodeHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/password-reset" => method == "POST" ? await new PasswordResetHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/password-reset-confirm" => method == "POST" ? await new PasswordResetConfirmHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/password-change" => method == "PUT" ? await new ChangePasswordHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/logout" => method == "POST" ? await new LogoutHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/check-email" when method == "POST" => await new CheckEmailHandler(_dbContext).HandleAsync(request, corsHeaders),
             _ => NotFound(corsHeaders)
         };
     }

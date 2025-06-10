@@ -8,28 +8,28 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandlePasswordReset
+    public class ResendCodeHandler
     {
         private readonly DynamoDBContext _dbContext;
 
-        public HandlePasswordReset(DynamoDBContext dbContext)
+        public ResendCodeHandler(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
         }
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
         {
-            ResetPasswordRequest? body;
+            VerifyRequest? body;
             try
             {
-                body = JsonSerializer.Deserialize<ResetPasswordRequest>(request.Body);
+                body = JsonSerializer.Deserialize<VerifyRequest>(request.Body);
             }
             catch
             {
                 return BuildResponse(400, corsHeaders, "Invalid request format");
             }
 
-            if (string.IsNullOrWhiteSpace(body?.Email))
+            if (string.IsNullOrEmpty(body?.Email))
             {
                 return BuildResponse(400, corsHeaders, "Email is required.");
             }
@@ -45,29 +45,21 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(404, corsHeaders, "User not found.");
             }
 
-            var newPassword = GenerateRandomPassword();
-            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-            user.ResetCode = null;
-            user.ResetCodeExpiry = null;
+            var newCode = new Random().Next(100000, 999999).ToString();
+            user.VerificationCode = newCode;
+            user.VerificationExpiry = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds();
 
             await _dbContext.SaveAsync(user);
 
-            await EmailHelper.SendResetPasswordEmailAsync(user.Email, newPassword);
+            var resendLink = $"https://your-frontend.com/verify?email={user.Email}&code={newCode}";
+            await EmailHelper.SendVerificationEmailAsync(user.Email, newCode);
 
             return new
             {
                 statusCode = 200,
                 headers = corsHeaders,
-                body = JsonSerializer.Serialize(new { message = "New password sent to email." })
+                body = JsonSerializer.Serialize(new { message = "Verification code resent successfully." })
             };
-        }
-
-        private static string GenerateRandomPassword(int length = 10)
-        {
-            const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-            var random = new Random();
-            return new string(Enumerable.Repeat(chars, length)
-                .Select(s => s[random.Next(s.Length)]).ToArray());
         }
 
         private static object BuildResponse(int statusCode, Dictionary<string, string> headers, string message)

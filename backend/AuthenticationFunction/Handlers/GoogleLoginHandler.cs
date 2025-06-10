@@ -1,25 +1,19 @@
-﻿// Step 1: Create Handlers Folder
-// ------------------------------
-// Create a new folder named Handlers inside the AuthenticationFunction project.
-
-// Step 2: LoginHandler.cs
-// -----------------------
-using Amazon.DynamoDBv2.DataModel;
+﻿using Amazon.DynamoDBv2.DataModel;
 using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.Lambda.APIGatewayEvents;
 using Common.Helpers;
 using Common.Models;
-using Common.Requests;
+using Google.Apis.Auth;
 using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleLogin
+    public class GoogleLoginHandler
     {
         private readonly DynamoDBContext _dbContext;
         private readonly string _jwtSecret;
 
-        public HandleLogin(DynamoDBContext dbContext, string jwtSecret)
+        public GoogleLoginHandler(DynamoDBContext dbContext, string jwtSecret)
         {
             _dbContext = dbContext;
             _jwtSecret = jwtSecret;
@@ -27,34 +21,45 @@ namespace AuthenticationFunction.Handlers
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
         {
-            AuthRequests? loginRequest;
+            var json = JsonDocument.Parse(request.Body);
+            if (!json.RootElement.TryGetProperty("credential", out var credentialElement))
+            {
+                return BuildResponse(400, corsHeaders, "Missing credential");
+            }
+
+            var credential = credentialElement.GetString();
+
+            GoogleJsonWebSignature.Payload payload;
             try
             {
-                loginRequest = JsonSerializer.Deserialize<AuthRequests>(request.Body);
+                payload = await GoogleJsonWebSignature.ValidateAsync(credential);
             }
             catch
             {
-                return BuildResponse(400, corsHeaders, "Invalid request format");
-            }
-
-            if (loginRequest == null || string.IsNullOrEmpty(loginRequest.Email) || string.IsNullOrEmpty(loginRequest.Password))
-            {
-                return BuildResponse(400, corsHeaders, "Email and password are required");
+                return BuildResponse(401, corsHeaders, "Invalid Google token");
             }
 
             var users = await _dbContext.ScanAsync<User>(new[]
             {
-                new ScanCondition(nameof(User.Email), ScanOperator.Equal, loginRequest.Email)
+                new ScanCondition(nameof(User.Email), ScanOperator.Equal, payload.Email)
             }).GetRemainingAsync();
 
             var user = users.FirstOrDefault();
-            if (user == null || string.IsNullOrEmpty(user.PasswordHash) || !PasswordHelper.VerifyPassword(loginRequest.Password, user.PasswordHash))
+            if (user == null)
             {
-                return BuildResponse(401, corsHeaders, "Invalid credentials");
+                user = new User
+                {
+                    UserId = Guid.NewGuid().ToString(),
+                    Email = payload.Email,
+                    FirstName = payload.GivenName ?? "",
+                    LastName = payload.FamilyName ?? "",
+                    Role = "Basic",
+                    CreatedAt = DateTime.UtcNow.AddHours(7),
+                    IsVerified = true
+                };
             }
-            Console.WriteLine($"User Data: FirstName = {user.FirstName}, LastName = {user.LastName}, Role = {user.Role}");
-
-            var token = JwtHelper.GenerateToken(user.UserId, user.Email, user.FirstName, user.LastName, user.Role, _jwtSecret);
+            Console.WriteLine($"UserId: {user.UserId}, Email: {user.Email}, Role: {user.Role}, FirstName: {user.FirstName}, LastName: {user.LastName}");
+            var token = JwtHelper.GenerateToken(user.UserId, user.Email, user.FirstName, user.LastName, user.Role,  _jwtSecret);
             var refreshToken = JwtHelper.GenerateRefreshToken();
             user.RefreshToken = refreshToken;
             user.RefreshTokenExpiry = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
@@ -69,7 +74,7 @@ namespace AuthenticationFunction.Handlers
                     token,
                     refreshToken,
                     role = user.Role,
-                    message = "Login successful"
+                    message = "Google login successful"
                 })
             };
         }

@@ -8,11 +8,11 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleRegister
+    public class RegisterHandler
     {
         private readonly DynamoDBContext _dbContext;
 
-        public HandleRegister(DynamoDBContext dbContext)
+        public RegisterHandler(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
         }

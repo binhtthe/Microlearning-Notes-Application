@@ -7,12 +7,12 @@ using Common.Requests;
 using System.Text.Json;
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleChangePassword
+    public class ChangePasswordHandler
     {
         private readonly DynamoDBContext _dbContext;
         private readonly string _jwtSecret;
 
-        public HandleChangePassword(DynamoDBContext dbContext, string jwtSecret)
+        public ChangePasswordHandler(DynamoDBContext dbContext, string jwtSecret)
         {
             _dbContext = dbContext;
             _jwtSecret = jwtSecret;

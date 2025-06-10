@@ -7,12 +7,12 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleLogout
+    public class LogoutHandler
     {
         private readonly DynamoDBContext _dbContext;
         private readonly string _jwtSecret;
 
-        public HandleLogout(DynamoDBContext dbContext, string jwtSecret)
+        public LogoutHandler(DynamoDBContext dbContext, string jwtSecret)
         {
             _dbContext = dbContext;
             _jwtSecret = jwtSecret;

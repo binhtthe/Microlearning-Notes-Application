@@ -7,11 +7,11 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleVerify
+    public class VerifyHandler
     {
         private readonly DynamoDBContext _dbContext;
 
-        public HandleVerify(DynamoDBContext dbContext)
+        public VerifyHandler(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
         }

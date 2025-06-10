@@ -8,11 +8,11 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandlePasswordResetConfirm
+    public class PasswordResetConfirmHandler
     {
         private readonly DynamoDBContext _dbContext;
 
-        public HandlePasswordResetConfirm(DynamoDBContext dbContext)
+        public PasswordResetConfirmHandler(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
         }

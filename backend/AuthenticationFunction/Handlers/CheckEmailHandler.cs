@@ -7,11 +7,11 @@ using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
-    public class HandleCheckEmail
+    public class CheckEmailHandler
     {
         private readonly DynamoDBContext _dbContext;
 
-        public HandleCheckEmail(DynamoDBContext dbContext)
+        public CheckEmailHandler(DynamoDBContext dbContext)
         {
             _dbContext = dbContext;
         }
