@@ -59,7 +59,6 @@ namespace Common.Requests
     {
         [Required]
         public string NoteId { get; set; }
-        
         public bool Archive { get; set; } = true;
     }
 } 

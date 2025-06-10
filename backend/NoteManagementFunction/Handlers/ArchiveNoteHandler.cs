@@ -26,7 +26,20 @@ namespace NoteManagementFunction.Handlers
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
 
-            // Parse request body
+            // Extract noteId from path parameters
+            if (!request.PathParameters.TryGetValue("noteId", out string noteId) || string.IsNullOrEmpty(noteId))
+            {
+                _logger.LogError("Missing noteId in path parameters");
+                return BadRequest("Missing noteId in path");
+            }
+
+            if (!Guid.TryParse(noteId, out _))
+            {
+                _logger.LogError("Invalid noteId format");
+                return BadRequest("Invalid noteId format");
+            }
+
+            // Parse request body for the 'archive' flag only
             ArchiveNoteRequest requestBody;
             try
             {
@@ -38,19 +51,11 @@ namespace NoteManagementFunction.Handlers
                 return BadRequest("Invalid JSON body");
             }
 
-            if (requestBody == null || string.IsNullOrWhiteSpace(requestBody.NoteId))
+            if (requestBody == null)
             {
-                _logger.LogError("Missing noteId in request body");
-                return BadRequest("Missing noteId in request body");
+                _logger.LogError("Request body is null");
+                return BadRequest("Request body is null");
             }
-
-            if (!Guid.TryParse(requestBody.NoteId, out _))
-            {
-                _logger.LogError("Invalid noteId format");
-                return BadRequest("Invalid noteId format");
-            }
-
-            var noteId = requestBody.NoteId;
 
             var archived = await _noteService.ArchiveNoteAsync(noteId, userId, requestBody.Archive);
 

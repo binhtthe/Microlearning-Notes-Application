@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Common.Models;
 using Common.Repositories;
+using Common.Requests;
+using Common.Responses;
 using ReviewSystemFunction.Services;
 using Amazon.Lambda.Core;
 using static Common.Requests.AtomRequests;
@@ -179,7 +181,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
-                Title = atom.Title, // Added Title mapping
+                Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -191,7 +193,8 @@ namespace AtomManagementFunction.Services
                 LastReviewDate = atom.LastReviewDate,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -203,18 +206,12 @@ namespace AtomManagementFunction.Services
 
         public async Task<AtomResponse> GetAtomByIdAsync(string atomId)
         {
-            // Log the atom ID being queried for debugging
-            Console.WriteLine($"AtomService: Querying for atom ID: '{atomId}'");
-
             var atom = await _atomRepository.GetByIdAsync(atomId);
 
             if (atom == null)
             {
-                Console.WriteLine($"AtomService: No atom found for ID: '{atomId}'");
                 return null;
             }
-
-            Console.WriteLine($"AtomService: Found atom with ID: '{atom.AtomId}' for query: '{atomId}'");
 
             return new AtomResponse
             {
@@ -232,7 +229,8 @@ namespace AtomManagementFunction.Services
                 LastReviewDate = atom.LastReviewDate,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
             };
         }
 
@@ -245,7 +243,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
-                Title = atom.Title, // Added Title mapping
+                Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -257,7 +255,8 @@ namespace AtomManagementFunction.Services
                 LastReviewDate = atom.LastReviewDate,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -276,6 +275,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
@@ -287,7 +287,8 @@ namespace AtomManagementFunction.Services
                 LastReviewDate = atom.LastReviewDate,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -299,6 +300,9 @@ namespace AtomManagementFunction.Services
 
         public async Task<CreateAtomResponse> CreateAtomAsync(CreateAtomRequest request)
         {
+            // Log the incoming request
+            Console.WriteLine($"AtomService.CreateAtomAsync: Received request - UserId: {request.UserId}, NoteId: {request.NoteId}");
+
             // Generate atom ID first so we can use it in the calculation
             var atomId = Guid.NewGuid().ToString();
 
@@ -310,7 +314,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atomId,
                 UserId = request.UserId,
                 NoteId = request.NoteId,
-                Title = request.Title ?? string.Empty, // Added Title mapping
+                Title = request.Title ?? string.Empty,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
                 ImportanceScore = request.ImportanceScore ?? 0.5m,
@@ -318,20 +322,24 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = initialReviewDate.ToString("o"), // Calculated using SuperMemo algorithm
+                NextReviewDate = initialReviewDate.ToString("o"),
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
                 CreatedAt = DateTime.UtcNow,
-                UpdatedAt = null // Should be null for newly created atoms
+                UpdatedAt = null
             };
 
+            Console.WriteLine($"AtomService.CreateAtomAsync: Created atom object - AtomId: {atom.AtomId}, NoteId: {atom.NoteId}");
+
             var createdAtom = await _atomRepository.CreateAsync(atom);
+
+            Console.WriteLine($"AtomService.CreateAtomAsync: Atom created in repository - AtomId: {createdAtom.AtomId}, NoteId: {createdAtom.NoteId}");
 
             var atomResponse = new AtomResponse
             {
                 AtomId = createdAtom.AtomId,
                 UserId = createdAtom.UserId,
                 NoteId = createdAtom.NoteId,
-                Title = createdAtom.Title, // Added Title mapping
+                Title = createdAtom.Title,
                 Content = createdAtom.Content,
                 Type = createdAtom.Type,
                 ImportanceScore = createdAtom.ImportanceScore,
@@ -419,7 +427,7 @@ namespace AtomManagementFunction.Services
                 AtomId = updatedAtom.AtomId,
                 UserId = updatedAtom.UserId,
                 NoteId = updatedAtom.NoteId,
-                Title = updatedAtom.Title, // Added Title mapping
+                Title = updatedAtom.Title,
                 Content = updatedAtom.Content,
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,
@@ -462,6 +470,68 @@ namespace AtomManagementFunction.Services
             {
                 Success = deleteResult,
                 Message = deleteResult ? "Atom deleted successfully" : "Failed to delete atom"
+            };
+        }
+
+        public async Task<BatchArchiveAtomsResponse> BatchArchiveAtomsAsync(List<string> atomIds, bool archive)
+        {
+            var results = new List<AtomResponse>();
+            var errors = new List<string>();
+            //Log Test
+            Console.WriteLine($"[DEBUG] BatchArchiveAtomsAsync called with atomIds: {string.Join(", ", atomIds)}");
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    //Log Test
+                    Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: {atomId}");
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        //Log Test
+                        Console.WriteLine($"[ERROR] Atom not found for ID: {atomId}");
+                        errors.Add($"Atom not found: {atomId}");
+                        continue;
+                    }
+
+                    atom.IsArchived = archive;
+                    atom.UpdatedAt = DateTime.UtcNow;
+
+                    var updatedAtom = await _atomRepository.UpdateAsync(atom);
+                    results.Add(new AtomResponse
+                    {
+                        AtomId = updatedAtom.AtomId,
+                        UserId = updatedAtom.UserId,
+                        NoteId = updatedAtom.NoteId,
+                        Title = updatedAtom.Title,
+                        Content = updatedAtom.Content,
+                        Type = updatedAtom.Type,
+                        ImportanceScore = updatedAtom.ImportanceScore,
+                        DifficultyScore = updatedAtom.DifficultyScore,
+                        CurrentInterval = updatedAtom.CurrentInterval,
+                        EaseFactor = updatedAtom.EaseFactor,
+                        ReviewCount = updatedAtom.ReviewCount,
+                        NextReviewDate = updatedAtom.NextReviewDate,
+                        LastReviewDate = updatedAtom.LastReviewDate,
+                        Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                        CreatedAt = updatedAtom.CreatedAt,
+                        UpdatedAt = updatedAtom.UpdatedAt,
+                        IsArchived = updatedAtom.IsArchived
+                    });
+                    //Log Test
+                    Console.WriteLine($"[SUCCESS] Archived Atom ID: {atomId}");
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"Error processing atom {atomId}: {ex.Message}");
+                }
+            }
+
+            return new BatchArchiveAtomsResponse
+            {
+                UpdatedAtoms = results,
+                Errors = errors,
+                Success = errors.Count == 0
             };
         }
     }

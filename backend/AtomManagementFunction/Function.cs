@@ -18,11 +18,13 @@ public class Function
     private readonly GetAllAtomsHandler _getAllAtomsHandler;
     private readonly GetAtomsByUserHandler _getAtomsByUserHandler;
     private readonly GetAtomByIdHandler _getAtomByIdHandler;
+    private readonly GetAtomsByNoteHandler _getAtomsByNoteHandler;
     private readonly CreateAtomHandler _createAtomHandler;
     private readonly UpdateAtomHandler _updateAtomHandler;
     private readonly DeleteAtomHandler _deleteAtomHandler;
     private readonly ExtractAtomsHandler _extractAtomsHandler;
     private readonly SaveExtractedAtomsHandler _saveExtractedAtomsHandler;
+    private readonly BatchArchiveAtomsHandler _batchArchiveAtomsHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -46,11 +48,13 @@ public class Function
         _getAllAtomsHandler = new GetAllAtomsHandler(_atomService);
         _getAtomsByUserHandler = new GetAtomsByUserHandler(_atomService);
         _getAtomByIdHandler = new GetAtomByIdHandler(_atomService);
+        _getAtomsByNoteHandler = new GetAtomsByNoteHandler(_atomService);
         _createAtomHandler = new CreateAtomHandler(_atomService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
         _deleteAtomHandler = new DeleteAtomHandler(_atomService);
         _extractAtomsHandler = new ExtractAtomsHandler(knowledgeExtractionService);
         _saveExtractedAtomsHandler = new SaveExtractedAtomsHandler(_atomService);
+        _batchArchiveAtomsHandler = new BatchArchiveAtomsHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -80,8 +84,14 @@ public class Function
             // Route based on HTTP method and path
             if (method == "GET" && path == "/atoms")
             {
+                // Check if this is a request for atoms by note (with noteId query parameter)
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("noteId"))
+                {
+                    context.Logger.LogInformation($"Routing to GetAtomsByNoteHandler with query parameter");
+                    response = await _getAtomsByNoteHandler.HandleAsync(request, context);
+                }
                 // Check if this is a request for atoms by user (with userId query parameter)
-                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                else if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                 {
                     context.Logger.LogInformation($"Routing to GetAtomsByUserHandler with query parameter");
                     response = await _getAtomsByUserHandler.HandleAsync(request, context);
@@ -109,6 +119,10 @@ public class Function
             else if (method == "POST" && path == "/atoms/save-extracted")
             {
                 response = await _saveExtractedAtomsHandler.HandleAsync(request, context);
+            }
+            else if (method == "PUT" && path == "/atoms/batch-archive")
+            {
+                response = await _batchArchiveAtomsHandler.HandleAsync(request, context);
             }
             else if (method == "PUT" && path.StartsWith("/atoms/"))
             {

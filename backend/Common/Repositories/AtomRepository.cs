@@ -33,7 +33,7 @@ public class AtomRepository : IAtomRepository
     public async Task<Atom> GetByIdAsync(string atomId)
     {
         // Log the DynamoDB query for debugging
-        Console.WriteLine($"AtomRepository: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
+        //Console.WriteLine($"AtomRepository: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
 
         var request = new GetItemRequest
         {
@@ -46,7 +46,7 @@ public class AtomRepository : IAtomRepository
 
         var response = await _dynamoDb.GetItemAsync(request);
 
-        Console.WriteLine($"AtomRepository: DynamoDB response - IsItemSet: {response.IsItemSet}");
+        //Console.WriteLine($"AtomRepository: DynamoDB response - IsItemSet: {response.IsItemSet}");
 
         if (!response.IsItemSet)
         {
@@ -161,7 +161,7 @@ public class AtomRepository : IAtomRepository
             AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
             UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
             NoteId = item.GetValueOrDefault("NoteId")?.S,
-            Title = item.GetValueOrDefault("Title")?.S ?? string.Empty, // Added Title mapping
+            Title = item.GetValueOrDefault("Title")?.S ?? string.Empty,
             Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
             Type = item.GetValueOrDefault("Type")?.S ?? "concept",
             ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
@@ -173,7 +173,8 @@ public class AtomRepository : IAtomRepository
             LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S,
             Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
-            UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt"))
+            UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
+            IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false
         };
     }
 
@@ -183,38 +184,43 @@ public class AtomRepository : IAtomRepository
         {
             ["AtomId"] = new AttributeValue { S = atom.AtomId },
             ["UserId"] = new AttributeValue { S = atom.UserId ?? string.Empty },
-            ["Title"] = new AttributeValue { S = atom.Title ?? string.Empty }, // Added Title mapping
+            ["NoteId"] = new AttributeValue { S = atom.NoteId ?? string.Empty },
+            ["Title"] = new AttributeValue { S = atom.Title ?? string.Empty },
             ["Content"] = new AttributeValue { S = atom.Content ?? string.Empty },
             ["Type"] = new AttributeValue { S = atom.Type ?? "concept" },
             ["CurrentInterval"] = new AttributeValue { N = atom.CurrentInterval.ToString() },
             ["EaseFactor"] = new AttributeValue { N = atom.EaseFactor.ToString() },
             ["ReviewCount"] = new AttributeValue { N = atom.ReviewCount.ToString() },
-            ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") }
+            ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") },
+            ["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.HasValue ? atom.UpdatedAt.Value.ToString("o") : string.Empty },
+            ["IsArchived"] = new AttributeValue { BOOL = atom.IsArchived }
         };
 
-        // Add NoteId if it's not null or empty
-        if (!string.IsNullOrEmpty(atom.NoteId))
+        // Add optional fields if they have values
+        if (atom.ImportanceScore.HasValue)
         {
-            item["NoteId"] = new AttributeValue { S = atom.NoteId };
+            item["ImportanceScore"] = new AttributeValue { N = atom.ImportanceScore.Value.ToString() };
         }
 
-        if (atom.ImportanceScore.HasValue)
-            item["ImportanceScore"] = new AttributeValue { N = atom.ImportanceScore.Value.ToString() };
-
         if (atom.DifficultyScore.HasValue)
+        {
             item["DifficultyScore"] = new AttributeValue { N = atom.DifficultyScore.Value.ToString() };
+        }
 
         if (!string.IsNullOrEmpty(atom.NextReviewDate))
+        {
             item["NextReviewDate"] = new AttributeValue { S = atom.NextReviewDate };
+        }
 
         if (!string.IsNullOrEmpty(atom.LastReviewDate))
+        {
             item["LastReviewDate"] = new AttributeValue { S = atom.LastReviewDate };
+        }
 
-        if (atom.Tags?.Any() == true)
+        if (atom.Tags != null && atom.Tags.Any())
+        {
             item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
-
-        if (atom.UpdatedAt.HasValue)
-            item["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.Value.ToString("o") };
+        }
 
         return item;
     }

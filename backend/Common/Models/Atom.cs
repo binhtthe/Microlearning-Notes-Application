@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Common.Models;
 
@@ -21,5 +22,7 @@ public class Atom
     public HashSet<string> Tags { get; set; } = new HashSet<string>();
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    [JsonPropertyName("isArchived")]
+    public bool IsArchived { get; set; }
     //test
 }
