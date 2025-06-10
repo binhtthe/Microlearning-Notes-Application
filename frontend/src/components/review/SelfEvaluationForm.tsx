@@ -116,10 +116,10 @@ export default function SelfEvaluationForm({
           <CheckCircle className="w-8 h-8 text-green-500 flex-shrink-0 mt-1" />
           <div className="flex-1">
             <h2 className="text-lg font-semibold text-green-800 mb-2">
-              Congratulations! You've completed all three levels
+              Congratulations! You&apos;ve completed all three levels
             </h2>
             <p className="text-green-700 mb-4">
-              You've successfully worked through Recognition, Expression, and Application for "{atom.title}"
+              You&apos;ve successfully worked through Recognition, Expression, and Application for &ldquo;{atom.title}&rdquo;
             </p>
             
             {/* Performance Summary */}
@@ -183,7 +183,7 @@ export default function SelfEvaluationForm({
             <Star className="w-6 h-6 text-purple-500 flex-shrink-0 mt-1" />
             <div className="flex-1">
               <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
-                How well do you feel you've mastered this concept?
+                How well do you feel you&apos;ve mastered this concept?
               </h3>
               <p className="text-[var(--foreground-secondary)] mb-4">
                 Your honest assessment of your mastery level
@@ -208,7 +208,7 @@ export default function SelfEvaluationForm({
                 Would you like to review this concept sooner?
               </h3>
               <p className="text-[var(--foreground-secondary)] mb-4">
-                Even if you scored well, you can choose to review this concept earlier if you don't feel completely confident
+                Even if you scored well, you can choose to review this concept earlier if you don&apos;t feel completely confident
               </p>
               
               <div className="space-y-3">
@@ -221,7 +221,7 @@ export default function SelfEvaluationForm({
                     className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"
                   />
                   <span className="text-[var(--foreground)]">
-                    I'm confident - schedule normal review
+                    I&apos;m confident - schedule normal review
                   </span>
                 </label>
                 
@@ -234,7 +234,7 @@ export default function SelfEvaluationForm({
                     className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"
                   />
                   <span className="text-[var(--foreground)]">
-                    I'd like to review this sooner to reinforce my understanding
+                    I&apos;d like to review this sooner to reinforce my understanding
                   </span>
                 </label>
               </div>

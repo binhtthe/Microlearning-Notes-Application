@@ -1,4 +1,5 @@
 import { ExtractedAtom } from '../types/atom';
+import { LevelResult } from '../types/reviewSession';
 import { API_URL } from '@/API/URIB';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
 
@@ -200,7 +201,7 @@ export const reviewService = {
   /**
    * Start a new review session
    */
-  async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: any[]; estimatedTimeMinutes: number }> {
+  async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: ExtractedAtom[]; estimatedTimeMinutes: number }> {
     try {
       const currentUserId = userId || getCurrentUserId();
 
@@ -234,7 +235,7 @@ export const reviewService = {
         throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
       }
 
-      const apiResponse: ApiResponse<any> = await response.json();
+      const apiResponse: ApiResponse<{ SessionId: string; AtomsToReview: ReviewAtom[]; EstimatedTimeMinutes: number }> = await response.json();
 
       if (!apiResponse.Success || !apiResponse.Data) {
         throw new Error(apiResponse.Error || 'Failed to start review session');
@@ -244,7 +245,7 @@ export const reviewService = {
 
       return {
         sessionId: apiResponse.Data.SessionId,
-        atomsToReview: apiResponse.Data.AtomsToReview || [],
+        atomsToReview: (apiResponse.Data.AtomsToReview || []).map(convertReviewAtomToExtractedAtom),
         estimatedTimeMinutes: apiResponse.Data.EstimatedTimeMinutes || 0
       };
     } catch (error) {
@@ -256,7 +257,7 @@ export const reviewService = {
   /**
    * Submit level result for an atom in a session
    */
-  async submitLevelResult(sessionId: string, atomId: string, level: number, result: any): Promise<void> {
+  async submitLevelResult(sessionId: string, atomId: string, level: number, result: LevelResult): Promise<void> {
     try {
       console.log('Submitting level result:', { sessionId, atomId, level, result });
 
@@ -287,7 +288,7 @@ export const reviewService = {
         throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
       }
 
-      const apiResponse: ApiResponse<any> = await response.json();
+      const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
 
       if (!apiResponse.Success) {
         throw new Error(apiResponse.Error || 'Failed to submit level result');
@@ -303,7 +304,7 @@ export const reviewService = {
   /**
    * Complete a review session
    */
-  async completeReviewSession(sessionId: string, sessionResult: any): Promise<void> {
+  async completeReviewSession(sessionId: string, sessionResult: { totalAtoms: number; completedAtoms: number; averageScore: number }): Promise<void> {
     try {
       console.log('Completing review session:', sessionId);
 
@@ -324,7 +325,7 @@ export const reviewService = {
         throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
       }
 
-      const apiResponse: ApiResponse<any> = await response.json();
+      const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
 
       if (!apiResponse.Success) {
         throw new Error(apiResponse.Error || 'Failed to complete review session');

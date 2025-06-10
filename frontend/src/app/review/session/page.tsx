@@ -80,7 +80,8 @@ function ReviewSessionContent() {
           // If we have atoms from the session, use them
           if (sessionData.atomsToReview && sessionData.atomsToReview.length > 0) {
             // Convert session atoms to ExtractedAtom format
-            const convertedAtoms = sessionData.atomsToReview.map((atom: any, index: number) => ({
+            // Use a double type assertion to avoid 'any'
+            const convertedAtoms = (sessionData.atomsToReview as unknown as ReviewAtom[]).map((atom, index) => ({
               atomId: atom.AtomId || `atom-${index}`,
               title: atom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
               content: atom.Content || '',
@@ -142,7 +143,12 @@ function ReviewSessionContent() {
       // Optionally call the backend to complete the session
       if (sessionId) {
         try {
-          await reviewService.completeReviewSession(sessionId, sessionResult);
+          const apiSessionResult = {
+            totalAtoms: atoms.length,
+            completedAtoms: newResults.length,
+            averageScore: newResults.reduce((sum, r) => sum + r.levelResults.reduce((s, l) => s + l.score, 0), 0) / newResults.length
+          };
+          await reviewService.completeReviewSession(sessionId, apiSessionResult);
         } catch (error) {
           console.error('Error completing session on backend:', error);
           // Don't fail the UI if backend completion fails
@@ -222,7 +228,7 @@ function ReviewSessionContent() {
             <div className="text-center">
               <Target className="w-12 h-12 text-[var(--foreground-secondary)] mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Atoms to Review</h3>
-              <p className="text-[var(--foreground-secondary)] mb-4">Great job! You're all caught up.</p>
+              <p className="text-[var(--foreground-secondary)] mb-4">Great job! You&apos;re all caught up.</p>
               <button
                 onClick={handleBackToReview}
                 className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 mx-auto"
@@ -254,7 +260,7 @@ function ReviewSessionContent() {
               Session Complete!
             </h1>
             <p className="text-[var(--foreground-secondary)] mb-8">
-              You've completed {atomResults.length} atoms with an average score of {averageScore}%
+              You&apos;ve completed {atomResults.length} atoms with an average score of {averageScore}%
             </p>
 
             <div className="grid grid-cols-3 gap-4 mb-8">

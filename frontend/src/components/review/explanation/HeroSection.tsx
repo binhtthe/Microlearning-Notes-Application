@@ -1,7 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 import {
   ArrowLeft,
   Lightbulb,
@@ -10,7 +9,6 @@ import {
   CheckCircle,
   XCircle,
   Clock,
-  AlertTriangle,
   RotateCcw
 } from 'lucide-react'
 
@@ -22,10 +20,10 @@ import {
   SelfEvaluationData,
   AtomReviewResult 
 } from '@/types/reviewSession'
-import { SingleAtomLevel1Session } from './Level1FlashcardSession'
-import Level2ExpressionSession from './Level2ExpressionSession'
-import Level3ApplicationSession from './Level3ApplicationSession'
-import SelfEvaluationForm from './SelfEvaluationForm'
+import { SingleAtomLevel1Session } from './StartSession'
+import Level2ExpressionSession from '../Level2ExpressionSession'
+import Level3ApplicationSession from '../Level3ApplicationSession'
+import SelfEvaluationForm from '../SelfEvaluationForm'
 
 interface AtomReviewFlowProps {
   atom: ExtractedAtom
@@ -44,7 +42,6 @@ export default function AtomReviewFlow({
   atomIndex,
   totalAtoms
 }: AtomReviewFlowProps) {
-  const router = useRouter()
   const [currentLevel, setCurrentLevel] = useState<ReviewLevel>(1)
   const [atomState, setAtomState] = useState<AtomReviewState>({
     atomId: atom.atomId,
@@ -67,13 +64,7 @@ export default function AtomReviewFlow({
     }
   }
 
-  const getLevelTitle = (level: ReviewLevel) => {
-    switch (level) {
-      case 1: return 'Recognition'
-      case 2: return 'Expression'
-      case 3: return 'Application'
-    }
-  }
+
 
   const getLevelColor = (level: ReviewLevel) => {
     switch (level) {
@@ -95,14 +86,21 @@ export default function AtomReviewFlow({
     const newAtomState = { ...atomState }
     newAtomState.attempts[`level${result.level}` as keyof typeof newAtomState.attempts]++
 
+    // Helper function to safely update level status
+    const updateLevelStatus = (level: ReviewLevel, status: 'locked' | 'active' | 'completed' | 'failed') => {
+      if (level === 1) newAtomState.level1Status = status;
+      else if (level === 2) newAtomState.level2Status = status;
+      else if (level === 3) newAtomState.level3Status = status;
+    };
+
     if (result.passed) {
       // Mark current level as completed
-      newAtomState[`level${result.level}Status` as keyof AtomReviewState] = 'completed'
+      updateLevelStatus(result.level, 'completed');
       
       // Unlock next level or show self-evaluation
       if (result.level < 3) {
         const nextLevel = (result.level + 1) as ReviewLevel
-        newAtomState[`level${nextLevel}Status` as keyof AtomReviewState] = 'active'
+        updateLevelStatus(nextLevel, 'active');
         newAtomState.currentLevel = nextLevel
         setCurrentLevel(nextLevel)
       } else {
@@ -111,7 +109,7 @@ export default function AtomReviewFlow({
       }
     } else {
       // Mark current level as failed
-      newAtomState[`level${result.level}Status` as keyof AtomReviewState] = 'failed'
+      updateLevelStatus(result.level, 'failed');
     }
 
     setAtomState(newAtomState)
@@ -252,7 +250,7 @@ export default function AtomReviewFlow({
             className="text-sm text-[var(--foreground-secondary)] hover:text-red-500 transition-colors flex items-center space-x-1 mx-auto"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>I don't remember this - reschedule for later</span>
+            <span>I don&apos;t remember this - reschedule for later</span>
           </button>
         </div>
       </div>

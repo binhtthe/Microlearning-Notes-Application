@@ -1,10 +1,10 @@
-import { GraduationCap, Lightbulb, Star, Trophy, Lock, ArrowRight } from 'lucide-react'
+import { GraduationCap, Lightbulb, Star, Trophy, Lock, ArrowRight, LucideIcon } from 'lucide-react'
 
 interface Level {
   number: number
   title: string
   subtitle: string
-  icon: any
+  icon: LucideIcon
   description: string
   color: string
   active: boolean

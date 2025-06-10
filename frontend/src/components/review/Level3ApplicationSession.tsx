@@ -1,15 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import {
   ArrowLeft,
   Trophy,
-  Clock,
-  CheckCircle,
   XCircle,
   RotateCcw,
   Send,
-  Lightbulb,
   AlertCircle,
   Award
 } from 'lucide-react'

@@ -1,21 +1,21 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { ExtractedAtom } from '../../types/atom';
-import { ReviewResult, reviewService } from '../../services/reviewService';
-import { LevelResult } from '../../types/reviewSession';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
-import { Button } from '../ui/Button';
+import { ExtractedAtom } from '../../../types/atom';
+import { ReviewResult, reviewService } from '../../../services/reviewService';
+import { LevelResult } from '../../../types/reviewSession';
+import { Card, CardContent, CardHeader, CardTitle } from '../../ui/Card';
+import { Button } from '../../ui/Button';
 import {
   Lightbulb,
   CheckCircle,
   XCircle,
   Clock,
-  Trophy,
   Brain,
-  Star,
   ArrowLeft,
-  RotateCcw
+  RotateCcw,
+  Target,
+  Eye
 } from 'lucide-react';
 
 // Import the types from the session page
@@ -342,7 +342,6 @@ export default function Level1FlashcardSession({
 export function SingleAtomLevel1Session({
   atom,
   onLevelComplete,
-  onGiveUp,
   onBackToReview,
   atomIndex,
   totalAtoms
@@ -350,7 +349,7 @@ export function SingleAtomLevel1Session({
   const [showAnswer, setShowAnswer] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [startTime] = useState(Date.now());
-  const [attempts, setAttempts] = useState(1);
+  const [attempts] = useState(1);
 
   const handleShowAnswer = () => {
     setShowAnswer(true);
@@ -553,7 +552,7 @@ export function SingleAtomLevel1Session({
           className="text-sm text-[var(--foreground-secondary)] hover:text-red-500 transition-colors flex items-center space-x-1 mx-auto"
         >
           <RotateCcw className="w-3 h-3" />
-          <span>I don't remember this - reschedule for later</span>
+          <span>I don&apos;t remember this - reschedule for later</span>
         </button>
       </div>
     </div>

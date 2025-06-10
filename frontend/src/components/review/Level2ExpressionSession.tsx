@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import {
   ArrowLeft,
   Star,
-  Clock,
   CheckCircle,
   XCircle,
   RotateCcw,

@@ -1,23 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { 
-  ArrowLeft, 
-  Eye, 
-  MessageSquare, 
-  Target, 
-  CheckCircle,
-  XCircle,
-  Clock,
-  AlertTriangle,
-  RotateCcw
-} from 'lucide-react'
+import { useState } from 'react'
 
 import { ExtractedAtom } from '@/types/atom'
 import {
   ReviewLevel,
-  AtomReviewState,
   LevelResult,
   SelfEvaluationData,
   AtomReviewResult

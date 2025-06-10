@@ -8,7 +8,6 @@ import {
   Lightbulb,
   Star,
   Trophy,
-  Clock,
   CheckCircle
 } from 'lucide-react'
 
