@@ -105,7 +105,7 @@ export default function LoginScreen() {
         // Login successful, store tokens and navigate to the main app
         await login(response.data.token, response.data.refreshToken, response.data.role);
         console.log('Navigating to main app...');
-        router.replace('/(tabs)');
+        router.replace('/tabs');
       } else {
         console.error('Unexpected response format:', response);
         Alert.alert('Login Failed', 'Unexpected response from server. Please try again.');
@@ -120,12 +120,12 @@ export default function LoginScreen() {
   
   // Navigate to registration screen
   const navigateToRegister = () => {
-    router.push('/(auth)/register');
+    router.push('/auth/register');
   };
   
   // Navigate to forgot password screen
   const navigateToForgotPassword = () => {
-    router.push('/(auth)/forgot-password');
+    router.push('/auth/forgot-password');
   };
   
   // Handle Google Sign-In - Continue with Gmail
@@ -139,7 +139,7 @@ export default function LoginScreen() {
       
       // Mock login with Gmail
       await login('mock-google-token', 'mock-refresh-token', 'user');
-      router.replace('/(tabs)');
+      router.replace('/tabs');
       
     } catch (error) {
       console.error('Google Sign-In error:', error);

@@ -99,14 +99,14 @@ export default function SettingsScreen() {
             icon="person-outline"
             title="Edit Profile"
             subtitle="Update your personal information"
-            onPress={() => router.push('/(profile)/edit')}
+            onPress={() => router.push('/profile/edit')}
           />
           
           <SettingItem
             icon="card-outline"
             title="Subscription"
             subtitle={`Current plan: ${user?.role || 'Basic'}`}
-            onPress={() => router.push('/(profile)/subscription')}
+            onPress={() => router.push('/profile/subscription')}
           />
         </View>
         

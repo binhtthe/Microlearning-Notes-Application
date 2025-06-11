@@ -69,7 +69,7 @@ export default function NoteDetailsScreen() {
   
   // Handle edit note
   const handleEditNote = () => {
-    router.push(`/(notes)/edit/${noteId}`);
+    router.push(`/notes/edit/${noteId}`);
   };
   
   // Handle delete note

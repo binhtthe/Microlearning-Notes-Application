@@ -63,7 +63,7 @@ export default function VerifyScreen() {
       }
     } catch (error) {
       console.error('Direct API test error:', error);
-      Alert.alert('API Test Error', error.message);
+      Alert.alert('API Test Error', error instanceof Error ? error.message : 'An unknown error occurred');
     }
   };
   
@@ -107,7 +107,7 @@ export default function VerifyScreen() {
           [
             {
               text: 'OK',
-              onPress: () => router.replace('/(auth)/login')
+              onPress: () => router.replace('/auth/login')
             }
           ]
         );
@@ -143,7 +143,7 @@ export default function VerifyScreen() {
   
   // Navigate back to login screen
   const navigateToLogin = () => {
-    router.replace('/(auth)/login');
+    router.replace('/auth/login');
   };
   
   return (

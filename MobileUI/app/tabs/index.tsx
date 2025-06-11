@@ -1,44 +1,209 @@
-import React from 'react';
-import { StyleSheet, ScrollView, TouchableOpacity, View } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, ScrollView, TouchableOpacity, View, Text, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { ThemedText } from '@/components/ThemedText';
-import { HomeStatsSection } from '@/components/HomeStatsSection';
-import { ReviewCard } from '@/components/ReviewCard';
-import { SuggestedConnectionsCard } from '@/components/SuggestedConnectionsCard';
-import { Colors } from '@/constants/Colors';
+import { ThemedView } from '@/components/ThemedView';
+import { currentColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { reviewService, UIReviewAtom } from '@/src/api/reviewService';
+import { useAuth } from '@/src/context/AuthContext';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
+  const { getToken } = useAuth();
+  const [userName, setUserName] = useState('');
+  const [todaysReviewAtoms, setTodaysReviewAtoms] = useState<UIReviewAtom[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   
-  // Mock data for today's review
-  const todaysReviewAtoms = [
-    { id: 1, content: "Photosynthesis is the process by which plants convert light into chemical energy" },
-    { id: 2, content: "Inflation is a state of continuous increase in the general price level of the economy" },
-    { id: 3, content: "React Native uses a virtual DOM to improve performance" },
-  ];
-  
-  // Mock data for knowledge stats
-  const knowledgeStats = {
-    optimalStudyTime: "7:30 AM",
-    atomsCreated: 247,
-    retentionRate: 83,
-    knowledgeHealth: 78
+  // Stats data matching web version
+  const stats = {
+    knowledgeHealth: 88,
+    totalAtoms: 234,
+    reviewStreak: 12,
+    weeklyProgress: 85
   };
   
-  // Mock data for suggested connections
-  const suggestedConnections = [
-    { id: 1, title: "Marketing ROI and Attribution Models", confidence: 87 },
-    { id: 2, title: "Supply-Demand and Inflation", confidence: 92 },
+  // Recent notes data
+  const recentNotes = [
+    { id: 1, title: "Machine Learning Fundamentals", atoms: 12, created: "Today" },
+    { id: 2, title: "React Best Practices", atoms: 8, created: "Yesterday" },
+    { id: 3, title: "Database Design Patterns", atoms: 15, created: "2 days ago" },
   ];
 
+  // Function to decode JWT token (basic decode, not verification)
+  const decodeJWT = (token: string) => {
+    try {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(jsonPayload);
+    } catch (error) {
+      console.error('Error decoding JWT:', error);
+      return null;
+    }
+  };
+
+  // Fetch review data from backend
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setIsLoadingReviews(true);
+        setReviewError(null);
+
+        const token = await getToken();
+        if (!token) {
+          console.log('❌ No token available');
+          setReviewError('Authentication required');
+          // Use mock data for development
+          setTodaysReviewAtoms(getMockAtoms());
+          return;
+        }
+
+        console.log('🔐 Token available, length:', token.length);
+
+        // Decode JWT to get user info
+        const decoded = decodeJWT(token);
+        console.log('🔓 Decoded JWT:', decoded);
+        
+        if (decoded) {
+          // Extract user name from token (adjust field names based on your JWT structure)
+          const firstName = decoded.FirstName || decoded.given_name || decoded.name || '';
+          const lastName = decoded.LastName || decoded.family_name || '';
+          const fullName = `${firstName} ${lastName}`.trim() || decoded.sub || 'User';
+          setUserName(fullName);
+          console.log('👤 User name set to:', fullName);
+
+          // Extract user ID for API calls
+          const userId = decoded.sub || decoded.userId || decoded.id;
+          console.log('🆔 Extracted user ID:', userId);
+          
+          if (userId) {
+            console.log('📡 Fetching reviews for user:', userId);
+            
+            // Fetch due reviews from backend
+            const response = await reviewService.getDueReviews(userId, 15);
+            
+            if (response.Success && response.Data) {
+              console.log('📊 Raw backend response:', response.Data);
+              console.log('📊 DueAtoms array:', response.Data.DueAtoms);
+              
+              const uiAtoms = response.Data.DueAtoms.map((backendAtom, index) => {
+                console.log(`🔍 Processing backend atom ${index}:`, {
+                  AtomId: backendAtom.AtomId,
+                  Id: backendAtom.Id,
+                  Title: backendAtom.Title,
+                  Content: backendAtom.Content?.substring(0, 50)
+                });
+                
+                // 🔄 Convert backend format to internal format first
+                const reviewAtom = reviewService.convertBackendAtom(backendAtom);
+                console.log(`✅ Converted to camelCase:`, {
+                  id: reviewAtom.id,
+                  atomId: reviewAtom.atomId,
+                  title: reviewAtom.title,
+                  content: reviewAtom.content?.substring(0, 50)
+                });
+                
+                // 🎯 Then convert to UI format
+                return reviewService.convertToUIAtom(reviewAtom);
+              });
+              
+              console.log('🎯 Final UI atoms:', uiAtoms.map(atom => ({ id: atom.id, title: atom.title })));
+              setTodaysReviewAtoms(uiAtoms);
+              console.log(`✅ Loaded ${uiAtoms.length} due atoms from backend`);
+            } else {
+              console.error('❌ Failed to fetch reviews:', response.Message);
+              setReviewError(response.Message || 'Failed to load reviews');
+              // Use mock data as fallback during development
+              console.log('🔄 Using mock data as fallback');
+              setTodaysReviewAtoms(getMockAtoms());
+            }
+          } else {
+            console.error('❌ No user ID found in token');
+            setReviewError('User ID not found');
+            // Use mock data as fallback
+            setTodaysReviewAtoms(getMockAtoms());
+          }
+        } else {
+          console.error('❌ Failed to decode token');
+          setReviewError('Invalid authentication');
+          // Use mock data as fallback
+          setTodaysReviewAtoms(getMockAtoms());
+        }
+      } catch (error) {
+        console.error('❌ Error fetching review data:', error);
+        setReviewError('Network error occurred');
+        // Use mock data as fallback during development
+        setTodaysReviewAtoms(getMockAtoms());
+      } finally {
+        setIsLoadingReviews(false);
+      }
+    };
+
+    fetchData();
+  }, [getToken]);
+
+  // Mock data function for development/fallback
+  const getMockAtoms = (): UIReviewAtom[] => {
+    const mockData = [
+      { 
+        id: `mock-atom-001-${Date.now()}`, 
+        title: "Photosynthesis Process",
+        content: "Photosynthesis is the process by which plants convert light into chemical energy",
+        difficulty: 3,
+        lastReview: "2 days ago",
+        masteryLevel: 75,
+        category: "Biology",
+        tags: ['biology', 'plants', 'photosynthesis'],
+        reviewCount: 8,
+        nextReview: "Today"
+      },
+      { 
+        id: `mock-atom-002-${Date.now() + 1}`, 
+        title: "Economic Inflation",
+        content: "Inflation is a state of continuous increase in the general price level of the economy",
+        difficulty: 4,
+        lastReview: "1 day ago", 
+        masteryLevel: 62,
+        category: "Economics",
+        tags: ['economics', 'inflation', 'finance'],
+        reviewCount: 5,
+        nextReview: "Today"
+      },
+      { 
+        id: `mock-atom-003-${Date.now() + 2}`, 
+        title: "React Native Architecture",
+        content: "React Native uses a bridge to communicate between JavaScript and native code",
+        difficulty: 5,
+        lastReview: "3 days ago",
+        masteryLevel: 45,
+        category: "Technology",
+        tags: ['react-native', 'mobile', 'javascript'],
+        reviewCount: 12,
+        nextReview: "Overdue"
+      },
+    ];
+    
+    console.log('🧪 Mock atoms generated:', mockData.map(atom => ({ id: atom.id, title: atom.title })));
+    return mockData;
+  };
+
+  // Get tag colors using the review service
+  const getTagColor = (tag: string) => {
+    return reviewService.getTagColor(tag);
+  };
+
   // Handle atom press
-  const handleAtomPress = (atomId: number) => {
+  const handleAtomPress = (atomId: string) => {
     console.log(`Atom pressed: ${atomId}`);
     // Navigate to atom detail screen
     // router.push(`/atom/${atomId}`);
@@ -47,55 +212,375 @@ export default function HomeScreen() {
   // Handle start review session
   const handleStartReview = () => {
     console.log('Start review session');
-    // Navigate to review session screen
-    router.push('/(tabs)/review');
-  };
-
-  // Handle connection press
-  const handleConnectionPress = (connectionId: number) => {
-    console.log(`Connection pressed: ${connectionId}`);
-    // Navigate to connection detail screen
-    // router.push(`/connection/${connectionId}`);
+    router.push('/review/session');
   };
 
   return (
-    <ScrollView 
-      style={[styles.container, { paddingTop: insets.top }]}
-      contentContainerStyle={styles.contentContainer}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <ThemedText type="title">NoteSprint</ThemedText>
-          <ThemedText style={styles.subtitle}>Your Knowledge Dashboard</ThemedText>
+    <View style={[styles.container, { backgroundColor: currentColors.background }]}>
+      {/* Header with Avatar and Notification */}
+      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: currentColors.card }]}>
+        <View style={styles.headerContent}>
+          <View style={styles.userSection}>
+            <TouchableOpacity style={[styles.avatar, { backgroundColor: currentColors.primary }]}>
+              <Text style={styles.avatarText}>{userName.charAt(0) || 'U'}</Text>
+            </TouchableOpacity>
+            <View style={styles.greetingSection}>
+              <Text style={[styles.greetingText, { color: currentColors.muted }]}>Good morning</Text>
+              <Text style={[styles.userName, { color: currentColors.foreground }]}>{userName}</Text>
+            </View>
+          </View>
+          <TouchableOpacity style={styles.notificationButton}>
+            <Ionicons name="notifications-outline" size={24} color={currentColors.foreground} />
+            {isLoadingReviews ? (
+              <View style={[styles.notificationBadge, { backgroundColor: currentColors.muted }]}>
+                <ActivityIndicator size={8} color="white" />
+              </View>
+            ) : todaysReviewAtoms.length > 0 && (
+              <View style={[styles.notificationBadge, { backgroundColor: currentColors.error }]}>
+                <Text style={styles.notificationText}>{todaysReviewAtoms.length}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.profileButton} onPress={() => router.push('/(tabs)/profile')}>
-          <Ionicons name="person-circle-outline" size={40} color={colors.tint} />
-        </TouchableOpacity>
       </View>
 
-      {/* Stats Section */}
-      <HomeStatsSection 
-        optimalStudyTime={knowledgeStats.optimalStudyTime}
-        atomsCreated={knowledgeStats.atomsCreated}
-        retentionRate={knowledgeStats.retentionRate}
-        knowledgeHealth={knowledgeStats.knowledgeHealth}
-      />
+      <ScrollView 
+        style={styles.scrollContainer}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Knowledge Health Hero Card */}
+        <View style={[styles.heroCard, { backgroundColor: currentColors.success }]}>
+          <View style={styles.heroContent}>
+            <View style={styles.heroLeft}>
+              <Text style={styles.heroLabel}>Knowledge Health</Text>
+              <Text style={styles.heroValue}>{stats.knowledgeHealth}%</Text>
+              <Text style={styles.heroSubtext}>Excellent progress!</Text>
+            </View>
+            <View style={styles.heroRight}>
+              <View style={styles.circularProgress}>
+                <View style={[styles.progressRing, { borderColor: 'rgba(255,255,255,0.3)' }]}>
+                  <View style={[styles.progressRingActive, { 
+                    borderColor: 'white',
+                    transform: [{ rotate: `${(stats.knowledgeHealth / 100) * 360}deg` }]
+                  }]} />
+                </View>
+                <Ionicons name="school" size={32} color="white" style={styles.progressIcon} />
+              </View>
+            </View>
+          </View>
+        </View>
 
-      {/* Today's Review Card */}
-      <ReviewCard 
-        atoms={todaysReviewAtoms} 
-        onStartReview={handleStartReview} 
-        onAtomPress={handleAtomPress}
-      />
+        {/* Stats Dashboard */}
+        <View style={styles.statsContainer}>
+          <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
+            <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.primary}15` }]}>
+              <Ionicons name="flash" size={20} color={currentColors.primary} />
+            </View>
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.totalAtoms}</Text>
+            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Total Atoms</Text>
+          </View>
 
-      {/* Suggested Connections Card */}
-      <SuggestedConnectionsCard 
-        connections={suggestedConnections} 
-        onConnectionPress={handleConnectionPress}
-      />
-    </ScrollView>
+          <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
+            <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.warning}15` }]}>
+              <Ionicons name="flame" size={20} color={currentColors.warning} />
+            </View>
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.reviewStreak}</Text>
+            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Day Streak</Text>
+          </View>
+
+          <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
+            <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.secondary}15` }]}>
+              <Ionicons name="trending-up" size={20} color={currentColors.secondary} />
+            </View>
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.weeklyProgress}%</Text>
+            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Weekly Goal</Text>
+          </View>
+        </View>
+
+        {/* Today's Review Section */}
+        <View style={styles.sectionContainer}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Today's Review</Text>
+            <TouchableOpacity onPress={() => router.push('/tabs/review')}>
+              <Text style={[styles.seeAllText, { color: currentColors.primary }]}>View All</Text>
+            </TouchableOpacity>
+          </View>
+
+          {isLoadingReviews ? (
+            <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
+              <ActivityIndicator size="large" color={currentColors.primary} style={styles.emptyIcon} />
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>Loading your reviews...</Text>
+              <Text style={[styles.emptyText, { color: currentColors.muted }]}>
+                Fetching your atoms for today's review session.
+              </Text>
+            </View>
+          ) : reviewError ? (
+            <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
+              <Ionicons name="alert-circle" size={48} color={currentColors.error} style={styles.emptyIcon} />
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>Unable to load reviews</Text>
+              <Text style={[styles.emptyText, { color: currentColors.muted }]}>
+                {reviewError}
+              </Text>
+              <TouchableOpacity 
+                style={[styles.retryButton, { backgroundColor: currentColors.primary }]}
+                onPress={() => {
+                  // Retry fetching data
+                  const fetchData = async () => {
+                    try {
+                      setIsLoadingReviews(true);
+                      setReviewError(null);
+                      const token = await getToken();
+                      if (token) {
+                        const decoded = decodeJWT(token);
+                        const userId = decoded?.sub || decoded?.userId || decoded?.id;
+                        if (userId) {
+                          const response = await reviewService.getDueReviews(userId, 15);
+                          if (response.Success && response.Data) {
+                            const uiAtoms = response.Data.DueAtoms.map(backendAtom => {
+                              const reviewAtom = reviewService.convertBackendAtom(backendAtom);
+                              return reviewService.convertToUIAtom(reviewAtom);
+                            });
+                            setTodaysReviewAtoms(uiAtoms);
+                          } else {
+                            setReviewError(response.Message || 'Failed to load reviews');
+                          }
+                        }
+                      }
+                    } catch (error) {
+                      setReviewError('Network error occurred');
+                    } finally {
+                      setIsLoadingReviews(false);
+                    }
+                  };
+                  fetchData();
+                }}
+              >
+                <Text style={styles.retryButtonText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : todaysReviewAtoms.length === 0 ? (
+            <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
+              <Ionicons name="checkmark-circle" size={48} color={currentColors.success} style={styles.emptyIcon} />
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>All caught up!</Text>
+              <Text style={[styles.emptyText, { color: currentColors.muted }]}>
+                You've completed all your reviews for today. Great work!
+              </Text>
+            </View>
+          ) : (
+            <>
+              {todaysReviewAtoms.slice(0, 5).map((atom, index) => (
+                <TouchableOpacity 
+                  key={atom.id || `atom-${index}-${Date.now()}`}
+                  style={[styles.focusCard, { backgroundColor: currentColors.card }]}
+                  onPress={() => handleAtomPress(atom.id)}
+                >
+                  <View style={styles.focusCardContent}>
+                    {/* Circular Progress Mastery Indicator */}
+                    <View style={styles.masteryIndicatorContainer}>
+                      <View style={styles.circularProgressContainer}>
+                        {/* Background circle */}
+                        <View style={[styles.circularProgressBackground, {
+                          borderColor: atom.masteryLevel >= 70 ? `${currentColors.success}20` :
+                                      atom.masteryLevel >= 50 ? `${currentColors.warning}20` : `${currentColors.error}20`
+                        }]} />
+                        
+                        {/* Progress overlay based on percentage */}
+                        {atom.masteryLevel > 0 && (
+                          <View style={[styles.circularProgressOverlay, {
+                            borderColor: atom.masteryLevel >= 70 ? currentColors.success :
+                                        atom.masteryLevel >= 50 ? currentColors.warning : currentColors.error,
+                            // Simple progress indication
+                            borderTopWidth: 3,
+                            borderRightWidth: atom.masteryLevel >= 25 ? 3 : 0,
+                            borderBottomWidth: atom.masteryLevel >= 50 ? 3 : 0,
+                            borderLeftWidth: atom.masteryLevel >= 75 ? 3 : 0,
+                          }]} />
+                        )}
+                        
+                        {/* Center text */}
+                        <View style={styles.masteryTextContainer}>
+                          <Text style={[styles.masteryPercent, { color: currentColors.foreground }]}>
+                            {atom.masteryLevel}%
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    
+                    <View style={styles.focusContent}>
+                      {/* Title and Tags */}
+                      <View style={styles.titleRow}>
+                        <Text style={[styles.focusTitle, { color: currentColors.foreground }]} numberOfLines={1}>
+                          {atom.title}
+                        </Text>
+                      </View>
+                      
+                      {/* Tags */}
+                      {atom.tags && atom.tags.length > 0 && (
+                        <View style={styles.tagsContainer}>
+                          {atom.tags.slice(0, 2).map((tag, tagIndex) => (
+                            <View 
+                              key={`${atom.id}-tag-${tagIndex}`}
+                              style={[styles.tag, { backgroundColor: `${currentColors.muted}15` }]}
+                            >
+                              <Text style={[styles.tagText, { color: currentColors.muted }]}>{tag.toUpperCase()}</Text>
+                            </View>
+                          ))}
+                          {atom.tags.length > 2 && (
+                            <Text style={[styles.moreTagsText, { color: currentColors.muted }]}>
+                              +{atom.tags.length - 2}
+                            </Text>
+                          )}
+                        </View>
+                      )}
+                      
+                      {/* Meta information */}
+                      <View style={styles.focusMeta}>
+                        <View style={styles.metaLeft}>
+                          <Text style={[styles.focusMetaText, { color: currentColors.muted }]}>
+                            {atom.lastReview}
+                          </Text>
+                          
+                          {/* Single Star Difficulty Indicator */}
+                          <View style={styles.difficultyContainer}>
+                            <View style={styles.singleStarContainer}>
+                              {/* Background star outline */}
+                              <Ionicons
+                                name="star-outline"
+                                size={16}
+                                color={`${currentColors.muted}40`}
+                                style={styles.starBackground}
+                              />
+                              
+                              {/* Fill overlay based on difficulty */}
+                              <View style={[
+                                styles.starFillContainer,
+                                {
+                                  width: `${(atom.difficulty / 5) * 100}%`,
+                                  overflow: 'hidden'
+                                }
+                              ]}>
+                                <Ionicons
+                                  name="star"
+                                  size={16}
+                                  color="#F59E0B"
+                                  style={styles.starFill}
+                                />
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+                        
+                        {atom.nextReview === 'Overdue' && (
+                          <View style={[styles.overdueFlag, { backgroundColor: `${currentColors.error}15` }]}>
+                            <Text style={[styles.overdueFlagText, { color: currentColors.error }]}>Overdue</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                    
+                    <Ionicons name="arrow-forward" size={20} color={currentColors.muted} />
+                  </View>
+                </TouchableOpacity>
+              ))}
+
+              {/* Start Review Session Button */}
+              <TouchableOpacity 
+                style={[styles.startReviewButton, { backgroundColor: currentColors.primary }]}
+                onPress={handleStartReview}
+              >
+                <Ionicons name="flash" size={20} color="white" />
+                <Text style={styles.startReviewButtonText}>Start Review Session</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+
+        {/* Quick Actions Grid */}
+        <View style={styles.sectionContainer}>
+          <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Quick Actions</Text>
+          <View style={styles.actionsGrid}>
+            <TouchableOpacity 
+              style={[styles.actionCard, { backgroundColor: currentColors.card }]}
+              onPress={() => router.push('/notes/create')}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: `${currentColors.primary}15` }]}>
+                <Ionicons name="add" size={24} color={currentColors.primary} />
+              </View>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Create Note</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.actionCard, { backgroundColor: currentColors.card }]}
+              onPress={() => router.push('/tabs/knowledge')}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: `${currentColors.secondary}15` }]}>
+                <Ionicons name="git-network" size={24} color={currentColors.secondary} />
+              </View>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Knowledge Graph</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.actionCard, { backgroundColor: currentColors.card }]}
+              onPress={() => router.push('/tabs/profile')}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: `${currentColors.warning}15` }]}>
+                <Ionicons name="analytics" size={24} color={currentColors.warning} />
+              </View>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Analytics</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.actionCard, { backgroundColor: currentColors.card }]}
+              onPress={() => router.push('/tabs/review')}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: `${currentColors.success}15` }]}>
+                <Ionicons name="school" size={24} color={currentColors.success} />
+              </View>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Study Mode</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Recent Activity */}
+        <View style={styles.sectionContainer}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Recent Notes</Text>
+            <TouchableOpacity onPress={() => router.push('/tabs/notes')}>
+              <Text style={[styles.seeAllText, { color: currentColors.primary }]}>View All</Text>
+            </TouchableOpacity>
+          </View>
+          
+          <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
+            {recentNotes.slice(0, 3).map((note, index) => (
+              <TouchableOpacity key={note.id} style={[
+                styles.recentItem,
+                index < recentNotes.length - 1 && { borderBottomWidth: 1, borderBottomColor: currentColors.border }
+              ]}>
+                <View style={[styles.recentDot, { backgroundColor: currentColors.primary }]} />
+                <View style={styles.recentContent}>
+                  <Text style={[styles.recentTitle, { color: currentColors.foreground }]} numberOfLines={1}>
+                    {note.title}
+                  </Text>
+                  <Text style={[styles.recentSubtitle, { color: currentColors.muted }]}>
+                    {note.atoms} atoms • {note.created}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Floating Action Button */}
+      <TouchableOpacity 
+        style={[styles.fab, { backgroundColor: currentColors.primary }]}
+        onPress={() => router.push('/notes/create')}
+      >
+        <Ionicons name="add" size={28} color="white" />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -103,22 +588,481 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  contentContainer: {
-    padding: 16,
-    paddingBottom: 32,
-  },
+  
+  // Header Section
   header: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  userSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  avatarText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  greetingSection: {
+    justifyContent: 'center',
+  },
+  greetingText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  userName: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  notificationButton: {
+    position: 'relative',
+    padding: 8,
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notificationText: {
+    color: 'white',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // Scroll Container
+  scrollContainer: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingBottom: 120, // Space for FAB and tab bar
+  },
+
+  // Hero Card - Knowledge Health
+  heroCard: {
+    marginHorizontal: 20,
+    marginTop: 20,
+    marginBottom: 20,
+    borderRadius: 20,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  heroContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  heroLeft: {
+    flex: 1,
+  },
+  heroLabel: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 16,
+    fontWeight: '500',
+    marginBottom: 8,
+  },
+  heroValue: {
+    color: 'white',
+    fontSize: 36,
+    fontWeight: '800',
+    lineHeight: 40,
+    marginBottom: 4,
+  },
+  heroSubtext: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  heroRight: {
+    marginLeft: 20,
+  },
+  circularProgress: {
+    width: 80,
+    height: 80,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  progressRing: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 4,
+    position: 'absolute',
+  },
+  progressRingActive: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 4,
+    borderLeftColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRightColor: 'transparent',
+  },
+  progressIcon: {
+    position: 'absolute',
+  },
+
+  // Stats Container
+  statsContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    gap: 12,
+    marginBottom: 24,
+  },
+  statItem: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  statIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  statLabel: {
+    fontSize: 12,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+
+  // Section Container
+  sectionContainer: {
+    marginBottom: 32,
+    paddingHorizontal: 20,
+  },
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
-  subtitle: {
-    fontSize: 14,
-    opacity: 0.7,
-    marginTop: 4,
+  sectionTitle: {
+    fontSize: 22,
+    fontWeight: '700',
   },
-  profileButton: {
+  seeAllText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+
+  // Empty Card
+  emptyCard: {
+    padding: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  emptyIcon: {
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 15,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginTop: 16,
+  },
+  retryButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+
+  // Focus Cards
+  focusCard: {
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  focusCardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  // Circular Progress Mastery Indicator
+  masteryIndicatorContainer: {
+    marginRight: 16,
+  },
+  circularProgressContainer: {
+    width: 50,
+    height: 50,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  circularProgressBackground: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 3,
+    position: 'absolute',
+  },
+  circularProgressOverlay: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    position: 'absolute',
+    borderWidth: 0,
+  },
+  masteryTextContainer: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  masteryPercent: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // Content and Meta
+  focusContent: {
+    flex: 1,
+    marginRight: 12,
+  },
+  titleRow: {
+    marginBottom: 6,
+  },
+  focusTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+  },
+
+  // Tags
+  tagsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
+  tag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginRight: 6,
+    marginBottom: 2,
+  },
+  tagText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  moreTagsText: {
+    fontSize: 10,
+    fontWeight: '500',
+  },
+
+  // Meta information
+  focusMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  metaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  focusMetaText: {
+    fontSize: 13,
+    marginRight: 12,
+  },
+
+  // Single Star Difficulty Indicator
+  difficultyContainer: {
+    marginLeft: 8,
+  },
+  singleStarContainer: {
+    position: 'relative',
+    width: 16,
+    height: 16,
+  },
+  starBackground: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  starFillContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    height: 16,
+  },
+  starFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+
+  // Overdue flag
+  overdueFlag: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  overdueFlagText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // Start Review Session Button
+  startReviewButton: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+    borderRadius: 16,
+    marginTop: 16,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  startReviewButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+
+  // Actions Grid
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  actionCard: {
+    width: '48%',
+    padding: 20,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  actionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+
+  // Recent Notes
+  recentCard: {
+    borderRadius: 16,
     padding: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  recentItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+  },
+  recentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 16,
+  },
+  recentContent: {
+    flex: 1,
+  },
+  recentTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  recentSubtitle: {
+    fontSize: 13,
+  },
+
+  // Floating Action Button
+  fab: {
+    position: 'absolute',
+    bottom: 90, // Above tab bar
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
   },
 });

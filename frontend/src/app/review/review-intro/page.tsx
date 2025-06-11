@@ -98,11 +98,11 @@ export default function ReviewIntroPage() {
             <div className="bg-gradient-to-r from-purple-400 to-purple-500 text-white p-6 rounded-xl">
               <h4 className="font-semibold mb-3">Example Question:</h4>
               <p className="text-sm opacity-90">
-                "What does the useState Hook do in React?"
+                &ldquo;What does the useState Hook do in React?&rdquo;
               </p>
             </div>
             <div className="space-y-3">
-              <h4 className="font-semibold text-[var(--foreground)]">What you'll do:</h4>
+              <h4 className="font-semibold text-[var(--foreground)]">What you&apos;ll do:</h4>
               <ul className="space-y-2 text-sm text-[var(--foreground-secondary)]">
                 <li className="flex items-center space-x-2">
                   <CheckCircle className="w-4 h-4 text-green-500" />
@@ -146,11 +146,11 @@ export default function ReviewIntroPage() {
             <div className="bg-gradient-to-r from-purple-500 to-pink-500 text-white p-6 rounded-xl">
               <h4 className="font-semibold mb-3">Example Challenge:</h4>
               <p className="text-sm opacity-90">
-                "Explain how useState works and why it's useful in your own words."
+                &ldquo;Explain how useState works and why it&apos;s useful in your own words.&rdquo;
               </p>
             </div>
             <div className="space-y-3">
-              <h4 className="font-semibold text-[var(--foreground)]">What you'll do:</h4>
+              <h4 className="font-semibold text-[var(--foreground)]">What you&apos;ll do:</h4>
               <ul className="space-y-2 text-sm text-[var(--foreground-secondary)]">
                 <li className="flex items-center space-x-2">
                   <CheckCircle className="w-4 h-4 text-green-500" />
@@ -176,7 +176,7 @@ export default function ReviewIntroPage() {
               <div className="bg-gray-50 rounded-lg p-4 text-left">
                 <p className="text-xs text-gray-500 mb-2">Your explanation:</p>
                 <p className="text-sm text-gray-700 italic">
-                  "useState lets me add state to function components. It gives me a value and a way to change it..."
+                  &ldquo;useState lets me add state to function components. It gives me a value and a way to change it...&rdquo;
                 </p>
               </div>
               <div className="pt-4 border-t border-gray-100">
@@ -197,11 +197,11 @@ export default function ReviewIntroPage() {
             <div className="bg-gradient-to-r from-pink-500 to-pink-600 text-white p-6 rounded-xl">
               <h4 className="font-semibold mb-3">Example Scenario:</h4>
               <p className="text-sm opacity-90">
-                "You're building a counter component. How would you implement it using useState?"
+                &ldquo;You&apos;re building a counter component. How would you implement it using useState?&rdquo;
               </p>
             </div>
             <div className="space-y-3">
-              <h4 className="font-semibold text-[var(--foreground)]">What you'll do:</h4>
+              <h4 className="font-semibold text-[var(--foreground)]">What you&apos;ll do:</h4>
               <ul className="space-y-2 text-sm text-[var(--foreground-secondary)]">
                 <li className="flex items-center space-x-2">
                   <CheckCircle className="w-4 h-4 text-green-500" />
@@ -279,7 +279,7 @@ export default function ReviewIntroPage() {
               <h4 className="font-semibold text-[var(--foreground)]">Pro Tip</h4>
             </div>
             <p className="text-[var(--foreground-secondary)] text-sm">
-              Don't worry if you don't pass all levels on your first try! Our spaced repetition system will bring back challenging atoms at the perfect time for optimal learning.
+              Don&apos;t worry if you don&apos;t pass all levels on your first try! Our spaced repetition system will bring back challenging atoms at the perfect time for optimal learning.
             </p>
           </div>
         </div>

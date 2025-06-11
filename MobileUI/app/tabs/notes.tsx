@@ -23,7 +23,7 @@ export default function NotesScreen() {
 
   // Handle add note
   const handleAddNote = () => {
-    router.push('/(modals)/add-note');
+    router.push('/modals/add-note');
   };
 
   // Mock notes data

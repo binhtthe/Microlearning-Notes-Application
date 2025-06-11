@@ -47,7 +47,7 @@ export default function RegisterScreen() {
   
   // Simple debounce function
   const debounce = (func: Function, delay: number) => {
-    let timeoutId: NodeJS.Timeout;
+    let timeoutId: number;
     return (...args: any[]) => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => func.apply(null, args), delay);
@@ -233,7 +233,7 @@ export default function RegisterScreen() {
           [
             {
               text: 'OK',
-              onPress: () => router.push(`/(auth)/verify?email=${email}`)
+              onPress: () => router.push(`/auth/verify?email=${email}`)
             }
           ]
         );
@@ -280,7 +280,7 @@ export default function RegisterScreen() {
                 }
               ]}
             >
-              🧠
+              💫
             </Animated.Text>
             <Text style={[styles.appName, { color: currentColors.primary }]}>
               MicroNotes

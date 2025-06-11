@@ -1,30 +1,24 @@
 "use client";
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import AtomReviewFlow from '../../../components/review/AtomReviewFlow';
 import { ExtractedAtom } from '../../../types/atom';
 import { reviewService, ReviewAtom } from '../../../services/reviewService';
-import { AtomReviewResult, ReviewSessionResult } from '../../../types/reviewSession';
 import { getCurrentUserId } from '../../../utils/auth';
 import {
   RefreshCw,
-  CheckCircle,
-  Award,
   ArrowLeft,
   Target,
-  X
+  X,
+  Play
 } from 'lucide-react';
 
 function ReviewSessionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [atoms, setAtoms] = useState<ExtractedAtom[]>([]);
-  const [currentAtomIndex, setCurrentAtomIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sessionComplete, setSessionComplete] = useState(false);
-  const [atomResults, setAtomResults] = useState<AtomReviewResult[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   // Convert ReviewAtom to ExtractedAtom
@@ -43,44 +37,47 @@ function ReviewSessionContent() {
     };
   };
 
-  // Start review session and load atoms
+  // Load session data and atoms
   useEffect(() => {
-    const startSession = async () => {
+    const loadSession = async () => {
       try {
         setLoading(true);
         setError(null);
 
         const userId = getCurrentUserId();
-
-        // Check if we already have a session ID from URL parameters
         const existingSessionId = searchParams.get('sessionId');
 
+        console.log('🔍 Session page loading...');
+        console.log('📋 URL search params:', searchParams.toString());
+        console.log('🆔 Session ID from URL:', existingSessionId);
+        console.log('👤 User ID:', userId);
+
         if (existingSessionId) {
-          console.log('Using existing session ID from URL:', existingSessionId);
+          console.log('✅ Using existing session ID from URL:', existingSessionId);
           setSessionId(existingSessionId);
 
-          // Load atoms for the existing session (fallback to due atoms)
-          // In a full implementation, we could call GET /reviews/sessions/{sessionId} to get session atoms
+          // Load atoms for the existing session
+          console.log('📊 Loading atoms for existing session...');
           const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+          console.log('📋 Metadata received:', metadata);
 
           if (metadata && metadata.DueAtoms.length > 0) {
             const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
             setAtoms(convertedAtoms);
+            console.log('✅ Loaded atoms for existing session:', convertedAtoms.length);
           } else {
             setAtoms([]);
+            console.log('⚠️ No atoms found for existing session');
           }
         } else {
           // Start a new review session
-          console.log('Starting new review session...');
+          console.log('🚀 Starting new review session...');
           const sessionData = await reviewService.startReviewSession(userId, 20);
-
           setSessionId(sessionData.sessionId);
-          console.log('Review session started with ID:', sessionData.sessionId);
+          console.log('✅ New session created:', sessionData.sessionId);
 
-          // If we have atoms from the session, use them
+          // Load atoms from session or fallback to due atoms
           if (sessionData.atomsToReview && sessionData.atomsToReview.length > 0) {
-            // Convert session atoms to ExtractedAtom format
-            // Use a double type assertion to avoid 'any'
             const convertedAtoms = (sessionData.atomsToReview as unknown as ReviewAtom[]).map((atom, index) => ({
               atomId: atom.AtomId || `atom-${index}`,
               title: atom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
@@ -94,87 +91,59 @@ function ReviewSessionContent() {
               reviewCount: atom.ReviewCount || 0
             }));
             setAtoms(convertedAtoms);
+            console.log('✅ Loaded atoms from new session:', convertedAtoms.length);
           } else {
-            // Fallback: get due atoms if session didn't return any
-            console.log('No atoms from session, fetching due atoms...');
+            console.log('📊 No atoms in session data, loading due atoms...');
             const metadata = await reviewService.getDueReviewsWithMetadata(userId);
-
             if (metadata && metadata.DueAtoms.length > 0) {
               const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
               setAtoms(convertedAtoms);
+              console.log('✅ Loaded due atoms as fallback:', convertedAtoms.length);
             } else {
               setAtoms([]);
+              console.log('⚠️ No due atoms available');
             }
           }
         }
       } catch (err) {
-        console.error('Error starting review session:', err);
-        setError('Failed to start review session. Please try again.');
+        console.error('❌ Error loading review session:', err);
+        setError('Failed to load review session. Please try again.');
       } finally {
         setLoading(false);
+        console.log('🏁 Session loading completed');
       }
     };
 
-    startSession();
+    loadSession();
   }, [searchParams]);
 
-  const handleAtomComplete = async (result: AtomReviewResult) => {
-    const newResults = [...atomResults, result];
-    setAtomResults(newResults);
+  const handleStartReview = useCallback(() => {
+    console.log('🎯 Starting review session...');
+    console.log('📊 Atoms available:', atoms.length);
+    console.log('🆔 Session ID:', sessionId);
 
-    // Move to next atom or complete session
-    if (currentAtomIndex < atoms.length - 1) {
-      setCurrentAtomIndex(currentAtomIndex + 1);
+    if (atoms.length > 0 && sessionId) {
+      // Navigate to Level 1 with the first atom
+      const firstAtom = atoms[0];
+      const level1Url = `/review/session/level1?sessionId=${sessionId}&atomId=${firstAtom.atomId}`;
+      console.log('🔗 Navigating to Level 1:', level1Url);
+      console.log('🎯 First atom:', firstAtom);
+
+      router.push(level1Url);
     } else {
-      // Session complete
-      setSessionComplete(true);
-
-      // Create session result
-      const sessionResult: ReviewSessionResult = {
-        sessionId: sessionId || `session-${Date.now()}`,
-        atomResults: newResults,
-        sessionDuration: 0, // Calculate based on start time
-        totalScore: newResults.reduce((sum, r) => sum + r.levelResults.reduce((s, l) => s + l.score, 0), 0) / newResults.length,
-        completionRate: newResults.length / atoms.length
-      };
-
-      console.log('Session completed:', sessionResult);
-
-      // Optionally call the backend to complete the session
-      if (sessionId) {
-        try {
-          const apiSessionResult = {
-            totalAtoms: atoms.length,
-            completedAtoms: newResults.length,
-            averageScore: newResults.reduce((sum, r) => sum + r.levelResults.reduce((s, l) => s + l.score, 0), 0) / newResults.length
-          };
-          await reviewService.completeReviewSession(sessionId, apiSessionResult);
-        } catch (error) {
-          console.error('Error completing session on backend:', error);
-          // Don't fail the UI if backend completion fails
-        }
-      }
+      console.log('❌ Cannot start review - missing atoms or session ID');
+      console.log('📊 Atoms:', atoms.length);
+      console.log('🆔 Session ID:', sessionId);
     }
-  };
+  }, [atoms, sessionId, router]);
 
-  const handleGiveUp = (atomId: string, level: number) => {
-    // Create a "gave up" result
-    const gaveUpResult: AtomReviewResult = {
-      atomId,
-      levelResults: [{
-        level: level as 1 | 2 | 3,
-        score: 0,
-        timeSpent: 0,
-        attempts: 1,
-        passed: false,
-        gaveUp: true
-      }],
-      finalStatus: 'needs-review',
-      nextReviewDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // Review tomorrow
-    };
-
-    handleAtomComplete(gaveUpResult);
-  };
+  // Auto-redirect to Level 1 if we have atoms and session ID
+  useEffect(() => {
+    if (!loading && !error && atoms.length > 0 && sessionId) {
+      console.log('🔄 Auto-redirecting to Level 1...');
+      handleStartReview();
+    }
+  }, [loading, error, atoms.length, sessionId, handleStartReview]);
 
   const handleBackToReview = () => {
     router.push('/review');
@@ -243,74 +212,85 @@ function ReviewSessionContent() {
     );
   }
 
-  // Session complete state
-  if (sessionComplete) {
-    const averageScore = atomResults.length > 0
-      ? Math.round((atomResults.reduce((sum, result) =>
-          sum + result.levelResults.reduce((s, l) => s + l.score, 0) / result.levelResults.length, 0
-        ) / atomResults.length) * 100)
-      : 0;
-
-    return (
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="max-w-2xl mx-auto text-center py-12">
-            <Award className="w-16 h-16 text-emerald-500 mx-auto mb-6" />
-            <h1 className="text-3xl font-bold text-[var(--foreground)] mb-4">
-              Session Complete!
-            </h1>
-            <p className="text-[var(--foreground-secondary)] mb-8">
-              You&apos;ve completed {atomResults.length} atoms with an average score of {averageScore}%
-            </p>
-
-            <div className="grid grid-cols-3 gap-4 mb-8">
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-                <div className="text-2xl font-bold text-emerald-500">{atomResults.length}</div>
-                <div className="text-sm text-[var(--foreground-secondary)]">Atoms Completed</div>
-              </div>
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-                <div className="text-2xl font-bold text-blue-500">{averageScore}%</div>
-                <div className="text-sm text-[var(--foreground-secondary)]">Average Score</div>
-              </div>
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-                <div className="text-2xl font-bold text-purple-500">
-                  {atomResults.filter(r => r.finalStatus === 'mastered').length}
-                </div>
-                <div className="text-sm text-[var(--foreground-secondary)]">Mastered</div>
-              </div>
-            </div>
-
-            <button
-              onClick={handleBackToReview}
-              className="bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium py-3 px-8 rounded-lg transition-all duration-200 flex items-center space-x-2 mx-auto shadow-lg hover:shadow-xl"
-            >
-              <CheckCircle className="w-5 h-5" />
-              <span>Back to Review Dashboard</span>
-            </button>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  // Main review flow
-  const currentAtom = atoms[currentAtomIndex];
-
+  // Session overview - show atoms and start button
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <main className="bg-[var(--background-secondary)] min-h-screen">
-        <AtomReviewFlow
-          atom={currentAtom}
-          onAtomComplete={handleAtomComplete}
-          onGiveUp={handleGiveUp}
-          onBackToReview={handleBackToReview}
-          atomIndex={currentAtomIndex}
-          totalAtoms={atoms.length}
-          sessionId={sessionId}
-        />
+      <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
+        <div className="max-w-4xl mx-auto">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={handleBackToReview}
+                className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div>
+                <h1 className="text-2xl font-bold text-[var(--foreground)]">Review Session</h1>
+                <p className="text-[var(--foreground-secondary)]">
+                  {atoms.length} atoms ready for review
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleStartReview}
+              className="bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-lg hover:shadow-xl"
+            >
+              <Play className="w-5 h-5" />
+              <span>Start Review</span>
+            </button>
+          </div>
+
+          {/* Session Info */}
+          <div className="grid grid-cols-3 gap-4 mb-8">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+              <div className="text-2xl font-bold text-emerald-500">{atoms.length}</div>
+              <div className="text-sm text-[var(--foreground-secondary)]">Atoms to Review</div>
+            </div>
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+              <div className="text-2xl font-bold text-blue-500">3</div>
+              <div className="text-sm text-[var(--foreground-secondary)]">Levels per Atom</div>
+            </div>
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
+              <div className="text-2xl font-bold text-purple-500">
+                {Math.round(atoms.length * 2.5)}
+              </div>
+              <div className="text-sm text-[var(--foreground-secondary)]">Est. Minutes</div>
+            </div>
+          </div>
+
+          {/* Atoms List */}
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-6">
+            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4">Atoms in This Session</h2>
+            <div className="space-y-3">
+              {atoms.slice(0, 5).map((atom, index) => (
+                <div key={atom.atomId} className="flex items-center space-x-3 p-3 bg-[var(--background)] rounded-md">
+                  <div className="w-8 h-8 bg-[var(--primary)] text-white rounded-full flex items-center justify-center text-sm font-medium">
+                    {index + 1}
+                  </div>
+                  <div className="flex-1">
+                    <div className="font-medium text-[var(--foreground)]">{atom.title}</div>
+                    <div className="text-sm text-[var(--foreground-secondary)]">{atom.source}</div>
+                  </div>
+                  <div className="text-xs text-[var(--foreground-secondary)]">
+                    Difficulty: {atom.difficulty}/5
+                  </div>
+                </div>
+              ))}
+              {atoms.length > 5 && (
+                <div className="text-center text-[var(--foreground-secondary)] text-sm py-2">
+                  ... and {atoms.length - 5} more atoms
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </main>
     </div>
   );
+
+
 }
 
 export default function ReviewSessionPage() {

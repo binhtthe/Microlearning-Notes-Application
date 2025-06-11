@@ -63,7 +63,7 @@ export function HomeStatsSection({
           <ThemedText type="subtitle">Learning Stats</ThemedText>
           <TouchableOpacity 
             style={styles.viewAllButton}
-            onPress={() => router.push('/(tabs)/profile#learningStats')}
+            onPress={() => router.push('/tabs/profile#learningStats')}
           >
             <ThemedText style={[styles.viewAllText, { color: colors.tint }]}>
               View all

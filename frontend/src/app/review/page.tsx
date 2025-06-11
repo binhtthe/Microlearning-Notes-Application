@@ -213,24 +213,40 @@ export default function ReviewPage() {
     setStartingSession(true);
     try {
       const userId = getCurrentUserId();
-      console.log('Starting review session from main review page...');
+      console.log('🚀 Starting review session from main review page...');
+      console.log('📊 Available atoms for session:', reviewAtoms.length);
 
       // Start a review session
       const sessionData = await reviewService.startReviewSession(userId, 20);
-      console.log('Session started successfully:', sessionData.sessionId);
+      console.log('✅ Session started successfully:', sessionData.sessionId);
+      console.log('📋 Session data:', sessionData);
 
-      // Navigate directly to the review session
-      router.push(`/review/session?sessionId=${sessionData.sessionId}`);
+      // Ensure we have a valid session ID
+      if (!sessionData.sessionId) {
+        throw new Error('No session ID returned from server');
+      }
+
+      // Get the first atom to review
+      if (reviewAtoms.length === 0) {
+        throw new Error('No atoms available for review');
+      }
+
+      const firstAtom = reviewAtoms[0];
+      console.log('🎯 First atom to review:', firstAtom);
+
+      // Navigate directly to Level 1 with the first atom, bypassing the session overview page
+      const level1Url = `/review/session/level1?sessionId=${sessionData.sessionId}&atomId=${firstAtom.id}`;
+      console.log('🔗 Navigating directly to Level 1:', level1Url);
+
+      // Use router.push with explicit navigation
+      router.push(level1Url);
+
+      console.log('✅ Navigation initiated');
     } catch (error) {
-      console.error('Error starting review session:', error);
+      console.error('❌ Error starting review session:', error);
 
       // Show error to user instead of silently falling back
       setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
-
-      // Optional: Still provide fallback navigation after a delay
-      setTimeout(() => {
-        router.push('/review/session');
-      }, 3000);
     } finally {
       setStartingSession(false);
     }

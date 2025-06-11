@@ -49,12 +49,29 @@ public class LevelQuestionData
     public string AtomContent { get; set; }
     public string Question { get; set; }
     public string QuestionType { get; set; }
-    public List<string> Options { get; set; } = new(); // For Level 1 multiple choice
+    public List<string> Options { get; set; } = new(); // For multiple choice questions
+    public string CorrectAnswer { get; set; } // For validation
     public string Guidance { get; set; }
     public string Hint { get; set; }
     public bool ShowHint { get; set; } = false;
     public int AttemptNumber { get; set; }
     public int MaxAttempts { get; set; } = 3;
+
+    // Flashcard-specific fields
+    public string Front { get; set; } // Front of flashcard
+    public string Back { get; set; }  // Back of flashcard
+
+    // Matching question fields
+    public List<QuestionPair> Pairs { get; set; } = new();
+}
+
+/// <summary>
+/// Data structure for matching question pairs
+/// </summary>
+public class QuestionPair
+{
+    public string Term { get; set; }
+    public string Description { get; set; }
 }
 
 /// <summary>

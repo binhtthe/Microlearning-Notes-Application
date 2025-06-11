@@ -21,6 +21,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     private readonly IAmazonDynamoDB _dynamoDbClient;
     private readonly ILevelEvaluationService _levelEvaluationService;
     private readonly IReviewService _reviewService;
+    private readonly IQuestionGenerationService _questionGenerationService;
     private readonly string _atomsTableName;
     private readonly string _reviewSessionsTableName;
     private readonly string _levelResponsesTableName;
@@ -28,11 +29,13 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     public LevelReviewSessionService(
         IAmazonDynamoDB dynamoDbClient,
         ILevelEvaluationService levelEvaluationService,
-        IReviewService reviewService)
+        IReviewService reviewService,
+        IQuestionGenerationService questionGenerationService)
     {
         _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
         _levelEvaluationService = levelEvaluationService ?? throw new ArgumentNullException(nameof(levelEvaluationService));
         _reviewService = reviewService ?? throw new ArgumentNullException(nameof(reviewService));
+        _questionGenerationService = questionGenerationService ?? throw new ArgumentNullException(nameof(questionGenerationService));
         _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
         _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
         _levelResponsesTableName = Environment.GetEnvironmentVariable("LEVEL_RESPONSES_TABLE_NAME") ?? "LevelResponses";
@@ -412,20 +415,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
         return level switch
         {
-            1 => new LevelQuestionData
-            {
-                Level = 1,
-                AtomId = atomId,
-                AtomTitle = atom.Title,
-                AtomContent = atom.Content,
-                Question = levelContent.Level1.Question ?? GenerateLevel1Question(atom),
-                QuestionType = levelContent.Level1.QuestionType,
-                Options = levelContent.Level1.Options,
-                Guidance = "Choose the correct answer from the options below.",
-                Hint = levelContent.Level1.Hint,
-                AttemptNumber = attemptNumber,
-                MaxAttempts = 3
-            },
+            1 => await GenerateLevel1QuestionDataAsync(atom, levelContent, attemptNumber, context),
             2 => new LevelQuestionData
             {
                 Level = 2,
@@ -637,8 +627,70 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         };
     }
 
+    private async Task<LevelQuestionData> GenerateLevel1QuestionDataAsync(
+        ReviewAtom atom,
+        AtomLevelContent levelContent,
+        int attemptNumber,
+        ILambdaContext context)
+    {
+        try
+        {
+            // Get the last question type used to ensure variety
+            var lastQuestionType = GetLastQuestionType(atom, 1);
+
+            // Generate new question using Python service
+            var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
+                atom.AtomId,
+                atom.Content,
+                lastQuestionType,
+                context);
+
+            // Update the last question type used
+            await UpdateLastQuestionTypeAsync(atom.AtomId, 1, generatedQuestion.QuestionType, context);
+
+            return new LevelQuestionData
+            {
+                Level = 1,
+                AtomId = atom.AtomId,
+                AtomTitle = atom.Title,
+                AtomContent = atom.Content,
+                Question = generatedQuestion.Text,
+                QuestionType = generatedQuestion.QuestionType,
+                Options = generatedQuestion.Options,
+                CorrectAnswer = generatedQuestion.CorrectAnswer,
+                Guidance = generatedQuestion.Guidance ?? "Choose the correct answer from the options below.",
+                Hint = generatedQuestion.Hint,
+                Front = generatedQuestion.Front,  // For flashcards
+                Back = generatedQuestion.Back,    // For flashcards
+                AttemptNumber = attemptNumber,
+                MaxAttempts = 3
+            };
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError($"Error generating Level 1 question, using fallback: {ex.Message}");
+
+            // Fallback to simple question
+            return new LevelQuestionData
+            {
+                Level = 1,
+                AtomId = atom.AtomId,
+                AtomTitle = atom.Title,
+                AtomContent = atom.Content,
+                Question = levelContent.Level1.Question ?? GenerateLevel1Question(atom),
+                QuestionType = levelContent.Level1.QuestionType ?? "multiple_choice",
+                Options = levelContent.Level1.Options,
+                Guidance = "Choose the correct answer from the options below.",
+                Hint = levelContent.Level1.Hint,
+                AttemptNumber = attemptNumber,
+                MaxAttempts = 3
+            };
+        }
+    }
+
     private string GenerateLevel1Question(ReviewAtom atom)
     {
+        // Fallback method for when Python generation fails
         return $"What is the main concept described in: {atom.Content.Substring(0, Math.Min(100, atom.Content.Length))}...?";
     }
 
@@ -656,6 +708,53 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     {
         // Estimate 2 minutes per level, 3 levels per atom
         return atoms.Length * 3 * 2;
+    }
+
+    private string GetLastQuestionType(ReviewAtom atom, int level)
+    {
+        // Get the last question type used for this atom and level
+        // This could be stored in the atom's metadata or a separate table
+        // For now, return null to allow any question type
+        return null;
+    }
+
+    private async Task UpdateLastQuestionTypeAsync(string atomId, int level, string questionType, ILambdaContext context)
+    {
+        try
+        {
+            // Update the last question type used for this atom and level
+            var updateExpression = level switch
+            {
+                1 => "SET LastLevel1QuestionType = :questionType, UpdatedAt = :updatedAt",
+                2 => "SET LastLevel2QuestionType = :questionType, UpdatedAt = :updatedAt",
+                3 => "SET LastLevel3QuestionType = :questionType, UpdatedAt = :updatedAt",
+                _ => throw new ArgumentException($"Invalid level: {level}")
+            };
+
+            var expressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":questionType"] = new AttributeValue { S = questionType },
+                [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+            };
+
+            var updateRequest = new UpdateItemRequest
+            {
+                TableName = _atomsTableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["AtomId"] = new AttributeValue { S = atomId }
+                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeValues = expressionAttributeValues
+            };
+
+            await _dynamoDbClient.UpdateItemAsync(updateRequest);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogWarning($"Failed to update last question type for atom {atomId}: {ex.Message}");
+            // Don't throw - this is not critical for the main flow
+        }
     }
 
     private int CalculateRemainingTime(LevelReviewSession session, AtomForLevelReview[] atoms)

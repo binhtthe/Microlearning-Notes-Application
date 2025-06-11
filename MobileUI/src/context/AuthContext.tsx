@@ -57,14 +57,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Force redirect to login when not authenticated
         if (!isLoggedIn) {
-          router.replace('/(auth)/login');
+          router.replace('/auth/login');
         }
       } catch (error) {
         console.error('Error checking authentication:', error);
         setIsAuthenticated(false);
         setUser(null);
         // On error, redirect to login for safety
-        router.replace('/(auth)/login');
+        router.replace('/auth/login');
       } finally {
         setIsLoading(false);
       }
@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.replace('/(auth)/login');
+        router.replace('/auth/login');
       }
     }
   }, [isLoading, isAuthenticated]);
@@ -107,7 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await SecureStore.deleteItemAsync(USER_DATA_KEY);
       setIsAuthenticated(false);
       setUser(null);
-      router.replace('/(auth)/login');
+      router.replace('/auth/login');
     } catch (error) {
       console.error('Error removing auth token:', error);
       throw error;

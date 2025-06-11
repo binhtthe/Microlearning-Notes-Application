@@ -25,6 +25,7 @@ namespace ReviewSystemFunction
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
         private readonly CalculateIntervalHandler _calculateIntervalHandler;
         private readonly ReviewSessionHandler _reviewSessionHandler;
+        private readonly Level1ReviewSessionHandler _level1ReviewSessionHandler;
 
         /// <summary>
         /// Constructor that initializes the dependency chain:
@@ -40,12 +41,14 @@ namespace ReviewSystemFunction
             _superMemoService = new SuperMemoService();
             _reviewSessionService = new ReviewSessionService(_dynamoDbClient, _superMemoService, _reviewService);
             _levelEvaluationService = new LevelEvaluationService(_superMemoService);
-            _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService);
+            var questionGenerationService = new QuestionGenerationService();
+            _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService, questionGenerationService);
 
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
             _calculateIntervalHandler = new CalculateIntervalHandler(_dynamoDbClient, _superMemoService);
             _reviewSessionHandler = new ReviewSessionHandler(_reviewSessionService, _levelReviewSessionService);
+            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_levelReviewSessionService, questionGenerationService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -79,6 +82,12 @@ namespace ReviewSystemFunction
                         await _reviewSessionHandler.HandleAsync(request, context),
                     "PUT" when path.Contains("/reviews/level-sessions/") && path.EndsWith("/end") =>
                         await _reviewSessionHandler.HandleAsync(request, context),
+
+                    // Level 1 specific review session endpoints
+                    "POST" when path == "/reviews/level1/sessions" => await _level1ReviewSessionHandler.HandleAsync(request, context),
+                    "GET" when path.StartsWith("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
+                    "PUT" when path.Contains("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 

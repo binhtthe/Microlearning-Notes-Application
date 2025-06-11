@@ -101,6 +101,20 @@ namespace ReviewSystemFunction.Services
 
                     context.Logger.LogLine($"Iteration {iterationCount}: Query returned {response.Items.Count} items, " +
                                          $"LastEvaluatedKey: {(response.LastEvaluatedKey != null ? "present" : "null")}");
+                    
+                    // Debug: Log detailed information about first item if exists
+                    if (response.Items.Count > 0)
+                    {
+                        var firstItem = response.Items[0];
+                        context.Logger.LogLine($"First item structure:");
+                        foreach (var kvp in firstItem)
+                        {
+                            var valueInfo = kvp.Value.S ?? kvp.Value.N ?? kvp.Value.B?.ToString() ?? 
+                                          (kvp.Value.L != null ? $"List[{kvp.Value.L.Count}]" : 
+                                           kvp.Value.SS != null ? $"StringSet[{kvp.Value.SS.Count}]" : "Unknown");
+                            context.Logger.LogLine($"  {kvp.Key}: {valueInfo}");
+                        }
+                    }
 
                     // Kiểm tra nếu có kết quả trống liên tiếp
                     if (response.Items.Count == 0)
@@ -125,7 +139,11 @@ namespace ReviewSystemFunction.Services
                     {
                         try
                         {
+                            // Debug: Log raw DynamoDB item
+                            context.Logger.LogLine($"Raw DynamoDB item keys: {string.Join(", ", item.Keys)}");
+                            
                             var atom = MapDynamoDbItemToReviewAtom(item);
+                            context.Logger.LogLine($"Mapped atom - ID: {atom.AtomId}, Title: '{atom.Title}', Content: '{atom.Content?.Substring(0, Math.Min(50, atom.Content?.Length ?? 0))}...'");
                             context.Logger.LogLine($"Processing atom {atom.AtomId} with NextReviewDate: {atom.NextReviewDate}");
 
                             // Double-check điều kiện due date using the same timestamp for consistency
