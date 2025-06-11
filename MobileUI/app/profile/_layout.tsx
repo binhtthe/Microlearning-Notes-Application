@@ -28,9 +28,17 @@ export default function ProfileLayout() {
           }}
         />
         <Stack.Screen 
+          name="details" 
+          options={{
+            title: 'Profile Details',
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen 
           name="edit" 
           options={{
             title: 'Edit Profile',
+            headerShown: false,
           }}
         />
       </Stack>

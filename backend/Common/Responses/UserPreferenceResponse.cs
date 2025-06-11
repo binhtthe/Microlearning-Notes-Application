@@ -1,5 +1,4 @@
 using System;
-
 public class UserPreferenceResponse
 {
     public string UserId { get; set; }
@@ -11,4 +10,4 @@ public class UserPreferenceResponse
     public string ReviewMode { get; set; }
     public bool AutoExtractAtoms { get; set; }
     public DateTime UpdatedAt { get; set; }
-} 
+}

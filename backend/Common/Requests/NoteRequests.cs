@@ -8,10 +8,10 @@ namespace Common.Requests
         [Required]
         [StringLength(200)]
         public string Title { get; set; }
-        
+
         [Required]
         public string Content { get; set; }
-        
+
         public string Format { get; set; } = "plain";
         public List<string> Tags { get; set; } = new List<string>();
         public string SourceType { get; set; } = "manual";
@@ -23,10 +23,10 @@ namespace Common.Requests
     {
         [Required]
         public string NoteId { get; set; }
-        
+
         [StringLength(200)]
         public string Title { get; set; }
-        
+
         public string Content { get; set; }
         public string Format { get; set; }
         public List<string> Tags { get; set; }
@@ -47,7 +47,7 @@ namespace Common.Requests
     {
         [Required]
         public string Query { get; set; }
-        
+
         public bool IncludeContent { get; set; } = true;
         public bool IncludeArchived { get; set; } = false;
         public List<string> Tags { get; set; } = new List<string>();
@@ -59,7 +59,7 @@ namespace Common.Requests
     {
         [Required]
         public string NoteId { get; set; }
-        
+
         public bool Archive { get; set; } = true;
     }
-} 
+}

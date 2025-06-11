@@ -22,7 +22,7 @@ namespace Common.Requests
         public string SubscriptionTier { get; set; } = "free";
 
         public DateTime? SubscriptionExpiry { get; set; }
-        
+
         // UserProfile data
         public CreateUserProfileRequest Profile { get; set; }
     }
@@ -45,7 +45,7 @@ namespace Common.Requests
         public DateTime? SubscriptionExpiry { get; set; }
 
         public DateTime? LastLogin { get; set; }
-        
+
         // UserProfile data
         public UpdateUserProfileRequest Profile { get; set; }
     }
@@ -66,22 +66,15 @@ namespace Common.Requests
     {
         public string Avatar { get; set; }
 
-
         public string Timezone { get; set; }
 
-
         public string Language { get; set; }
-
 
         [StringLength(500)]
         public string Bio { get; set; }
     }
 
     public class GetUsersRequest
-        //test
-        //test
-    //test
-    //test
     {
         public bool IncludeUnverified { get; set; } = true;
         public string SubscriptionTier { get; set; } = null;

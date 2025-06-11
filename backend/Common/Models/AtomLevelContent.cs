@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-
 namespace Common.Models;
 
 /// <summary>
@@ -9,10 +8,10 @@ public class AtomLevelContent
 {
     // Level 1: Interactive Flashcards
     public Level1Content Level1 { get; set; } = new();
-    
+
     // Level 2: Rephrasing Feedback
     public Level2Content Level2 { get; set; } = new();
-    
+
     // Level 3: Real-life Application Scenarios
     public Level3Content Level3 { get; set; } = new();
 }

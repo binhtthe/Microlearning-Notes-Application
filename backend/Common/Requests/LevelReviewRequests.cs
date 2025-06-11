@@ -32,23 +32,23 @@ public class LevelResponseData
     // Common fields
     public int ResponseTimeMs { get; set; }
     public string UserAnswer { get; set; }
-    
+
     // Level 1 specific (Flashcards)
     public string SelectedOption { get; set; }
     public bool IsCorrect { get; set; }
-    
+
     // Level 2 specific (Rephrasing)
     public string RephrasedContent { get; set; }
     public double CalculatedScore { get; set; }
-    
+
     // Level 3 specific (Application)
     public string CodeSubmission { get; set; }
     public string ApplicationAnswer { get; set; }
     public List<string> TestResults { get; set; } = new();
-    
+
     // Self-evaluation data
     public SelfEvaluationData SelfEvaluation { get; set; }
-    
+
     // User actions
     public bool GaveUp { get; set; } = false;
     public bool RequestedHint { get; set; } = false;

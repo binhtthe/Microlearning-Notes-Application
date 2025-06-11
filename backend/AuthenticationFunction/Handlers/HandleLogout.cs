@@ -2,8 +2,9 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Common.Helpers;
 using Common.Models;
+using System;
+using System.Collections.Generic;
 using System.Security.Claims;
-using System.Text.Json;
 
 namespace AuthenticationFunction.Handlers
 {
@@ -94,7 +95,7 @@ namespace AuthenticationFunction.Handlers
             {
                 StatusCode = statusCode,
                 Headers = headers,
-                Body = JsonSerializer.Serialize(body)
+                Body = JsonHelper.Serialize(body)
             };
         }
     }

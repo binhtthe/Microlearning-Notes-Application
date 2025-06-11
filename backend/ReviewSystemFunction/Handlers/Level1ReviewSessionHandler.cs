@@ -2,11 +2,13 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Common.Requests;
 using Common.Responses;
-using Newtonsoft.Json;
+using Common.Helpers;
 using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
+using System.Text.Json;
 
 namespace ReviewSystemFunction.Handlers
 {
@@ -93,7 +95,7 @@ namespace ReviewSystemFunction.Handlers
                 {
                     startRequest = JsonConvert.DeserializeObject<StartLevel1ReviewSessionRequest>(request.Body);
                 }
-                catch (JsonException ex)
+                catch (Newtonsoft.Json.JsonException ex)
                 {
                     context.Logger.LogError($"Invalid JSON in request body: {ex.Message}");
                     return CreateErrorResponse(400, "Invalid JSON format in request body");
@@ -206,7 +208,7 @@ namespace ReviewSystemFunction.Handlers
                 {
                     submitRequest = JsonConvert.DeserializeObject<SubmitLevel1ResponseRequest>(request.Body);
                 }
-                catch (JsonException ex)
+                catch (Newtonsoft.Json.JsonException ex)
                 {
                     context.Logger.LogError($"Invalid JSON in request body: {ex.Message}");
                     return CreateErrorResponse(400, "Invalid JSON format in request body");
@@ -283,7 +285,7 @@ namespace ReviewSystemFunction.Handlers
                     {
                         nextRequest = JsonConvert.DeserializeObject<NextLevel1QuestionRequest>(request.Body);
                     }
-                    catch (JsonException ex)
+                    catch (Newtonsoft.Json.JsonException ex)
                     {
                         context.Logger.LogWarning($"Could not parse request body for next question: {ex.Message}");
                     }
@@ -432,7 +434,7 @@ namespace ReviewSystemFunction.Handlers
                     ["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS",
                     ["Access-Control-Allow-Headers"] = "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token"
                 },
-                Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = true,
                     Data = data,

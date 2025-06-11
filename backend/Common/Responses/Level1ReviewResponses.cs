@@ -30,19 +30,19 @@ namespace Common.Responses
         public int Score { get; set; }
         public string CorrectAnswer { get; set; }
         public string Explanation { get; set; }
-        
+
         // Next action guidance
         public string NextAction { get; set; } // continue, retry, skip, complete
         public bool HasNextQuestion { get; set; }
         public string NextAtomId { get; set; }
-        
+
         // Performance metrics
         public Level1PerformanceMetrics Performance { get; set; } = new();
-        
+
         // Scheduling information
         public DateTime? NextReviewDate { get; set; }
         public string ReviewInterval { get; set; }
-        
+
         // Session progress
         public Level1SessionProgress Progress { get; set; } = new();
     }
@@ -59,14 +59,14 @@ namespace Common.Responses
         public List<string> Options { get; set; } = new();
         public string Hint { get; set; }
         public string Guidance { get; set; }
-        
+
         // Flashcard specific
         public string Front { get; set; }
         public string Back { get; set; }
-        
+
         // Matching specific
         public List<QuestionPair> Pairs { get; set; } = new();
-        
+
         // Metadata
         public int AttemptNumber { get; set; }
         public int MaxAttempts { get; set; } = 3;
@@ -85,16 +85,16 @@ namespace Common.Responses
         public int CorrectAnswers { get; set; }
         public int TotalAnswers { get; set; }
         public double AccuracyPercentage => TotalAnswers > 0 ? (double)CorrectAnswers / TotalAnswers * 100 : 0;
-        
+
         // Question type breakdown
         public Dictionary<string, int> QuestionTypeCount { get; set; } = new();
         public Dictionary<string, int> QuestionTypeCorrect { get; set; } = new();
-        
+
         // Timing
         public int ElapsedTimeMs { get; set; }
         public int EstimatedRemainingTimeMs { get; set; }
         public double AverageResponseTimeMs { get; set; }
-        
+
         // Session status
         public string Status { get; set; } = "in_progress"; // in_progress, completed, paused, ended
         public DateTime StartedAt { get; set; }
@@ -112,10 +112,10 @@ namespace Common.Responses
         public int CorrectAnswers { get; set; }
         public int HintsUsed { get; set; }
         public int QuestionsGivenUp { get; set; }
-        
+
         // Question type performance
         public Dictionary<string, Level1QuestionTypeMetrics> QuestionTypeMetrics { get; set; } = new();
-        
+
         // Improvement indicators
         public double ImprovementRate { get; set; }
         public string StrengthArea { get; set; }
@@ -162,12 +162,12 @@ namespace Common.Responses
         public string SessionId { get; set; }
         public Level1SessionProgress Progress { get; set; }
         public Level1PerformanceMetrics Performance { get; set; }
-        
+
         // Detailed breakdowns
         public List<Level1AtomResult> AtomResults { get; set; } = new();
         public Dictionary<string, object> TimingAnalysis { get; set; } = new();
         public Dictionary<string, object> AccuracyTrends { get; set; } = new();
-        
+
         // Insights and recommendations
         public List<string> Insights { get; set; } = new();
         public List<string> Recommendations { get; set; } = new();
@@ -202,12 +202,12 @@ namespace Common.Responses
         public Level1SessionProgress FinalProgress { get; set; }
         public Level1PerformanceMetrics FinalMetrics { get; set; }
         public List<Level1AtomResult> Results { get; set; } = new();
-        
+
         // Summary
         public string SessionSummary { get; set; }
         public List<string> Achievements { get; set; } = new();
         public List<string> AreasForImprovement { get; set; } = new();
-        
+
         // Next steps
         public DateTime? NextRecommendedSession { get; set; }
         public List<string> RecommendedAtoms { get; set; } = new();

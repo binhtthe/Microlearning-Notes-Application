@@ -16,7 +16,7 @@ namespace Common.Responses
         public bool IsVerified { get; set; }
         public string SubscriptionTier { get; set; }
         public DateTime SubscriptionExpiry { get; set; }
-        
+
         // UserProfile data
         public string Avatar { get; set; }
         public string Timezone { get; set; }
@@ -24,10 +24,7 @@ namespace Common.Responses
         public string Bio { get; set; }
         public DateTime UpdatedAt { get; set; }
         public string FullName => $"{FirstName} {LastName}";
- 
     }
-
-
 
     public class UserListResponse
     {

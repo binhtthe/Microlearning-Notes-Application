@@ -538,6 +538,12 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
     public int GetCurrentLevelForAtom(ReviewAtom atom)
     {
+        // FALLBACK: If no level-based data, start with Level 1
+        if (!HasLevelBasedData(atom))
+        {
+            return 1;
+        }
+
         // Determine which level the atom should be reviewed at
         if (atom.Level1Status != AtomLevelStatus.Completed)
         {
@@ -567,10 +573,21 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         var level2Due = IsLevelDueForReview(atom.NextLevel2ReviewDate, now);
         var level3Due = IsLevelDueForReview(atom.NextLevel3ReviewDate, now);
 
-        return level1Due || level2Due || level3Due ||
+        var levelBasedReady = level1Due || level2Due || level3Due ||
                atom.Level1Status == AtomLevelStatus.Active ||
                atom.Level2Status == AtomLevelStatus.Active ||
                atom.Level3Status == AtomLevelStatus.Active;
+
+        // FALLBACK: If no level-based data is set, fall back to traditional spaced-repetition
+        // This ensures backward compatibility with existing atoms
+        if (!HasLevelBasedData(atom))
+        {
+            // Use traditional spaced-repetition logic as fallback
+            var traditionalDue = IsLevelDueForReview(atom.NextReviewDate, now);
+            return traditionalDue;
+        }
+
+        return levelBasedReady;
     }
 
     public LevelSessionProgress CalculateSessionProgress(
@@ -609,6 +626,21 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         }
 
         return false;
+    }
+
+    private bool HasLevelBasedData(ReviewAtom atom)
+    {
+        // Check if the atom has any level-based review data initialized
+        // If not, we should fall back to traditional spaced-repetition
+        return !string.IsNullOrEmpty(atom.NextLevel1ReviewDate) ||
+               !string.IsNullOrEmpty(atom.NextLevel2ReviewDate) ||
+               !string.IsNullOrEmpty(atom.NextLevel3ReviewDate) ||
+               atom.Level1Status != AtomLevelStatus.Locked ||
+               atom.Level2Status != AtomLevelStatus.Locked ||
+               atom.Level3Status != AtomLevelStatus.Locked ||
+               atom.Level1AttemptCount > 0 ||
+               atom.Level2AttemptCount > 0 ||
+               atom.Level3AttemptCount > 0;
     }
 
     private AtomLevelContent GetLevelContentForAtom(ReviewAtom atom, int level)

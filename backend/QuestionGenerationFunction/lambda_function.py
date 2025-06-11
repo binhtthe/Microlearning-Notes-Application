@@ -77,7 +77,7 @@ class QuestionGenerator:
         keywords.extend(backtick_terms)
 
         # Extract quoted terms (definitions, specific terms)
-        quoted_pattern = r'["""\'']([^"""\'\']+)["""\'']'
+        quoted_pattern = r'["\']([^"\']+)["\']'
         quoted_terms = re.findall(quoted_pattern, content)
         keywords.extend(quoted_terms)
 

@@ -1,5 +1,4 @@
 using System;
-
 namespace Common.Responses
 {
     public class CalculateIntervalResponse

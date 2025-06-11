@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
@@ -29,7 +29,6 @@ public static class JwtHelper
     //    var token = tokenHandler.CreateToken(tokenDescriptor);
     //    return tokenHandler.WriteToken(token);
     //}
-
 
     public static string GenerateToken(string userId, string email, string firstName, string lastName, string role, string secret, int expiryMinutes = 60)
     {

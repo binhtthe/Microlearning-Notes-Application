@@ -3,7 +3,12 @@ using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.Lambda.APIGatewayEvents;
 using Common.Models;
 using Common.Requests;
+using Common.Helpers;
+using System;
+using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
+using System.Linq;
 
 namespace AuthenticationFunction.Handlers
 {
@@ -24,12 +29,7 @@ namespace AuthenticationFunction.Handlers
 
             try
             {
-                var options = new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true // ✅ Rất quan trọng để camelCase (email/code) hoạt động
-                };
-
-                verifyRequest = JsonSerializer.Deserialize<VerifyRequest>(request.Body, options);
+                verifyRequest = JsonHelper.Deserialize<VerifyRequest>(request.Body);
             }
             catch (Exception ex)
             {

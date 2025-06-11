@@ -1,3 +1,5 @@
+using System;
+
 namespace Common.Responses
 {
     public class ApiResponse<T>

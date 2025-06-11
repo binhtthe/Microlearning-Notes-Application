@@ -1,23 +1,128 @@
-import React from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, Image } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import { Colors } from '@/constants/Colors';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { currentColors } from '@/constants/Colors';
+import { useAuth } from '@/src/context/AuthContext';
+import { userService, UserProfile, UserPreference } from '@/src/api/userService';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
+  const { getToken, logout } = useAuth();
   
-  // Mock user data
-  const user = {
-    name: 'Alex Johnson',
-    email: 'alex.johnson@example.com',
-    avatar: 'https://i.pravatar.cc/150?img=12',
+  // State for user data
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Function to decode JWT token (basic decode, not verification)
+  const decodeJWT = (token: string) => {
+    try {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(jsonPayload);
+    } catch (error) {
+      console.error('Error decoding JWT:', error);
+      return null;
+    }
+  };
+
+  // Fetch user data
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+
+        const token = await getToken();
+        if (!token) {
+          setError('No authentication token found');
+          return;
+        }
+
+        const decoded = decodeJWT(token);
+        if (!decoded) {
+          setError('Invalid authentication token');
+          return;
+        }
+
+        const userId = decoded.sub || decoded.userId || decoded.id;
+        if (!userId) {
+          setError('User ID not found in token');
+          return;
+        }
+
+        console.log('📡 Fetching user profile for:', userId);
+
+        // Fetch user profile
+        const profileResponse = await userService.getUserProfile(userId);
+        if (profileResponse.success && profileResponse.data) {
+          const profile = userService.convertToUserProfile(profileResponse.data);
+          setUserProfile(profile);
+          console.log('✅ User profile loaded:', profile);
+        } else {
+          console.error('❌ Failed to fetch user profile:', profileResponse.message);
+          setError(profileResponse.message || 'Failed to load user profile');
+        }
+
+        // Fetch user preferences
+        const preferencesResponse = await userService.getUserPreferences(userId);
+        if (preferencesResponse.success && preferencesResponse.data) {
+          const preferences = userService.convertToUserPreference(preferencesResponse.data);
+          setUserPreferences(preferences);
+          console.log('✅ User preferences loaded:', preferences);
+        } else {
+          console.log('⚠️ Failed to fetch user preferences (might not exist yet):', preferencesResponse.message);
+          // Don't set error for preferences as they might not exist yet
+        }
+
+      } catch (error) {
+        console.error('❌ Error fetching user data:', error);
+        setError('Network error occurred');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, [getToken]);
+
+  // Handle logout
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('Error logging out:', error);
+    }
+  };
+
+  // Handle edit profile
+  const handleEditProfile = () => {
+    if (userProfile) {
+      router.push(`/profile/edit?userId=${userProfile.userId}`);
+    }
+  };
+
+  // Handle view full profile
+  const handleViewProfile = () => {
+    if (userProfile) {
+      router.push(`/profile/details?userId=${userProfile.userId}`);
+    }
+  };
+
+  // Mock data for stats that aren't yet available from backend
+  const mockStats = {
     streak: 12,
     totalNotes: 47,
     knowledgeItems: 183,
@@ -56,6 +161,39 @@ export default function ProfileScreen() {
     return '#F44336'; // Red
   };
 
+  // Loading state
+  if (isLoading) {
+    return (
+      <View style={[styles.container, styles.centerContent, { paddingTop: insets.top }]}>
+        <ActivityIndicator size="large" color={currentColors.primary} />
+        <ThemedText style={styles.loadingText}>Loading your profile...</ThemedText>
+      </View>
+    );
+  }
+
+  // Error state
+  if (error || !userProfile) {
+    return (
+      <View style={[styles.container, styles.centerContent, { paddingTop: insets.top }]}>
+        <Ionicons name="alert-circle-outline" size={48} color={currentColors.error} />
+        <ThemedText style={styles.errorText}>{error || 'Failed to load profile'}</ThemedText>
+        <TouchableOpacity style={styles.retryButton} onPress={() => {
+          // Trigger a re-fetch of data
+          setIsLoading(true);
+          setError(null);
+        }}>
+          <ThemedText style={styles.retryText}>Retry</ThemedText>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // Get subscription status
+  const subscriptionStatus = userService.getSubscriptionStatus(
+    userProfile.subscriptionTier, 
+    userProfile.subscriptionExpiry
+  );
+
   return (
     <ScrollView
       style={[styles.container, { paddingTop: insets.top }]}
@@ -65,28 +203,46 @@ export default function ProfileScreen() {
       {/* Header */}
       <View style={styles.header}>
         <ThemedText type="title">Profile</ThemedText>
-        <TouchableOpacity style={styles.headerButton}>
-          <Ionicons name="settings-outline" size={24} color={colors.tint} />
+        <TouchableOpacity style={styles.headerButton} onPress={handleViewProfile}>
+          <Ionicons name="person-outline" size={24} color={currentColors.primary} />
         </TouchableOpacity>
       </View>
       
       {/* User Info Card */}
       <ThemedView style={styles.userCard}>
-        <View style={styles.userInfo}>
-          <Image 
-            source={{ uri: user.avatar }} 
-            style={styles.avatar}
-          />
+        <TouchableOpacity style={styles.userInfo} onPress={handleViewProfile}>
+          <View style={styles.avatarContainer}>
+            {userProfile.avatar ? (
+              <Image 
+                source={{ uri: userProfile.avatar }} 
+                style={styles.avatar}
+              />
+            ) : (
+              <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
+                <ThemedText style={styles.avatarText}>
+                  {userProfile.firstName?.charAt(0)?.toUpperCase() || 'U'}
+                </ThemedText>
+              </View>
+            )}
+            {userProfile.isVerified && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+              </View>
+            )}
+          </View>
           <View style={styles.userDetails}>
-            <ThemedText type="subtitle">{user.name}</ThemedText>
-            <ThemedText style={styles.email}>{user.email}</ThemedText>
-            <View style={styles.streakContainer}>
-              <Ionicons name="flame" size={16} color="#FF9800" />
-              <ThemedText style={styles.streakText}>{user.streak} day streak</ThemedText>
+            <ThemedText type="subtitle">{userProfile.fullName}</ThemedText>
+            <ThemedText style={styles.email}>{userProfile.email}</ThemedText>
+            <View style={styles.subscriptionContainer}>
+              <View style={[styles.subscriptionBadge, { backgroundColor: subscriptionStatus.color + '20' }]}>
+                <ThemedText style={[styles.subscriptionText, { color: subscriptionStatus.color }]}>
+                  {subscriptionStatus.status}
+                </ThemedText>
+              </View>
             </View>
           </View>
-        </View>
-        <TouchableOpacity style={styles.editProfileButton}>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.editProfileButton} onPress={handleEditProfile}>
           <ThemedText style={styles.editProfileText}>Edit Profile</ThemedText>
         </TouchableOpacity>
       </ThemedView>
@@ -96,15 +252,15 @@ export default function ProfileScreen() {
         <ThemedText type="subtitle">Your Stats</ThemedText>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
-            <ThemedText style={styles.statValue}>{user.totalNotes}</ThemedText>
+            <ThemedText style={styles.statValue}>{mockStats.totalNotes}</ThemedText>
             <ThemedText style={styles.statLabel}>Notes</ThemedText>
           </View>
           <View style={styles.statItem}>
-            <ThemedText style={styles.statValue}>{user.knowledgeItems}</ThemedText>
+            <ThemedText style={styles.statValue}>{mockStats.knowledgeItems}</ThemedText>
             <ThemedText style={styles.statLabel}>Knowledge Items</ThemedText>
           </View>
           <View style={styles.statItem}>
-            <ThemedText style={styles.statValue}>{user.retention}%</ThemedText>
+            <ThemedText style={styles.statValue}>{mockStats.retention}%</ThemedText>
             <ThemedText style={styles.statLabel}>Retention</ThemedText>
           </View>
           <View style={styles.statItem}>
@@ -183,21 +339,21 @@ export default function ProfileScreen() {
           <ThemedText type="subtitle">Study Habits</ThemedText>
           <View style={styles.studyHabitsContainer}>
             <View style={styles.studyHabitItem}>
-              <Ionicons name="alarm-outline" size={24} color={colors.tint} />
+              <Ionicons name="alarm-outline" size={24} color={currentColors.primary} />
               <View style={styles.studyHabitContent}>
                 <ThemedText style={styles.studyHabitLabel}>Optimal study time</ThemedText>
                 <ThemedText style={styles.studyHabitValue}>{detailedStats.optimalStudyTime}</ThemedText>
               </View>
             </View>
             <View style={styles.studyHabitItem}>
-              <Ionicons name="time-outline" size={24} color={colors.tint} />
+              <Ionicons name="time-outline" size={24} color={currentColors.primary} />
               <View style={styles.studyHabitContent}>
                 <ThemedText style={styles.studyHabitLabel}>Average daily study</ThemedText>
                 <ThemedText style={styles.studyHabitValue}>{detailedStats.averageDailyStudy}</ThemedText>
               </View>
             </View>
             <View style={styles.studyHabitItem}>
-              <Ionicons name="hourglass-outline" size={24} color={colors.tint} />
+              <Ionicons name="hourglass-outline" size={24} color={currentColors.primary} />
               <View style={styles.studyHabitContent}>
                 <ThemedText style={styles.studyHabitLabel}>Total study time</ThemedText>
                 <ThemedText style={styles.studyHabitValue}>{detailedStats.totalStudyTime}</ThemedText>
@@ -213,37 +369,37 @@ export default function ProfileScreen() {
         
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
-            <Ionicons name="cloud-upload-outline" size={20} color={colors.tint} />
+            <Ionicons name="cloud-upload-outline" size={20} color={currentColors.primary} />
           </View>
           <ThemedText style={styles.optionText}>Sync Settings</ThemedText>
-          <Ionicons name="chevron-forward" size={20} color={colors.icon} />
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
-            <Ionicons name="notifications-outline" size={20} color={colors.tint} />
+            <Ionicons name="notifications-outline" size={20} color={currentColors.primary} />
           </View>
           <ThemedText style={styles.optionText}>Notifications</ThemedText>
-          <Ionicons name="chevron-forward" size={20} color={colors.icon} />
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
-            <Ionicons name="lock-closed-outline" size={20} color={colors.tint} />
+            <Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />
           </View>
           <ThemedText style={styles.optionText}>Privacy</ThemedText>
-          <Ionicons name="chevron-forward" size={20} color={colors.icon} />
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
-            <Ionicons name="help-circle-outline" size={20} color={colors.tint} />
+            <Ionicons name="help-circle-outline" size={20} color={currentColors.primary} />
           </View>
           <ThemedText style={styles.optionText}>Help & Support</ThemedText>
-          <Ionicons name="chevron-forward" size={20} color={colors.icon} />
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
-        <TouchableOpacity style={[styles.optionItem, styles.logoutButton]}>
+        <TouchableOpacity style={[styles.optionItem, styles.logoutButton]} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color="#F44336" />
           <ThemedText style={styles.logoutText}>Log Out</ThemedText>
         </TouchableOpacity>
@@ -259,6 +415,33 @@ const styles = StyleSheet.create({
   contentContainer: {
     padding: 16,
     paddingBottom: 32,
+  },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    opacity: 0.7,
+  },
+  errorText: {
+    marginTop: 16,
+    fontSize: 16,
+    textAlign: 'center',
+    opacity: 0.7,
+  },
+  retryButton: {
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(10, 126, 164, 0.1)',
+    borderRadius: 8,
+  },
+  retryText: {
+    color: '#0a7ea4',
+    fontWeight: '600',
   },
   header: {
     flexDirection: 'row',
@@ -287,11 +470,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
   },
+  avatarContainer: {
+    position: 'relative',
+    marginRight: 16,
+  },
   avatar: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    marginRight: 16,
+  },
+  avatarPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    color: 'white',
+    fontSize: 24,
+    fontWeight: 'bold',
+  },
+  verifiedBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    backgroundColor: 'white',
+    borderRadius: 10,
   },
   userDetails: {
     flex: 1,
@@ -301,14 +503,19 @@ const styles = StyleSheet.create({
     opacity: 0.7,
     marginBottom: 8,
   },
-  streakContainer: {
+  subscriptionContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 4,
   },
-  streakText: {
-    fontSize: 14,
-    marginLeft: 4,
-    color: '#FF9800',
+  subscriptionBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  subscriptionText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   editProfileButton: {
     backgroundColor: 'rgba(10, 126, 164, 0.1)',

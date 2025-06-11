@@ -2,27 +2,19 @@
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using Common.Helpers;
 
 namespace UserProfileFunction.Handlers
 {
     public abstract class BaseHandler
     {
-        protected readonly JsonSerializerOptions _jsonOptions;
-
-        public BaseHandler()
-        {
-            _jsonOptions = new JsonSerializerOptions
-            {
-                Converters = { new DateOnlyJsonConverter() }
-            };
-        }
-
         protected APIGatewayHttpApiV2ProxyResponse CreateResponse(HttpStatusCode statusCode, object body)
         {
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = (int)statusCode,
-                Body = JsonSerializer.Serialize(body, _jsonOptions),
+                Body = JsonHelper.Serialize(body),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
@@ -51,7 +43,7 @@ namespace UserProfileFunction.Handlers
         {
             try
             {
-                return JsonSerializer.Deserialize<T>(body, _jsonOptions);
+                return JsonHelper.Deserialize<T>(body);
             }
             catch (JsonException)
             {

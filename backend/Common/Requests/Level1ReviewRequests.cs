@@ -23,29 +23,29 @@ namespace Common.Requests
         public string AtomId { get; set; }
         public int ResponseTimeMs { get; set; }
         public string UserAnswer { get; set; }
-        
+
         // Multiple choice / Fill-in-blank specific
         public string SelectedOption { get; set; }
-        
+
         // True/False specific
         public bool? TrueFalseAnswer { get; set; }
-        
+
         // Flashcard specific
         public bool? RememberedCorrectly { get; set; }
-        
+
         // General validation
         public bool IsCorrect { get; set; }
-        
+
         // Question metadata
         public string QuestionType { get; set; }
         public string QuestionText { get; set; }
         public string CorrectAnswer { get; set; }
-        
+
         // User actions
         public bool GaveUp { get; set; } = false;
         public bool RequestedHint { get; set; } = false;
         public string Notes { get; set; }
-        
+
         // Self-evaluation (optional)
         public Level1SelfEvaluation SelfEvaluation { get; set; }
     }

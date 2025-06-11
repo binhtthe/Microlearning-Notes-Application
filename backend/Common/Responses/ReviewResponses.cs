@@ -1,6 +1,5 @@
 using Common.Models;
 using System.Collections.Generic;
-
 namespace Common.Responses
 {
     public class GetDueReviewsResponse

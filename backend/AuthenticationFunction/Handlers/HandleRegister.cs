@@ -4,7 +4,11 @@ using Amazon.Lambda.APIGatewayEvents;
 using Common.Helpers;
 using Common.Models;
 using Common.Requests;
+using System;
+using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
+using System.Linq;
 
 namespace AuthenticationFunction.Handlers
 {
@@ -56,7 +60,7 @@ namespace AuthenticationFunction.Handlers
             {
                 statusCode = 201,
                 headers = corsHeaders,
-                body = JsonSerializer.Serialize(new { message = "User registered successfully. Verification email sent." })
+                body = JsonHelper.Serialize(new { message = "User registered successfully. Verification email sent." })
             };
         }
 
@@ -66,7 +70,7 @@ namespace AuthenticationFunction.Handlers
             {
                 statusCode,
                 headers,
-                body = JsonSerializer.Serialize(new { message })
+                body = JsonHelper.Serialize(new { message })
             };
         }
     }

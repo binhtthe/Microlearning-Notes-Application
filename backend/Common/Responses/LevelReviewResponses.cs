@@ -1,7 +1,6 @@
 using Common.Models;
 using Common.Enums;
 using System.Collections.Generic;
-
 namespace Common.Responses
 {
 
