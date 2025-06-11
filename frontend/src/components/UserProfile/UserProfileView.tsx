@@ -22,13 +22,13 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
         const response = await userProfileService.getUserProfile(userId);
         console.log('API Response:', response);
         
-        if (response.Success && response.Data) {
-          console.log('Profile data:', response.Data);
-          console.log('Avatar URL from DynamoDB:', response.Data.Avatar);
-          setProfile(response.Data);
+        if (response.success && response.data) {
+          console.log('Profile data:', response.data);
+          console.log('Avatar URL from DynamoDB:', response.data.avatar);
+          setProfile(response.data);
         } else {
           console.error('Failed response:', response);
-          setError(response.Message || 'Failed to fetch profile');
+          setError(response.message || 'Failed to fetch profile');
         }
       } catch (error) {
         console.error('Error fetching profile:', error);
@@ -57,7 +57,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
 
   const handleImageError = () => {
     console.log('Image failed to load, using fallback');
-    console.log('Failed image URL:', profile?.Avatar);
+    console.log('Failed image URL:', profile?.avatar);
     setImageError(true);
   };
 
@@ -65,7 +65,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
   if (error) return <div className="text-red-500">Error: {error}</div>;
   if (!profile) return <div>No profile found</div>;
 
-  console.log('Rendering with Avatar URL:', profile.Avatar);
+  console.log('Rendering with Avatar URL:', profile.avatar);
 
   return (
     <div className="max-w-2xl mx-auto p-4">
@@ -73,9 +73,9 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
         <div className="flex justify-between items-start mb-6">
           <div className="flex items-center space-x-4">
             <div className="relative w-20 h-20 bg-gray-100 rounded-full overflow-hidden">
-              {!imageError && profile.Avatar ? (
+              {!imageError && profile.avatar ? (
                 <Image
-                  src={profile.Avatar}
+                  src={profile.avatar}
                   alt="Profile"
                   fill
                   className="rounded-full object-cover"
@@ -86,16 +86,16 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-indigo-100 text-indigo-500">
                   <span className="text-2xl font-bold">
-                    {profile.FirstName?.[0]}{profile.LastName?.[0]}
+                    {profile.firstName?.[0]}{profile.lastName?.[0]}
                   </span>
                 </div>
               )}
             </div>
             <div>
               <h2 className="text-2xl font-bold">
-                {profile.FirstName} {profile.LastName}
+                {profile.firstName} {profile.lastName}
               </h2>
-              <p className="text-gray-600">{profile.Email}</p>
+              <p className="text-gray-600">{profile.email}</p>
             </div>
           </div>
           <button
@@ -109,21 +109,20 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId }) => {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <h3 className="font-semibold text-gray-700">Account Details</h3>
-            <p>Subscription: {profile.SubscriptionTier}</p>
-            <p>Verified: {profile.IsVerified ? 'Yes' : 'No'}</p>
-            <p>Member since: {new Date(profile.CreatedAt).toLocaleDateString()}</p>
+            <p>Member since: {new Date(profile.createdAt).toLocaleDateString()}</p>
+            <p>Last updated: {new Date(profile.updatedAt).toLocaleDateString()}</p>
           </div>
 
           <div>
             <h3 className="font-semibold text-gray-700">Preferences</h3>
-            <p>Timezone: {profile.Timezone}</p>
-            <p>Language: {profile.Language}</p>
+            <p>Timezone: {profile.timezone || 'Not set'}</p>
+            <p>Language: {profile.language || 'Not set'}</p>
           </div>
         </div>
 
         <div className="mt-6">
           <h3 className="font-semibold text-gray-700">Bio</h3>
-          <p className="mt-2">{profile.Bio || 'No bio provided'}</p>
+          <p className="mt-2">{profile.bio || 'No bio provided'}</p>
         </div>
       </div>
     </div>
