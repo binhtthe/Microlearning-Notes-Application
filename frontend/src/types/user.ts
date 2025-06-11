@@ -1,37 +1,31 @@
 export interface UserProfile {
-  UserId: string;
-  Email: string;
-  FirstName: string;
-  LastName: string;
-  CreatedAt: string;
-  LastLogin: string;
-  IsVerified: boolean;
-  SubscriptionTier: string;
-  SubscriptionExpiry: string;
-  Avatar: string;
-  Timezone: string;
-  Language: string;
-  Bio: string;
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  avatar?: string;
+  timezone?: string;
+  language?: string;
+  bio?: string;
+  createdAt: string;
+  updatedAt: string;
+  subscriptionTier?: string;
+  isVerified?: boolean;
+  lastLogin?: string;
 }
 
 export interface UpdateUserProfileRequest {
-  Email?: string;
-  FirstName?: string;
-  LastName?: string;
-  IsVerified?: boolean;
-  SubscriptionTier?: string;
-  SubscriptionExpiry?: string;
-  LastLogin?: string;
-  Avatar?: string;
-  Timezone?: string;
-  Language?: string;
-  Bio?: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  avatar?: string;
+  timezone?: string;
+  language?: string;
+  bio?: string;
 }
 
 export interface ApiResponse<T> {
-  Success: boolean;
-  Data?: T;
-  Message?: string;
-  Error?: string;
-  Timestamp?: string;
+  success: boolean;
+  data?: T;
+  message?: string;
 } 

@@ -17,23 +17,23 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   onCancel,
 }) => {
   const [formData, setFormData] = useState<UpdateUserProfileRequest>({
-    FirstName: initialProfile.FirstName,
-    LastName: initialProfile.LastName,
-    Email: initialProfile.Email,
-    Avatar: initialProfile.Avatar,
-    Timezone: initialProfile.Timezone,
-    Language: initialProfile.Language,
-    Bio: initialProfile.Bio,
+    firstName: initialProfile.firstName,
+    lastName: initialProfile.lastName,
+    email: initialProfile.email,
+    avatar: initialProfile.avatar,
+    timezone: initialProfile.timezone,
+    language: initialProfile.language,
+    bio: initialProfile.bio,
   });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(initialProfile.Avatar || null);
+  const [imagePreview, setImagePreview] = useState<string | null>(initialProfile.avatar || null);
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
-    setImagePreview(initialProfile.Avatar || null);
-  }, [initialProfile.Avatar]);
+    setImagePreview(initialProfile.avatar || null);
+  }, [initialProfile.avatar]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -51,7 +51,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
         const base64String = reader.result as string;
         setImagePreview(base64String);
         setImageError(false);
-        setFormData((prev) => ({ ...prev, Avatar: base64String }));
+        setFormData((prev) => ({ ...prev, avatar: base64String }));
       };
       reader.readAsDataURL(file);
     }
@@ -68,12 +68,12 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
     setError(null);
 
     try {
-      const dataToSend = { ...formData, Avatar: imagePreview || '' };
+      const dataToSend = { ...formData, avatar: imagePreview || '' };
       const response = await userProfileService.updateUserProfile(userId, dataToSend);
-      if (response.Success && response.Data) {
-        onUpdate(response.Data);
+      if (response.success && response.data) {
+        onUpdate(response.data);
       } else {
-        setError(response.Message || 'Failed to update profile');
+        setError(response.message || 'Failed to update profile');
       }
     } catch (error) {
       console.error('Error updating profile:', error);
@@ -152,7 +152,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-200 to-purple-200 text-indigo-700 text-3xl font-bold">
-                          {initialProfile.FirstName?.[0]}{initialProfile.LastName?.[0]}
+                          {initialProfile.firstName?.[0]}{initialProfile.lastName?.[0]}
                         </div>
                       )}
                     </div>
@@ -190,8 +190,8 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                   <label className="block text-sm font-semibold text-gray-700">First Name</label>
                   <input
                     type="text"
-                    name="FirstName"
-                    value={formData.FirstName}
+                    name="firstName"
+                    value={formData.firstName}
                     onChange={handleChange}
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
                     placeholder="Enter your first name"
@@ -202,21 +202,19 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                   <label className="block text-sm font-semibold text-gray-700">Last Name</label>
                   <input
                     type="text"
-                    name="LastName"
-                    value={formData.LastName}
+                    name="lastName"
+                    value={formData.lastName}
                     onChange={handleChange}
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
                     placeholder="Enter your last name"
                   />
                 </div>
 
-
-
                 <div className="space-y-2">
                   <label className="block text-sm font-semibold text-gray-700">Timezone</label>
                   <select
-                    name="Timezone"
-                    value={formData.Timezone}
+                    name="timezone"
+                    value={formData.timezone}
                     onChange={handleChange}
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
                   >
@@ -230,8 +228,8 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                 <div className="space-y-2">
                   <label className="block text-sm font-semibold text-gray-700">Language</label>
                   <select
-                    name="Language"
-                    value={formData.Language}
+                    name="language"
+                    value={formData.language}
                     onChange={handleChange}
                     className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
                   >
@@ -247,8 +245,8 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
               <div className="mb-8">
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Bio</label>
                 <textarea
-                  name="Bio"
-                  value={formData.Bio}
+                  name="bio"
+                  value={formData.bio}
                   onChange={handleChange}
                   rows={4}
                   className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm resize-none"

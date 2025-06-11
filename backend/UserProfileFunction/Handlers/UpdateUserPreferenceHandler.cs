@@ -1,13 +1,13 @@
 using Amazon.Lambda.APIGatewayEvents;
-using Amazon.Lambda.Core;
-using System.Net;
-using System.Text.Json;
-using UserProfileFunction.Services;
+using Common.Helpers;
+using Common.Models;
 using Common.Requests;
+using UserProfileFunction.Services;
+using System;
 
 namespace UserProfileFunction.Handlers
 {
-    public class UpdateUserPreferenceHandler : IHandler
+    public class UpdateUserPreferenceHandler : BaseHandler, IHandler
     {
         private readonly IUserPreferenceService _userPreferenceService;
 
@@ -20,54 +20,43 @@ namespace UserProfileFunction.Handlers
         {
             if (!request.PathParameters.TryGetValue("userId", out var userId) || string.IsNullOrEmpty(userId))
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.BadRequest,
-                    Body = JsonSerializer.Serialize(new { message = "User ID is missing." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("User ID is missing.");
             }
 
             if (string.IsNullOrEmpty(request.Body))
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.BadRequest,
-                    Body = JsonSerializer.Serialize(new { message = "Request body is empty." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("Request body is required.");
             }
 
             try
             {
-                var updateRequest = JsonSerializer.Deserialize<UpdateUserPreferenceRequest>(request.Body);
+                Console.WriteLine($"Request body: {request.Body}");
+                var updateRequest = JsonHelper.Deserialize<UpdateUserPreferenceRequest>(request.Body);
                 if (updateRequest == null)
                 {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = (int)HttpStatusCode.BadRequest,
-                        Body = JsonSerializer.Serialize(new { message = "Invalid request body format." }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
+                    return BadRequest("Invalid request body format.");
                 }
 
-                var userPreference = await _userPreferenceService.UpdateUserPreferenceAsync(userId, updateRequest);
-
-                return new APIGatewayHttpApiV2ProxyResponse
+                Console.WriteLine($"Deserialized request: {JsonHelper.SerializePretty(updateRequest)}");
+                var updatedPreference = await _userPreferenceService.UpdateUserPreferenceAsync(userId, updateRequest);
+                
+                if (updatedPreference == null)
                 {
-                    StatusCode = (int)HttpStatusCode.OK,
-                    Body = JsonSerializer.Serialize(userPreference),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                    return NotFound("User preferences not found for this user.");
+                }
+
+                return Ok(updatedPreference);
             }
             catch (Exception ex)
             {
-                return new APIGatewayHttpApiV2ProxyResponse
+                Console.WriteLine($"Error in UpdateUserPreferenceHandler: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                if (ex.InnerException != null)
                 {
-                    StatusCode = (int)HttpStatusCode.InternalServerError,
-                    Body = JsonSerializer.Serialize(new { message = "An error occurred while updating user preferences." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                    Console.WriteLine($"Inner exception: {ex.InnerException.Message}");
+                    Console.WriteLine($"Inner exception stack trace: {ex.InnerException.StackTrace}");
+                }
+                return BadRequest($"An error occurred while updating user preferences: {ex.Message}");
             }
         }
     }

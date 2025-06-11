@@ -13,17 +13,11 @@ export interface UserPreference {
   updatedAt: string;
 }
 
-interface ApiResponse {
-  UserId: string;
-  OptimalStudyTimes: number;
-  ReviewDifficulty: string;
-  DailyReviewGoal: number;
-  NotificationSettings: string;
-  LearningStyle: string;
-  ReviewMode: string;
-  AutoExtractAtoms: boolean;
-  UpdatedAt: string;
-}
+type ApiResponseData = UserPreference | {
+  success: boolean;
+  data: UserPreference;
+  message?: string;
+};
 
 class UserPreferenceService {
   private baseUrl: string;
@@ -32,64 +26,75 @@ class UserPreferenceService {
     this.baseUrl = `${API_BASE_URL}/users/preferences`;
   }
 
-  private convertToCamelCase(data: ApiResponse): UserPreference {
-    return {
-      userId: data.UserId,
-      optimalStudyTimes: data.OptimalStudyTimes,
-      reviewDifficulty: data.ReviewDifficulty,
-      dailyReviewGoal: data.DailyReviewGoal,
-      notificationSettings: data.NotificationSettings,
-      learningStyle: data.LearningStyle,
-      reviewMode: data.ReviewMode,
-      autoExtractAtoms: data.AutoExtractAtoms,
-      updatedAt: data.UpdatedAt
-    };
-  }
-
-  private convertToPascalCase(data: Partial<UserPreference>): Partial<ApiResponse> {
-    const result: Partial<ApiResponse> = {};
-    if (data.userId !== undefined) result.UserId = data.userId;
-    if (data.optimalStudyTimes !== undefined) result.OptimalStudyTimes = data.optimalStudyTimes;
-    if (data.reviewDifficulty !== undefined) result.ReviewDifficulty = data.reviewDifficulty;
-    if (data.dailyReviewGoal !== undefined) result.DailyReviewGoal = data.dailyReviewGoal;
-    if (data.notificationSettings !== undefined) result.NotificationSettings = data.notificationSettings;
-    if (data.learningStyle !== undefined) result.LearningStyle = data.learningStyle;
-    if (data.reviewMode !== undefined) result.ReviewMode = data.reviewMode;
-    if (data.autoExtractAtoms !== undefined) result.AutoExtractAtoms = data.autoExtractAtoms;
-    if (data.updatedAt !== undefined) result.UpdatedAt = data.updatedAt;
-    return result;
-  }
-
   async getUserPreferences(userId: string): Promise<UserPreference> {
+    if (!userId) {
+      throw new Error('User ID is required');
+    }
+
     try {
       console.log('Fetching preferences for user:', userId);
-      console.log('API URL:', `${this.baseUrl}/${userId}`);
+      const url = `${this.baseUrl}/${userId}`;
+      console.log('API URL:', url);
 
-      const response = await fetch(`${this.baseUrl}/${userId}`, {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-        },
+        }
       });
 
       console.log('Response status:', response.status);
+      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
+
       const responseText = await response.text();
-      console.log('Response text:', responseText);
+      console.log('Raw response text:', responseText);
 
       if (!response.ok) {
+        if (response.status === 404) {
+          console.log('User preferences not found, returning defaults');
+          return {
+            userId,
+            optimalStudyTimes: 30,
+            reviewDifficulty: 'medium',
+            dailyReviewGoal: 10,
+            notificationSettings: 'daily',
+            learningStyle: 'visual',
+            reviewMode: 'spaced',
+            autoExtractAtoms: true,
+            updatedAt: new Date().toISOString()
+          };
+        }
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      let data: ApiResponse;
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      let data: ApiResponseData;
       try {
         data = JSON.parse(responseText);
+        console.log('Parsed response data:', data);
       } catch (e) {
         console.error('Error parsing response:', e);
         throw new Error('Invalid JSON response from server');
       }
 
-      return this.convertToCamelCase(data);
+      // Check if the response is a direct UserPreference object
+      if ('userId' in data && typeof data.optimalStudyTimes === 'number') {
+        console.log('Response is a direct UserPreference object');
+        return data as UserPreference;
+      }
+
+      // Handle wrapped response format
+      if ('success' in data && data.success && 'data' in data) {
+        console.log('Response is wrapped in success/data format');
+        return data.data;
+      }
+
+      console.error('Unexpected response format:', data);
+      throw new Error('Unexpected response format from server');
     } catch (error) {
       console.error('Error in getUserPreferences:', error);
       if (error instanceof Error) {
@@ -101,56 +106,124 @@ class UserPreferenceService {
 
   async updateUserPreferences(userId: string, preferences: Partial<UserPreference>): Promise<UserPreference> {
     try {
-      const pascalCaseData = this.convertToPascalCase(preferences);
+      console.log('Updating preferences for user:', userId);
+      console.log('Update data:', preferences);
+
       const response = await fetch(`${this.baseUrl}/${userId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: JSON.stringify(pascalCaseData),
+        body: JSON.stringify(preferences),
       });
 
+      console.log('Response status:', response.status);
+      const responseText = await response.text();
+      console.log('Raw response text:', responseText);
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to update user preferences');
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const data: ApiResponse = await response.json();
-      return this.convertToCamelCase(data);
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      let data: ApiResponseData;
+      try {
+        data = JSON.parse(responseText);
+        console.log('Parsed response data:', data);
+      } catch (e) {
+        console.error('Error parsing response:', e);
+        throw new Error('Invalid JSON response from server');
+      }
+
+      // Check if the response is a direct UserPreference object
+      if ('userId' in data && typeof data.optimalStudyTimes === 'number') {
+        console.log('Response is a direct UserPreference object');
+        return data as UserPreference;
+      }
+
+      // Handle wrapped response format
+      if ('success' in data && data.success && 'data' in data) {
+        console.log('Response is wrapped in success/data format');
+        return data.data;
+      }
+
+      console.error('Unexpected response format:', data);
+      throw new Error('Unexpected response format from server');
     } catch (error) {
       console.error('Error in updateUserPreferences:', error);
+      if (error instanceof Error) {
+        throw new Error(`Failed to update user preferences: ${error.message}`);
+      }
       throw error;
     }
   }
 
   async createUserPreferences(userId: string, preferences: Partial<UserPreference>): Promise<UserPreference> {
     try {
-      const pascalCaseData = this.convertToPascalCase(preferences);
+      console.log('Creating preferences for user:', userId);
+      console.log('Create data:', preferences);
+
       const response = await fetch(`${this.baseUrl}/${userId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: JSON.stringify(pascalCaseData),
+        body: JSON.stringify(preferences),
       });
 
+      console.log('Response status:', response.status);
+      const responseText = await response.text();
+      console.log('Raw response text:', responseText);
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create user preferences');
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const data: ApiResponse = await response.json();
-      return this.convertToCamelCase(data);
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      let data: ApiResponseData;
+      try {
+        data = JSON.parse(responseText);
+        console.log('Parsed response data:', data);
+      } catch (e) {
+        console.error('Error parsing response:', e);
+        throw new Error('Invalid JSON response from server');
+      }
+
+      // Check if the response is a direct UserPreference object
+      if ('userId' in data && typeof data.optimalStudyTimes === 'number') {
+        console.log('Response is a direct UserPreference object');
+        return data as UserPreference;
+      }
+
+      // Handle wrapped response format
+      if ('success' in data && data.success && 'data' in data) {
+        console.log('Response is wrapped in success/data format');
+        return data.data;
+      }
+
+      console.error('Unexpected response format:', data);
+      throw new Error('Unexpected response format from server');
     } catch (error) {
       console.error('Error in createUserPreferences:', error);
+      if (error instanceof Error) {
+        throw new Error(`Failed to create user preferences: ${error.message}`);
+      }
       throw error;
     }
   }
 
   async deleteUserPreferences(userId: string): Promise<void> {
     try {
+      console.log('Deleting preferences for user:', userId);
+
       const response = await fetch(`${this.baseUrl}/${userId}`, {
         method: 'DELETE',
         headers: {
@@ -159,12 +232,18 @@ class UserPreferenceService {
         },
       });
 
+      console.log('Response status:', response.status);
+      const responseText = await response.text();
+      console.log('Raw response text:', responseText);
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to delete user preferences');
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
     } catch (error) {
       console.error('Error in deleteUserPreferences:', error);
+      if (error instanceof Error) {
+        throw new Error(`Failed to delete user preferences: ${error.message}`);
+      }
       throw error;
     }
   }

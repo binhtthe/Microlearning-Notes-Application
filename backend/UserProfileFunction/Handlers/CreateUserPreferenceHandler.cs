@@ -1,13 +1,12 @@
 using Amazon.Lambda.APIGatewayEvents;
-using Amazon.Lambda.Core;
-using System.Net;
-using System.Text.Json;
-using UserProfileFunction.Services;
+using Common.Helpers;
+using Common.Models;
 using Common.Requests;
+using UserProfileFunction.Services;
 
 namespace UserProfileFunction.Handlers
 {
-    public class CreateUserPreferenceHandler : IHandler
+    public class CreateUserPreferenceHandler : BaseHandler, IHandler
     {
         private readonly IUserPreferenceService _userPreferenceService;
 
@@ -20,54 +19,28 @@ namespace UserProfileFunction.Handlers
         {
             if (!request.PathParameters.TryGetValue("userId", out var userId) || string.IsNullOrEmpty(userId))
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.BadRequest,
-                    Body = JsonSerializer.Serialize(new { message = "User ID is missing." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("User ID is missing.");
             }
 
             if (string.IsNullOrEmpty(request.Body))
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.BadRequest,
-                    Body = JsonSerializer.Serialize(new { message = "Request body is empty." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("Request body is required.");
             }
 
             try
             {
-                var createRequest = JsonSerializer.Deserialize<CreateUserPreferenceRequest>(request.Body);
+                var createRequest = JsonHelper.Deserialize<CreateUserPreferenceRequest>(request.Body);
                 if (createRequest == null)
                 {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = (int)HttpStatusCode.BadRequest,
-                        Body = JsonSerializer.Serialize(new { message = "Invalid request body format." }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
+                    return BadRequest("Invalid request body format.");
                 }
 
-                var userPreference = await _userPreferenceService.CreateUserPreferenceAsync(userId, createRequest);
-
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.Created,
-                    Body = JsonSerializer.Serialize(userPreference),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                var createdPreference = await _userPreferenceService.CreateUserPreferenceAsync(userId, createRequest);
+                return Created(createdPreference);
             }
             catch (Exception ex)
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.InternalServerError,
-                    Body = JsonSerializer.Serialize(new { message = "An error occurred while creating user preferences." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("An error occurred while creating user preferences.");
             }
         }
     }
