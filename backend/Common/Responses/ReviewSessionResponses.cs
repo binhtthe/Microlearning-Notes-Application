@@ -33,10 +33,10 @@ namespace Common.Responses
         public string PerformanceCategory { get; set; }
         public double RetentionProbability { get; set; }
         public List<string> ImprovementSuggestions { get; set; } = new List<string>();
-        public SessionProgress SessionProgress { get; set; }
+        public ReviewSessionProgress SessionProgress { get; set; }
     }
 
-    public class SessionProgress
+    public class ReviewSessionProgress
     {
         public string SessionId { get; set; }
         public int TotalAtoms { get; set; }

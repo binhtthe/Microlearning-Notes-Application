@@ -219,12 +219,18 @@ export default function ReviewPage() {
       const sessionData = await reviewService.startReviewSession(userId, 20);
       console.log('Session started successfully:', sessionData.sessionId);
 
-      // Navigate to explanation page with the session ID, so user sees the explanation but session is already created
-      router.push(`/review/explanation?sessionId=${sessionData.sessionId}`);
+      // Navigate directly to the review session
+      router.push(`/review/session?sessionId=${sessionData.sessionId}`);
     } catch (error) {
       console.error('Error starting review session:', error);
-      // Fallback: navigate to explanation page if session creation fails
-      router.push('/review/explanation');
+
+      // Show error to user instead of silently falling back
+      setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
+
+      // Optional: Still provide fallback navigation after a delay
+      setTimeout(() => {
+        router.push('/review/session');
+      }, 3000);
     } finally {
       setStartingSession(false);
     }

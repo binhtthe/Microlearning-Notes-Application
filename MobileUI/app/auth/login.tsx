@@ -170,7 +170,7 @@ export default function LoginScreen() {
               }
             ]}
           >
-            🧠
+            💫
           </Animated.Text>
           <Text style={[styles.appName, { color: currentColors.primary }]}>
             MicroNotes
