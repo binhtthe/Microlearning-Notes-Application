@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from "react"
-import NotionSidebar from '@/components/NotionSidebar'
+import Sidebar from '@/components/Sidebar'
 import { Send } from 'lucide-react'
 
 export default function ChatAIPage() {
@@ -20,7 +20,7 @@ export default function ChatAIPage() {
 
   return (
     <div className="flex h-screen bg-white text-gray-900 font-sans">
-      <NotionSidebar todayReviewCount={3} />
+      <Sidebar todayReviewCount={3} />
 
       <div className="flex-1 p-8 md:p-12 overflow-y-auto flex flex-col">
         <h1 className="text-4xl font-bold text-center mb-10 text-gray-800">MicroNote Chat</h1>

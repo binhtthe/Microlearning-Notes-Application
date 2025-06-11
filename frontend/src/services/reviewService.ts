@@ -1,4 +1,5 @@
 import { ExtractedAtom } from '../types/atom';
+import { LevelResult } from '../types/reviewSession';
 import { API_URL } from '@/API/URIB';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
 
@@ -62,7 +63,7 @@ function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom
   return {
     atomId: reviewAtom.AtomId,
     userId: reviewAtom.UserId,
-    title: reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
+    title: reviewAtom.Title || reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
     content: reviewAtom.Content || '',
     type: reviewAtom.Type || 'concept',
     importanceScore: reviewAtom.ImportanceScore || 0.5,
@@ -186,13 +187,153 @@ export const reviewService = {
     try {
       // For now, just log the result since we don't have the backend endpoint yet
       // In production, this would be: await fetch(`${API_URL}/review/submit`, { method: 'POST', body: JSON.stringify(result) });
-      
+
       console.log('Review result submitted:', result);
-      
+
       // Simulate API delay
       await new Promise(resolve => setTimeout(resolve, 500));
     } catch (error) {
       console.error('Error submitting review result:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Start a new review session
+   */
+  async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: ExtractedAtom[]; estimatedTimeMinutes: number }> {
+    try {
+      const currentUserId = userId || getCurrentUserId();
+
+      if (!currentUserId) {
+        throw new Error('No user ID available for starting review session');
+      }
+
+      console.log('Starting review session for user:', currentUserId);
+
+      const requestBody = {
+        UserId: currentUserId,
+        SessionType: 'regular',
+        MaxAtoms: maxAtoms,
+        TimeLimitMinutes: 30,
+        ShuffleOrder: true,
+        ShowHints: false
+      };
+
+      const response = await fetch(`${API_URL}/reviews/sessions`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+      }
+
+      const apiResponse: ApiResponse<{ SessionId: string; AtomsToReview: ReviewAtom[]; EstimatedTimeMinutes: number }> = await response.json();
+
+      if (!apiResponse.Success || !apiResponse.Data) {
+        throw new Error(apiResponse.Error || 'Failed to start review session');
+      }
+
+      console.log('Review session started successfully:', apiResponse.Data);
+
+      return {
+        sessionId: apiResponse.Data.SessionId,
+        atomsToReview: (apiResponse.Data.AtomsToReview || []).map(convertReviewAtomToExtractedAtom),
+        estimatedTimeMinutes: apiResponse.Data.EstimatedTimeMinutes || 0
+      };
+    } catch (error) {
+      console.error('Error starting review session:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Submit level result for an atom in a session
+   */
+  async submitLevelResult(sessionId: string, atomId: string, level: number, result: LevelResult): Promise<void> {
+    try {
+      console.log('Submitting level result:', { sessionId, atomId, level, result });
+
+      const requestBody = {
+        AtomId: atomId,
+        ResponseData: {
+          SuccessRating: result.score / 100, // Convert percentage to 0-1 scale
+          ResponseTimeMs: result.timeSpent * 1000, // Convert seconds to milliseconds
+          ConfidenceLevel: result.passed ? 0.8 : 0.3,
+          DifficultyPerceived: level / 3, // Convert level to 0-1 scale
+          ReviewMethod: `level-${level}`,
+          Notes: result.gaveUp ? 'User gave up' : 'Completed'
+        }
+      };
+
+      const response = await fetch(`${API_URL}/reviews/sessions/${sessionId}/responses`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+      }
+
+      const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
+
+      if (!apiResponse.Success) {
+        throw new Error(apiResponse.Error || 'Failed to submit level result');
+      }
+
+      console.log('Level result submitted successfully:', apiResponse.Data);
+    } catch (error) {
+      console.error('Error submitting level result:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Complete a review session
+   */
+  async completeReviewSession(sessionId: string, sessionResult: { totalAtoms: number; completedAtoms: number; averageScore: number }): Promise<void> {
+    try {
+      console.log('Completing review session:', sessionId);
+
+      const response = await fetch(`${API_URL}/reviews/sessions/${sessionId}/end`, {
+        method: 'PUT',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          sessionResult: sessionResult
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+      }
+
+      const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
+
+      if (!apiResponse.Success) {
+        throw new Error(apiResponse.Error || 'Failed to complete review session');
+      }
+
+      console.log('Review session completed successfully:', apiResponse.Data);
+    } catch (error) {
+      console.error('Error completing review session:', error);
       throw error;
     }
   },

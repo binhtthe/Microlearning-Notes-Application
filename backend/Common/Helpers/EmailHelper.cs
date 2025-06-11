@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Mail;
 using System.Threading.Tasks;
 
@@ -6,8 +6,8 @@ namespace Common.Helpers
 {
     public static class EmailHelper
     {
-        private static readonly string FromEmail = "binhlop789@gmail.com"; // Thay bằng Gmail của bạn
-        private static readonly string AppPassword = "fmdv vxbo xbjt nvqn"; // App Password 16 ký tự
+        private static readonly string FromEmail = "binhlop789@gmail.com"; // Thay b?ng Gmail c?a b?n
+        private static readonly string AppPassword = "fmdv vxbo xbjt nvqn"; // App Password 16 k� t?
 
         public static async Task SendVerificationEmailAsync(string toEmail, string verificationCode)
         {
@@ -22,7 +22,6 @@ namespace Common.Helpers
 
             await SendEmailAsync(toEmail, subject, htmlContent);
         }
-
 
         public static async Task SendResetPasswordEmailAsync(string toEmail, string newPassword)
         {
@@ -55,7 +54,7 @@ namespace Common.Helpers
                 IsBodyHtml = true
             };
 
-            // Thêm tiêu đề tốt cho spam filter (tùy chọn)
+            // Th�m ti�u d? t?t cho spam filter (t�y ch?n)
             message.ReplyToList.Add(new MailAddress(FromEmail));
             message.Headers.Add("X-Mailer", "MicrolearningNote Mailer");
 

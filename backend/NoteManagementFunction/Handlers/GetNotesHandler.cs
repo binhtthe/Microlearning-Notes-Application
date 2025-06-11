@@ -1,8 +1,8 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Common.Responses;
 using Common.Requests;
+using Common.Helpers;
 using NoteManagementFunction.Services;
-using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -65,7 +65,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<NoteListResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
                 {
                     Success = true,
                     Data = notes,

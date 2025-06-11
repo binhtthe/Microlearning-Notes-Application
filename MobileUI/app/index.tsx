@@ -14,10 +14,10 @@ export default function Index() {
     if (!isLoading) {
       if (isAuthenticated) {
         // User is logged in, redirect to main app
-        router.replace('/(tabs)');
+        router.replace('/tabs');
       } else {
         // User is not logged in, redirect to login
-        router.replace('/(auth)/login');
+        router.replace('/auth/login');
       }
     }
   }, [isLoading, isAuthenticated]);

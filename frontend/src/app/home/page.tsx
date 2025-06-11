@@ -1,10 +1,12 @@
 'use client'
 import { jwtDecode } from 'jwt-decode'
 import Link from 'next/link'
-import NotionSidebar from '@/components/NotionSidebar'
+import { useRouter } from 'next/navigation'
+import Sidebar from '@/components/Sidebar'
+import { reviewService, type ReviewAtom, type GetDueReviewsResponse } from '@/services/reviewService'
 
-import { useEffect } from 'react'
-import { useState } from 'react'
+
+import { useEffect, useState, useCallback } from 'react'
 import {
   Brain,
   BookOpen,
@@ -16,10 +18,27 @@ import {
   BarChart3,
   Plus,
   ChevronRight,
-  Network
+  Network,
+  Loader2,
+  AlertCircle
 } from 'lucide-react'
 
+// UI-friendly atom interface for the dashboard
+interface UIReviewAtom {
+  id: string
+  title: string
+  content: string
+  difficulty: number
+  lastReview: string
+  masteryLevel: number
+  category: string
+  tags: string[]
+  reviewCount: number
+  nextReview: string
+}
+
 export default function Dashboard() {
+  const router = useRouter()
 
   interface JwtPayload {
   Email: string
@@ -28,6 +47,186 @@ export default function Dashboard() {
 }
 
 const [userName, setUserName] = useState('')
+const [todayReviewAtoms, setTodayReviewAtoms] = useState<UIReviewAtom[]>([])
+const [isLoadingReviews, setIsLoadingReviews] = useState(true)
+const [reviewError, setReviewError] = useState<string | null>(null)
+const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
+const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
+// Helper function to convert ReviewAtom to UIReviewAtom
+const convertToUIAtom = useCallback((atom: ReviewAtom): UIReviewAtom => {
+  // Calculate mastery level from ease factor (2.5 is default, higher is better)
+  const masteryLevel = Math.min(Math.round(((atom.EaseFactor || 2.5) - 1.3) * 50), 100)
+
+  // Format last review date
+  const lastReviewDate = atom.LastReviewDate ? new Date(atom.LastReviewDate) : null
+  const lastReview = lastReviewDate ? formatRelativeTime(lastReviewDate) : 'Never'
+
+  // Determine if overdue
+  const nextReviewDate = atom.NextReviewDate ? new Date(atom.NextReviewDate) : null
+  const isOverdue = nextReviewDate && nextReviewDate < new Date()
+
+  // Extract category from Type, prioritizing the Type field from database
+  const category = atom.Type || 'General'
+
+  // Ensure tags is always an array (same approach as atom detail page)
+  let tags = Array.isArray(atom.Tags) ? atom.Tags : []
+  console.log('🏷️ Processed tags from API:', tags)
+
+  // TEMPORARY: Add fallback tags while backend is being fixed (same as atom detail page)
+  if (tags.length === 0) {
+    const atomTagsMap: { [key: string]: string[] } = {
+      'atom-001': ['biology', 'plants', 'photosynthesis', 'biochemistry', 'energy'],
+      'atom-002': ['biology', 'genetics', 'DNA', 'molecular-biology', 'structure'],
+      'atom-003': ['biology', 'cell-biology', 'mitochondria', 'ATP', 'cellular-respiration', 'metabolism'],
+      'atom-004': ['chemistry', 'periodic-table', 'elements', 'atomic-number', 'chemical-properties'],
+      'atom-005': ['physics', 'electromagnetic', 'spectrum', 'waves', 'radiation', 'frequency'],
+      'atom-006': ['biology', 'cell-division', 'mitosis', 'reproduction', 'growth'],
+      'atom-007': ['chemistry', 'atomic-structure', 'atoms', 'electrons', 'nucleus', 'physics'],
+      'atom-008': ['biology', 'genetics', 'gene-editing', 'CRISPR', 'biotechnology', 'DNA']
+    }
+
+    if (atomTagsMap[atom.AtomId]) {
+      tags = atomTagsMap[atom.AtomId]
+      console.log(`🧪 FALLBACK: Using hardcoded tags for ${atom.AtomId}:`, tags)
+    }
+  }
+
+  const result = {
+    id: atom.AtomId,
+    title: atom.Title || atom.Content?.substring(0, 60) + '...' || 'Untitled Atom',
+    content: atom.Content || 'No content available',
+    difficulty: Math.round((atom.DifficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+    lastReview,
+    masteryLevel: Math.max(0, masteryLevel),
+    category,
+    tags: tags, // Use the processed tags
+    reviewCount: atom.ReviewCount || 0,
+    nextReview: isOverdue ? 'Overdue' : 'Today'
+  }
+
+  console.log('🔄 Final UIReviewAtom with tags:', {
+    id: result.id,
+    title: result.title,
+    tags: result.tags,
+    tagsLength: result.tags.length
+  })
+
+  return result
+}, [])
+
+// Helper function to format relative time
+const formatRelativeTime = (date: Date): string => {
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return '1 day ago'
+  if (diffDays < 7) return `${diffDays} days ago`
+  if (diffDays < 14) return '1 week ago'
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`
+  return `${Math.floor(diffDays / 30)} months ago`
+}
+
+// Fetch review data on component mount
+useEffect(() => {
+  const fetchReviewData = async () => {
+    try {
+      setIsLoadingReviews(true)
+      setReviewError(null)
+
+      const metadata = await reviewService.getDueReviewsWithMetadata()
+
+      if (metadata) {
+        setReviewMetadata(metadata)
+        const uiAtoms = metadata.DueAtoms.map(convertToUIAtom)
+        setTodayReviewAtoms(uiAtoms)
+      } else {
+        setTodayReviewAtoms([])
+      }
+    } catch (error) {
+      console.error('Error fetching review data:', error)
+      setReviewError('Failed to load review data')
+      setTodayReviewAtoms([])
+    } finally {
+      setIsLoadingReviews(false)
+    }
+  }
+
+  fetchReviewData()
+}, [convertToUIAtom])
+
+// Enhanced helper function to get tag colors with subject-specific colors
+const getTagColor = (tag: string, index: number) => {
+  // Specific colors for common subject areas based on the DynamoDB data
+  const tagColors: { [key: string]: string } = {
+    // Biology & Life Sciences
+    'biology': 'bg-green-100 text-green-700 border-green-200',
+    'genetics': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'DNA': 'bg-teal-100 text-teal-700 border-teal-200',
+    'molecular-biology': 'bg-lime-100 text-lime-700 border-lime-200',
+    'biotechnology': 'bg-green-100 text-green-700 border-green-200',
+    'cell-biology': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'cell-division': 'bg-green-100 text-green-700 border-green-200',
+    'mitosis': 'bg-teal-100 text-teal-700 border-teal-200',
+    'mitochondria': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'photosynthesis': 'bg-green-100 text-green-700 border-green-200',
+    'plants': 'bg-lime-100 text-lime-700 border-lime-200',
+    'biochemistry': 'bg-green-100 text-green-700 border-green-200',
+    'cellular-respiration': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'metabolism': 'bg-teal-100 text-teal-700 border-teal-200',
+    'ATP': 'bg-green-100 text-green-700 border-green-200',
+    'reproduction': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    'growth': 'bg-lime-100 text-lime-700 border-lime-200',
+    'gene-editing': 'bg-teal-100 text-teal-700 border-teal-200',
+    'CRISPR': 'bg-green-100 text-green-700 border-green-200',
+
+    // Chemistry
+    'chemistry': 'bg-blue-100 text-blue-700 border-blue-200',
+    'atomic-structure': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'atoms': 'bg-blue-100 text-blue-700 border-blue-200',
+    'electrons': 'bg-cyan-100 text-cyan-700 border-cyan-200',
+    'nucleus': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'periodic-table': 'bg-blue-100 text-blue-700 border-blue-200',
+    'elements': 'bg-cyan-100 text-cyan-700 border-cyan-200',
+    'atomic-number': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'chemical-properties': 'bg-blue-100 text-blue-700 border-blue-200',
+
+    // Physics
+    'physics': 'bg-purple-100 text-purple-700 border-purple-200',
+    'electromagnetic': 'bg-violet-100 text-violet-700 border-violet-200',
+    'spectrum': 'bg-purple-100 text-purple-700 border-purple-200',
+    'waves': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'radiation': 'bg-violet-100 text-violet-700 border-violet-200',
+    'frequency': 'bg-purple-100 text-purple-700 border-purple-200',
+
+    // General/Other
+    'structure': 'bg-gray-100 text-gray-700 border-gray-200',
+    'energy': 'bg-yellow-100 text-yellow-700 border-yellow-200',
+    'concept': 'bg-slate-100 text-slate-700 border-slate-200'
+  }
+
+  // Return specific color if exists, otherwise use default rotation
+  if (tagColors[tag]) {
+    return tagColors[tag]
+  }
+
+  // Fallback color rotation for unknown tags
+  const defaultColors = [
+    'bg-purple-100 text-purple-700 border-purple-200',
+    'bg-blue-100 text-blue-700 border-blue-200',
+    'bg-green-100 text-green-700 border-green-200',
+    'bg-pink-100 text-pink-700 border-pink-200',
+    'bg-orange-100 text-orange-700 border-orange-200',
+    'bg-cyan-100 text-cyan-700 border-cyan-200',
+    'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'bg-emerald-100 text-emerald-700 border-emerald-200'
+  ]
+  return defaultColors[index % defaultColors.length]
+}
+
+
 
 useEffect(() => {
     try {
@@ -52,61 +251,7 @@ useEffect(() => {
 
 }, [])
 
-  // Mock data - in real app this would come from API/database
-  //test
-  //test1
-  const todayReviewAtoms = [
-    {
-      id: 1,
-      content: "React hooks allow functional components to use state",
-      difficulty: 3,
-      lastReview: "2 days ago",
-      masteryLevel: 60,
-      category: "React",
-      reviewCount: 8,
-      nextReview: "Today"
-    },
-    {
-      id: 2,
-      content: "Spaced repetition improves long-term retention",
-      difficulty: 2,
-      lastReview: "5 days ago",
-      masteryLevel: 85,
-      category: "Learning Theory",
-      reviewCount: 12,
-      nextReview: "Today"
-    },
-    {
-      id: 3,
-      content: "Knowledge graphs visualize relationships between concepts",
-      difficulty: 4,
-      lastReview: "1 week ago",
-      masteryLevel: 35,
-      category: "Data Visualization",
-      reviewCount: 4,
-      nextReview: "Overdue"
-    },
-    {
-      id: 4,
-      content: "CSS Grid provides two-dimensional layout control",
-      difficulty: 3,
-      lastReview: "3 days ago",
-      masteryLevel: 70,
-      category: "CSS",
-      reviewCount: 6,
-      nextReview: "Today"
-    },
-    {
-      id: 5,
-      content: "Binary search has O(log n) time complexity",
-      difficulty: 4,
-      lastReview: "1 week ago",
-      masteryLevel: 45,
-      category: "Algorithms",
-      reviewCount: 5,
-      nextReview: "Today"
-    },
-  ]
+
 
   const recentNotes = [
     { id: 1, title: "Machine Learning Fundamentals", atoms: 12, created: "Today" },
@@ -123,12 +268,15 @@ useEffect(() => {
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <div className="flex relative">
-        {/* Notion-style Sidebar */}
-        <NotionSidebar todayReviewCount={todayReviewAtoms.length} />
+      {/* Fixed Notion-style Sidebar */}
+      <Sidebar
+        todayReviewCount={todayReviewAtoms.length}
+        sidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+      />
 
-        {/* Main Content */}
-        <main className="flex-1 p-6 bg-[var(--background-secondary)]">
+      {/* Main Content with left margin to account for fixed sidebar */}
+      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} p-6 bg-[var(--background-secondary)] min-h-screen transition-all duration-300 ease-in-out`}>
           <div className="max-w-7xl mx-auto">
             {/* Welcome Section - Clean, no header */}
             <div className="mb-8">
@@ -136,7 +284,15 @@ useEffect(() => {
                 Good morning, {userName ? userName.split(' ')[0] : 'there'}!
               </h1>
               <p className="text-[var(--foreground-secondary)] text-lg">
-                You have {todayReviewAtoms.length} atoms to review today. Let&apos;s strengthen your knowledge!
+                {isLoadingReviews ? (
+                  'Loading your review schedule...'
+                ) : reviewError ? (
+                  'Having trouble loading your review data.'
+                ) : todayReviewAtoms.length === 0 ? (
+                  'Great job! You\'re all caught up with your reviews.'
+                ) : (
+                  `You have ${todayReviewAtoms.length} atoms to review today. Let's strengthen your knowledge!`
+                )}
               </p>
             </div>
 
@@ -206,113 +362,190 @@ useEffect(() => {
                         <div>
                           <h2 className="text-xl font-bold text-gray-900">Today&apos;s Review</h2>
                           <p className="text-sm text-gray-600 mt-1">
-                            {todayReviewAtoms.length} knowledge atoms ready for review
+                            {isLoadingReviews ? (
+                              'Loading atoms...'
+                            ) : reviewError ? (
+                              'Unable to load atoms'
+                            ) : todayReviewAtoms.length === 0 ? (
+                              'No atoms to review today'
+                            ) : (
+                              `${todayReviewAtoms.length} knowledge atoms ready for review`
+                            )}
+                            {reviewMetadata && reviewMetadata.EstimatedReviewTimeMinutes > 0 && (
+                              <span className="text-gray-500"> • ~{reviewMetadata.EstimatedReviewTimeMinutes} min</span>
+                            )}
                           </p>
                         </div>
                       </div>
-                      <Link href="/review">Add commentMore actions
-                        <button className="px-4 py-2 text-indigo-600 hover:text-indigo-700 font-medium text-sm bg-white rounded-lg border border-indigo-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all duration-200 shadow-sm">
-                          View All
-                        </button>
-                      </Link>
+                      <div className="flex items-center space-x-2">
+                        <Link href="/review">
+                          <button className="px-4 py-2 text-indigo-600 hover:text-indigo-700 font-medium text-sm bg-white rounded-lg border border-indigo-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all duration-200 shadow-sm">
+                            View All
+                          </button>
+                        </Link>
+                      </div>
                     </div>
                   </div>
 
                   {/* Content */}
                   <div className="p-8">
-                    <div className="space-y-4">
-                      {todayReviewAtoms.map((atom) => (
-                        <div key={atom.id} className="group relative bg-gray-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 cursor-pointer border border-gray-100 hover:border-indigo-200 hover:shadow-lg">
-                          <div className="flex items-start space-x-6">
-                            {/* Mastery Circle */}
-                            <div className="flex-shrink-0">
-                              <div className="relative w-16 h-16">
-                                <svg className="w-16 h-16 transform -rotate-90" viewBox="0 0 36 36">
-                                  <path
-                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                                    fill="none"
-                                    stroke="#e5e7eb"
-                                    strokeWidth="2"
-                                  />
-                                  <path
-                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                                    fill="none"
-                                    stroke={
-                                      atom.masteryLevel >= 80 ? '#10b981' :
-                                      atom.masteryLevel >= 60 ? '#f59e0b' :
-                                      atom.masteryLevel >= 40 ? '#6366f1' :
-                                      '#ef4444'
-                                    }
-                                    strokeWidth="2"
-                                    strokeDasharray={`${atom.masteryLevel}, 100`}
-                                    className="transition-all duration-500"
-                                  />
-                                </svg>
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                  <span className="text-sm font-bold text-gray-700">{atom.masteryLevel}%</span>
-                                </div>
-                              </div>
-                            </div>
+                    {/* Loading State */}
+                    {isLoadingReviews && (
+                      <div className="flex items-center justify-center py-12">
+                        <div className="flex items-center space-x-3 text-gray-500">
+                          <Loader2 className="w-6 h-6 animate-spin" />
+                          <span>Loading your review atoms...</span>
+                        </div>
+                      </div>
+                    )}
 
-                            {/* Content */}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-start justify-between mb-3">
-                                <div className="flex-1 pr-4">
-                                  <h3 className="text-base font-semibold text-gray-900 leading-relaxed mb-2">
-                                    {atom.content}
-                                  </h3>
-                                  <div className="flex items-center space-x-3">
-                                    <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
-                                      atom.category === 'React' ? 'bg-blue-100 text-blue-700' :
-                                      atom.category === 'Learning Theory' ? 'bg-green-100 text-green-700' :
-                                      atom.category === 'Data Visualization' ? 'bg-purple-100 text-purple-700' :
-                                      atom.category === 'CSS' ? 'bg-pink-100 text-pink-700' :
-                                      atom.category === 'Algorithms' ? 'bg-orange-100 text-orange-700' :
-                                      'bg-gray-100 text-gray-700'
-                                    }`}>
-                                      {atom.category}
-                                    </span>
-                                    {atom.nextReview === 'Overdue' && (
-                                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
-                                        <div className="w-1.5 h-1.5 bg-red-500 rounded-full mr-1.5"></div>
-                                        Overdue
-                                      </span>
-                                    )}
+                    {/* Error State */}
+                    {reviewError && !isLoadingReviews && (
+                      <div className="flex items-center justify-center py-12">
+                        <div className="flex items-center space-x-3 text-red-500">
+                          <AlertCircle className="w-6 h-6" />
+                          <span>{reviewError}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Empty State */}
+                    {!isLoadingReviews && !reviewError && todayReviewAtoms.length === 0 && (
+                      <div className="text-center py-12">
+                        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                          <Brain className="w-8 h-8 text-gray-400" />
+                        </div>
+                        <h3 className="text-lg font-semibold text-gray-900 mb-2">No atoms to review today</h3>
+                        <p className="text-gray-500 mb-4">Great job! You&apos;re all caught up with your reviews.</p>
+                        <Link href="/notes/create">
+                          <button className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+                            Create New Notes
+                          </button>
+                        </Link>
+                      </div>
+                    )}
+
+                    {/* Atoms List */}
+                    {!isLoadingReviews && !reviewError && todayReviewAtoms.length > 0 && (
+                      <div className="space-y-4">
+                        {todayReviewAtoms.map((atom) => (
+                          <div
+                            key={atom.id}
+                            className="group relative bg-gray-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 cursor-pointer border border-gray-100 hover:border-indigo-200 hover:shadow-lg"
+                            onClick={() => router.push(`/atoms/${atom.id}`)}
+                          >
+                            <div className="flex items-start space-x-6">
+                              {/* Mastery Circle */}
+                              <div className="flex-shrink-0">
+                                <div className="relative w-16 h-16">
+                                  <svg className="w-16 h-16 transform -rotate-90" viewBox="0 0 36 36">
+                                    <path
+                                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                      fill="none"
+                                      stroke="#e5e7eb"
+                                      strokeWidth="2"
+                                    />
+                                    <path
+                                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                      fill="none"
+                                      stroke={
+                                        atom.masteryLevel >= 80 ? '#10b981' :
+                                        atom.masteryLevel >= 60 ? '#f59e0b' :
+                                        atom.masteryLevel >= 40 ? '#6366f1' :
+                                        '#ef4444'
+                                      }
+                                      strokeWidth="2"
+                                      strokeDasharray={`${atom.masteryLevel}, 100`}
+                                      className="transition-all duration-500"
+                                    />
+                                  </svg>
+                                  <div className="absolute inset-0 flex items-center justify-center">
+                                    <span className="text-sm font-bold text-gray-700">{atom.masteryLevel}%</span>
                                   </div>
                                 </div>
-                                <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-indigo-500 transition-colors flex-shrink-0" />
                               </div>
 
-                              <div className="flex items-center space-x-6 text-sm text-gray-500">
-                                <div className="flex items-center space-x-1">
-                                  <Clock className="w-4 h-4" />
-                                  <span>{atom.lastReview}</span>
+                              {/* Content */}
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-start justify-between mb-3">
+                                  <div className="flex-1 pr-4">
+                                    <h3 className="text-base font-semibold text-gray-900 leading-relaxed mb-2">
+                                      {atom.title}
+                                    </h3>
+                                    <div className="flex items-center flex-wrap gap-2">
+                                      {/* Tags - Display max 2 tags with "More" if there are more */}
+                                      {atom.tags && atom.tags.length > 0 ? (
+                                        <>
+                                          {/* Display first 2 tags */}
+                                          {atom.tags.slice(0, 2).map((tag, index) => (
+                                            <span
+                                              key={`tag-${index}`}
+                                              className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium border ${getTagColor(tag, index)}`}
+                                            >
+                                              #{tag}
+                                            </span>
+                                          ))}
+                                          
+                                          {/* "More" indicator if there are more than 2 tags */}
+                                          {atom.tags.length > 2 && (
+                                            <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer"
+                                                  title={`All tags: ${atom.tags.join(', ')}`}>
+                                              +{atom.tags.length - 2} More
+                                            </span>
+                                          )}
+                                        </>
+                                      ) : (
+                                        /* No tags available */
+                                        <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-50 text-gray-400">
+                                          No tags
+                                        </span>
+                                      )}
+
+                                      {/* Overdue Badge */}
+                                      {atom.nextReview === 'Overdue' && (
+                                        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
+                                          <div className="w-1.5 h-1.5 bg-red-500 rounded-full mr-1.5"></div>
+                                          Overdue
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-indigo-500 transition-colors flex-shrink-0" />
                                 </div>
-                                <div className="flex items-center space-x-1">
-                                  <Target className="w-4 h-4" />
-                                  <span>Level {atom.difficulty}/5</span>
-                                </div>
-                                <div className="flex items-center space-x-1">
-                                  <BarChart3 className="w-4 h-4" />
-                                  <span>{atom.reviewCount} reviews</span>
+
+                                <div className="flex items-center space-x-6 text-sm text-gray-500">
+                                  <div className="flex items-center space-x-1">
+                                    <Clock className="w-4 h-4" />
+                                    <span>{atom.lastReview}</span>
+                                  </div>
+                                  <div className="flex items-center space-x-1">
+                                    <Target className="w-4 h-4" />
+                                    <span>Level {atom.difficulty}/5</span>
+                                  </div>
+                                  <div className="flex items-center space-x-1">
+                                    <BarChart3 className="w-4 h-4" />
+                                    <span>{atom.reviewCount} reviews</span>
+                                  </div>
                                 </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
 
-                    {/* Action Button */}
-                    <div className="mt-8 pt-6 border-t border-gray-100">
-                      <Link href="/review">
-                        <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
-                          <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                          <span>Start Review Session</span>
-                          <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
-                        </button>
-                      </Link>
-                    </div>
+                    {/* Action Button - Only show if there are atoms to review */}
+                    {!isLoadingReviews && !reviewError && todayReviewAtoms.length > 0 && (
+                      <div className="mt-8 pt-6 border-t border-gray-100">
+                        <Link href="/review/review-intro">
+                          <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
+                            <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                            <span>Start Review Session</span>
+                            <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
+                          </button>
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -517,7 +750,6 @@ useEffect(() => {
             </div>
           </div>
         </main>
-      </div>
     </div>
   )
 }

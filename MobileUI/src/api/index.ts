@@ -12,7 +12,8 @@ export * from './client';
 export * from './notesService';
 export * from './authService';
 export * from './authMiddleware';
+export * from './reviewService';
+export * from './userService';
 
 // Add additional service exports here as they are created
-// export * from './usersService';
 // etc.

@@ -13,10 +13,14 @@ namespace ReviewSystemFunction.Handlers
     public class ReviewSessionHandler
     {
         private readonly IReviewSessionService _reviewSessionService;
+        private readonly ILevelReviewSessionService _levelReviewSessionService;
 
-        public ReviewSessionHandler(IReviewSessionService reviewSessionService)
+        public ReviewSessionHandler(
+            IReviewSessionService reviewSessionService,
+            ILevelReviewSessionService levelReviewSessionService)
         {
             _reviewSessionService = reviewSessionService ?? throw new ArgumentNullException(nameof(reviewSessionService));
+            _levelReviewSessionService = levelReviewSessionService ?? throw new ArgumentNullException(nameof(levelReviewSessionService));
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -34,17 +38,33 @@ namespace ReviewSystemFunction.Handlers
                 {
                     return await StartSessionAsync(request, context);
                 }
+                else if (method == "POST" && path == "/reviews/level-sessions")
+                {
+                    return await StartLevelSessionAsync(request, context);
+                }
                 else if (method == "POST" && path.Contains("/reviews/sessions/") && path.EndsWith("/responses"))
                 {
                     return await SubmitResponseAsync(request, context);
+                }
+                else if (method == "POST" && path.Contains("/reviews/level-sessions/") && path.EndsWith("/level-responses"))
+                {
+                    return await SubmitLevelResponseAsync(request, context);
                 }
                 else if (method == "PUT" && path.Contains("/reviews/sessions/") && path.EndsWith("/end"))
                 {
                     return await EndSessionAsync(request, context);
                 }
+                else if (method == "PUT" && path.Contains("/reviews/level-sessions/") && path.EndsWith("/end"))
+                {
+                    return await EndLevelSessionAsync(request, context);
+                }
                 else if (method == "GET" && path.Contains("/reviews/sessions/") && !path.EndsWith("/responses") && !path.EndsWith("/end"))
                 {
                     return await GetSessionAsync(request, context);
+                }
+                else if (method == "GET" && path.Contains("/reviews/level-sessions/") && !path.EndsWith("/level-responses") && !path.EndsWith("/end"))
+                {
+                    return await GetLevelSessionAsync(request, context);
                 }
                 else
                 {
@@ -228,6 +248,169 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogError($"Error getting session: {ex.Message}");
                 return CreateErrorResponse(500, "Failed to get session data");
+            }
+        }
+
+        #endregion
+
+        #region Level-Based Review Session Handlers
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> StartLevelSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Starting new level-based review session");
+
+                // Parse request
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                StartLevelReviewSessionRequest startRequest;
+                try
+                {
+                    startRequest = JsonConvert.DeserializeObject<StartLevelReviewSessionRequest>(request.Body);
+                }
+                catch (JsonException ex)
+                {
+                    context.Logger.LogError($"Invalid JSON in request body: {ex.Message}");
+                    return CreateErrorResponse(400, "Invalid JSON format in request body");
+                }
+
+                // Validate request
+                if (string.IsNullOrEmpty(startRequest?.UserId))
+                {
+                    return CreateErrorResponse(400, "UserId is required");
+                }
+
+                // Delegate to service layer
+                var response = await _levelReviewSessionService.StartLevelReviewSessionAsync(startRequest, context);
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error starting level session: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to start level-based review session");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> SubmitLevelResponseAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Extract session ID from path
+                var sessionId = ExtractSessionIdFromPath(request.RequestContext.Http.Path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Invalid session ID in path");
+                }
+
+                context.Logger.LogInformation($"Submitting level response for session: {sessionId}");
+
+                // Parse request
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                SubmitLevelResponseRequest submitRequest;
+                try
+                {
+                    submitRequest = JsonConvert.DeserializeObject<SubmitLevelResponseRequest>(request.Body);
+                }
+                catch (JsonException ex)
+                {
+                    context.Logger.LogError($"Invalid JSON in request body: {ex.Message}");
+                    return CreateErrorResponse(400, "Invalid JSON format in request body");
+                }
+
+                // Delegate to service layer
+                try
+                {
+                    var response = await _levelReviewSessionService.SubmitLevelResponseAsync(sessionId, submitRequest, context);
+                    return CreateSuccessResponse(response);
+                }
+                catch (ArgumentException ex)
+                {
+                    return CreateErrorResponse(400, ex.Message);
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return CreateErrorResponse(404, ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return CreateErrorResponse(400, ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error submitting level response: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to record level response");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> EndLevelSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(request.RequestContext.Http.Path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Invalid session ID in path");
+                }
+
+                context.Logger.LogInformation($"Ending level session: {sessionId}");
+
+                try
+                {
+                    // Delegate to service layer
+                    var response = await _levelReviewSessionService.EndLevelReviewSessionAsync(sessionId, context);
+                    return CreateSuccessResponse(response);
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return CreateErrorResponse(404, ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return CreateErrorResponse(400, ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error ending level session: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to end level-based review session");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> GetLevelSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(request.RequestContext.Http.Path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Invalid session ID in path");
+                }
+
+                try
+                {
+                    // Delegate to service layer
+                    var response = await _levelReviewSessionService.GetLevelReviewSessionAsync(sessionId, context);
+                    return CreateSuccessResponse(response);
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return CreateErrorResponse(404, ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting level session: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to get level session data");
             }
         }
 

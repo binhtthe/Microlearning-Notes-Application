@@ -1,9 +1,12 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Common.Responses;
-using Newtonsoft.Json;
+using Common.Helpers;
 using ReviewSystemFunction.Services;
-using System.Text.Json;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Handlers
 {
@@ -20,10 +23,7 @@ namespace ReviewSystemFunction.Handlers
         {
             context.Logger.LogInformation($"Starting GetDueReviews handler at {DateTime.UtcNow}");
 
-            var requestJson = System.Text.Json.JsonSerializer.Serialize(request, new JsonSerializerOptions
-            {
-                WriteIndented = true
-            });
+            var requestJson = JsonHelper.SerializePretty(request);
             context.Logger.LogInformation($"Request GetDueReviews: {requestJson}");
 
 
@@ -88,7 +88,7 @@ namespace ReviewSystemFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<GetDueReviewsResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<GetDueReviewsResponse>
                 {
                     Success = true,
                     Data = response,

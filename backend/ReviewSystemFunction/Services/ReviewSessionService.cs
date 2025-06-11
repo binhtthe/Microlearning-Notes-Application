@@ -38,54 +38,79 @@ namespace ReviewSystemFunction.Services
         {
             context.Logger.LogInformation("Starting new review session");
 
-            // Validate request
-            if (string.IsNullOrEmpty(request?.UserId))
+            try
             {
-                throw new ArgumentException("UserId is required");
-            }
-
-            // Get due atoms for review using the review service
-            var dueReviewsData = await _reviewService.GetDueReviewsDataAsync(request.UserId, request.MaxAtoms, context);
-            var dueAtoms = dueReviewsData.SortedAtoms;
-
-            if (!dueAtoms.Any())
-            {
-                return new StartReviewSessionResponse
+                // Validate request
+                if (string.IsNullOrEmpty(request?.UserId))
                 {
-                    SessionId = null,
-                    Message = "No atoms due for review",
-                    AtomsToReview = new List<ReviewAtomForSession>(),
-                    EstimatedTimeMinutes = 0
+                    throw new ArgumentException("UserId is required");
+                }
+
+                context.Logger.LogInformation($"Starting session for user: {request.UserId}");
+
+                // Get due atoms for review using the review service
+                var dueReviewsData = await _reviewService.GetDueReviewsDataAsync(request.UserId, request.MaxAtoms, context);
+                var dueAtoms = dueReviewsData.SortedAtoms;
+
+                context.Logger.LogInformation($"Found {dueAtoms.Count} due atoms for review");
+
+                if (!dueAtoms.Any())
+                {
+                    context.Logger.LogInformation("No atoms due for review - creating session with empty atom list");
+
+                    // Create session even with no atoms to maintain consistent behavior
+                    var emptySessionId = Guid.NewGuid().ToString();
+                    context.Logger.LogInformation($"Creating empty session with ID: {emptySessionId}");
+
+                    var emptySession = await CreateSessionAsync(emptySessionId, request, new List<ReviewAtom>(), context);
+
+                    return new StartReviewSessionResponse
+                    {
+                        SessionId = emptySessionId,
+                        Message = "No atoms due for review",
+                        AtomsToReview = new List<ReviewAtomForSession>(),
+                        EstimatedTimeMinutes = 0,
+                        TotalAtoms = 0,
+                        SessionSettings = emptySession.SessionSettings
+                    };
+                }
+
+                // Create session
+                var sessionId = Guid.NewGuid().ToString();
+                context.Logger.LogInformation($"Creating session with ID: {sessionId}");
+                
+                var session = await CreateSessionAsync(sessionId, request, dueAtoms, context);
+
+                // Prepare atoms for review (clean data for frontend)
+                var reviewAtoms = dueAtoms.Select(atom => new ReviewAtomForSession
+                {
+                    AtomId = atom.AtomId,
+                    Content = atom.Content,
+                    Type = atom.Type ?? "concept",
+                    Tags = atom.Tags ?? new List<string>(),
+                    ImportanceScore = atom.ImportanceScore ?? 0.5m,
+                    ReviewCount = atom.ReviewCount
+                }).ToList();
+
+                var response = new StartReviewSessionResponse
+                {
+                    SessionId = sessionId,
+                    AtomsToReview = reviewAtoms,
+                    TotalAtoms = reviewAtoms.Count,
+                    EstimatedTimeMinutes = CalculateEstimatedTime(reviewAtoms),
+                    SessionSettings = session.SessionSettings,
+                    Message = $"Review session started with {reviewAtoms.Count} atoms"
                 };
+
+                context.Logger.LogInformation($"Session {sessionId} started successfully with {reviewAtoms.Count} atoms");
+                return response;
             }
-
-            // Create session
-            var sessionId = Guid.NewGuid().ToString();
-            var session = await CreateSessionAsync(sessionId, request, dueAtoms, context);
-
-            // Prepare atoms for review (clean data for frontend)
-            var reviewAtoms = dueAtoms.Select(atom => new ReviewAtomForSession
+            catch (Exception ex)
             {
-                AtomId = atom.AtomId,
-                Content = atom.Content,
-                Type = atom.Type ?? "concept",
-                Tags = atom.Tags ?? new List<string>(),
-                ImportanceScore = atom.ImportanceScore ?? 0.5m,
-                ReviewCount = atom.ReviewCount
-            }).ToList();
-
-            var response = new StartReviewSessionResponse
-            {
-                SessionId = sessionId,
-                AtomsToReview = reviewAtoms,
-                TotalAtoms = reviewAtoms.Count,
-                EstimatedTimeMinutes = CalculateEstimatedTime(reviewAtoms),
-                SessionSettings = session.SessionSettings,
-                Message = $"Review session started with {reviewAtoms.Count} atoms"
-            };
-
-            context.Logger.LogInformation($"Session {sessionId} started with {reviewAtoms.Count} atoms");
-            return response;
+                context.Logger.LogError($"Error starting review session: {ex.Message}");
+                context.Logger.LogError($"Stack trace: {ex.StackTrace}");
+                throw;
+            }
         }
 
         private async Task<ReviewSession> CreateSessionAsync(
@@ -95,6 +120,7 @@ namespace ReviewSystemFunction.Services
             ILambdaContext context)
         {
             var timestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            var startTimeEpoch = ((DateTimeOffset)DateTime.UtcNow).ToUnixTimeSeconds();
 
             var session = new ReviewSession
             {
@@ -115,28 +141,49 @@ namespace ReviewSystemFunction.Services
                 }
             };
 
-            // Store in DynamoDB
+            // Store in DynamoDB - StartTime as Number to match table schema
             var item = new Dictionary<string, AttributeValue>
             {
                 ["SessionId"] = new AttributeValue { S = sessionId },
                 ["UserId"] = new AttributeValue { S = request.UserId },
                 ["SessionType"] = new AttributeValue { S = session.SessionType },
                 ["Status"] = new AttributeValue { S = "active" },
-                ["StartTime"] = new AttributeValue { S = timestamp },
+                ["StartTime"] = new AttributeValue { N = startTimeEpoch.ToString() },
                 ["TotalAtoms"] = new AttributeValue { N = session.TotalAtoms.ToString() },
                 ["CompletedAtoms"] = new AttributeValue { N = "0" },
-                ["AtomsToReview"] = new AttributeValue { SS = session.AtomsToReview },
                 ["SessionSettings"] = new AttributeValue { S = JsonConvert.SerializeObject(session.SessionSettings) },
                 ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() }
             };
 
-            await _dynamoDbClient.PutItemAsync(new PutItemRequest
+            // Only add AtomsToReview if the list is not empty (DynamoDB SS cannot be empty)
+            if (session.AtomsToReview != null && session.AtomsToReview.Any())
             {
-                TableName = _reviewSessionsTableName,
-                Item = item
-            });
+                item["AtomsToReview"] = new AttributeValue { SS = session.AtomsToReview };
+            }
 
-            return session;
+            try
+            {
+                context.Logger.LogInformation($"Attempting to store session {sessionId} in DynamoDB table: {_reviewSessionsTableName}");
+                context.Logger.LogInformation($"Session has {session.AtomsToReview?.Count ?? 0} atoms to review");
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _reviewSessionsTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"Successfully created session {sessionId} in DynamoDB");
+                return session;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error creating session in DynamoDB: {ex.Message}");
+                context.Logger.LogError($"Stack trace: {ex.StackTrace}");
+                context.Logger.LogError($"Table name: {_reviewSessionsTableName}");
+                context.Logger.LogError($"Session ID: {sessionId}");
+                context.Logger.LogError($"User ID: {request.UserId}");
+                throw;
+            }
         }
 
         #endregion
@@ -216,7 +263,7 @@ namespace ReviewSystemFunction.Services
                 PerformanceCategory = intervalResult.PerformanceCategory,
                 RetentionProbability = intervalResult.RetentionProbability,
                 ImprovementSuggestions = GenerateImprovementSuggestions(intervalResult),
-                SessionProgress = new SessionProgress
+                SessionProgress = new ReviewSessionProgress
                 {
                     SessionId = sessionId,
                     TotalAtoms = updatedSession.TotalAtoms,
@@ -318,13 +365,19 @@ namespace ReviewSystemFunction.Services
                 if (!response.IsItemSet)
                     return null;
 
+                // Convert StartTime from epoch (number) to ISO string
+                var startTimeEpoch = response.Item.GetValueOrDefault("StartTime")?.N;
+                var startTimeString = startTimeEpoch != null && long.TryParse(startTimeEpoch, out var epoch)
+                    ? DateTimeOffset.FromUnixTimeSeconds(epoch).ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    : DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+
                 return new ReviewSession
                 {
                     SessionId = response.Item.GetValueOrDefault("SessionId")?.S,
                     UserId = response.Item.GetValueOrDefault("UserId")?.S,
                     SessionType = response.Item.GetValueOrDefault("SessionType")?.S,
                     Status = response.Item.GetValueOrDefault("Status")?.S,
-                    StartTime = response.Item.GetValueOrDefault("StartTime")?.S,
+                    StartTime = startTimeString,
                     EndTime = response.Item.GetValueOrDefault("EndTime")?.S,
                     TotalAtoms = ParseInt(response.Item.GetValueOrDefault("TotalAtoms")),
                     CompletedAtoms = ParseInt(response.Item.GetValueOrDefault("CompletedAtoms")),

@@ -7,8 +7,8 @@
 
 import * as SecureStore from 'expo-secure-store';
 
-// Token storage key
-const TOKEN_KEY = 'micronotes_auth_token';
+// Token storage key - must match AuthContext
+const TOKEN_KEY = 'notesprint_auth_token';
 
 /**
  * Middleware to inject authentication token into request headers

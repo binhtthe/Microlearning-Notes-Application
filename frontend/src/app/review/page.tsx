@@ -1,14 +1,15 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { Clock, Play, ChevronRight, X, BookOpen, Target, BarChart3, ChevronLeft } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 
-import NotionSidebar from '@/components/NotionSidebar'
+import Sidebar from '@/components/Sidebar'
 import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/services/reviewService'
 import { getCurrentUserId } from '@/utils/auth'
 import { formatRelativeTime, isOverdue, debugTimezone } from '@/utils/timezone'
 
 interface Atom {
-  id: number
+  id: string
   title: string
   content: string
   preview: string
@@ -25,7 +26,7 @@ interface Atom {
     relatedNote: {
       title: string
       createdAt: string
-      id: number
+      id: string
     }
     tags: string[]
     studyHistory: Array<{
@@ -37,12 +38,14 @@ interface Atom {
 }
 
 export default function ReviewPage() {
-  const [selectedAtom, setSelectedAtom] = useState<Atom | null>(null)
+  const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
   const [reviewAtoms, setReviewAtoms] = useState<Atom[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [startingSession, setStartingSession] = useState(false)
 
   const atomsPerPage = 4
   const totalAtoms = reviewMetadata?.TotalCount || reviewAtoms.length
@@ -109,7 +112,7 @@ export default function ReviewPage() {
     };
 
     return {
-      id: index + 1,
+      id: reviewAtom.AtomId || `atom-${index + 1}`,
       title: getTitle(),
       content: content,
       preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
@@ -126,7 +129,7 @@ export default function ReviewPage() {
         relatedNote: {
           title: `Note ${reviewAtom.NoteId || 'Unknown'}`,
           createdAt: reviewAtom.CreatedAt ? new Date(reviewAtom.CreatedAt).toLocaleDateString() : 'Unknown',
-          id: parseInt(reviewAtom.NoteId || '0') || index + 100
+          id: reviewAtom.NoteId || `note-${index + 100}`
         },
         tags: reviewAtom.Tags || [],
         studyHistory: [], // We don't have study history in ReviewAtom, so empty array
@@ -205,7 +208,49 @@ export default function ReviewPage() {
     fetchReviewAtoms();
   }, []);
 
+  // Handle starting a review session
+  const handleStartReview = async () => {
+    setStartingSession(true);
+    try {
+      const userId = getCurrentUserId();
+      console.log('🚀 Starting review session from main review page...');
+      console.log('📊 Available atoms for session:', reviewAtoms.length);
 
+      // Start a review session
+      const sessionData = await reviewService.startReviewSession(userId, 20);
+      console.log('✅ Session started successfully:', sessionData.sessionId);
+      console.log('📋 Session data:', sessionData);
+
+      // Ensure we have a valid session ID
+      if (!sessionData.sessionId) {
+        throw new Error('No session ID returned from server');
+      }
+
+      // Get the first atom to review
+      if (reviewAtoms.length === 0) {
+        throw new Error('No atoms available for review');
+      }
+
+      const firstAtom = reviewAtoms[0];
+      console.log('🎯 First atom to review:', firstAtom);
+
+      // Navigate directly to Level 1 with the first atom, bypassing the session overview page
+      const level1Url = `/review/session/level1?sessionId=${sessionData.sessionId}&atomId=${firstAtom.id}`;
+      console.log('🔗 Navigating directly to Level 1:', level1Url);
+
+      // Use router.push with explicit navigation
+      router.push(level1Url);
+
+      console.log('✅ Navigation initiated');
+    } catch (error) {
+      console.error('❌ Error starting review session:', error);
+
+      // Show error to user instead of silently falling back
+      setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    } finally {
+      setStartingSession(false);
+    }
+  };
 
 
 
@@ -247,13 +292,16 @@ export default function ReviewPage() {
 
 
   return (
-    <div className="no-scroll bg-[var(--background)] text-[var(--foreground)]">
-      <div className="flex relative h-full">
-        {/* Notion-style Sidebar */}
-        <NotionSidebar todayReviewCount={totalAtoms - learnedToday} />
+    <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
+      {/* Fixed Notion-style Sidebar */}
+      <Sidebar
+        todayReviewCount={totalAtoms - learnedToday}
+        sidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+      />
 
-        {/* Main Content */}
-        <main className="flex-1 bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden">
+      {/* Main Content */}
+      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
           {/* Header */}
           <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10">
             <div className="px-6 py-4">
@@ -267,9 +315,22 @@ export default function ReviewPage() {
                   </div>
                 </div>
 
-                <button className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center space-x-2 text-sm shadow-sm">
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Start Review</span>
+                <button
+                  onClick={handleStartReview}
+                  disabled={startingSession || reviewAtoms.length === 0}
+                  className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center space-x-2 text-sm shadow-sm"
+                >
+                  {startingSession ? (
+                    <>
+                      <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
+                      <span>Starting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Start Review</span>
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -341,7 +402,7 @@ export default function ReviewPage() {
                 {currentAtoms.map((atom) => (
                   <div
                     key={atom.id}
-                    onClick={() => setSelectedAtom(atom)}
+                    onClick={() => router.push(`/atoms/${atom.id}`)}
                     className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 cursor-pointer group"
                   >
                     {/* Header */}
@@ -444,146 +505,6 @@ export default function ReviewPage() {
           </div>
 
         </main>
-      </div>
-
-      {/* Atom Detail Modal */}
-      {selectedAtom && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-[var(--card)] rounded-xl max-w-4xl w-full h-[90vh] overflow-hidden flex flex-col">
-            {/* Modal Header */}
-            <div className="border-b border-[var(--border)] p-6 flex-shrink-0">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${getCategoryColor(selectedAtom.category)}`}>
-                      {selectedAtom.category}
-                    </span>
-                    <span className="px-2 py-1 rounded text-xs font-medium bg-[var(--accent)] text-[var(--foreground-secondary)]">
-                      {selectedAtom.details.estimatedStudyTime}
-                    </span>
-                    {selectedAtom.nextReview === 'Overdue' && (
-                      <span className="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-700">
-                        Overdue
-                      </span>
-                    )}
-                  </div>
-                  <h1 className="text-2xl font-bold text-[var(--foreground)] mb-3 leading-tight">
-                    {selectedAtom.title}
-                  </h1>
-                  <div className="flex items-center gap-4 text-sm text-[var(--foreground-secondary)]">
-                    <span>{selectedAtom.reviewCount} reviews</span>
-                    <span>•</span>
-                    <span>Level {selectedAtom.difficulty}</span>
-                    <span>•</span>
-                    <span>Last: {selectedAtom.lastReview}</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedAtom(null)}
-                  className="p-2 hover:bg-[var(--accent)] rounded-lg transition-colors"
-                >
-                  <X className="w-5 h-5 text-[var(--foreground-secondary)]" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-6 flex-1 overflow-hidden">
-              <div className="space-y-4 h-full overflow-hidden flex flex-col">
-                {/* Progress */}
-                <div className="bg-gradient-to-r from-[var(--primary-light)] to-[var(--accent)] rounded-lg p-4 border border-[var(--border)] flex-shrink-0">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-[var(--foreground)]">Mastery Progress</h3>
-                    <span className="text-3xl font-bold text-[var(--primary)]">{selectedAtom.masteryLevel}%</span>
-                  </div>
-                  <div className="w-full bg-[var(--background)] rounded-full h-4 mb-4 shadow-inner">
-                    <div
-                      className="bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] h-4 rounded-full transition-all duration-500 shadow-sm"
-                      style={{ width: `${selectedAtom.masteryLevel}%` }}
-                    ></div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-4 text-center">
-                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
-                      <div className="text-lg font-bold text-[var(--foreground)]">{selectedAtom.reviewCount}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Reviews</div>
-                    </div>
-                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
-                      <div className="text-lg font-bold text-[var(--foreground)]">Level {selectedAtom.difficulty}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Difficulty</div>
-                    </div>
-                    <div className="bg-[var(--card)]/60 rounded-lg p-2">
-                      <div className="text-lg font-bold text-[var(--foreground)]">{selectedAtom.lastReview}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Last Review</div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Content */}
-                <div className="space-y-4 flex-1 overflow-hidden">
-                  <div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Description</h3>
-                    <p className="text-[var(--foreground-secondary)] leading-relaxed bg-[var(--accent)] rounded-lg p-4">
-                      {selectedAtom.details.fullContent}
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Examples</h3>
-                    <div className="space-y-3">
-                      {selectedAtom.details.examples.map((example, index) => (
-                        <div key={index} className="bg-[var(--background)] border border-[var(--border)] rounded-lg p-4">
-                          <code className="text-sm text-[var(--foreground)] font-mono">{example}</code>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Related Note */}
-                <div>
-                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Related Note</h3>
-                  <div className="flex items-center justify-between p-4 bg-[var(--primary-light)] border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors cursor-pointer">
-                    <div>
-                      <div className="font-medium text-[var(--foreground)]">{selectedAtom.details.relatedNote.title}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">{selectedAtom.details.relatedNote.createdAt}</div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[var(--primary)]" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Tags */}
-                  <div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Tags</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedAtom.details.tags.map((tag, index) => (
-                        <span key={index} className="px-3 py-1 bg-[var(--accent)] text-[var(--foreground)] text-sm rounded-full">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Performance Trend */}
-                  <div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-3">Performance</h3>
-                    <div className="space-y-2">
-                      {selectedAtom.details.studyHistory.slice(0, 3).map((entry, index) => (
-                        <div key={index} className="flex items-center justify-between text-sm">
-                          <span className="text-[var(--foreground-secondary)]">{entry.date.split(',')[0]}</span>
-                          <span className={`font-medium px-2 py-1 rounded ${entry.performance >= 80 ? 'bg-green-100 text-green-700' : entry.performance >= 60 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'}`}>
-                            {entry.performance}%
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

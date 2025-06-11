@@ -124,18 +124,15 @@ export default function ReviewAtomCard({
           </div>
           
           {/* Tags */}
-          <div className="flex items-center space-x-1">
-            {atom.tags.slice(0, 2).map((tag, index) => (
-              <span 
+          <div className="flex items-center flex-wrap gap-1">
+            {atom.tags.map((tag, index) => (
+              <span
                 key={index}
                 className="px-2 py-0.5 bg-[var(--accent)] text-[var(--muted)] rounded text-xs"
               >
                 {tag}
               </span>
             ))}
-            {atom.tags.length > 2 && (
-              <span className="text-[var(--muted)]">+{atom.tags.length - 2}</span>
-            )}
           </div>
         </div>
 

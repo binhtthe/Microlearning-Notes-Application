@@ -4,8 +4,6 @@ using System;
 namespace Common.Models
 {
 
-
-
     [DynamoDBTable("Users")]
     public class User
     {

@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Common.Models;
+using Common.Enums;
+using Newtonsoft.Json;
 
 namespace Common.Repositories;
 
@@ -174,7 +176,26 @@ public class AtomRepository : IAtomRepository
             Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
             UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
-            IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false
+            IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
+
+            // Level-specific fields
+            Level1Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level1Status")?.S),
+            Level2Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level2Status")?.S),
+            Level3Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level3Status")?.S),
+            Level1CorrectCount = ParseInt(item.GetValueOrDefault("Level1CorrectCount")),
+            Level2CorrectCount = ParseInt(item.GetValueOrDefault("Level2CorrectCount")),
+            Level3CorrectCount = ParseInt(item.GetValueOrDefault("Level3CorrectCount")),
+            Level1AttemptCount = ParseInt(item.GetValueOrDefault("Level1AttemptCount")),
+            Level2AttemptCount = ParseInt(item.GetValueOrDefault("Level2AttemptCount")),
+            Level3AttemptCount = ParseInt(item.GetValueOrDefault("Level3AttemptCount")),
+            LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
+            LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
+            LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,
+            NextLevel1ReviewDate = item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
+            NextLevel2ReviewDate = item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
+            NextLevel3ReviewDate = item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+            MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
+            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S)
         };
     }
 
@@ -222,6 +243,34 @@ public class AtomRepository : IAtomRepository
             item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
         }
 
+        // Level-specific fields
+        item["Level1Status"] = new AttributeValue { S = atom.Level1Status.ToString() };
+        item["Level2Status"] = new AttributeValue { S = atom.Level2Status.ToString() };
+        item["Level3Status"] = new AttributeValue { S = atom.Level3Status.ToString() };
+        item["Level1CorrectCount"] = new AttributeValue { N = atom.Level1CorrectCount.ToString() };
+        item["Level2CorrectCount"] = new AttributeValue { N = atom.Level2CorrectCount.ToString() };
+        item["Level3CorrectCount"] = new AttributeValue { N = atom.Level3CorrectCount.ToString() };
+        item["Level1AttemptCount"] = new AttributeValue { N = atom.Level1AttemptCount.ToString() };
+        item["Level2AttemptCount"] = new AttributeValue { N = atom.Level2AttemptCount.ToString() };
+        item["Level3AttemptCount"] = new AttributeValue { N = atom.Level3AttemptCount.ToString() };
+        item["MasteryStatus"] = new AttributeValue { S = atom.MasteryStatus.ToString() };
+
+        if (!string.IsNullOrEmpty(atom.LastLevel1Date))
+            item["LastLevel1Date"] = new AttributeValue { S = atom.LastLevel1Date };
+        if (!string.IsNullOrEmpty(atom.LastLevel2Date))
+            item["LastLevel2Date"] = new AttributeValue { S = atom.LastLevel2Date };
+        if (!string.IsNullOrEmpty(atom.LastLevel3Date))
+            item["LastLevel3Date"] = new AttributeValue { S = atom.LastLevel3Date };
+        if (!string.IsNullOrEmpty(atom.NextLevel1ReviewDate))
+            item["NextLevel1ReviewDate"] = new AttributeValue { S = atom.NextLevel1ReviewDate };
+        if (!string.IsNullOrEmpty(atom.NextLevel2ReviewDate))
+            item["NextLevel2ReviewDate"] = new AttributeValue { S = atom.NextLevel2ReviewDate };
+        if (!string.IsNullOrEmpty(atom.NextLevel3ReviewDate))
+            item["NextLevel3ReviewDate"] = new AttributeValue { S = atom.NextLevel3ReviewDate };
+
+        if (atom.LevelContent != null)
+            item["LevelContent"] = new AttributeValue { S = JsonConvert.SerializeObject(atom.LevelContent) };
+
         return item;
     }
 
@@ -244,5 +293,31 @@ public class AtomRepository : IAtomRepository
         if (attributeValue?.S != null && DateTime.TryParse(attributeValue.S, out var result))
             return result;
         return null;
+    }
+
+    private static T ParseEnum<T>(string value) where T : struct, Enum
+    {
+        if (string.IsNullOrEmpty(value))
+            return default(T);
+
+        if (Enum.TryParse<T>(value, out var result))
+            return result;
+
+        return default(T);
+    }
+
+    private static AtomLevelContent ParseLevelContent(string json)
+    {
+        if (string.IsNullOrEmpty(json))
+            return new AtomLevelContent();
+
+        try
+        {
+            return JsonConvert.DeserializeObject<AtomLevelContent>(json) ?? new AtomLevelContent();
+        }
+        catch
+        {
+            return new AtomLevelContent();
+        }
     }
 }
