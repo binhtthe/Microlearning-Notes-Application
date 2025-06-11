@@ -1,7 +1,8 @@
 ﻿using Amazon.Lambda.APIGatewayEvents;
 using System.Net;
-using System.Text.Json;
+using Common.Helpers;
 using System.Threading.Tasks;
+using System.Text.Json;
 
 namespace UserProfileFunction.Handlers
 {
@@ -22,7 +23,7 @@ namespace UserProfileFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = (int)statusCode,
-                Body = JsonSerializer.Serialize(body, _jsonOptions),
+                Body = JsonHelper.Serialize(body),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
@@ -51,7 +52,7 @@ namespace UserProfileFunction.Handlers
         {
             try
             {
-                return JsonSerializer.Deserialize<T>(body, _jsonOptions);
+                return JsonHelper.Deserialize<T>(body);
             }
             catch (JsonException)
             {
