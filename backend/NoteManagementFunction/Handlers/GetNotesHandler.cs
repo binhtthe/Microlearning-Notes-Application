@@ -64,7 +64,12 @@ namespace NoteManagementFunction.Handlers
             if (request.QueryStringParameters != null)
             {
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
-                    bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                {
+                    if (bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived))
+                    {
+                        getRequest.IncludeArchived = includeArchived;
+                    }
+                }
 
                 if (request.QueryStringParameters.ContainsKey("page"))
                 {

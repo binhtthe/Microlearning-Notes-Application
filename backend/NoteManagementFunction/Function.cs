@@ -112,6 +112,16 @@ namespace NoteManagementFunction
 
                 return response;
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                context.Logger.LogError($"Authentication Error: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 401,
+                    Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = ex.Message }),
+                    Headers = GetCorsHeaders()
+                };
+            }
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error: {ex.Message}");
@@ -131,13 +141,7 @@ namespace NoteManagementFunction
                 Console.WriteLine($"[DEBUG] Extracting user ID from request");
                 Console.WriteLine($"[DEBUG] Available headers: {string.Join(", ", request.Headers?.Keys ?? new string[0])}");
                 
-                // Check for userId in query parameters first (for testing)
-                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
-                {
-                    var userId = request.QueryStringParameters["userId"];
-                    Console.WriteLine($"Using userId from query parameters: {userId}");
-                    return userId;
-                }
+                // Remove query parameter fallback - only use JWT authentication
 
                 // Check for Authorization header with Bearer token
                 if (request.Headers?.ContainsKey("authorization") == true)
@@ -161,8 +165,6 @@ namespace NoteManagementFunction
                             foreach (var claim in principal.Claims)
                             {
                                 Console.WriteLine($"[DEBUG] Claim '{claim.Type}': {claim.Value}");
-                                Console.WriteLine($"Using userId from JWT claims: {userIdClaim.Value}");
-                                return userIdClaim.Value;
                             }
                             
                             // Try multiple claim types in order of preference (nameid first since that's the correct one)
@@ -200,29 +202,16 @@ namespace NoteManagementFunction
                     }
                 }
 
-                // Check for custom user header (fallback)
-                if (request.Headers?.ContainsKey("x-user-id") == true)
-                {
-                    Console.WriteLine($"[DEBUG] Found x-user-id header: {request.Headers["x-user-id"]}");
-                    return request.Headers["x-user-id"];
-                    var userId = request.Headers["x-user-id"];
-                    Console.WriteLine($"Using userId from x-user-id header: {userId}");
-                    return userId;
-                }
-
-                // Default fallback for development/testing - use dynamic userId
-                var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
-                Console.WriteLine($"[DEBUG] No authentication found, using fallback: {fallbackUserId}");
-                return fallbackUserId;
+                // No valid authentication found - throw error
+                Console.WriteLine($"[ERROR] No valid JWT token found in Authorization header");
+                throw new UnauthorizedAccessException("Authentication required. Please provide a valid JWT token in the Authorization header.");
             }
             catch (Exception ex)
             {
-                // Log the error but don't throw - use fallback
+                // Log the error and throw - no fallback allowed
                 Console.WriteLine($"[ERROR] Error extracting user ID from JWT: {ex.Message}");
                 Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-                var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
-                Console.WriteLine($"[DEBUG] Using fallback userId: {fallbackUserId}");
-                return fallbackUserId;
+                throw new UnauthorizedAccessException($"Authentication failed: {ex.Message}");
             }
         }
 
