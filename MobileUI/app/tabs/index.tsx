@@ -164,27 +164,27 @@ export default function HomeScreen() {
     }
   };
 
-  // Fetch user learning statistics data
-  const fetchUserLearningStatistics = async () => {
+  // Fetch user statistics
+  const fetchUserStatistics = async () => {
     try {
       setIsLoadingStatistics(true);
-      const response = await notesService.getUserLearningStatistics();
+      console.log('📊 Fetching user statistics...');
       
-      if (response.data?.success && response.data.data) {
+      const response = await notesService.getUserStatistics();
+      
+      if (response.error) {
+        console.error('❌ Error fetching statistics:', response.error);
+        return;
+      }
+      
+      if (response.data && response.data.data) {
         setUserStatistics(response.data.data);
-        console.log('✅ Loaded user learning statistics:', response.data.data);
+        console.log('✅ User statistics loaded successfully');
+      } else {
+        console.warn('⚠️ No statistics data available');
       }
     } catch (error) {
-      console.error('❌ Error fetching user learning statistics:', error);
-      // Set default statistics if fetch fails
-      setUserStatistics({
-        totalNotes: 0,
-        archivedNotes: 0,
-        totalWords: 0,
-        totalAtoms: 0,
-        averageQualityScore: 0,
-        topTags: []
-      });
+      console.error('❌ Failed to fetch user statistics:', error);
     } finally {
       setIsLoadingStatistics(false);
     }
@@ -292,9 +292,9 @@ export default function HomeScreen() {
             
             console.log('🧪 All possible user ID values from JWT:', possibleUserIds);
 
-            // Fetch recent notes and user learning statistics
+            // Fetch recent notes and user statistics
             await fetchRecentNotes();
-            await fetchUserLearningStatistics();
+            await fetchUserStatistics();
           } else {
             console.error('❌ No user ID found in token');
             setReviewError('User ID not found');
