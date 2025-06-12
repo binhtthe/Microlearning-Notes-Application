@@ -118,6 +118,12 @@ namespace NoteManagementFunction
         {
             try
             {
+                // Check for userId in query parameters first (for testing)
+                if (request.QueryStringParameters?.ContainsKey("userId") == true)
+                {
+                    return request.QueryStringParameters["userId"];
+                }
+
                 // Check for Authorization header with Bearer token
                 if (request.Headers?.ContainsKey("authorization") == true)
                 {
