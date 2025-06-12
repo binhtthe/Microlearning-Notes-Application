@@ -1,17 +1,21 @@
-﻿using Amazon.Lambda.APIGatewayEvents;
+using Amazon.Lambda.APIGatewayEvents;
 using Common.Responses;
 using Common.Requests;
+using Common.Models;
 using Common.Helpers;
 using NoteManagementFunction.Services;
+using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {
     public class SearchNotesHandler
     {
+        private readonly LuceneSearchService _luceneSearchService;
         private readonly NoteService _noteService;
 
-        public SearchNotesHandler(NoteService noteService)
+        public SearchNotesHandler(LuceneSearchService luceneSearchService, NoteService noteService)
         {
+            _luceneSearchService = luceneSearchService;
             _noteService = noteService;
         }
 
@@ -24,9 +28,6 @@ namespace NoteManagementFunction.Handlers
             {
                 if (request.QueryStringParameters.ContainsKey("query"))
                     searchRequest.Query = request.QueryStringParameters["query"];
-
-                if (request.QueryStringParameters.ContainsKey("includeContent"))
-                    bool.TryParse(request.QueryStringParameters["includeContent"], out var includeContent);
 
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
                     bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
@@ -53,12 +54,6 @@ namespace NoteManagementFunction.Handlers
                     {
                         searchRequest.PageSize = 20; // Default page size if parsing fails
                     }
-
-                    if (request.QueryStringParameters.ContainsKey("tags"))
-                    {
-                        var tags = request.QueryStringParameters["tags"].Split(',');
-                        searchRequest.Tags = tags.ToList();
-                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(searchRequest.Query))
@@ -72,7 +67,15 @@ namespace NoteManagementFunction.Handlers
                 }
             }
 
-            var results = await _noteService.SearchNotesAsync(searchRequest, userId);
+            var results = await _luceneSearchService.SearchAsync(
+                searchRequest.Query,
+                userId,
+                searchRequest.IncludeArchived,
+                searchRequest.Page,
+                searchRequest.PageSize
+            );
+
+            var noteResponses = results.Select(MapToResponse).ToList();
 
             return new APIGatewayHttpApiV2ProxyResponse
             {
@@ -80,10 +83,31 @@ namespace NoteManagementFunction.Handlers
                 Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
                 {
                     Success = true,
-                    Data = results,
+                    Data = new NoteListResponse { Notes = noteResponses },
                     Message = "Search completed successfully"
                 }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+            };
+        }
+
+        private NoteResponse MapToResponse(Note note)
+        {
+            return new NoteResponse
+            {
+                NoteId = note.NoteId,
+                Title = note.Title,
+                Content = note.Content,
+                Format = note.Format,
+                Tags = note.Tags.ToList(),
+                CreatedAt = note.CreatedAt,
+                UpdatedAt = note.UpdatedAt,
+                IsArchived = note.IsArchived,
+                SourceType = note.SourceType,
+                SourceUrl = note.SourceUrl,
+                QualityScore = note.QualityScore,
+                KnowledgeDensity = note.KnowledgeDensity,
+                WordCount = note.WordCount,
+                AtomCount = note.AtomCount
             };
         }
     }

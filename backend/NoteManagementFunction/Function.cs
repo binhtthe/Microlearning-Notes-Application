@@ -43,10 +43,10 @@ namespace NoteManagementFunction
 
                 context.Logger.LogInformation($"Processing request: {method} {path}");
 
-                // Handle test token generation endpoint without authentication
+                // Handle test endpoints without authentication
                 if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
                 {
-                    var tokenResponse = await new GenerateTestTokenHandler().HandleAsync(request);
+                    var tokenResponse = await new GenerateJwtTokenTestHandler().HandleAsync(request);
 
                     // Add CORS headers
                     if (tokenResponse.Headers == null)
@@ -59,6 +59,25 @@ namespace NoteManagementFunction
 
                     return tokenResponse;
                 }
+
+                // Handle get all notes endpoint without authentication - shows all notes from all users
+                if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
+                {
+                    var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
+
+                    // Add CORS headers
+                    if (allNotesResponse.Headers == null)
+                        allNotesResponse.Headers = new Dictionary<string, string>();
+
+                    foreach (var header in GetCorsHeaders())
+                    {
+                        allNotesResponse.Headers[header.Key] = header.Value;
+                    }
+
+                    return allNotesResponse;
+                }
+
+
 
                 var userId = GetUserIdFromClaims(request);
 
@@ -93,20 +112,17 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/debug-user") => await new DebugUserNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/by-user") => await new GetNotesByUserIdHandler(_noteService, _atomRepository).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, userId),
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes") => await new GetNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),

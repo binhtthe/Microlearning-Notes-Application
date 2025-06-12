@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class GenerateTestTokenHandler
+    public class GenerateJwtTokenTestHandler
     {
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {

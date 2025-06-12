@@ -9,12 +9,12 @@ using Common.Repositories;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class GetNotesByUserIdHandler
+    public class GetUserNotesHandler
     {
         private readonly NoteService _noteService;
         private readonly IAtomRepository _atomRepository;
 
-        public GetNotesByUserIdHandler(NoteService noteService, IAtomRepository atomRepository)
+        public GetUserNotesHandler(NoteService noteService, IAtomRepository atomRepository)
         {
             _noteService = noteService;
             _atomRepository = atomRepository;
@@ -22,7 +22,7 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
-            Console.WriteLine($"[DEBUG] GetNotesByUserIdHandler received userId: {userId}");
+            Console.WriteLine($"[DEBUG] GetUserNotesHandler received userId: {userId}");
             
             bool sortByTime = false;
             bool includeAtoms = true; // Default to include atoms
@@ -117,4 +117,4 @@ namespace NoteManagementFunction.Handlers
             }
         }
     }
-} 
+}
