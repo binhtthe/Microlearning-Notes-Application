@@ -23,13 +23,15 @@ namespace NoteManagementFunction
         private readonly INoteRepository _noteRepository;
         private readonly IAtomRepository _atomRepository;
         private readonly NoteService _noteService;
+        private readonly LuceneSearchService _luceneSearchService;
 
         public Function()
         {
             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
-            _noteService = new NoteService(_noteRepository);
+            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
+            _noteService = new NoteService(_noteRepository, _luceneSearchService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -79,6 +81,8 @@ namespace NoteManagementFunction
                     "GET" when path.EndsWith("/notes/debug-user") => await new DebugUserNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/by-user") => await new GetNotesByUserIdHandler(_noteService, _atomRepository).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     
@@ -127,6 +131,14 @@ namespace NoteManagementFunction
                 Console.WriteLine($"[DEBUG] Extracting user ID from request");
                 Console.WriteLine($"[DEBUG] Available headers: {string.Join(", ", request.Headers?.Keys ?? new string[0])}");
                 
+                // Check for userId in query parameters first (for testing)
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                {
+                    var userId = request.QueryStringParameters["userId"];
+                    Console.WriteLine($"Using userId from query parameters: {userId}");
+                    return userId;
+                }
+
                 // Check for Authorization header with Bearer token
                 if (request.Headers?.ContainsKey("authorization") == true)
                 {
@@ -149,6 +161,8 @@ namespace NoteManagementFunction
                             foreach (var claim in principal.Claims)
                             {
                                 Console.WriteLine($"[DEBUG] Claim '{claim.Type}': {claim.Value}");
+                                Console.WriteLine($"Using userId from JWT claims: {userIdClaim.Value}");
+                                return userIdClaim.Value;
                             }
                             
                             // Try multiple claim types in order of preference (nameid first since that's the correct one)
@@ -191,6 +205,9 @@ namespace NoteManagementFunction
                 {
                     Console.WriteLine($"[DEBUG] Found x-user-id header: {request.Headers["x-user-id"]}");
                     return request.Headers["x-user-id"];
+                    var userId = request.Headers["x-user-id"];
+                    Console.WriteLine($"Using userId from x-user-id header: {userId}");
+                    return userId;
                 }
 
                 // Default fallback for development/testing - use dynamic userId

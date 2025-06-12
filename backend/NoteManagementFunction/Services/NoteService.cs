@@ -13,10 +13,12 @@ namespace NoteManagementFunction.Services
     public class NoteService
     {
         private readonly INoteRepository _noteRepository;
+        private readonly LuceneSearchService _luceneSearchService;
 
-        public NoteService(INoteRepository noteRepository)
+        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService)
         {
             _noteRepository = noteRepository;
+            _luceneSearchService = luceneSearchService;
         }
 
         public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request, string userId)
@@ -36,6 +38,7 @@ namespace NoteManagementFunction.Services
             };
 
             var createdNote = await _noteRepository.CreateAsync(note);
+            await _luceneSearchService.IndexNoteAsync(createdNote);
             return MapToResponse(createdNote);
         }
 
@@ -162,12 +165,18 @@ namespace NoteManagementFunction.Services
             existingNote.KnowledgeDensity = CalculateKnowledgeDensity(existingNote.Content);
 
             var updatedNote = await _noteRepository.UpdateAsync(existingNote);
+            await _luceneSearchService.IndexNoteAsync(updatedNote);
             return MapToResponse(updatedNote);
         }
 
         public async Task<bool> DeleteNoteAsync(string noteId, string userId)
         {
-            return await _noteRepository.DeleteAsync(noteId, userId);
+            var result = await _noteRepository.DeleteAsync(noteId, userId);
+            if (result)
+            {
+                await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
+            }
+            return result;
         }
 
         public async Task<NoteListResponse> SearchNotesAsync(SearchNotesRequest request, string userId)
@@ -211,6 +220,11 @@ namespace NoteManagementFunction.Services
             return await _noteRepository.GetAllTagsAsync(userId);
         }
 
+        public async Task<List<Note>> GetAllNotesAsync(string userId)
+        {
+            return await _noteRepository.GetByUserIdAsync(userId, true);
+        }
+
         public async Task<NoteStatsResponse> GetStatsAsync(string userId)
         {
             var allNotes = await _noteRepository.GetByUserIdAsync(userId, true);
@@ -234,7 +248,7 @@ namespace NoteManagementFunction.Services
             return allTags.Take(count).ToList();
         }
 
-        private NoteResponse MapToResponse(Note note)
+        public NoteResponse MapToResponse(Note note)
         {
             return new NoteResponse
             {
