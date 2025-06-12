@@ -436,7 +436,7 @@ namespace ReviewSystemFunction.Handlers
         }
 
         // Enhanced Level1Idea question generation methods
-        
+
         /// <summary>
         /// Generate Level 1 question from atom content with variety and anti-repetition (Level1Idea compliant)
         /// </summary>
@@ -446,18 +446,26 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogInformation($"[Level1Idea] Generating Level 1 question for atom {atomId} using QuestionGenerationService");
 
-                // Call the Python-based QuestionGenerationService (idea3.md & idea4.md)
-                var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
-                    atomId,
-                    atomContent,
-                    lastQuestionType,
-                    context);
+                // Try to call the Python-based QuestionGenerationService (idea3.md & idea4.md)
+                if (_questionGenerationService != null)
+                {
+                    var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
+                        atomId,
+                        atomContent,
+                        lastQuestionType,
+                        context);
 
-                // Convert GeneratedQuestionData to Level1QuestionResponse
-                var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
+                    // Convert GeneratedQuestionData to Level1QuestionResponse
+                    var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
 
-                context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
-                return level1Question;
+                    context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
+                    return level1Question;
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[Level1Idea] QuestionGenerationService not available, using local generation");
+                    return await GenerateLocalLevel1Question(atomId, atomContent, lastQuestionType, preferences, context);
+                }
             }
             catch (Exception ex)
             {
@@ -478,6 +486,7 @@ namespace ReviewSystemFunction.Handlers
             {
                 var response = new Level1QuestionResponse
                 {
+                    AtomId = generatedQuestion.AtomId,
                     QuestionType = generatedQuestion.QuestionType,
                     QuestionText = generatedQuestion.Text,
                     CorrectAnswer = generatedQuestion.CorrectAnswer,
@@ -487,14 +496,16 @@ namespace ReviewSystemFunction.Handlers
                 };
 
                 // Handle flashcard-specific fields
-                if (generatedQuestion.QuestionType == QuestionTypes.Flashcard)
+                if (generatedQuestion.QuestionType == "flashcard")
                 {
-                    response.QuestionText = generatedQuestion.Front ?? generatedQuestion.Text;
-                    response.CorrectAnswer = generatedQuestion.Back ?? generatedQuestion.CorrectAnswer;
+                    response.Front = generatedQuestion.Front ?? generatedQuestion.Text;
+                    response.Back = generatedQuestion.Back ?? generatedQuestion.CorrectAnswer;
+                    response.QuestionText = response.Front;
+                    response.CorrectAnswer = response.Back;
                 }
 
                 // Handle matching-specific fields
-                if (generatedQuestion.QuestionType == QuestionTypes.Matching && generatedQuestion.Pairs?.Any() == true)
+                if (generatedQuestion.QuestionType == "matching" && generatedQuestion.Pairs?.Any() == true)
                 {
                     var pairs = new Dictionary<string, string>();
                     foreach (var pair in generatedQuestion.Pairs)
@@ -503,6 +514,13 @@ namespace ReviewSystemFunction.Handlers
                     }
                     response.CorrectAnswer = JsonConvert.SerializeObject(pairs);
                     response.Options = generatedQuestion.Pairs.Select(p => p.Term).Concat(generatedQuestion.Pairs.Select(p => p.Description)).ToList();
+
+                    // Convert pairs to response format
+                    response.Pairs = generatedQuestion.Pairs.Select(p => new Common.Responses.QuestionPair
+                    {
+                        Term = p.Term,
+                        Description = p.Description
+                    }).ToList();
                 }
 
                 return response;
@@ -511,7 +529,7 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogError($"Error converting GeneratedQuestionData: {ex.Message}");
                 // Return a basic fallback question
-                return GenerateBasicFallbackQuestion(generatedQuestion.AtomId, "Default content");
+                return GenerateBasicFallbackQuestion(generatedQuestion?.AtomId ?? "unknown", "Default content");
             }
         }
 
@@ -1043,6 +1061,7 @@ namespace ReviewSystemFunction.Handlers
         {
             return new Level1QuestionResponse
             {
+                AtomId = atomId,
                 QuestionType = "multiple_choice",
                 QuestionText = "What is the main topic of this content?",
                 CorrectAnswer = "The primary concept explained",
@@ -1088,7 +1107,7 @@ namespace ReviewSystemFunction.Handlers
                 // Continue execution - history tracking is not critical for core functionality
             }
         }
-        
+
         /// <summary>
         /// Get question history for anti-repetition (Level1Idea)
         /// </summary>
@@ -1146,7 +1165,5 @@ namespace ReviewSystemFunction.Handlers
                 return encouragingMessages[random.Next(encouragingMessages.Length)];
             }
         }
-        
-
     }
 }

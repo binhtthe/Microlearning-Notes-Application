@@ -17,7 +17,11 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
-            Console.WriteLine($"[DEBUG] Handler received userId: {userId}");
+            Console.WriteLine($"[DEBUG] GetNotesHandler received userId: {userId}");
+            Console.WriteLine($"[DEBUG] Request path: {request.RequestContext.Http.Path}");
+            Console.WriteLine($"[DEBUG] Request method: {request.RequestContext.Http.Method}");
+            Console.WriteLine($"[DEBUG] Query parameters: {JsonHelper.Serialize(request.QueryStringParameters)}");
+            
             var getRequest = new GetNotesRequest();
 
             // Parse query parameters
@@ -61,6 +65,14 @@ namespace NoteManagementFunction.Handlers
             }
 
             var notes = await _noteService.GetNotesAsync(getRequest, userId);
+            
+            Console.WriteLine($"[DEBUG] Retrieved {notes.Notes.Count} notes for user {userId}");
+            Console.WriteLine($"[DEBUG] Total count: {notes.TotalCount}, Page: {notes.Page}, PageSize: {notes.PageSize}");
+            
+            if (notes.Notes.Count > 0)
+            {
+                Console.WriteLine($"[DEBUG] First note: {notes.Notes[0].Title} (ID: {notes.Notes[0].NoteId})");
+            }
 
             return new APIGatewayHttpApiV2ProxyResponse
             {

@@ -46,6 +46,9 @@ namespace NoteManagementFunction.Services
 
         public async Task<NoteListResponse> GetNotesAsync(GetNotesRequest request, string userId)
         {
+            Console.WriteLine($"[DEBUG] NoteService.GetNotesAsync called with userId: {userId}");
+            Console.WriteLine($"[DEBUG] Request details - Page: {request.Page}, PageSize: {request.PageSize}, IncludeArchived: {request.IncludeArchived}");
+            
             var notes = await _noteRepository.GetPaginatedAsync(
                 userId, 
                 request.Page, 
@@ -55,9 +58,12 @@ namespace NoteManagementFunction.Services
                 request.IncludeArchived
             );
 
+            Console.WriteLine($"[DEBUG] Repository returned {notes.Count} notes");
+            
             var totalCount = await _noteRepository.GetCountAsync(userId, request.IncludeArchived);
+            Console.WriteLine($"[DEBUG] Total count from repository: {totalCount}");
 
-            return new NoteListResponse
+            var response = new NoteListResponse
             {
                 Notes = notes.Select(MapToResponse).ToList(),
                 TotalCount = totalCount,
@@ -65,6 +71,10 @@ namespace NoteManagementFunction.Services
                 PageSize = request.PageSize,
                 TotalPages = (int)Math.Ceiling((double)totalCount / request.PageSize)
             };
+            
+            Console.WriteLine($"[DEBUG] Final response - NotesCount: {response.Notes.Count}, TotalCount: {response.TotalCount}");
+            
+            return response;
         }
 
         public async Task<NoteResponse> UpdateNoteAsync(UpdateNoteRequest request, string userId)

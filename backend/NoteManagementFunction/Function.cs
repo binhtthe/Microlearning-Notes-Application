@@ -72,10 +72,12 @@ namespace NoteManagementFunction
                 {
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes") => await new GetNotesHandler(_noteService).HandleAsync(request, userId),
-                    "GET" when path.Contains("/notes/") && !path.EndsWith("/search") && !path.EndsWith("/tags") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.Contains("/notes/") && !path.EndsWith("/search") && !path.EndsWith("/tags") && !path.EndsWith("/statistics") && !path.EndsWith("/current-user") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/notes/") && !path.Contains("/archive") && !path.Contains("/restore") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
@@ -114,18 +116,27 @@ namespace NoteManagementFunction
         {
             try
             {
+                Console.WriteLine($"[DEBUG] Extracting user ID from request");
+                Console.WriteLine($"[DEBUG] Available headers: {string.Join(", ", request.Headers?.Keys ?? new string[0])}");
+                
                 // Check for Authorization header with Bearer token
                 if (request.Headers?.ContainsKey("authorization") == true)
                 {
                     var authHeader = request.Headers["authorization"];
+                    Console.WriteLine($"[DEBUG] Found authorization header: {authHeader.Substring(0, Math.Min(20, authHeader.Length))}...");
+                    
                     if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                     {
                         var token = authHeader.Substring(7); // Remove "Bearer " prefix
                         var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
                         
+                        Console.WriteLine($"[DEBUG] Attempting to validate JWT token");
                         var principal = JwtHelper.ValidateToken(token, jwtSecret);
                         if (principal != null)
                         {
+                            Console.WriteLine($"[DEBUG] JWT validation successful, extracting claims");
+                            Console.WriteLine($"[DEBUG] Available claims: {string.Join(", ", principal.Claims.Select(c => c.Type))}");
+                            
                             // Try to get user ID from different claim types
                             var userIdClaim = principal.Claims.FirstOrDefault(c => 
                                 c.Type == "sub" || 
@@ -134,8 +145,17 @@ namespace NoteManagementFunction
                             
                             if (userIdClaim != null && !string.IsNullOrEmpty(userIdClaim.Value))
                             {
+                                Console.WriteLine($"[DEBUG] Found user ID in claim '{userIdClaim.Type}': {userIdClaim.Value}");
                                 return userIdClaim.Value;
                             }
+                            else
+                            {
+                                Console.WriteLine($"[DEBUG] No user ID claim found in JWT");
+                            }
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[DEBUG] JWT validation failed");
                         }
                     }
                 }
@@ -143,20 +163,22 @@ namespace NoteManagementFunction
                 // Check for custom user header (fallback)
                 if (request.Headers?.ContainsKey("x-user-id") == true)
                 {
+                    Console.WriteLine($"[DEBUG] Found x-user-id header: {request.Headers["x-user-id"]}");
                     return request.Headers["x-user-id"];
                 }
 
                 // Default fallback for development/testing - use dynamic userId
                 var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
-                Console.WriteLine($"No authentication found, using fallback: {fallbackUserId}");
+                Console.WriteLine($"[DEBUG] No authentication found, using fallback: {fallbackUserId}");
                 return fallbackUserId;
             }
             catch (Exception ex)
             {
                 // Log the error but don't throw - use fallback
-                Console.WriteLine($"Error extracting user ID from JWT: {ex.Message}");
+                Console.WriteLine($"[ERROR] Error extracting user ID from JWT: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 var fallbackUserId = $"dev-user-{DateTime.UtcNow.Ticks % 100000}";
-                Console.WriteLine($"Using fallback userId: {fallbackUserId}");
+                Console.WriteLine($"[DEBUG] Using fallback userId: {fallbackUserId}");
                 return fallbackUserId;
             }
         }
