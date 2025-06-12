@@ -119,9 +119,11 @@ namespace NoteManagementFunction
             try
             {
                 // Check for userId in query parameters first (for testing)
-                if (request.QueryStringParameters?.ContainsKey("userId") == true)
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                 {
-                    return request.QueryStringParameters["userId"];
+                    var userId = request.QueryStringParameters["userId"];
+                    Console.WriteLine($"Using userId from query parameters: {userId}");
+                    return userId;
                 }
 
                 // Check for Authorization header with Bearer token
@@ -144,6 +146,7 @@ namespace NoteManagementFunction
                             
                             if (userIdClaim != null && !string.IsNullOrEmpty(userIdClaim.Value))
                             {
+                                Console.WriteLine($"Using userId from JWT claims: {userIdClaim.Value}");
                                 return userIdClaim.Value;
                             }
                         }
@@ -153,7 +156,9 @@ namespace NoteManagementFunction
                 // Check for custom user header (fallback)
                 if (request.Headers?.ContainsKey("x-user-id") == true)
                 {
-                    return request.Headers["x-user-id"];
+                    var userId = request.Headers["x-user-id"];
+                    Console.WriteLine($"Using userId from x-user-id header: {userId}");
+                    return userId;
                 }
 
                 // Default fallback for development/testing - use dynamic userId
