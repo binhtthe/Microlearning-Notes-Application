@@ -1,0 +1,285 @@
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Amazon.Lambda.Core;
+using Common.Models;
+using Common.Requests;
+using Common.Responses;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Common.Repositories
+{
+    /// <summary>
+    /// Repository implementation for managing review session data and question history
+    /// </summary>
+    public class ReviewSessionRepository : IReviewSessionRepository
+    {
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly string _questionHistoryTableName;
+        private readonly string _sessionProgressTableName;
+        private readonly string _level1ResponsesTableName;
+
+        public ReviewSessionRepository(IAmazonDynamoDB dynamoDbClient)
+        {
+            _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
+            _questionHistoryTableName = Environment.GetEnvironmentVariable("QUESTION_HISTORY_TABLE_NAME") ?? "QuestionHistory";
+            _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
+            _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
+        }
+
+        public async Task SaveQuestionHistoryAsync(QuestionHistory questionHistory, ILambdaContext context)
+        {
+            try
+            {
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["AtomId"] = new AttributeValue { S = questionHistory.AtomId },
+                    ["HistoryId"] = new AttributeValue { S = questionHistory.HistoryId },
+                    ["Level"] = new AttributeValue { N = questionHistory.Level.ToString() },
+                    ["QuestionType"] = new AttributeValue { S = questionHistory.QuestionType },
+                    ["QuestionText"] = new AttributeValue { S = questionHistory.QuestionText },
+                    ["Timestamp"] = new AttributeValue { S = questionHistory.Timestamp },
+                    ["SessionDate"] = new AttributeValue { S = questionHistory.SessionDate },
+                    ["TTL"] = new AttributeValue { N = questionHistory.TTL.ToString() }
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _questionHistoryTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"Saved question history for atom {questionHistory.AtomId}, type: {questionHistory.QuestionType}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error saving question history: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<List<string>> GetRecentQuestionTypesAsync(string atomId, int level, int limit, ILambdaContext context)
+        {
+            try
+            {
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _questionHistoryTableName,
+                    KeyConditionExpression = "AtomId = :atomId",
+                    FilterExpression = "#level = :level",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#level"] = "Level"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":atomId"] = new AttributeValue { S = atomId },
+                        [":level"] = new AttributeValue { N = level.ToString() }
+                    },
+                    ScanIndexForward = false, // Get most recent first
+                    Limit = limit
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                
+                return response.Items?
+                    .Select(item => item.GetValueOrDefault("QuestionType")?.S)
+                    .Where(qt => !string.IsNullOrEmpty(qt))
+                    .ToList() ?? new List<string>();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting recent question types: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        public async Task<string> GetLastQuestionTypeAsync(string atomId, int level, ILambdaContext context)
+        {
+            var recentTypes = await GetRecentQuestionTypesAsync(atomId, level, 1, context);
+            return recentTypes.FirstOrDefault();
+        }
+
+        public async Task<GetQuestionHistoryResponse> GetQuestionHistoryAsync(GetQuestionHistoryRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _questionHistoryTableName,
+                    KeyConditionExpression = "AtomId = :atomId",
+                    FilterExpression = "#level = :level",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#level"] = "Level"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":atomId"] = new AttributeValue { S = request.AtomId },
+                        [":level"] = new AttributeValue { N = request.Level.ToString() }
+                    },
+                    ScanIndexForward = false,
+                    Limit = request.Limit
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                
+                var history = response.Items?.Select(item => new QuestionHistoryItem
+                {
+                    QuestionType = item.GetValueOrDefault("QuestionType")?.S ?? "",
+                    QuestionText = item.GetValueOrDefault("QuestionText")?.S ?? "",
+                    Timestamp = item.GetValueOrDefault("Timestamp")?.S ?? "",
+                    SessionDate = item.GetValueOrDefault("SessionDate")?.S ?? ""
+                }).ToList() ?? new List<QuestionHistoryItem>();
+
+                return new GetQuestionHistoryResponse
+                {
+                    AtomId = request.AtomId,
+                    Level = request.Level,
+                    History = history
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting question history: {ex.Message}");
+                return new GetQuestionHistoryResponse
+                {
+                    AtomId = request.AtomId,
+                    Level = request.Level,
+                    History = new List<QuestionHistoryItem>()
+                };
+            }
+        }
+
+        public async Task CleanupOldQuestionHistoryAsync(int daysToKeep, ILambdaContext context)
+        {
+            // This would be implemented as a scheduled cleanup job
+            // For now, we rely on TTL for automatic cleanup
+            context.Logger.LogInformation($"Question history cleanup relies on TTL (30 days)");
+            await Task.CompletedTask;
+        }
+
+        public async Task UpdateLevel1SessionProgressAsync(string sessionId, Level1SessionProgress progress, ILambdaContext context)
+        {
+            try
+            {
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["SessionId"] = new AttributeValue { S = sessionId },
+                    ["CurrentAtomIndex"] = new AttributeValue { N = progress.CurrentAtomIndex.ToString() },
+                    ["TotalAtoms"] = new AttributeValue { N = progress.TotalAtoms.ToString() },
+                    ["CompletedAtoms"] = new AttributeValue { N = progress.CompletedAtoms.ToString() },
+                    ["CorrectAnswers"] = new AttributeValue { N = progress.CorrectAnswers.ToString() },
+                    ["TotalAnswers"] = new AttributeValue { N = progress.TotalAnswers.ToString() },
+                    ["UpdatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ") },
+                    ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() }
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _sessionProgressTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"Updated Level 1 session progress for session {sessionId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error updating Level 1 session progress: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<Level1SessionProgress> GetLevel1SessionProgressAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
+                {
+                    TableName = _sessionProgressTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue { S = sessionId }
+                    }
+                });
+
+                if (!response.IsItemSet)
+                {
+                    return new Level1SessionProgress();
+                }
+
+                return new Level1SessionProgress
+                {
+                    CurrentAtomIndex = int.Parse(response.Item.GetValueOrDefault("CurrentAtomIndex")?.N ?? "0"),
+                    TotalAtoms = int.Parse(response.Item.GetValueOrDefault("TotalAtoms")?.N ?? "0"),
+                    CompletedAtoms = int.Parse(response.Item.GetValueOrDefault("CompletedAtoms")?.N ?? "0"),
+                    CorrectAnswers = int.Parse(response.Item.GetValueOrDefault("CorrectAnswers")?.N ?? "0"),
+                    TotalAnswers = int.Parse(response.Item.GetValueOrDefault("TotalAnswers")?.N ?? "0")
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 1 session progress: {ex.Message}");
+                return new Level1SessionProgress();
+            }
+        }
+
+        public async Task SaveLevel1ResponseAsync(string sessionId, string atomId, SubmitLevel1ResponseRequest response, ILambdaContext context)
+        {
+            try
+            {
+                var responseId = Guid.NewGuid().ToString();
+                var timestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["ResponseId"] = new AttributeValue { S = responseId },
+                    ["SessionId"] = new AttributeValue { S = sessionId },
+                    ["AtomId"] = new AttributeValue { S = atomId },
+                    ["UserAnswer"] = new AttributeValue { S = response.UserAnswer ?? "" },
+                    ["SelectedOption"] = new AttributeValue { S = response.SelectedOption ?? "" },
+                    ["ResponseTimeMs"] = new AttributeValue { N = response.ResponseTimeMs.ToString() },
+                    ["RequestedHint"] = new AttributeValue { BOOL = response.RequestedHint },
+                    ["Notes"] = new AttributeValue { S = response.Notes ?? "" },
+                    ["Timestamp"] = new AttributeValue { S = timestamp },
+                    ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(90)).ToUnixTimeSeconds().ToString() }
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _level1ResponsesTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"Saved Level 1 response for session {sessionId}, atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error saving Level 1 response: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<Level1SessionAnalyticsResponse> GetLevel1SessionAnalyticsAsync(string sessionId, ILambdaContext context)
+        {
+            // This would implement comprehensive analytics
+            // For now, return basic analytics
+            context.Logger.LogInformation($"Getting Level 1 analytics for session {sessionId}");
+            
+            return new Level1SessionAnalyticsResponse
+            {
+                SessionId = sessionId,
+                Progress = await GetLevel1SessionProgressAsync(sessionId, context),
+                Performance = new Level1PerformanceMetrics(),
+                AtomResults = new List<Level1AtomResult>(),
+                TimingAnalysis = new Dictionary<string, object>(),
+                AccuracyTrends = new Dictionary<string, object>(),
+                Insights = new List<string> { "Session analytics available" },
+                Recommendations = new List<string> { "Continue practicing" },
+                OverallAssessment = "Good progress in Level 1 review"
+            };
+        }
+    }
+}

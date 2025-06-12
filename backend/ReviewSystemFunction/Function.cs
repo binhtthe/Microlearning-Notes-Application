@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Common.Responses; // For ApiResponse
 using Common.Helpers;
+using Common.Repositories;
 using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
@@ -45,11 +46,15 @@ namespace ReviewSystemFunction
             var questionGenerationService = new QuestionGenerationService();
             _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService, questionGenerationService);
 
+            // Initialize repositories
+            var atomRepository = new AtomRepository(_dynamoDbClient);
+            var reviewSessionRepository = new ReviewSessionRepository(_dynamoDbClient);
+
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
             _calculateIntervalHandler = new CalculateIntervalHandler(_dynamoDbClient, _superMemoService);
             _reviewSessionHandler = new ReviewSessionHandler(_reviewSessionService, _levelReviewSessionService);
-            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_levelReviewSessionService, questionGenerationService);
+            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_levelReviewSessionService, questionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)

@@ -59,6 +59,7 @@ namespace Common.Responses
         public List<string> Options { get; set; } = new();
         public string Hint { get; set; }
         public string Guidance { get; set; }
+        public string Explanation { get; set; }
 
         // Flashcard specific
         public string Front { get; set; }
