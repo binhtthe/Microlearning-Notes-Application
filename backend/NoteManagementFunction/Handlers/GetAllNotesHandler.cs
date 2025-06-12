@@ -138,18 +138,30 @@ namespace NoteManagementFunction.Handlers
 
         private Note MapFromDynamoDb(Dictionary<string, AttributeValue> item)
         {
+            // Only require NoteId - if it doesn't exist, this item should be skipped
+            if (!item.ContainsKey("NoteId") || string.IsNullOrEmpty(item["NoteId"].S))
+            {
+                throw new ArgumentException("NoteId is required for all note items");
+            }
+
             return new Note
             {
                 NoteId = item["NoteId"].S,
-                UserId = item["UserId"].S,
-                Title = item["Title"].S,
-                Content = item["Content"].S,
-                Format = item["Format"].S,
-                Tags = item.ContainsKey("Tags") ? item["Tags"].SS.ToHashSet() : new HashSet<string>(),
-                CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime,
-                UpdatedAt = item.ContainsKey("UpdatedAt") ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime : default,
+                UserId = item.ContainsKey("UserId") ? item["UserId"].S : "unknown",
+                Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
+                Content = item.ContainsKey("Content") ? item["Content"].S : "",
+                Format = item.ContainsKey("Format") ? item["Format"].S : "plain",
+                Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0
+                    ? item["Tags"].SS.ToHashSet()
+                    : new HashSet<string>(),
+                CreatedAt = item.ContainsKey("CreatedAt")
+                    ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime
+                    : DateTime.UtcNow,
+                UpdatedAt = item.ContainsKey("UpdatedAt")
+                    ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime
+                    : DateTime.UtcNow,
                 IsArchived = item.ContainsKey("IsArchived") && (item["IsArchived"].BOOL ?? false),
-                SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "",
+                SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
                 SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : "",
                 QualityScore = item.ContainsKey("QualityScore") ? (double)decimal.Parse(item["QualityScore"].N) : 0,
                 KnowledgeDensity = item.ContainsKey("KnowledgeDensity") ? (double)decimal.Parse(item["KnowledgeDensity"].N) : 0,
