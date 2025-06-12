@@ -251,10 +251,33 @@ namespace ReviewSystemFunction.Services
                 EaseFactor = ParseEaseFactor(item.TryGetValue("EaseFactor", out var easeFactor) ? easeFactor : null),
                 CurrentInterval = ParseInt(item.TryGetValue("CurrentInterval", out var currentInterval) ? currentInterval : null),
                 // Fix Tags mapping: support both List (L) and String Set (SS) formats
-                Tags = item.TryGetValue("Tags", out var tags) ? 
-                    (tags.L?.Select(av => av.S).Where(s => s != null).ToList() ?? tags.SS?.ToList() ?? new List<string>()) : 
+                Tags = item.TryGetValue("Tags", out var tags) ?
+                    (tags.L?.Select(av => av.S).Where(s => s != null).ToList() ?? tags.SS?.ToList() ?? new List<string>()) :
                     new List<string>(),
-                NoteId = item.TryGetValue("NoteId", out var noteId) ? noteId.S : null
+                NoteId = item.TryGetValue("NoteId", out var noteId) ? noteId.S : null,
+
+                // Level-specific fields for 3-level review system
+                Level1Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level1Status", out var level1Status) ? level1Status.S : null),
+                Level2Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level2Status", out var level2Status) ? level2Status.S : null),
+                Level3Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level3Status", out var level3Status) ? level3Status.S : null),
+                Level1CorrectCount = ParseInt(item.TryGetValue("Level1CorrectCount", out var level1CorrectCount) ? level1CorrectCount : null),
+                Level2CorrectCount = ParseInt(item.TryGetValue("Level2CorrectCount", out var level2CorrectCount) ? level2CorrectCount : null),
+                Level3CorrectCount = ParseInt(item.TryGetValue("Level3CorrectCount", out var level3CorrectCount) ? level3CorrectCount : null),
+                Level1AttemptCount = ParseInt(item.TryGetValue("Level1AttemptCount", out var level1AttemptCount) ? level1AttemptCount : null),
+                Level2AttemptCount = ParseInt(item.TryGetValue("Level2AttemptCount", out var level2AttemptCount) ? level2AttemptCount : null),
+                Level3AttemptCount = ParseInt(item.TryGetValue("Level3AttemptCount", out var level3AttemptCount) ? level3AttemptCount : null),
+                LastLevel1Date = item.TryGetValue("LastLevel1Date", out var lastLevel1Date) ? lastLevel1Date.S : null,
+                LastLevel2Date = item.TryGetValue("LastLevel2Date", out var lastLevel2Date) ? lastLevel2Date.S : null,
+                LastLevel3Date = item.TryGetValue("LastLevel3Date", out var lastLevel3Date) ? lastLevel3Date.S : null,
+                NextLevel1ReviewDate = item.TryGetValue("NextLevel1ReviewDate", out var nextLevel1ReviewDate) ? nextLevel1ReviewDate.S : null,
+                NextLevel2ReviewDate = item.TryGetValue("NextLevel2ReviewDate", out var nextLevel2ReviewDate) ? nextLevel2ReviewDate.S : null,
+                NextLevel3ReviewDate = item.TryGetValue("NextLevel3ReviewDate", out var nextLevel3ReviewDate) ? nextLevel3ReviewDate.S : null,
+                MasteryStatus = ParseEnum<Common.Enums.AtomMasteryStatus>(item.TryGetValue("MasteryStatus", out var masteryStatus) ? masteryStatus.S : null),
+
+                // Initialize default objects
+                ReviewSchedule = new Common.Models.ReviewSchedule(),
+                ReviewData = new Common.Models.ReviewData(),
+                LevelContent = new Common.Models.AtomLevelContent()
             };
         }
 
@@ -343,6 +366,17 @@ namespace ReviewSystemFunction.Services
                 return 0;
 
             return int.TryParse(attributeValue.N, out var result) ? result : 0;
+        }
+
+        private T ParseEnum<T>(string value) where T : struct, Enum
+        {
+            if (string.IsNullOrEmpty(value))
+                return default(T);
+
+            if (Enum.TryParse<T>(value, out var result))
+                return result;
+
+            return default(T);
         }
     }
 }
