@@ -471,16 +471,23 @@ namespace ReviewSystemFunction.Handlers
         {
             var startRequest = JsonHelper.Deserialize<StartLevel1ReviewSessionRequest>(request.Body);
 
-            // Extract user ID from JWT token
-            var userId = ExtractUserIdFromJwt(request, context);
+            // Extract user ID from JWT token, but allow fallback to request body
+            var jwtUserId = ExtractUserIdFromJwt(request, context);
+
+            // Use JWT user ID if available, otherwise use the user ID from request body
+            var userId = !string.IsNullOrEmpty(jwtUserId)
+                ? jwtUserId
+                : startRequest.UserId;
+
             if (string.IsNullOrEmpty(userId))
             {
-                context.Logger.LogError("Unable to extract user ID from request");
-                return CreateErrorResponse(401, "Authentication required");
+                context.Logger.LogError("Unable to extract user ID from JWT or request body");
+                return CreateErrorResponse(401, "User ID required");
             }
 
-            // Set the user ID in the request
+            // Set the final user ID in the request
             startRequest.UserId = userId;
+            context.Logger.LogInformation($"Using user ID: {userId}");
 
             var response = await StartLevel1SessionAsync(startRequest, context);
             return CreateSuccessResponse(response);
@@ -1026,18 +1033,14 @@ namespace ReviewSystemFunction.Handlers
                     return request.Headers["x-user-id"];
                 }
 
-                // Default fallback for development/testing
-                var fallbackUserId = "user-123"; // Use the test user ID from the JWT token
-                context.Logger.LogInformation($"No authentication found, using fallback: {fallbackUserId}");
-                return fallbackUserId;
+                // No authentication found
+                context.Logger.LogInformation("No authentication found");
+                return null;
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error extracting user ID from JWT: {ex.Message}");
-                // Use fallback on error
-                var fallbackUserId = "user-123";
-                context.Logger.LogInformation($"Using fallback userId: {fallbackUserId}");
-                return fallbackUserId;
+                return null;
             }
         }
 
