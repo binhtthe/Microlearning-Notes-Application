@@ -6,6 +6,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
+using static Common.Responses.AtomResponses;
 
 namespace NoteManagementFunction.Services
 {
