@@ -9,6 +9,7 @@ using Common.Responses;
 using ReviewSystemFunction.Services.Level1;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -270,11 +271,11 @@ namespace ReviewSystemFunction.Services.Level1
         {
             context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review for user: {userId}");
 
-            // Get due atoms from the review service
-            var dueAtoms = await _reviewService.GetDueAtomsAsync(userId, maxAtoms * 2, context);
+            // Get atoms directly from database that are ready for Level 1 review
+            var level1ReadyAtoms = await GetLevel1ReadyAtomsFromDatabaseAsync(userId, maxAtoms * 2, context);
 
-            // Filter for atoms that need Level 1 review
-            var level1Atoms = dueAtoms
+            // Filter and map to Level 1 review format
+            var level1Atoms = level1ReadyAtoms
                 .Where(atom => IsAtomReadyForLevel1Review(atom))
                 .Take(maxAtoms)
                 .Select(atom => new AtomForLevel1Review
@@ -293,6 +294,47 @@ namespace ReviewSystemFunction.Services.Level1
 
             context.Logger.LogInformation($"[Level1] Found {level1Atoms.Length} atoms for Level 1 review");
             return level1Atoms;
+        }
+
+        private async Task<List<ReviewAtom>> GetLevel1ReadyAtomsFromDatabaseAsync(string userId, int limit, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Querying database for Level 1 ready atoms for user: {userId}");
+
+            // Scan the Atoms table for this user and filter for Level 1 ready atoms
+            var request = new ScanRequest
+            {
+                TableName = _atomsTableName,
+                FilterExpression = "UserId = :userId AND (attribute_not_exists(Level1Status) OR Level1Status = :activeStatus OR (Level1Status = :failedStatus AND NextLevel1ReviewDate <= :currentTime) OR (Level1Status = :completedStatus AND NextLevel1ReviewDate <= :currentTime))",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":userId"] = new AttributeValue { S = userId },
+                    [":activeStatus"] = new AttributeValue { S = "Active" },
+                    [":failedStatus"] = new AttributeValue { S = "Failed" },
+                    [":completedStatus"] = new AttributeValue { S = "Completed" },
+                    [":currentTime"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+                },
+                Limit = limit
+            };
+
+            var response = await _dynamoDbClient.ScanAsync(request);
+            context.Logger.LogInformation($"[Level1] Database scan returned {response.Items.Count} items");
+
+            var atoms = new List<ReviewAtom>();
+            foreach (var item in response.Items)
+            {
+                try
+                {
+                    var atom = MapDynamoDbItemToReviewAtom(item);
+                    atoms.Add(atom);
+                    context.Logger.LogInformation($"[Level1] Mapped atom: {atom.AtomId}, Level1Status: {atom.Level1Status}, NextLevel1ReviewDate: {atom.NextLevel1ReviewDate}");
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[Level1] Error mapping atom: {ex.Message}");
+                }
+            }
+
+            return atoms;
         }
 
         public bool IsAtomReadyForLevel1Review(ReviewAtom atom)
@@ -445,6 +487,93 @@ namespace ReviewSystemFunction.Services.Level1
         {
             // TODO: Implement performance calculation
             return new Level1PerformanceMetrics();
+        }
+
+        private ReviewAtom MapDynamoDbItemToReviewAtom(Dictionary<string, AttributeValue> item)
+        {
+            return new ReviewAtom
+            {
+                AtomId = item.TryGetValue("AtomId", out var atomId) ? atomId.S : null,
+                UserId = item.TryGetValue("UserId", out var userId) ? userId.S : null,
+                Title = item.TryGetValue("Title", out var title) ? title.S : null,
+                Content = item.TryGetValue("Content", out var content) ? content.S : null,
+                Type = item.TryGetValue("Type", out var type) ? type.S : "concept",
+                CreatedAt = item.TryGetValue("CreatedAt", out var createdAt) ? createdAt.S : null,
+                UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,
+                NextReviewDate = item.TryGetValue("NextReviewDate", out var nextReviewDate) ? nextReviewDate.S : null,
+                LastReviewDate = item.TryGetValue("LastReviewDate", out var lastReviewDate) ? lastReviewDate.S : null,
+                ReviewCount = ParseInt(item.TryGetValue("ReviewCount", out var reviewCount) ? reviewCount : null),
+                DifficultyScore = ParseDecimal(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
+                ImportanceScore = ParseDecimal(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
+                EaseFactor = ParseEaseFactor(item.TryGetValue("EaseFactor", out var easeFactor) ? easeFactor : null),
+                CurrentInterval = ParseInt(item.TryGetValue("CurrentInterval", out var currentInterval) ? currentInterval : null),
+                Tags = item.TryGetValue("Tags", out var tags) ?
+                    (tags.L?.Select(av => av.S).Where(s => s != null).ToList() ?? tags.SS?.ToList() ?? new List<string>()) :
+                    new List<string>(),
+                NoteId = item.TryGetValue("NoteId", out var noteId) ? noteId.S : null,
+
+                // Level-specific fields for 3-level review system
+                Level1Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level1Status", out var level1Status) ? level1Status.S : null),
+                Level2Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level2Status", out var level2Status) ? level2Status.S : null),
+                Level3Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level3Status", out var level3Status) ? level3Status.S : null),
+                Level1CorrectCount = ParseInt(item.TryGetValue("Level1CorrectCount", out var level1CorrectCount) ? level1CorrectCount : null),
+                Level2CorrectCount = ParseInt(item.TryGetValue("Level2CorrectCount", out var level2CorrectCount) ? level2CorrectCount : null),
+                Level3CorrectCount = ParseInt(item.TryGetValue("Level3CorrectCount", out var level3CorrectCount) ? level3CorrectCount : null),
+                Level1AttemptCount = ParseInt(item.TryGetValue("Level1AttemptCount", out var level1AttemptCount) ? level1AttemptCount : null),
+                Level2AttemptCount = ParseInt(item.TryGetValue("Level2AttemptCount", out var level2AttemptCount) ? level2AttemptCount : null),
+                Level3AttemptCount = ParseInt(item.TryGetValue("Level3AttemptCount", out var level3AttemptCount) ? level3AttemptCount : null),
+                LastLevel1Date = item.TryGetValue("LastLevel1Date", out var lastLevel1Date) ? lastLevel1Date.S : null,
+                LastLevel2Date = item.TryGetValue("LastLevel2Date", out var lastLevel2Date) ? lastLevel2Date.S : null,
+                LastLevel3Date = item.TryGetValue("LastLevel3Date", out var lastLevel3Date) ? lastLevel3Date.S : null,
+                NextLevel1ReviewDate = item.TryGetValue("NextLevel1ReviewDate", out var nextLevel1ReviewDate) ? nextLevel1ReviewDate.S : null,
+                NextLevel2ReviewDate = item.TryGetValue("NextLevel2ReviewDate", out var nextLevel2ReviewDate) ? nextLevel2ReviewDate.S : null,
+                NextLevel3ReviewDate = item.TryGetValue("NextLevel3ReviewDate", out var nextLevel3ReviewDate) ? nextLevel3ReviewDate.S : null,
+                MasteryStatus = ParseEnum<Common.Enums.AtomMasteryStatus>(item.TryGetValue("MasteryStatus", out var masteryStatus) ? masteryStatus.S : null),
+
+                // Initialize default objects
+                ReviewSchedule = new Common.Models.ReviewSchedule(),
+                ReviewData = new Common.Models.ReviewData(),
+                LevelContent = new Common.Models.AtomLevelContent()
+            };
+        }
+
+        private T ParseEnum<T>(string value) where T : struct, Enum
+        {
+            if (string.IsNullOrEmpty(value))
+                return default(T);
+
+            if (Enum.TryParse<T>(value, out var result))
+                return result;
+
+            return default(T);
+        }
+
+        private decimal ParseDecimal(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return 0.5m;
+
+            return decimal.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
+                : 0.5m;
+        }
+
+        private decimal ParseEaseFactor(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return 2.5m;
+
+            return decimal.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
+                : 2.5m;
+        }
+
+        private int ParseInt(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return 0;
+
+            return int.TryParse(attributeValue.N, out var result) ? result : 0;
         }
     }
 
