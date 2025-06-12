@@ -144,9 +144,30 @@ namespace ReviewSystemFunction.Services
                     return new Dictionary<string, object> { { "error", "Empty response from API" } };
                 }
 
-                // Parse JSON response
-                var result = JsonSerializer.Deserialize<Dictionary<string, object>>(responseContent);
-                return result ?? new Dictionary<string, object> { { "error", "Failed to parse JSON response" } };
+                // Parse JSON response - handle Lambda HTTP response format
+                var lambdaResponse = JsonSerializer.Deserialize<Dictionary<string, object>>(responseContent);
+
+                // Check if this is a Lambda HTTP response with statusCode and body
+                if (lambdaResponse != null && lambdaResponse.ContainsKey("statusCode") && lambdaResponse.ContainsKey("body"))
+                {
+                    var statusCode = Convert.ToInt32(lambdaResponse["statusCode"]);
+                    if (statusCode != 200)
+                    {
+                        context.Logger.LogError($"Lambda function returned status code: {statusCode}");
+                        return new Dictionary<string, object> { { "error", $"Lambda function failed with status {statusCode}" } };
+                    }
+
+                    var bodyString = lambdaResponse["body"].ToString();
+                    context.Logger.LogInformation($"Lambda response body: {bodyString}");
+
+                    var result = JsonSerializer.Deserialize<Dictionary<string, object>>(bodyString);
+                    return result ?? new Dictionary<string, object> { { "error", "Failed to parse Lambda response body" } };
+                }
+                else
+                {
+                    // Direct JSON response (not Lambda HTTP format)
+                    return lambdaResponse ?? new Dictionary<string, object> { { "error", "Failed to parse JSON response" } };
+                }
             }
             catch (HttpRequestException ex)
             {
@@ -169,32 +190,35 @@ namespace ReviewSystemFunction.Services
         {
             var question = new GeneratedQuestionData();
 
-            if (result.TryGetValue("atomId", out var atomId))
-                question.AtomId = atomId.ToString();
+            // Handle both atomId and atom_id (Python uses snake_case)
+            if (result.TryGetValue("atomId", out var atomId) || result.TryGetValue("atom_id", out atomId))
+                question.AtomId = GetStringValue(atomId);
 
             if (result.TryGetValue("level", out var level))
-                question.Level = Convert.ToInt32(level);
+                question.Level = GetIntValue(level);
 
-            if (result.TryGetValue("questionType", out var questionType))
-                question.QuestionType = questionType.ToString();
+            // Handle both questionType and question_type
+            if (result.TryGetValue("questionType", out var questionType) || result.TryGetValue("question_type", out questionType))
+                question.QuestionType = GetStringValue(questionType);
 
             if (result.TryGetValue("text", out var text))
-                question.Text = text.ToString();
+                question.Text = GetStringValue(text);
 
-            if (result.TryGetValue("correctAnswer", out var correctAnswer))
-                question.CorrectAnswer = correctAnswer.ToString();
+            // Handle both correctAnswer and correct_answer
+            if (result.TryGetValue("correctAnswer", out var correctAnswer) || result.TryGetValue("correct_answer", out correctAnswer))
+                question.CorrectAnswer = GetStringValue(correctAnswer);
 
             if (result.TryGetValue("hint", out var hint))
-                question.Hint = hint.ToString();
+                question.Hint = GetStringValue(hint);
 
             if (result.TryGetValue("guidance", out var guidance))
-                question.Guidance = guidance.ToString();
+                question.Guidance = GetStringValue(guidance);
 
             if (result.TryGetValue("front", out var front))
-                question.Front = front.ToString();
+                question.Front = GetStringValue(front);
 
             if (result.TryGetValue("back", out var back))
-                question.Back = back.ToString();
+                question.Back = GetStringValue(back);
 
             // Parse options array
             if (result.TryGetValue("options", out var optionsObj) && optionsObj is JsonElement optionsElement)
@@ -224,6 +248,43 @@ namespace ReviewSystemFunction.Services
             }
 
             return question;
+        }
+
+        /// <summary>
+        /// Safely extract string value from JsonElement or object
+        /// </summary>
+        private string GetStringValue(object value)
+        {
+            if (value == null) return "";
+
+            if (value is JsonElement element)
+            {
+                return element.ValueKind == JsonValueKind.String ? element.GetString() ?? "" : element.ToString();
+            }
+
+            return value.ToString() ?? "";
+        }
+
+        /// <summary>
+        /// Safely extract int value from JsonElement or object
+        /// </summary>
+        private int GetIntValue(object value)
+        {
+            if (value == null) return 0;
+
+            if (value is JsonElement element)
+            {
+                if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int intValue))
+                    return intValue;
+                if (element.ValueKind == JsonValueKind.String && int.TryParse(element.GetString(), out int parsedValue))
+                    return parsedValue;
+                return 0;
+            }
+
+            if (int.TryParse(value.ToString(), out int result))
+                return result;
+
+            return 0;
         }
 
         private GeneratedQuestionData CreateFallbackLevel1Question(string atomId, string atomContent)

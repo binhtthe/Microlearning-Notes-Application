@@ -111,6 +111,24 @@ export const notesService = {
   },
 
   /**
+   * Get all notes with a custom user ID header (for debugging)
+   */
+  getAllNotesWithCustomUserId: async (customUserId: string, page: number = 1, pageSize: number = 20, includeArchived: boolean = false) => {
+    const queryParams = new URLSearchParams({
+      page: page.toString(),
+      pageSize: pageSize.toString(),
+      includeArchived: includeArchived.toString()
+    });
+    
+    const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}?${queryParams}`, {
+      headers: {
+        'x-user-id': customUserId  // Override user ID
+      }
+    });
+    return response;
+  },
+
+  /**
    * Get a specific note by ID
    */
   getNoteById: async (noteId: string) => {
@@ -193,6 +211,14 @@ export const notesService = {
    */
   getCurrentUser: async () => {
     const response = await api.get<ApiResponse<{userId: string, timestamp: string, headers: string[]}>>(`${NOTES_ENDPOINT}/current-user`);
+    return response;
+  },
+
+  /**
+   * Debug user notes by trying multiple user ID formats (for debugging)
+   */
+  debugUserNotes: async () => {
+    const response = await api.get<ApiResponse<any>>(`${NOTES_ENDPOINT}/debug-user`);
     return response;
   },
 };

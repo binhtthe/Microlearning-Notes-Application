@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -9,6 +9,7 @@ import { ThemedView } from '@/components/ThemedView';
 import { Colors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { notesService, Note, Atom } from '@/src/api/notesService';
+import { useAuth } from '@/src/context/AuthContext';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
@@ -18,13 +19,14 @@ export default function NotesScreen() {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
+  const { getToken } = useAuth();
 
   // State management
   const [notes, setNotes] = useState<NoteWithAtoms[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [hasMorePages, setHasMorePages] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   // Get color based on weight value
   const getWeightColor = (weight: number) => {
@@ -47,45 +49,176 @@ export default function NotesScreen() {
     return `${Math.floor(diffInDays / 30)} months ago`;
   };
 
-  // Fetch notes with atoms
-  const fetchNotes = async (page: number = 1, append: boolean = false) => {
+  // Function to decode JWT token (basic decode, not verification)
+  const decodeJWT = (token: string) => {
     try {
-      const response = await notesService.getAllNotes(page, 20, false);
-      
-      if (response.data?.success && response.data.data) {
-        const notesData = response.data.data.notes;
-        
-        // Fetch atoms for each note
-        const notesWithAtoms = await Promise.all(
-          notesData.map(async (note) => {
-            try {
-              const atomsResponse = await notesService.getAtomsByNoteId(note.noteId);
-              return {
-                ...note,
-                atoms: atomsResponse.data?.success ? atomsResponse.data.data : []
-              };
-            } catch (error) {
-              console.warn(`Failed to fetch atoms for note ${note.noteId}:`, error);
-              return {
-                ...note,
-                atoms: []
-              };
-            }
-          })
-        );
-
-        if (append) {
-          setNotes(prevNotes => [...prevNotes, ...notesWithAtoms]);
-        } else {
-          setNotes(notesWithAtoms);
-        }
-        
-        setHasMorePages(response.data.data.page < response.data.data.totalPages);
-        setCurrentPage(response.data.data.page);
-      }
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(jsonPayload);
     } catch (error) {
-      console.error('Error fetching notes:', error);
-      Alert.alert('Error', 'Failed to load notes. Please try again.');
+      console.error('Error decoding JWT:', error);
+      return null;
+    }
+  };
+
+  // Fetch notes with comprehensive debugging
+  const fetchNotes = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      console.log('📝 [NOTES PAGE] Starting to fetch notes...');
+      
+      // Get and decode the JWT token
+      const token = await getToken();
+      if (!token) {
+        throw new Error('No authentication token found');
+      }
+      
+      console.log('🔐 [NOTES PAGE] Token obtained, length:', token.length);
+      
+      // Decode JWT to get user info
+      const decoded = decodeJWT(token);
+      if (!decoded) {
+        throw new Error('Failed to decode JWT token');
+      }
+      
+      console.log('🔓 [NOTES PAGE] Decoded JWT claims:', Object.keys(decoded));
+      
+      // Extract user ID - using nameid since that has the correct value
+      // NOTE: The correct user ID is in nameid/sub but should be in userId
+      const userId = decoded.nameid || decoded.sub || decoded.userId || decoded.id || decoded.email;
+      console.log('🆔 [NOTES PAGE] Extracted user ID:', userId);
+      
+      // Log the JWT structure issue
+      if (decoded.userId === undefined && decoded.nameid) {
+        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: userId is undefined but nameid has the correct value');
+        console.log('⚠️ [NOTES PAGE] Expected: userId should contain the user ID');
+        console.log('⚠️ [NOTES PAGE] Actual: userId is undefined, using nameid instead');
+      }
+      
+      console.log('🔍 [NOTES PAGE] All possible user IDs:', {
+        sub: decoded.sub,
+        nameid: decoded.nameid,
+        userId: decoded.userId,
+        id: decoded.id,
+        email: decoded.Email, // Note: Capital E
+        Email: decoded.Email,
+        FirstName: decoded.FirstName,
+        LastName: decoded.LastName,
+        username: decoded.username,
+        cognito_username: decoded.cognito_username
+      });
+      
+      // Try alternative user ID if the main one doesn't work
+      const alternativeUserIds = [
+        decoded.nameid,  // Correct user ID
+        decoded.sub,
+        decoded.Email,   // Sometimes notes are stored by email
+        decoded.email,
+        decoded.userId,
+        decoded.id
+      ].filter(Boolean);
+      
+      console.log('🔄 [NOTES PAGE] Will try these user IDs in order:', alternativeUserIds);
+      
+      // Add debug: try to call with email if main user ID fails
+      if (alternativeUserIds.includes(decoded.Email) && decoded.Email !== userId) {
+        console.log('🔍 [NOTES PAGE] Will also test with email as user ID:', decoded.Email);
+      }
+      
+      setCurrentUserId(userId);
+      
+      if (!userId) {
+        throw new Error('No user ID found in token');
+      }
+      
+      // First try with the main user ID
+      console.log('📡 [NOTES PAGE] Calling API to get notes...');
+      let response = await notesService.getAllNotes(1, 20, false);
+      
+      console.log('📊 [NOTES PAGE] API Response:', {
+        status: response.status,
+        hasData: !!response.data,
+        success: response.data?.success,
+        error: response.error?.message
+      });
+      
+      if (response.error) {
+        throw new Error(response.error.message);
+      }
+      
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || 'API returned unsuccessful response');
+      }
+      
+      if (!response.data.data) {
+        throw new Error('No data in successful response');
+      }
+      
+      let notesData = response.data.data.notes;
+      console.log('📝 [NOTES PAGE] Received notes:', {
+        count: notesData.length,
+        totalCount: response.data.data.totalCount,
+        firstNoteTitle: notesData[0]?.title || 'No notes'
+      });
+      
+      // If no notes found with primary user ID, try alternative user IDs
+      if (notesData.length === 0 && alternativeUserIds.length > 1) {
+        console.log('🔄 [NOTES PAGE] No notes found with primary user ID, trying alternatives...');
+        
+        for (let i = 1; i < alternativeUserIds.length; i++) {
+          const altUserId = alternativeUserIds[i];
+          if (altUserId === userId) continue; // Skip if same as primary
+          
+          console.log(`🧪 [NOTES PAGE] Testing with alternative user ID: ${altUserId}`);
+          
+          try {
+            const altResponse = await notesService.getAllNotesWithCustomUserId(altUserId, 1, 20, false);
+            
+            if (altResponse.data?.success && altResponse.data.data?.notes.length > 0) {
+              console.log(`✅ [NOTES PAGE] Found ${altResponse.data.data.notes.length} notes with user ID: ${altUserId}`);
+              console.log(`🎯 [NOTES PAGE] SOLUTION: Notes are stored under user ID "${altUserId}" instead of "${userId}"`);
+              
+              // Use the notes from the working user ID
+              notesData = altResponse.data.data.notes;
+              response = altResponse;
+              break;
+            } else {
+              console.log(`❌ [NOTES PAGE] No notes found with user ID: ${altUserId}`);
+            }
+          } catch (error) {
+            console.log(`❌ [NOTES PAGE] Error testing user ID ${altUserId}:`, error);
+          }
+        }
+      }
+      
+      if (notesData.length === 0) {
+        console.log('ℹ️ [NOTES PAGE] No notes found for any user ID format');
+        setNotes([]);
+        return;
+      }
+      
+      // For now, just set notes without fetching atoms to simplify
+      const notesWithAtoms = notesData.map(note => ({
+        ...note,
+        atoms: [] // Skip atoms for now to focus on getting notes working
+      }));
+      
+      setNotes(notesWithAtoms);
+      console.log('✅ [NOTES PAGE] Successfully loaded', notesWithAtoms.length, 'notes');
+      
+    } catch (error) {
+      console.error('❌ [NOTES PAGE] Error:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      setError(errorMessage);
+      Alert.alert('Error', errorMessage);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -100,8 +233,7 @@ export default function NotesScreen() {
   // Handle refresh
   const handleRefresh = () => {
     setRefreshing(true);
-    setCurrentPage(1);
-    fetchNotes(1, false);
+    fetchNotes();
   };
 
   // Handle add note
@@ -114,10 +246,43 @@ export default function NotesScreen() {
     router.push(`/notes/${noteId}`);
   };
 
+  // Show loading state
   if (loading && notes.length === 0) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center' }]}>
-        <ThemedText>Loading notes...</ThemedText>
+        <ActivityIndicator size="large" color={colors.tint} style={{ marginBottom: 16 }} />
+        <ThemedText>Loading your notes...</ThemedText>
+        {currentUserId && (
+          <ThemedText style={{ marginTop: 8, opacity: 0.6, fontSize: 12 }}>
+            User ID: {currentUserId}
+          </ThemedText>
+        )}
+      </View>
+    );
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
+        <Ionicons name="alert-circle" size={48} color={colors.tint} style={{ marginBottom: 16, opacity: 0.6 }} />
+        <ThemedText style={{ fontSize: 18, fontWeight: '600', marginBottom: 8, textAlign: 'center' }}>
+          Unable to load notes
+        </ThemedText>
+        <ThemedText style={{ opacity: 0.7, textAlign: 'center', marginBottom: 16 }}>
+          {error}
+        </ThemedText>
+        {currentUserId && (
+          <ThemedText style={{ opacity: 0.5, fontSize: 12, marginBottom: 16, textAlign: 'center' }}>
+            User ID: {currentUserId}
+          </ThemedText>
+        )}
+        <TouchableOpacity 
+          style={[styles.retryButton, { backgroundColor: colors.tint }]}
+          onPress={fetchNotes}
+        >
+          <ThemedText style={{ color: 'white', fontWeight: '600' }}>Try Again</ThemedText>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -152,10 +317,21 @@ export default function NotesScreen() {
       {notes.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="document-outline" size={64} color={colors.tint} style={{ opacity: 0.3 }} />
-          <ThemedText style={styles.emptyStateText}>No notes yet</ThemedText>
+          <ThemedText style={styles.emptyStateText}>No notes found</ThemedText>
           <ThemedText style={styles.emptyStateSubtext}>
-            Tap the + button to create your first note
+            We couldn't find any notes for your account
           </ThemedText>
+          {currentUserId && (
+            <ThemedText style={{ opacity: 0.4, fontSize: 12, marginTop: 8, textAlign: 'center' }}>
+              User ID: {currentUserId}
+            </ThemedText>
+          )}
+          <TouchableOpacity 
+            style={[styles.createNoteButton, { backgroundColor: colors.tint, marginTop: 16 }]}
+            onPress={handleAddNote}
+          >
+            <ThemedText style={{ color: 'white', fontWeight: '600' }}>Create your first note</ThemedText>
+          </TouchableOpacity>
         </View>
       ) : (
         notes.map((note) => (
@@ -414,5 +590,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 4.65,
     elevation: 8,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  createNoteButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
   },
 }); 

@@ -218,8 +218,8 @@ export default function HomeScreen() {
           setUserName(fullName);
           console.log('👤 User name set to:', fullName);
 
-          // Extract user ID for API calls
-          const userId = decoded.sub || decoded.userId || decoded.id;
+          // Extract user ID for API calls (nameid is the correct field)
+          const userId = decoded.nameid || decoded.sub || decoded.userId || decoded.id;
           console.log('🆔 Extracted user ID:', userId);
           
           if (userId) {

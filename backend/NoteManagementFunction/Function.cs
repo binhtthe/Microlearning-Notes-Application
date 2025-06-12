@@ -74,6 +74,7 @@ namespace NoteManagementFunction
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/debug-user") => await new DebugUserNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
@@ -141,21 +142,39 @@ namespace NoteManagementFunction
                             Console.WriteLine($"[DEBUG] JWT validation successful, extracting claims");
                             Console.WriteLine($"[DEBUG] Available claims: {string.Join(", ", principal.Claims.Select(c => c.Type))}");
                             
-                            // Try to get user ID from different claim types
-                            var userIdClaim = principal.Claims.FirstOrDefault(c => 
-                                c.Type == "sub" || 
-                                c.Type == System.Security.Claims.ClaimTypes.NameIdentifier ||
-                                c.Type == "userId");
+                            // Log all claim values for debugging
+                            foreach (var claim in principal.Claims)
+                            {
+                                Console.WriteLine($"[DEBUG] Claim '{claim.Type}': {claim.Value}");
+                            }
                             
-                            if (userIdClaim != null && !string.IsNullOrEmpty(userIdClaim.Value))
+                            // Try multiple claim types in order of preference (nameid first since that's the correct one)
+                            var possibleUserIdClaims = new[]
                             {
-                                Console.WriteLine($"[DEBUG] Found user ID in claim '{userIdClaim.Type}': {userIdClaim.Value}");
-                                return userIdClaim.Value;
-                            }
-                            else
+                                "nameid",
+                                "sub",
+                                "Email",
+                                "email",
+                                System.Security.Claims.ClaimTypes.NameIdentifier,
+                                System.Security.Claims.ClaimTypes.Email,
+                                "userId",
+                                "user_id",
+                                "id",
+                                "username",
+                                "cognito_username"
+                            };
+                            
+                            foreach (var claimType in possibleUserIdClaims)
                             {
-                                Console.WriteLine($"[DEBUG] No user ID claim found in JWT");
+                                var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
+                                if (claim != null && !string.IsNullOrEmpty(claim.Value))
+                                {
+                                    Console.WriteLine($"[DEBUG] Using user ID from claim '{claimType}': {claim.Value}");
+                                    return claim.Value;
+                                }
                             }
+                            
+                            Console.WriteLine($"[DEBUG] No valid user ID claim found in JWT");
                         }
                         else
                         {
