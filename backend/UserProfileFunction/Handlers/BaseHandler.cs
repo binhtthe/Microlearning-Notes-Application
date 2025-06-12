@@ -1,9 +1,8 @@
 ﻿using Amazon.Lambda.APIGatewayEvents;
 using System.Net;
-using System.Text.Json;
-using System.Threading.Tasks;
-using System.Collections.Generic;
 using Common.Helpers;
+using System.Threading.Tasks;
+using System.Text.Json;
 
 namespace UserProfileFunction.Handlers
 {

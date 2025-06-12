@@ -1,12 +1,11 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
-using System.Net;
-using System.Text.Json;
+using Common.Helpers;
 using UserProfileFunction.Services;
 
 namespace UserProfileFunction.Handlers
 {
-    public class GetUserPreferenceByIdHandler : IHandler
+    public class GetUserPreferenceByIdHandler : BaseHandler, IHandler
     {
         private readonly IUserPreferenceService _userPreferenceService;
 
@@ -19,12 +18,7 @@ namespace UserProfileFunction.Handlers
         {
             if (!request.PathParameters.TryGetValue("userId", out var userId) || string.IsNullOrEmpty(userId))
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.BadRequest,
-                    Body = JsonSerializer.Serialize(new { message = "User ID is missing." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("User ID is missing.");
             }
 
             try
@@ -33,29 +27,14 @@ namespace UserProfileFunction.Handlers
 
                 if (userPreference == null)
                 {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = (int)HttpStatusCode.NotFound,
-                        Body = JsonSerializer.Serialize(new { message = "User preferences not found for this user." }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
+                    return NotFound("User preferences not found for this user.");
                 }
 
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.OK,
-                    Body = JsonSerializer.Serialize(userPreference),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return Ok(userPreference);
             }
             catch (Exception ex)
             {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = (int)HttpStatusCode.InternalServerError,
-                    Body = JsonSerializer.Serialize(new { message = "An error occurred while retrieving user preferences." }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
+                return BadRequest("An error occurred while retrieving user preferences.");
             }
         }
     }

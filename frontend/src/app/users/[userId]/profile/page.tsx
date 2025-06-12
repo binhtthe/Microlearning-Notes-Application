@@ -6,7 +6,7 @@ import { UserProfile } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
 import { DeleteAccountButton } from '@/components/UserProfile/DeleteAccountButton';
-import { Bell, Settings, Edit3, Key, Globe, Clock, BookOpen, Star } from 'lucide-react';
+import { Bell, Settings, Edit3, Key, BookOpen, Star } from 'lucide-react';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -21,10 +21,10 @@ export default function ProfilePage() {
     const fetchProfile = async () => {
       try {
         const response = await userProfileService.getUserProfile(userId);
-        if (response.Success && response.Data) {
-          setProfile(response.Data);
+        if (response.success && response.data) {
+          setProfile(response.data);
         } else {
-          setError(response.Message || 'Failed to fetch profile');
+          setError(response.message || 'Failed to fetch profile');
         }
       } catch (error) {
         console.error('Error fetching profile:', error);
@@ -85,7 +85,7 @@ export default function ProfilePage() {
 
   const handleAvatarError = () => setAvatarLoadError(true);
 
-  const getSubscriptionColor = (tier: string) => {
+  const getSubscriptionColor = (tier?: string) => {
     switch (tier?.toLowerCase()) {
       case 'premium':
         return 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white';
@@ -106,7 +106,7 @@ export default function ProfilePage() {
               <BookOpen className="w-8 h-8 text-blue-600" />
               <div>
                 <h1 className="text-xl font-bold text-slate-800">
-                  Hello, {profile.FirstName || 'User'} 👋
+                  Hello, {profile.firstName || 'User'} 👋
                 </h1>
                 <p className="text-sm text-slate-500">
                   {new Date().toLocaleDateString('en-US', { 
@@ -127,9 +127,9 @@ export default function ProfilePage() {
             </button>
             
             <div className="w-10 h-10 rounded-xl overflow-hidden ring-2 ring-blue-200 hover:ring-blue-400 transition-all">
-              {profile.Avatar && !avatarLoadError ? (
+              {profile.avatar && !avatarLoadError ? (
                 <Image
-                  src={profile.Avatar}
+                  src={profile.avatar}
                   alt="User Avatar"
                   width={40}
                   height={40}
@@ -139,7 +139,7 @@ export default function ProfilePage() {
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold">
-                  {profile.FirstName?.[0]}{profile.LastName?.[0]}
+                  {profile.firstName?.[0]}{profile.lastName?.[0]}
                 </div>
               )}
             </div>
@@ -171,9 +171,9 @@ export default function ProfilePage() {
               <div className="flex items-center space-x-6 mb-6 sm:mb-0">
                 {/* Avatar */}
                 <div className="w-24 h-24 rounded-2xl overflow-hidden ring-4 ring-white shadow-xl bg-white">
-                  {profile.Avatar && !avatarLoadError ? (
+                  {profile.avatar && !avatarLoadError ? (
                     <Image
-                      src={profile.Avatar}
+                      src={profile.avatar}
                       alt="Profile Avatar"
                       width={96}
                       height={96}
@@ -183,7 +183,7 @@ export default function ProfilePage() {
                     />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold">
-                      {profile.FirstName?.[0]}{profile.LastName?.[0]}
+                      {profile.firstName?.[0]}{profile.lastName?.[0]}
                     </div>
                   )}
                 </div>
@@ -191,12 +191,12 @@ export default function ProfilePage() {
                 {/* Name và thông tin cơ bản */}
                 <div>
                   <h2 className="text-3xl font-bold text-slate-800 mb-2">
-                    {profile.FirstName} {profile.LastName}
+                    {profile.firstName} {profile.lastName}
                   </h2>
-                  <p className="text-slate-600 mb-3">{profile.Email}</p>
-                  <div className={`inline-flex items-center px-4 py-2 rounded-full text-sm font-medium ${getSubscriptionColor(profile.SubscriptionTier)}`}>
+                  <p className="text-slate-600 mb-3">{profile.email}</p>
+                  <div className={`inline-flex items-center px-4 py-2 rounded-full text-sm font-medium ${getSubscriptionColor(profile.subscriptionTier)}`}>
                     <Star className="w-4 h-4 mr-2" />
-                    {profile.SubscriptionTier}
+                    {profile.subscriptionTier}
                   </div>
                 </div>
               </div>
@@ -237,7 +237,7 @@ export default function ProfilePage() {
                   <div className="w-2 h-2 bg-blue-500 rounded-full mr-2"></div>
                   First Name
                 </label>
-                <p className="text-slate-800 font-medium">{profile.FirstName}</p>
+                <p className="text-slate-800 font-medium">{profile.firstName}</p>
               </div>
             </div>
 
@@ -248,7 +248,19 @@ export default function ProfilePage() {
                   <div className="w-2 h-2 bg-indigo-500 rounded-full mr-2"></div>
                   Last Name
                 </label>
-                <p className="text-slate-800 font-medium">{profile.LastName}</p>
+                <p className="text-slate-800 font-medium">{profile.lastName}</p>
+              </div>
+            </div>
+
+
+            {/* Timezone */}
+            <div className="group">
+              <div className="bg-white/50 border border-slate-200 rounded-xl p-4 hover:shadow-md transition-all">
+                <label className="flex items-center text-sm font-medium text-slate-600 mb-2">
+                  <div className="w-2 h-2 bg-pink-500 rounded-full mr-2"></div>
+                  Timezone
+                </label>
+                <p className="text-slate-800 font-medium">{profile.timezone || 'Not set'}</p>
               </div>
             </div>
 
@@ -256,41 +268,23 @@ export default function ProfilePage() {
             <div className="group">
               <div className="bg-white/50 border border-slate-200 rounded-xl p-4 hover:shadow-md transition-all">
                 <label className="flex items-center text-sm font-medium text-slate-600 mb-2">
-                  <Globe className="w-4 h-4 mr-2 text-green-500" />
+                  <div className="w-2 h-2 bg-rose-500 rounded-full mr-2"></div>
                   Language
                 </label>
-                <p className="text-slate-800 font-medium">{profile.Language}</p>
+                <p className="text-slate-800 font-medium">{profile.language || 'Not set'}</p>
               </div>
             </div>
 
-            {/* Timezone */}
-            <div className="group">
+            {/* Bio */}
+            <div className="group md:col-span-2">
               <div className="bg-white/50 border border-slate-200 rounded-xl p-4 hover:shadow-md transition-all">
                 <label className="flex items-center text-sm font-medium text-slate-600 mb-2">
-                  <Clock className="w-4 h-4 mr-2 text-purple-500" />
-                  Timezone
+                  <div className="w-2 h-2 bg-amber-500 rounded-full mr-2"></div>
+                  Bio
                 </label>
-                <p className="text-slate-800 font-medium">{profile.Timezone}</p>
+                <p className="text-slate-800 font-medium">{profile.bio || 'No bio provided'}</p>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Bio Card */}
-        <div className="bg-white/60 backdrop-blur-xl rounded-2xl shadow-xl border border-white/20 p-6 mb-8">
-          <div className="flex items-center mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-green-400 to-emerald-500 rounded-xl flex items-center justify-center">
-              <BookOpen className="w-6 h-6 text-white" />
-            </div>
-            <div className="ml-4">
-              <h3 className="text-lg font-semibold text-slate-800">About Me</h3>
-              <p className="text-slate-500 text-sm">Tell us about yourself</p>
-            </div>
-          </div>
-          <div className="bg-white/50 rounded-xl p-4 border border-slate-100">
-            <p className="text-slate-700 leading-relaxed">
-              {profile.Bio || 'No bio provided yet. Add a few lines about yourself to let others know who you are!'}
-            </p>
           </div>
         </div>
 

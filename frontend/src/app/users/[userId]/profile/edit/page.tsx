@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { UserProfile } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
-import { Settings,  Globe, Clock, BookOpen,  Camera } from 'lucide-react';
+import { Settings, Globe, Clock, BookOpen, Camera } from 'lucide-react';
 
 export default function EditProfilePage() {
   const router = useRouter();
@@ -20,10 +20,10 @@ export default function EditProfilePage() {
     const fetchProfile = async () => {
       try {
         const response = await userProfileService.getUserProfile(userId);
-        if (response.Success && response.Data) {
-          setProfile(response.Data);
+        if (response.success && response.data) {
+          setProfile(response.data);
         } else {
-          setError(response.Message || 'Failed to fetch profile');
+          setError(response.message || 'Failed to fetch profile');
         }
       } catch (error) {
         console.error('Error fetching profile:', error);
@@ -47,10 +47,10 @@ export default function EditProfilePage() {
 
     try {
       const response = await userProfileService.updateUserProfile(userId, profile);
-      if (response.Success) {
+      if (response.success) {
         router.push(`/users/${userId}/profile`);
       } else {
-        setError(response.Message || 'Failed to update profile');
+        setError(response.message || 'Failed to update profile');
       }
     } catch (error) {
       console.error('Error updating profile:', error);
@@ -127,9 +127,9 @@ export default function EditProfilePage() {
             <div className="px-8 py-6">
               <div className="flex items-center space-x-6">
                 <div className="w-24 h-24 rounded-2xl overflow-hidden ring-4 ring-white shadow-xl bg-white">
-                  {profile.Avatar && !avatarLoadError ? (
+                  {profile.avatar && !avatarLoadError ? (
                     <Image
-                      src={profile.Avatar}
+                      src={profile.avatar}
                       alt="Profile Avatar"
                       width={96}
                       height={96}
@@ -139,7 +139,7 @@ export default function EditProfilePage() {
                     />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold">
-                      {profile.FirstName?.[0]}{profile.LastName?.[0]}
+                      {profile.firstName?.[0]}{profile.lastName?.[0]}
                     </div>
                   )}
                 </div>
@@ -173,8 +173,8 @@ export default function EditProfilePage() {
                   </label>
                   <input
                     type="text"
-                    value={profile.FirstName}
-                    onChange={(e) => setProfile({ ...profile, FirstName: e.target.value })}
+                    value={profile.firstName}
+                    onChange={(e) => setProfile({ ...profile, firstName: e.target.value })}
                     className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-800 font-medium"
                   />
                 </div>
@@ -189,8 +189,8 @@ export default function EditProfilePage() {
                   </label>
                   <input
                     type="text"
-                    value={profile.LastName}
-                    onChange={(e) => setProfile({ ...profile, LastName: e.target.value })}
+                    value={profile.lastName}
+                    onChange={(e) => setProfile({ ...profile, lastName: e.target.value })}
                     className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-800 font-medium"
                   />
                 </div>
@@ -204,8 +204,8 @@ export default function EditProfilePage() {
                     Language
                   </label>
                   <select
-                    value={profile.Language}
-                    onChange={(e) => setProfile({ ...profile, Language: e.target.value })}
+                    value={profile.language || ''}
+                    onChange={(e) => setProfile({ ...profile, language: e.target.value })}
                     className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-800 font-medium"
                   >
                     <option value="en">English</option>
@@ -222,8 +222,8 @@ export default function EditProfilePage() {
                     Timezone
                   </label>
                   <select
-                    value={profile.Timezone}
-                    onChange={(e) => setProfile({ ...profile, Timezone: e.target.value })}
+                    value={profile.timezone || ''}
+                    onChange={(e) => setProfile({ ...profile, timezone: e.target.value })}
                     className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-800 font-medium"
                   >
                     <option value="UTC">UTC</option>
@@ -247,11 +247,11 @@ export default function EditProfilePage() {
             </div>
             <div className="bg-white/50 rounded-xl p-4 border border-slate-100">
               <textarea
-                value={profile.Bio || ''}
-                onChange={(e) => setProfile({ ...profile, Bio: e.target.value })}
-                className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-700 leading-relaxed resize-none"
+                value={profile.bio || ''}
+                onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-800 font-medium resize-none"
                 rows={4}
-                placeholder="Add a few lines about yourself..."
+                placeholder="Write something about yourself..."
               />
             </div>
           </div>

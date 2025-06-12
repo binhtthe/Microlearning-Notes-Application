@@ -26,8 +26,8 @@ export const userProfileService = {
       const data = await response.json();
       
       // Xử lý URL ảnh nếu có dữ liệu
-      if (data.Success && data.Data) {
-        data.Data.Avatar = processAvatarUrl(data.Data.Avatar);
+      if (data.success && data.data) {
+        data.data.avatar = processAvatarUrl(data.data.avatar);
       }
       
       return data;
@@ -42,32 +42,32 @@ export const userProfileService = {
       const url = `${API_BASE_URL}/users/profile/${userId}`;
       
       // Tạo request body theo đúng format của UpdateUserWithProfileRequest
-      const requestBody = JSON.stringify({
-        User: {
-          FirstName: profile.FirstName,
-          LastName: profile.LastName,
-          Email: profile.Email
+      const requestBody = {
+        user: {
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          email: profile.email
         },
-        Profile: {
-          Bio: profile.Bio,
-          Avatar: profile.Avatar,
-          Timezone: profile.Timezone,
-          Language: profile.Language
+        profile: {
+          bio: profile.bio,
+          avatar: profile.avatar,
+          timezone: profile.timezone,
+          language: profile.language
         }
-      });
+      };
       
       const response = await fetch(url, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: requestBody,
+        body: JSON.stringify(requestBody),
       });
       
       const data = await response.json();
       
-      if (data.Success && data.Data) {
-        data.Data.Avatar = processAvatarUrl(data.Data.Avatar);
+      if (data.success && data.data) {
+        data.data.avatar = processAvatarUrl(data.data.avatar);
       }
       
       return data;
