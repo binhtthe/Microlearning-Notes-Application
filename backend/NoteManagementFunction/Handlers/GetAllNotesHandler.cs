@@ -37,27 +37,23 @@ namespace NoteManagementFunction.Handlers
                 var scannedItems = new List<Dictionary<string, AttributeValue>>();
 
                 // Handle pagination for large tables
-                string lastEvaluatedKey = null;
+                Dictionary<string, AttributeValue> lastEvaluatedKey = null;
                 do
                 {
-                    if (!string.IsNullOrEmpty(lastEvaluatedKey))
+                    if (lastEvaluatedKey != null)
                     {
-                        scanRequest.ExclusiveStartKey = new Dictionary<string, AttributeValue>
-                        {
-                            ["NoteId"] = new AttributeValue { S = lastEvaluatedKey }
-                        };
+                        scanRequest.ExclusiveStartKey = lastEvaluatedKey;
                     }
 
                     var scanResponse = await _dynamoDb.ScanAsync(scanRequest);
                     scannedItems.AddRange(scanResponse.Items);
 
-                    lastEvaluatedKey = scanResponse.LastEvaluatedKey?.ContainsKey("NoteId") == true
-                        ? scanResponse.LastEvaluatedKey["NoteId"].S
-                        : null;
+                    lastEvaluatedKey = scanResponse.LastEvaluatedKey;
 
                     Console.WriteLine($"[DEBUG] Scanned {scanResponse.Items.Count} items, total so far: {scannedItems.Count}");
+                    Console.WriteLine($"[DEBUG] LastEvaluatedKey: {(lastEvaluatedKey != null ? "Present" : "None")}");
 
-                } while (!string.IsNullOrEmpty(lastEvaluatedKey));
+                } while (lastEvaluatedKey != null && lastEvaluatedKey.Count > 0);
 
                 // Convert DynamoDB items to Note objects first
                 var allNoteObjects = new List<Note>();
