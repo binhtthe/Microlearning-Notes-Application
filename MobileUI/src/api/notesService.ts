@@ -45,21 +45,18 @@ export interface Atom {
   userId: string;
   title: string;
   content: string;
-  atomType: string;
-  levelContent: {
-    level1: string;
-    level2: string;
-    level3: string;
-  };
+  type: string;
   tags: string[];
   createdAt: string;
   updatedAt: string;
   isArchived: boolean;
-  masteryStatus: string;
-  levelStatus: string;
-  connections: string[];
   importanceScore: number;
-  difficultyLevel: number;
+  difficultyScore: number;
+  currentInterval?: number;
+  easeFactor?: number;
+  reviewCount?: number;
+  nextReviewDate?: string;
+  lastReviewDate?: string;
 }
 
 export interface CreateNoteRequest {
@@ -107,6 +104,24 @@ export const notesService = {
     });
     
     const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}?${queryParams}`);
+    return response;
+  },
+
+  /**
+   * Get all notes with atoms included
+   */
+  getNotesByUserWithAtoms: async (sortByTime: boolean = true) => {
+    const queryParams = new URLSearchParams({
+      sortByTime: sortByTime.toString(),
+      includeAtoms: 'true'
+    });
+    
+    // The response is an array of Note objects with atoms included
+    interface NoteWithAtoms extends Note {
+      atoms: Atom[];
+    }
+    
+    const response = await api.get<ApiResponse<NoteWithAtoms[]>>(`${NOTES_ENDPOINT}/by-user?${queryParams}`);
     return response;
   },
 

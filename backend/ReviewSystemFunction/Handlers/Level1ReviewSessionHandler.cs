@@ -116,6 +116,56 @@ namespace ReviewSystemFunction.Handlers
 
             var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
 
+            // Generate and save the first Level 1 question if we have a current atom
+            LevelQuestionData currentQuestion = null;
+            if (!string.IsNullOrEmpty(levelResponse.CurrentAtomId))
+            {
+                try
+                {
+                    context.Logger.LogInformation($"[Level1Idea] Generating initial question for atom: {levelResponse.CurrentAtomId}");
+
+                    // Create preferences from request
+                    var preferences = new Level1QuestionPreferencesRequest
+                    {
+                        PreferredQuestionTypes = request.PreferredQuestionTypes,
+                        DisabledQuestionTypes = request.DisabledQuestionTypes,
+                        ShowHints = request.ShowHints
+                    };
+
+                    // Generate the first question and save to QuestionHistory
+                    var level1Question = await GetLevel1QuestionAsync(levelResponse.SessionId, levelResponse.CurrentAtomId, preferences, context);
+
+                    // Convert Level1QuestionResponse to LevelQuestionData for compatibility
+                    currentQuestion = new LevelQuestionData
+                    {
+                        Level = 1,
+                        AtomId = level1Question.AtomId,
+                        QuestionType = level1Question.QuestionType,
+                        Question = level1Question.QuestionText,
+                        CorrectAnswer = level1Question.CorrectAnswer,
+                        Options = level1Question.Options,
+                        Hint = level1Question.Hint,
+                        Guidance = level1Question.Explanation,
+                        Front = level1Question.Front,
+                        Back = level1Question.Back,
+                        Pairs = level1Question.Pairs
+                    };
+
+                    context.Logger.LogInformation($"[Level1Idea] Successfully generated and saved initial {level1Question.QuestionType} question for atom {levelResponse.CurrentAtomId}");
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[Level1Idea] Error generating initial question for atom {levelResponse.CurrentAtomId}: {ex.Message}");
+                    // Fall back to the original question from levelResponse if available
+                    currentQuestion = levelResponse.CurrentQuestion;
+                }
+            }
+            else
+            {
+                // No current atom, use the original question from levelResponse
+                currentQuestion = levelResponse.CurrentQuestion;
+            }
+
             // Convert to Level 1 specific response
             return new StartLevel1ReviewSessionResponse
             {
@@ -124,7 +174,7 @@ namespace ReviewSystemFunction.Handlers
                 TotalAtoms = levelResponse.TotalAtoms,
                 EstimatedTimeMinutes = levelResponse.EstimatedTimeMinutes,
                 CurrentAtomId = levelResponse.CurrentAtomId,
-                CurrentQuestion = levelResponse.CurrentQuestion,
+                CurrentQuestion = currentQuestion,
                 Message = levelResponse.Message,
                 Progress = new Level1SessionProgress
                 {
@@ -335,17 +385,54 @@ namespace ReviewSystemFunction.Handlers
         {
             context.Logger.LogInformation($"Getting Level 1 session status: {sessionId}");
 
-            var sessionStatus = await _levelReviewSessionService.GetLevelReviewSessionAsync(sessionId, context);
-
-            return new StartLevel1ReviewSessionResponse
+            try
             {
-                SessionId = sessionId,
-                AtomsToReview = new List<AtomForLevelReview>(),
-                TotalAtoms = 0,
-                CurrentAtomId = "",
-                Progress = new Level1SessionProgress(),
-                Settings = new Level1SessionSettings()
-            };
+                var sessionStatus = await _levelReviewSessionService.GetLevelReviewSessionAsync(sessionId, context);
+
+                if (sessionStatus == null)
+                {
+                    throw new KeyNotFoundException($"Session {sessionId} not found");
+                }
+
+                // Get current progress
+                var progress = await CalculateSessionProgress(sessionId, context);
+
+                return new StartLevel1ReviewSessionResponse
+                {
+                    SessionId = sessionId,
+                    AtomsToReview = new List<AtomForLevelReview>(), // Will be populated from session data
+                    TotalAtoms = sessionStatus.TotalAtoms,
+                    CurrentAtomId = "", // Will be determined from current progress
+                    EstimatedTimeMinutes = sessionStatus.TotalAtoms * 6, // 6 minutes per atom estimate
+                    Message = $"Session in progress: {sessionStatus.CompletedAtoms}/{sessionStatus.TotalAtoms} atoms completed",
+                    Progress = new Level1SessionProgress
+                    {
+                        CurrentAtomIndex = progress.CurrentAtomIndex,
+                        TotalAtoms = sessionStatus.TotalAtoms,
+                        CompletedAtoms = sessionStatus.CompletedAtoms,
+                        CorrectAnswers = progress.CorrectAnswers,
+                        TotalAnswers = progress.TotalAnswers,
+
+                    },
+                    Settings = new Level1SessionSettings
+                    {
+                        ShowHints = sessionStatus.SessionSettings?.ShowHints ?? true,
+                        AllowQuestionRegeneration = true,
+                        AvoidRepeatingQuestionTypes = true,
+                        PreferredQuestionTypes = new List<string> { "multiple_choice", "true_false" },
+                        DisabledQuestionTypes = new List<string>(),
+                        MaxAttemptsPerAtom = 3,
+                        TimeoutPerQuestionMs = 120000,
+                        AutoProgressOnCorrect = true,
+                        ShowExplanations = true
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 1 session status for {sessionId}: {ex.Message}");
+                throw;
+            }
         }
 
         // Helper methods

@@ -395,8 +395,39 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         string sessionId,
         ILambdaContext context)
     {
-        // Implementation for getting session
-        throw new NotImplementedException("GetLevelReviewSessionAsync will be implemented in next iteration");
+        context.Logger.LogInformation($"Getting level review session: {sessionId}");
+
+        try
+        {
+            // Get the session from DynamoDB
+            var session = await GetLevelReviewSessionByIdAsync(sessionId, context);
+
+            if (session == null)
+            {
+                throw new KeyNotFoundException($"Level review session {sessionId} not found");
+            }
+
+            // Convert to response format
+            var response = new GetSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = session.Status,
+                StartTime = !string.IsNullOrEmpty(session.StartTime) ? DateTime.Parse(session.StartTime) : DateTime.UtcNow,
+                TotalAtoms = session.TotalAtoms,
+                CompletedAtoms = session.CompletedAtoms,
+                RemainingAtoms = session.TotalAtoms - session.CompletedAtoms,
+                ProgressPercentage = session.TotalAtoms > 0 ? (double)session.CompletedAtoms / session.TotalAtoms * 100 : 0,
+                SessionSettings = session.SessionSettings ?? new SessionSettings()
+            };
+
+            context.Logger.LogInformation($"Retrieved session {sessionId}: {session.CompletedAtoms}/{session.TotalAtoms} atoms completed");
+            return response;
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError($"Error getting level review session {sessionId}: {ex.Message}");
+            throw;
+        }
     }
 
     public async Task<LevelQuestionData> GetLevelQuestionAsync(
@@ -856,7 +887,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             UserId = item.GetValueOrDefault("UserId")?.S,
             SessionType = item.GetValueOrDefault("SessionType")?.S,
             Status = item.GetValueOrDefault("Status")?.S,
-            StartTime = item.GetValueOrDefault("StartTime")?.S,
+            StartTime = ConvertEpochToDateTimeString(item.GetValueOrDefault("StartTime")),
             EndTime = item.GetValueOrDefault("EndTime")?.S,
             TotalAtoms = ParseInt(item.GetValueOrDefault("TotalAtoms")),
             CompletedAtoms = ParseInt(item.GetValueOrDefault("CompletedAtoms")),
@@ -944,6 +975,18 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         var nextLevel = GetCurrentLevelForAtom(nextAtom);
 
         return (true, nextAtomId, nextLevel);
+    }
+
+    private string ConvertEpochToDateTimeString(AttributeValue epochValue)
+    {
+        if (epochValue?.N != null && long.TryParse(epochValue.N, out var epochSeconds))
+        {
+            var dateTime = DateTimeOffset.FromUnixTimeSeconds(epochSeconds).DateTime;
+            return dateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+
+        // Fallback to current time if parsing fails
+        return DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
     }
 
     #endregion

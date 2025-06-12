@@ -91,16 +91,13 @@ export default function NotesScreen() {
       
       console.log('🔓 [NOTES PAGE] Decoded JWT claims:', Object.keys(decoded));
       
-      // Extract user ID - using nameid since that has the correct value
-      // NOTE: The correct user ID is in nameid/sub but should be in userId
-      const userId = decoded.nameid || decoded.sub || decoded.userId || decoded.id || decoded.email;
+      // Extract user ID - using ONLY sub claim
+      const userId = decoded.sub;
       console.log('🆔 [NOTES PAGE] Extracted user ID:', userId);
       
       // Log the JWT structure issue
-      if (decoded.userId === undefined && decoded.nameid) {
-        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: userId is undefined but nameid has the correct value');
-        console.log('⚠️ [NOTES PAGE] Expected: userId should contain the user ID');
-        console.log('⚠️ [NOTES PAGE] Actual: userId is undefined, using nameid instead');
+      if (!userId) {
+        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: sub claim is missing or empty');
       }
       
       console.log('🔍 [NOTES PAGE] All possible user IDs:', {
@@ -118,12 +115,9 @@ export default function NotesScreen() {
       
       // Try alternative user ID if the main one doesn't work
       const alternativeUserIds = [
-        decoded.nameid,  // Correct user ID
-        decoded.sub,
-        decoded.Email,   // Sometimes notes are stored by email
-        decoded.email,
-        decoded.userId,
-        decoded.id
+        decoded.sub,  // Primary user ID
+        decoded.nameid,  // Fallback only if needed
+        decoded.Email,   // Last resort
       ].filter(Boolean);
       
       console.log('🔄 [NOTES PAGE] Will try these user IDs in order:', alternativeUserIds);
@@ -139,38 +133,64 @@ export default function NotesScreen() {
         throw new Error('No user ID found in token');
       }
       
-      // First try with the main user ID
-      console.log('📡 [NOTES PAGE] Calling API to get notes...');
-      let response = await notesService.getAllNotes(1, 20, false);
+      // Try to get notes with atoms using the new endpoint
+      console.log('📡 [NOTES PAGE] Calling API to get notes with atoms...');
+      let notesWithAtoms: NoteWithAtoms[] = [];
+      let notesResponse;
       
-      console.log('📊 [NOTES PAGE] API Response:', {
-        status: response.status,
-        hasData: !!response.data,
-        success: response.data?.success,
-        error: response.error?.message
+      try {
+        notesResponse = await notesService.getNotesByUserWithAtoms(true);
+        
+        console.log('📊 [NOTES PAGE] API Response:', {
+          status: notesResponse.status,
+          hasData: !!notesResponse.data,
+          success: notesResponse.data?.success,
+          error: notesResponse.error?.message
+        });
+        
+        if (notesResponse.error) {
+          throw new Error(notesResponse.error.message);
+        }
+        
+        if (!notesResponse.data?.success) {
+          throw new Error(notesResponse.data?.message || 'API returned unsuccessful response');
+        }
+        
+        // Direct array of notes with atoms from new endpoint
+        console.log('📝 [NOTES PAGE] Received notes with atoms directly');
+        notesWithAtoms = notesResponse.data.data;
+      } catch (error) {
+        console.log('❌ [NOTES PAGE] Error fetching notes with atoms, falling back to regular notes endpoint:', error);
+        
+        // Fall back to the original endpoint if the new one fails
+        const fallbackResponse = await notesService.getAllNotes(1, 20, false);
+        
+        if (fallbackResponse.error) {
+          throw new Error(fallbackResponse.error.message);
+        }
+        
+        if (!fallbackResponse.data?.success) {
+          throw new Error(fallbackResponse.data?.message || 'API returned unsuccessful response');
+        }
+        
+        console.log('📝 [NOTES PAGE] Received notes from original endpoint');
+        const notesData = fallbackResponse.data.data.notes;
+        
+        // Map to expected format
+        notesWithAtoms = notesData.map(note => ({
+          ...note,
+          atoms: [] // Empty atoms array since original endpoint doesn't include them
+        }));
+      }
+      
+      console.log('📝 [NOTES PAGE] Processed notes:', {
+        count: notesWithAtoms.length,
+        firstNoteTitle: notesWithAtoms[0]?.title || 'No notes',
+        firstNoteAtoms: notesWithAtoms[0]?.atoms?.length || 0
       });
       
-      if (response.error) {
-        throw new Error(response.error.message);
-      }
-      
-      if (!response.data?.success) {
-        throw new Error(response.data?.message || 'API returned unsuccessful response');
-      }
-      
-      if (!response.data.data) {
-        throw new Error('No data in successful response');
-      }
-      
-      let notesData = response.data.data.notes;
-      console.log('📝 [NOTES PAGE] Received notes:', {
-        count: notesData.length,
-        totalCount: response.data.data.totalCount,
-        firstNoteTitle: notesData[0]?.title || 'No notes'
-      });
-      
-      // If no notes found with primary user ID, try alternative user IDs
-      if (notesData.length === 0 && alternativeUserIds.length > 1) {
+      // If no notes found, try alternative user IDs with the original endpoint
+      if (notesWithAtoms.length === 0 && alternativeUserIds.length > 1) {
         console.log('🔄 [NOTES PAGE] No notes found with primary user ID, trying alternatives...');
         
         for (let i = 1; i < alternativeUserIds.length; i++) {
@@ -187,8 +207,11 @@ export default function NotesScreen() {
               console.log(`🎯 [NOTES PAGE] SOLUTION: Notes are stored under user ID "${altUserId}" instead of "${userId}"`);
               
               // Use the notes from the working user ID
-              notesData = altResponse.data.data.notes;
-              response = altResponse;
+              const altNotesData = altResponse.data.data.notes;
+              notesWithAtoms = altNotesData.map(note => ({
+                ...note,
+                atoms: [] // Empty atoms array since original endpoint doesn't include them
+              }));
               break;
             } else {
               console.log(`❌ [NOTES PAGE] No notes found with user ID: ${altUserId}`);
@@ -199,17 +222,11 @@ export default function NotesScreen() {
         }
       }
       
-      if (notesData.length === 0) {
+      if (notesWithAtoms.length === 0) {
         console.log('ℹ️ [NOTES PAGE] No notes found for any user ID format');
         setNotes([]);
         return;
       }
-      
-      // For now, just set notes without fetching atoms to simplify
-      const notesWithAtoms = notesData.map(note => ({
-        ...note,
-        atoms: [] // Skip atoms for now to focus on getting notes working
-      }));
       
       setNotes(notesWithAtoms);
       console.log('✅ [NOTES PAGE] Successfully loaded', notesWithAtoms.length, 'notes');
@@ -380,12 +397,28 @@ export default function NotesScreen() {
               </ThemedText>
               
               {/* Atoms count */}
-              {note.atoms.length > 0 && (
+              {note.atoms && note.atoms.length > 0 && (
                 <View style={styles.atomsSection}>
                   <Ionicons name="library-outline" size={14} color={colors.tint} />
                   <ThemedText style={styles.atomsCount}>
                     {note.atoms.length} atom{note.atoms.length !== 1 ? 's' : ''}
                   </ThemedText>
+                  {/* Preview of first few atoms */}
+                  <View style={styles.atomPreviewContainer}>
+                    {note.atoms.slice(0, 2).map((atom, idx) => (
+                      <View key={idx} style={styles.atomPreviewItem}>
+                        <Ionicons name="ellipse" size={8} color={colors.tint} />
+                        <ThemedText style={styles.atomPreviewText} numberOfLines={1}>
+                          {atom.title || atom.content.substring(0, 20)}
+                        </ThemedText>
+                      </View>
+                    ))}
+                    {note.atoms.length > 2 && (
+                      <ThemedText style={styles.moreAtomsText}>
+                        +{note.atoms.length - 2} more
+                      </ThemedText>
+                    )}
+                  </View>
                 </View>
               )}
               
@@ -513,15 +546,34 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   atomsSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   atomsCount: {
     fontSize: 12,
     marginLeft: 4,
     opacity: 0.8,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  atomPreviewContainer: {
+    marginLeft: 4,
+    marginTop: 4,
+  },
+  atomPreviewItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  atomPreviewText: {
+    fontSize: 11,
+    opacity: 0.7,
+    marginLeft: 2,
+  },
+  moreAtomsText: {
+    fontSize: 11,
+    opacity: 0.6,
     fontStyle: 'italic',
+    marginLeft: 14,
   },
   noteFooter: {
     flexDirection: 'row',

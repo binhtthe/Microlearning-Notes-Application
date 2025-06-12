@@ -139,8 +139,8 @@ export async function apiRequest<T>(
  * Convenience methods for different HTTP verbs
  */
 export const api = {
-  get: <T>(endpoint: string, headers?: Record<string, string>) => 
-    apiRequest<T>(endpoint, { method: 'GET', headers }),
+  get: <T>(endpoint: string, options?: { headers?: Record<string, string> }) => 
+    apiRequest<T>(endpoint, { method: 'GET', headers: options?.headers }),
     
   post: <T>(endpoint: string, body: any, headers?: Record<string, string>) => 
     apiRequest<T>(endpoint, { method: 'POST', body, headers }),
