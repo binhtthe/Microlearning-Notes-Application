@@ -140,6 +140,11 @@ namespace NoteManagementFunction.Services
             return await _noteRepository.GetAllTagsAsync(userId);
         }
 
+        public async Task<List<Note>> GetAllNotesAsync(string userId)
+        {
+            return await _noteRepository.GetByUserIdAsync(userId, true);
+        }
+
         public async Task<NoteStatsResponse> GetStatsAsync(string userId)
         {
             var allNotes = await _noteRepository.GetByUserIdAsync(userId, true);
