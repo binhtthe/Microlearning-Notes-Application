@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Common.Models;
+using static Common.Responses.AtomResponses;
 
 namespace Common.Responses
 {
@@ -20,6 +21,7 @@ namespace Common.Responses
         public double KnowledgeDensity { get; set; }
         public int WordCount { get; set; }
         public int AtomCount { get; set; }
+        public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
     }
 
     public class NoteListResponse

@@ -21,12 +21,14 @@ namespace NoteManagementFunction
     public class Function
     {
         private readonly INoteRepository _noteRepository;
+        private readonly IAtomRepository _atomRepository;
         private readonly NoteService _noteService;
 
         public Function()
         {
             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
+            _atomRepository = new AtomRepository(dynamoDb);
             _noteService = new NoteService(_noteRepository);
         }
 
@@ -76,6 +78,7 @@ namespace NoteManagementFunction
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/debug-user") => await new DebugUserNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/by-user") => await new GetNotesByUserIdHandler(_noteService, _atomRepository).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     

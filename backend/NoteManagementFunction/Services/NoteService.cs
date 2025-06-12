@@ -77,6 +77,75 @@ namespace NoteManagementFunction.Services
             return response;
         }
 
+        public async Task<List<NoteResponse>> GetNotesByUserIdAsync(string userId)
+        {
+            // Get all notes for the user (including non-archived)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            
+            // Map to response objects
+            return notes.Select(MapToResponse).ToList();
+        }
+
+        public async Task<List<NoteResponse>> GetNotesByUserIdWithAtomsAsync(string userId, IAtomRepository atomRepository)
+        {
+            // Get all notes for the user (including non-archived)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            
+            // Create response list
+            var noteResponses = new List<NoteResponse>();
+            
+            // For each note, get its atoms and add to the response
+            foreach (var note in notes)
+            {
+                var noteResponse = MapToResponse(note);
+                
+                // Get atoms for this note
+                var atoms = await atomRepository.GetByNoteIdAsync(note.NoteId);
+                
+                // Add atoms to the note response
+                noteResponse.Atoms = atoms.Select(atom => new AtomResponse
+                {
+                    AtomId = atom.AtomId,
+                    UserId = atom.UserId,
+                    NoteId = atom.NoteId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    Type = atom.Type,
+                    ImportanceScore = atom.ImportanceScore,
+                    DifficultyScore = atom.DifficultyScore,
+                    CurrentInterval = atom.CurrentInterval,
+                    EaseFactor = atom.EaseFactor,
+                    ReviewCount = atom.ReviewCount,
+                    NextReviewDate = atom.NextReviewDate,
+                    LastReviewDate = atom.LastReviewDate,
+                    Tags = atom.Tags?.ToList() ?? new List<string>(),
+                    CreatedAt = atom.CreatedAt,
+                    UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                    IsArchived = atom.IsArchived
+                }).ToList();
+                
+                noteResponses.Add(noteResponse);
+            }
+            
+            return noteResponses;
+        }
+
+        public async Task<List<NoteResponse>> GetNotesByUserIdSortedByTimeAsync(string userId)
+        {
+            // Get all notes for the user (including non-archived)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            
+            // Sort by UpdatedAt first (if available and not default), then by CreatedAt
+            // Both in descending order (newest first)
+            var sortedNotes = notes
+                .OrderByDescending(n => n.UpdatedAt != default ? n.UpdatedAt : n.CreatedAt)
+                .ThenByDescending(n => n.CreatedAt)
+                .ToList();
+            
+            // Map to response objects
+            return sortedNotes.Select(MapToResponse).ToList();
+        }
+
         public async Task<NoteResponse> UpdateNoteAsync(UpdateNoteRequest request, string userId)
         {
             var existingNote = await _noteRepository.GetByIdAsync(request.NoteId, userId);
