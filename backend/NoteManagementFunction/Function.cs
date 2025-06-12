@@ -22,12 +22,14 @@ namespace NoteManagementFunction
     {
         private readonly INoteRepository _noteRepository;
         private readonly NoteService _noteService;
+        private readonly LuceneSearchService _luceneSearchService;
 
         public Function()
         {
             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
-            _noteService = new NoteService(_noteRepository);
+            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
+            _noteService = new NoteService(_noteRepository, _luceneSearchService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -76,6 +78,7 @@ namespace NoteManagementFunction
                     "PUT" when path.Contains("/notes/") && !path.Contains("/archive") && !path.Contains("/restore") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
