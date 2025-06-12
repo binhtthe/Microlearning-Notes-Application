@@ -58,16 +58,16 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
   // Convert ReviewAtom to ExtractedAtom
   const convertReviewAtomToExtractedAtom = (reviewAtom: ReviewAtom): ExtractedAtom => {
     return {
-      atomId: reviewAtom.AtomId || '',
-      title: reviewAtom.Title || 'Untitled Atom',
-      content: reviewAtom.Content || '',
-      tags: reviewAtom.Tags || [],
-      source: `Note ${reviewAtom.NoteId || 'Unknown'}`,
-      difficulty: Math.round((reviewAtom.DifficultyScore || 0.5) * 5),
-      masteryLevel: Math.round((reviewAtom.EaseFactor || 2.5) * 20),
-      lastReviewed: reviewAtom.LastReviewDate || null,
-      nextReview: reviewAtom.NextReviewDate || null,
-      reviewCount: reviewAtom.ReviewCount || 0
+      atomId: reviewAtom.atomId || '',
+      title: reviewAtom.title || 'Untitled Atom',
+      content: reviewAtom.content || '',
+      tags: reviewAtom.tags || [],
+      source: `Note ${reviewAtom.noteId || 'Unknown'}`,
+      difficulty: Math.round((reviewAtom.difficultyScore || 0.5) * 5),
+      masteryLevel: Math.round((reviewAtom.easeFactor || 2.5) * 20),
+      lastReviewed: reviewAtom.lastReviewDate || null,
+      nextReview: reviewAtom.nextReviewDate || null,
+      reviewCount: reviewAtom.reviewCount || 0
     };
   };
 
@@ -83,9 +83,9 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
         // Load existing session
         console.log('Loading existing session:', sessionId);
         const metadata = await reviewService.getDueReviewsWithMetadata(userId);
-        
-        if (metadata && metadata.DueAtoms.length > 0) {
-          atoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
+
+        if (metadata && metadata.dueAtoms.length > 0) {
+          atoms = metadata.dueAtoms.map(convertReviewAtomToExtractedAtom);
         }
       } else {
         // Start new session
@@ -95,22 +95,22 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
 
         if (sessionData.atomsToReview && sessionData.atomsToReview.length > 0) {
           atoms = (sessionData.atomsToReview as unknown as ReviewAtom[]).map((atom, index) => ({
-            atomId: atom.AtomId || `atom-${index}`,
-            title: atom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
-            content: atom.Content || '',
-            tags: atom.Tags || [],
-            source: `Note ${atom.NoteId || 'Unknown'}`,
-            difficulty: Math.round((atom.DifficultyScore || 0.5) * 5),
-            masteryLevel: Math.round((atom.EaseFactor || 2.5) * 20),
-            lastReviewed: atom.LastReviewDate || null,
-            nextReview: atom.NextReviewDate || null,
-            reviewCount: atom.ReviewCount || 0
+            atomId: atom.atomId || `atom-${index}`,
+            title: atom.content?.substring(0, 50) + '...' || 'Untitled Atom',
+            content: atom.content || '',
+            tags: atom.tags || [],
+            source: `Note ${atom.noteId || 'Unknown'}`,
+            difficulty: Math.round((atom.difficultyScore || 0.5) * 5),
+            masteryLevel: Math.round((atom.easeFactor || 2.5) * 20),
+            lastReviewed: atom.lastReviewDate || null,
+            nextReview: atom.nextReviewDate || null,
+            reviewCount: atom.reviewCount || 0
           }));
         } else {
           // Fallback to due atoms
           const metadata = await reviewService.getDueReviewsWithMetadata(userId);
-          if (metadata && metadata.DueAtoms.length > 0) {
-            atoms = metadata.DueAtoms.map(convertReviewAtomToExtractedAtom);
+          if (metadata && metadata.dueAtoms.length > 0) {
+            atoms = metadata.dueAtoms.map(convertReviewAtomToExtractedAtom);
           }
         }
       }

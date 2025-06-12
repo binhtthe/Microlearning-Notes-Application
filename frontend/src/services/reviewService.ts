@@ -18,65 +18,68 @@ export interface ReviewStats {
   averageMastery: number;
 }
 
-// Backend response interfaces - Updated to match actual backend response format
+// Backend response interfaces - ReviewAtom objects are now camelCase (converted by JsonHelper)
+// The JsonHelper.Serialize() converts PascalCase database fields to camelCase JSON
 export interface ReviewAtom {
-  AtomId: string;
-  UserId: string;
-  Title?: string;
-  Content: string;
-  Type?: string;
-  ImportanceScore?: number;
-  DifficultyScore?: number;
-  CurrentInterval?: number;
-  EaseFactor?: number;
-  ReviewCount?: number;
-  NextReviewDate?: string;
-  LastReviewDate?: string;
-  Tags?: string[];
-  CreatedAt?: string;
-  UpdatedAt?: string;
-  NoteId?: string;
+  atomId: string;
+  userId: string;
+  title?: string;
+  content: string;
+  type?: string;
+  importanceScore?: number;
+  difficultyScore?: number;
+  currentInterval?: number;
+  easeFactor?: number;
+  reviewCount?: number;
+  nextReviewDate?: string;
+  lastReviewDate?: string;
+  tags?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+  noteId?: string;
 }
 
+// Backend response format (camelCase - as returned by JsonHelper)
 export interface GetDueReviewsResponse {
-  DueAtoms: ReviewAtom[];
-  TotalCount: number;
-  ReviewLimitReached: boolean;
-  EstimatedReviewTimeMinutes: number;
-  NextReviewTime: string;
+  dueAtoms: ReviewAtom[];
+  totalCount: number;
+  reviewLimitReached: boolean;
+  estimatedReviewTimeMinutes: number;
+  nextReviewTime: string;
 
   // Timezone context
-  ServerTimeUtc: string;
-  UserTimezone: string;
+  serverTimeUtc: string;
+  userTimezone: string;
 }
 
+// Backend API response format (camelCase - as returned by JsonHelper)
 export interface ApiResponse<T> {
-  Success: boolean;
-  Data?: T;
-  Message?: string;
-  Error?: string;
-  Timestamp?: string;
+  success: boolean;
+  data?: T;
+  message?: string;
+  error?: string;
+  timestamp?: string;
 }
 
 // Helper function to convert ReviewAtom to ExtractedAtom
 function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom {
   return {
-    atomId: reviewAtom.AtomId,
-    userId: reviewAtom.UserId,
-    title: reviewAtom.Title || reviewAtom.Content?.substring(0, 50) + '...' || 'Untitled Atom',
-    content: reviewAtom.Content || '',
-    type: reviewAtom.Type || 'concept',
-    importanceScore: reviewAtom.ImportanceScore || 0.5,
-    difficultyScore: reviewAtom.DifficultyScore || 0.5,
-    currentInterval: reviewAtom.CurrentInterval || 1,
-    easeFactor: reviewAtom.EaseFactor || 2.5,
-    reviewCount: reviewAtom.ReviewCount || 0,
-    nextReviewDate: reviewAtom.NextReviewDate,
-    lastReviewDate: reviewAtom.LastReviewDate,
-    tags: reviewAtom.Tags || [],
-    createdAt: reviewAtom.CreatedAt || new Date().toISOString(),
-    updatedAt: reviewAtom.UpdatedAt || new Date().toISOString(),
-    noteId: reviewAtom.NoteId
+    atomId: reviewAtom.atomId,
+    userId: reviewAtom.userId,
+    title: reviewAtom.title || reviewAtom.content?.substring(0, 50) + '...' || 'Untitled Atom',
+    content: reviewAtom.content || '',
+    type: reviewAtom.type || 'concept',
+    importanceScore: reviewAtom.importanceScore || 0.5,
+    difficultyScore: reviewAtom.difficultyScore || 0.5,
+    currentInterval: reviewAtom.currentInterval || 1,
+    easeFactor: reviewAtom.easeFactor || 2.5,
+    reviewCount: reviewAtom.reviewCount || 0,
+    nextReviewDate: reviewAtom.nextReviewDate,
+    lastReviewDate: reviewAtom.lastReviewDate,
+    tags: reviewAtom.tags || [],
+    createdAt: reviewAtom.createdAt || new Date().toISOString(),
+    updatedAt: reviewAtom.updatedAt || new Date().toISOString(),
+    noteId: reviewAtom.noteId
   };
 }
 
@@ -87,7 +90,13 @@ export const reviewService = {
   async getScheduledAtoms(userId?: string): Promise<ExtractedAtom[]> {
     try {
       // Get userId from token if not provided
-      const currentUserId = userId || getCurrentUserId();
+      let currentUserId: string;
+      try {
+        currentUserId = userId || getCurrentUserId();
+      } catch (authError) {
+        console.warn('Authentication required for fetching scheduled atoms:', authError);
+        return [];
+      }
 
       if (!currentUserId) {
         console.warn('No user ID available for fetching scheduled atoms');
@@ -108,15 +117,15 @@ export const reviewService = {
 
       const apiResponse: ApiResponse<GetDueReviewsResponse> = await response.json();
 
-      if (!apiResponse.Success || !apiResponse.Data) {
-        console.warn('API returned unsuccessful response:', apiResponse.Message);
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message);
         return [];
       }
 
-      console.log('Successfully fetched due review atoms:', apiResponse.Data.DueAtoms.length);
+      console.log('Successfully fetched due review atoms:', apiResponse.data.dueAtoms.length);
 
       // Convert ReviewAtom[] to ExtractedAtom[]
-      return apiResponse.Data.DueAtoms.map(convertReviewAtomToExtractedAtom);
+      return apiResponse.data.dueAtoms.map(convertReviewAtomToExtractedAtom);
 
     } catch (error) {
       console.error('Error fetching scheduled atoms from backend:', error);
@@ -133,49 +142,119 @@ export const reviewService = {
   async getDueReviewsWithMetadata(userId?: string, limit: number = 15): Promise<GetDueReviewsResponse | null> {
     try {
       // Get userId from token if not provided
-      const currentUserId = userId || getCurrentUserId();
+      let currentUserId: string;
+      try {
+        currentUserId = userId || getCurrentUserId();
+        console.log('✅ Successfully got user ID:', currentUserId);
+      } catch (authError) {
+        console.warn('❌ Authentication required for fetching due reviews:', authError);
 
-      if (!currentUserId) {
-        console.warn('No user ID available for fetching due reviews');
+        // Check if we have a token at all
+        const token = localStorage.getItem('token');
+        if (!token) {
+          console.error('❌ No authentication token found in localStorage');
+        } else {
+          console.log('🔍 Token exists but user ID extraction failed');
+          console.log('🔍 Token length:', token.length);
+          console.log('🔍 Token preview:', token.substring(0, 50) + '...');
+        }
         return null;
       }
 
-      console.log('Fetching due reviews with metadata for user:', currentUserId);
-      console.log('API URL:', `${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=${limit}`);
+      if (!currentUserId) {
+        console.warn('❌ No user ID available for fetching due reviews');
+        return null;
+      }
+
+      const apiUrl = `${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=${limit}`;
+      console.log('📡 Making API request to:', apiUrl);
+      console.log('🔐 User ID:', currentUserId);
+      console.log('📊 Limit:', limit);
+
+      // Get headers and log them
+      const headers = getAuthHeaders();
+      console.log('📋 Request headers:', headers);
 
       // Call the GetDueReviewsHandler endpoint
-      const response = await fetch(`${API_URL}/reviews/due?user_id=${encodeURIComponent(currentUserId)}&limit=${limit}`, {
+      const response = await fetch(apiUrl, {
         method: 'GET',
-        headers: getAuthHeaders(),
+        headers: headers,
       });
 
-      console.log('Response status:', response.status);
-      console.log('Response ok:', response.ok);
+      console.log('📡 Response status:', response.status);
+      console.log('📡 Response ok:', response.ok);
+      console.log('📡 Response headers:', Object.fromEntries(response.headers.entries()));
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('API error response:', errorText);
+        console.error('❌ API error response:', errorText);
+        console.error('❌ Response status:', response.status);
+        console.error('❌ Response status text:', response.statusText);
         throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
       }
 
-      const apiResponse: ApiResponse<GetDueReviewsResponse> = await response.json();
-      console.log('Raw API response:', apiResponse);
+      const responseText = await response.text();
+      console.log('📄 Raw response text:', responseText);
 
-      if (!apiResponse.Success || !apiResponse.Data) {
-        console.warn('API returned unsuccessful response:', apiResponse.Message);
+      let apiResponse: ApiResponse<GetDueReviewsResponse>;
+      try {
+        apiResponse = JSON.parse(responseText);
+        console.log('✅ Successfully parsed JSON response');
+      } catch (parseError) {
+        console.error('❌ Failed to parse JSON response:', parseError);
+        console.error('❌ Response text that failed to parse:', responseText);
+        throw new Error(`Failed to parse JSON response: ${parseError}`);
+      }
+
+      console.log('📦 Parsed API response:', apiResponse);
+      console.log('📦 Response success:', apiResponse.success);
+      console.log('📦 Response message:', apiResponse.message);
+      console.log('📦 Response data exists:', !!apiResponse.data);
+
+      if (!apiResponse.success) {
+        console.warn('❌ API returned unsuccessful response:', apiResponse.message);
         return null;
       }
 
-      console.log('Successfully fetched due reviews metadata:', {
-        totalCount: apiResponse.Data.TotalCount,
-        estimatedTime: apiResponse.Data.EstimatedReviewTimeMinutes,
-        limitReached: apiResponse.Data.ReviewLimitReached
+      if (!apiResponse.data) {
+        console.warn('❌ API response has no data');
+        return null;
+      }
+
+      console.log('✅ Successfully fetched due reviews metadata:', {
+        totalCount: apiResponse.data.totalCount,
+        dueAtomsCount: apiResponse.data.dueAtoms?.length || 0,
+        estimatedTime: apiResponse.data.estimatedReviewTimeMinutes,
+        limitReached: apiResponse.data.reviewLimitReached,
+        serverTime: apiResponse.data.serverTimeUtc,
+        userTimezone: apiResponse.data.userTimezone
       });
 
-      return apiResponse.Data;
+      // Log sample atom data if available
+      if (apiResponse.data.dueAtoms && apiResponse.data.dueAtoms.length > 0) {
+        const sampleAtom = apiResponse.data.dueAtoms[0];
+        console.log('📋 Sample atom data:', {
+          atomId: sampleAtom.atomId,
+          title: sampleAtom.title,
+          contentPreview: sampleAtom.content?.substring(0, 100) + '...',
+          type: sampleAtom.type,
+          reviewCount: sampleAtom.reviewCount,
+          nextReviewDate: sampleAtom.nextReviewDate
+        });
+      }
+
+      return apiResponse.data;
 
     } catch (error) {
-      console.error('Error fetching due reviews metadata:', error);
+      console.error('❌ Error fetching due reviews metadata:', error);
+
+      // Log additional error details
+      if (error instanceof Error) {
+        console.error('❌ Error name:', error.name);
+        console.error('❌ Error message:', error.message);
+        console.error('❌ Error stack:', error.stack);
+      }
+
       return null;
     }
   },
@@ -235,18 +314,18 @@ export const reviewService = {
         throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
       }
 
-      const apiResponse: ApiResponse<{ SessionId: string; AtomsToReview: ReviewAtom[]; EstimatedTimeMinutes: number }> = await response.json();
+      const apiResponse: ApiResponse<{ sessionId: string; atomsToReview: ReviewAtom[]; estimatedTimeMinutes: number }> = await response.json();
 
-      if (!apiResponse.Success || !apiResponse.Data) {
-        throw new Error(apiResponse.Error || 'Failed to start review session');
+      if (!apiResponse.success || !apiResponse.data) {
+        throw new Error(apiResponse.error || 'Failed to start review session');
       }
 
-      console.log('Review session started successfully:', apiResponse.Data);
+      console.log('Review session started successfully:', apiResponse.data);
 
       return {
-        sessionId: apiResponse.Data.SessionId,
-        atomsToReview: (apiResponse.Data.AtomsToReview || []).map(convertReviewAtomToExtractedAtom),
-        estimatedTimeMinutes: apiResponse.Data.EstimatedTimeMinutes || 0
+        sessionId: apiResponse.data.sessionId,
+        atomsToReview: (apiResponse.data.atomsToReview || []).map(convertReviewAtomToExtractedAtom),
+        estimatedTimeMinutes: apiResponse.data.estimatedTimeMinutes || 0
       };
     } catch (error) {
       console.error('Error starting review session:', error);
@@ -290,11 +369,11 @@ export const reviewService = {
 
       const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
 
-      if (!apiResponse.Success) {
-        throw new Error(apiResponse.Error || 'Failed to submit level result');
+      if (!apiResponse.success) {
+        throw new Error(apiResponse.error || 'Failed to submit level result');
       }
 
-      console.log('Level result submitted successfully:', apiResponse.Data);
+      console.log('Level result submitted successfully:', apiResponse.data);
     } catch (error) {
       console.error('Error submitting level result:', error);
       throw error;
@@ -327,11 +406,11 @@ export const reviewService = {
 
       const apiResponse: ApiResponse<{ success: boolean }> = await response.json();
 
-      if (!apiResponse.Success) {
-        throw new Error(apiResponse.Error || 'Failed to complete review session');
+      if (!apiResponse.success) {
+        throw new Error(apiResponse.error || 'Failed to complete review session');
       }
 
-      console.log('Review session completed successfully:', apiResponse.Data);
+      console.log('Review session completed successfully:', apiResponse.data);
     } catch (error) {
       console.error('Error completing review session:', error);
       throw error;
@@ -359,17 +438,17 @@ export const reviewService = {
 
       // Calculate stats from real API data
       const now = new Date();
-      const overdue = metadata.DueAtoms.filter(atom => {
-        const dueDate = new Date(atom.NextReviewDate || '');
+      const overdue = metadata.dueAtoms.filter(atom => {
+        const dueDate = new Date(atom.nextReviewDate || '');
         return dueDate < now;
       }).length;
 
-      const totalMastery = metadata.DueAtoms.reduce((sum, atom) => sum + (atom.EaseFactor || 0), 0);
-      const averageMastery = metadata.DueAtoms.length > 0 ? Math.round((totalMastery / metadata.DueAtoms.length) * 20) : 0; // Convert to percentage
+      const totalMastery = metadata.dueAtoms.reduce((sum, atom) => sum + (atom.easeFactor || 0), 0);
+      const averageMastery = metadata.dueAtoms.length > 0 ? Math.round((totalMastery / metadata.dueAtoms.length) * 20) : 0; // Convert to percentage
 
       return {
-        totalAtoms: metadata.TotalCount,
-        dueToday: metadata.DueAtoms.length,
+        totalAtoms: metadata.totalCount,
+        dueToday: metadata.dueAtoms.length,
         overdue,
         reviewStreak: 0, // TODO: Get from backend when available
         averageMastery

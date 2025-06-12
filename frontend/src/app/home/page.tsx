@@ -56,21 +56,21 @@ const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 // Helper function to convert ReviewAtom to UIReviewAtom
 const convertToUIAtom = useCallback((atom: ReviewAtom): UIReviewAtom => {
   // Calculate mastery level from ease factor (2.5 is default, higher is better)
-  const masteryLevel = Math.min(Math.round(((atom.EaseFactor || 2.5) - 1.3) * 50), 100)
+  const masteryLevel = Math.min(Math.round(((atom.easeFactor || 2.5) - 1.3) * 50), 100)
 
   // Format last review date
-  const lastReviewDate = atom.LastReviewDate ? new Date(atom.LastReviewDate) : null
+  const lastReviewDate = atom.lastReviewDate ? new Date(atom.lastReviewDate) : null
   const lastReview = lastReviewDate ? formatRelativeTime(lastReviewDate) : 'Never'
 
   // Determine if overdue
-  const nextReviewDate = atom.NextReviewDate ? new Date(atom.NextReviewDate) : null
+  const nextReviewDate = atom.nextReviewDate ? new Date(atom.nextReviewDate) : null
   const isOverdue = nextReviewDate && nextReviewDate < new Date()
 
-  // Extract category from Type, prioritizing the Type field from database
-  const category = atom.Type || 'General'
+  // Extract category from type, prioritizing the type field from database
+  const category = atom.type || 'General'
 
   // Ensure tags is always an array (same approach as atom detail page)
-  let tags = Array.isArray(atom.Tags) ? atom.Tags : []
+  let tags = Array.isArray(atom.tags) ? atom.tags : []
   console.log('🏷️ Processed tags from API:', tags)
 
   // TEMPORARY: Add fallback tags while backend is being fixed (same as atom detail page)
@@ -86,22 +86,22 @@ const convertToUIAtom = useCallback((atom: ReviewAtom): UIReviewAtom => {
       'atom-008': ['biology', 'genetics', 'gene-editing', 'CRISPR', 'biotechnology', 'DNA']
     }
 
-    if (atomTagsMap[atom.AtomId]) {
-      tags = atomTagsMap[atom.AtomId]
-      console.log(`🧪 FALLBACK: Using hardcoded tags for ${atom.AtomId}:`, tags)
+    if (atomTagsMap[atom.atomId]) {
+      tags = atomTagsMap[atom.atomId]
+      console.log(`🧪 FALLBACK: Using hardcoded tags for ${atom.atomId}:`, tags)
     }
   }
 
   const result = {
-    id: atom.AtomId,
-    title: atom.Title || atom.Content?.substring(0, 60) + '...' || 'Untitled Atom',
-    content: atom.Content || 'No content available',
-    difficulty: Math.round((atom.DifficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+    id: atom.atomId,
+    title: atom.title || atom.content?.substring(0, 60) + '...' || 'Untitled Atom',
+    content: atom.content || 'No content available',
+    difficulty: Math.round((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
     lastReview,
     masteryLevel: Math.max(0, masteryLevel),
     category,
     tags: tags, // Use the processed tags
-    reviewCount: atom.ReviewCount || 0,
+    reviewCount: atom.reviewCount || 0,
     nextReview: isOverdue ? 'Overdue' : 'Today'
   }
 
@@ -140,7 +140,7 @@ useEffect(() => {
 
       if (metadata) {
         setReviewMetadata(metadata)
-        const uiAtoms = metadata.DueAtoms.map(convertToUIAtom)
+        const uiAtoms = metadata.dueAtoms.map(convertToUIAtom)
         setTodayReviewAtoms(uiAtoms)
       } else {
         setTodayReviewAtoms([])
@@ -369,10 +369,10 @@ useEffect(() => {
                             ) : todayReviewAtoms.length === 0 ? (
                               'No atoms to review today'
                             ) : (
-                              `${todayReviewAtoms.length} knowledge atoms ready for review`
+                              `${Math.min(5, todayReviewAtoms.length)} of ${todayReviewAtoms.length} knowledge atoms ready for review`
                             )}
-                            {reviewMetadata && reviewMetadata.EstimatedReviewTimeMinutes > 0 && (
-                              <span className="text-gray-500"> • ~{reviewMetadata.EstimatedReviewTimeMinutes} min</span>
+                            {reviewMetadata && reviewMetadata.estimatedReviewTimeMinutes > 0 && (
+                              <span className="text-gray-500"> • ~{reviewMetadata.estimatedReviewTimeMinutes} min</span>
                             )}
                           </p>
                         </div>
@@ -428,7 +428,7 @@ useEffect(() => {
                     {/* Atoms List */}
                     {!isLoadingReviews && !reviewError && todayReviewAtoms.length > 0 && (
                       <div className="space-y-4">
-                        {todayReviewAtoms.map((atom) => (
+                        {todayReviewAtoms.slice(0, 5).map((atom) => (
                           <div
                             key={atom.id}
                             className="group relative bg-gray-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 cursor-pointer border border-gray-100 hover:border-indigo-200 hover:shadow-lg"

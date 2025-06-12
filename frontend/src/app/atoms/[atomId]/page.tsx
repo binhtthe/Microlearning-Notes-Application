@@ -41,23 +41,23 @@ export default function AtomDetailPage() {
 
   // Convert ReviewAtom to AtomDetail
   const convertReviewAtomToDetail = (reviewAtom: ReviewAtom): AtomDetail => {
-    const masteryLevel = Math.round((reviewAtom.EaseFactor || 2.5) * 20)
-    const difficulty = Math.round((reviewAtom.DifficultyScore || 0.5) * 5)
-    const content = reviewAtom.Content || 'No content available'
+    const masteryLevel = Math.round((reviewAtom.easeFactor || 2.5) * 20)
+    const difficulty = Math.round((reviewAtom.difficultyScore || 0.5) * 5)
+    const content = reviewAtom.content || 'No content available'
 
     // Debug: Log the raw reviewAtom to see what we're getting
     console.log('🔍 Raw ReviewAtom data:', {
-      AtomId: reviewAtom.AtomId,
-      Title: reviewAtom.Title,
-      Tags: reviewAtom.Tags,
-      TagsType: typeof reviewAtom.Tags,
-      TagsLength: reviewAtom.Tags?.length,
-      Content: reviewAtom.Content?.substring(0, 50) + '...'
+      atomId: reviewAtom.atomId,
+      title: reviewAtom.title,
+      tags: reviewAtom.tags,
+      tagsType: typeof reviewAtom.tags,
+      tagsLength: reviewAtom.tags?.length,
+      content: reviewAtom.content?.substring(0, 50) + '...'
     })
 
     const getTitle = (): string => {
-      if (reviewAtom.Title && reviewAtom.Title.trim()) {
-        return reviewAtom.Title.trim()
+      if (reviewAtom.title && reviewAtom.title.trim()) {
+        return reviewAtom.title.trim()
       }
 
       // Extract title from content
@@ -86,9 +86,9 @@ export default function AtomDetailPage() {
     }
 
     // Ensure tags is always an array
-    let tags = Array.isArray(reviewAtom.Tags) ? reviewAtom.Tags : []
+    let tags = Array.isArray(reviewAtom.tags) ? reviewAtom.tags : []
     console.log('🏷️ Processed tags from API:', tags)
-    
+
     // TEMPORARY: Add fallback tags while backend is being fixed
     if (tags.length === 0) {
       const atomTagsMap: { [key: string]: string[] } = {
@@ -101,28 +101,28 @@ export default function AtomDetailPage() {
         'atom-007': ['chemistry', 'atomic-structure', 'atoms', 'electrons', 'nucleus', 'physics'],
         'atom-008': ['biology', 'genetics', 'gene-editing', 'CRISPR', 'biotechnology', 'DNA']
       }
-      
-      if (atomTagsMap[reviewAtom.AtomId]) {
-        tags = atomTagsMap[reviewAtom.AtomId]
-        console.log(`🧪 FALLBACK: Using hardcoded tags for ${reviewAtom.AtomId}:`, tags)
+
+      if (atomTagsMap[reviewAtom.atomId]) {
+        tags = atomTagsMap[reviewAtom.atomId]
+        console.log(`🧪 FALLBACK: Using hardcoded tags for ${reviewAtom.atomId}:`, tags)
       }
     }
 
     const atomDetail = {
-      id: reviewAtom.AtomId,
+      id: reviewAtom.atomId,
       title: getTitle(),
       content: content,
-      source: `Note ${reviewAtom.NoteId || 'Unknown'}`,
+      source: `Note ${reviewAtom.noteId || 'Unknown'}`,
       difficulty,
-      lastReview: reviewAtom.LastReviewDate ? formatRelativeTime(reviewAtom.LastReviewDate) : 'Never',
+      lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
       masteryLevel,
-      category: reviewAtom.Type || 'General',
-      reviewCount: reviewAtom.ReviewCount || 0,
-      nextReview: reviewAtom.NextReviewDate ? (isOverdue(reviewAtom.NextReviewDate) ? 'Overdue' : 'Today') : 'Today',
+      category: reviewAtom.type || 'General',
+      reviewCount: reviewAtom.reviewCount || 0,
+      nextReview: reviewAtom.nextReviewDate ? (isOverdue(reviewAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Today',
       tags: tags, // Use the processed tags
-      noteId: reviewAtom.NoteId || '',
-      noteTitle: `Note ${reviewAtom.NoteId || 'Unknown'}`,
-      noteCreatedAt: reviewAtom.CreatedAt ? new Date(reviewAtom.CreatedAt).toLocaleDateString() : 'Unknown',
+      noteId: reviewAtom.noteId || '',
+      noteTitle: `Note ${reviewAtom.noteId || 'Unknown'}`,
+      noteCreatedAt: reviewAtom.createdAt ? new Date(reviewAtom.createdAt).toLocaleDateString() : 'Unknown',
       estimatedStudyTime: '5 min'
     }
 
@@ -155,20 +155,20 @@ export default function AtomDetailPage() {
         // Try to get all due atoms first (original method)
         const metadata = await reviewService.getDueReviewsWithMetadata(userId)
         
-        if (metadata && metadata.DueAtoms) {
-          console.log('📋 Available atoms in due list:', metadata.DueAtoms.map(a => a.AtomId))
-          const targetAtom = metadata.DueAtoms.find(atom => atom.AtomId === atomId)
-          
+        if (metadata && metadata.dueAtoms) {
+          console.log('📋 Available atoms in due list:', metadata.dueAtoms.map(a => a.atomId))
+          const targetAtom = metadata.dueAtoms.find(atom => atom.atomId === atomId)
+
           if (targetAtom) {
             console.log('✅ Found atom in due list:', targetAtom)
-            console.log('🏷️ Tags from DynamoDB:', targetAtom.Tags)
+            console.log('🏷️ Tags from DynamoDB:', targetAtom.tags)
             const atomDetail = convertReviewAtomToDetail(targetAtom)
             console.log('🔄 Converted atom detail:', atomDetail)
             setAtom(atomDetail)
 
             // Fetch note details if noteId is available
-            if (targetAtom.NoteId) {
-              await fetchNoteDetails(targetAtom.NoteId)
+            if (targetAtom.noteId) {
+              await fetchNoteDetails(targetAtom.noteId)
             }
             return // Success, exit early
           }

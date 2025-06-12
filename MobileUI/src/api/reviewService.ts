@@ -65,45 +65,45 @@ export interface ReviewAtom {
   masteryStatus: AtomMasteryStatus;
 }
 
-// Backend response format with PascalCase (EXACTLY as backend returns)
+// Backend response format with camelCase (EXACTLY as backend returns after JsonHelper conversion)
 export interface BackendReviewAtom {
-  Id?: string; // Computed property
-  AtomId: string;
-  UserId: string;
-  Title?: string;
-  Content: string;
-  Type?: string;
-  ImportanceScore?: number;
-  DifficultyScore?: number;
-  CurrentInterval?: number;
-  EaseFactor?: number;
-  ReviewCount?: number;
-  NextReviewDate?: string;
-  LastReviewDate?: string;
-  Tags?: string[];
-  CreatedAt?: string;
-  UpdatedAt?: string;
-  NoteId?: string;
+  id?: string; // Computed property
+  atomId: string;
+  userId: string;
+  title?: string;
+  content: string;
+  type?: string;
+  importanceScore?: number;
+  difficultyScore?: number;
+  currentInterval?: number;
+  easeFactor?: number;
+  reviewCount?: number;
+  nextReviewDate?: string;
+  lastReviewDate?: string;
+  tags?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+  noteId?: string;
 }
 
-// Backend response format (PascalCase)
+// Backend response format (camelCase)
 export interface GetDueReviewsResponse {
-  DueAtoms: BackendReviewAtom[];
-  TotalCount: number;
-  ReviewLimitReached: boolean;
-  EstimatedReviewTimeMinutes: number;
-  NextReviewTime?: string;
-  ServerTimeUtc: string;
-  UserTimezone: string;
+  dueAtoms: BackendReviewAtom[];
+  totalCount: number;
+  reviewLimitReached: boolean;
+  estimatedReviewTimeMinutes: number;
+  nextReviewTime?: string;
+  serverTimeUtc: string;
+  userTimezone: string;
 }
 
-// Backend API response format (PascalCase)
+// Backend API response format (camelCase)
 export interface ApiResponse<T> {
-  Success: boolean;
-  Data?: T;
-  Message?: string;
-  Error?: string;
-  Timestamp?: string;
+  success: boolean;
+  data?: T;
+  message?: string;
+  error?: string;
+  timestamp?: string;
 }
 
 // UI-friendly atom interface for the dashboard (transformed from ReviewAtom)
@@ -145,14 +145,14 @@ export class ReviewService {
       if (response.error) {
         console.error('❌ API Error:', response.error.message);
         return {
-          Success: false,
-          Message: response.error.message || 'Failed to fetch due reviews'
+          success: false,
+          message: response.error.message || 'Failed to fetch due reviews'
         };
       }
       
       if (!response.data) {
         console.error('❌ No data received from API');
-        return { Success: false, Message: 'No data received from server' };
+        return { success: false, message: 'No data received from server' };
       }
       
       // response.data contains the ApiResponse<GetDueReviewsResponse>
@@ -162,36 +162,36 @@ export class ReviewService {
     } catch (error) {
       console.error('❌ Network error fetching due reviews:', error);
       return {
-        Success: false,
-        Message: 'Network error occurred while fetching reviews'
+        success: false,
+        message: 'Network error occurred while fetching reviews'
       };
     }
   }
 
   /**
-   * Convert BackendReviewAtom (PascalCase) to ReviewAtom (camelCase)
-   * @param backendAtom - Backend atom with PascalCase fields
+   * Convert BackendReviewAtom (camelCase) to ReviewAtom (camelCase)
+   * @param backendAtom - Backend atom with camelCase fields
    * @returns ReviewAtom with camelCase fields
    */
   convertBackendAtom(backendAtom: BackendReviewAtom): ReviewAtom {
     return {
-      id: backendAtom.Id || backendAtom.AtomId || `atom-${Date.now()}-${Math.random()}`,
-      atomId: backendAtom.AtomId || '',
-      userId: backendAtom.UserId || '',
-      title: backendAtom.Title,
-      content: backendAtom.Content || '',
-      type: backendAtom.Type,
-      importanceScore: backendAtom.ImportanceScore,
-      difficultyScore: backendAtom.DifficultyScore,
-      currentInterval: backendAtom.CurrentInterval || 1,
-      easeFactor: backendAtom.EaseFactor || 2.5,
-      reviewCount: backendAtom.ReviewCount || 0,
-      nextReviewDate: backendAtom.NextReviewDate || '',
-      lastReviewDate: backendAtom.LastReviewDate || '',
-      tags: backendAtom.Tags || [],
-      createdAt: backendAtom.CreatedAt || '',
-      updatedAt: backendAtom.UpdatedAt || '',
-      noteId: backendAtom.NoteId || '',
+      id: backendAtom.id || backendAtom.atomId || `atom-${Date.now()}-${Math.random()}`,
+      atomId: backendAtom.atomId || '',
+      userId: backendAtom.userId || '',
+      title: backendAtom.title,
+      content: backendAtom.content || '',
+      type: backendAtom.type,
+      importanceScore: backendAtom.importanceScore,
+      difficultyScore: backendAtom.difficultyScore,
+      currentInterval: backendAtom.currentInterval || 1,
+      easeFactor: backendAtom.easeFactor || 2.5,
+      reviewCount: backendAtom.reviewCount || 0,
+      nextReviewDate: backendAtom.nextReviewDate || '',
+      lastReviewDate: backendAtom.lastReviewDate || '',
+      tags: backendAtom.tags || [],
+      createdAt: backendAtom.createdAt || '',
+      updatedAt: backendAtom.updatedAt || '',
+      noteId: backendAtom.noteId || '',
       
       // Default values for level tracking
       level1Status: AtomLevelStatus.Locked,

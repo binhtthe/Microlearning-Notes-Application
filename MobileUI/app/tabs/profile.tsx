@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -19,6 +19,8 @@ export default function ProfileScreen() {
   const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showDetailedStats, setShowDetailedStats] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Function to decode JWT token (basic decode, not verification)
   const decodeJWT = (token: string) => {
@@ -98,12 +100,45 @@ export default function ProfileScreen() {
     fetchUserData();
   }, [getToken]);
 
-  // Handle logout
+  // Handle logout with confirmation
   const handleLogout = async () => {
+    Alert.alert(
+      'Confirm Logout',
+      'Are you sure you want to log out?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Log Out',
+          style: 'destructive',
+          onPress: performLogout,
+        },
+      ]
+    );
+  };
+
+  // Perform the actual logout
+  const performLogout = async () => {
     try {
+      setIsLoggingOut(true);
+      console.log('🚪 User initiated logout from profile page');
+      
       await logout();
+      
+      console.log('✅ Logout completed successfully');
     } catch (error) {
-      console.error('Error logging out:', error);
+      console.error('❌ Error during logout:', error);
+      
+      // Show error alert but still try to clear session
+      Alert.alert(
+        'Logout Error', 
+        'There was an issue logging out. You have been logged out locally.',
+        [{ text: 'OK' }]
+      );
+    } finally {
+      setIsLoggingOut(false);
     }
   };
 
@@ -249,7 +284,22 @@ export default function ProfileScreen() {
       
       {/* Stats Card */}
       <ThemedView style={styles.statsCard}>
-        <ThemedText type="subtitle">Your Stats</ThemedText>
+        <View style={styles.statsHeader}>
+          <ThemedText type="subtitle">Your Status</ThemedText>
+          <TouchableOpacity 
+            style={styles.viewStatsButton}
+            onPress={() => setShowDetailedStats(!showDetailedStats)}
+          >
+            <ThemedText style={styles.viewStatsText}>
+              {showDetailedStats ? 'Hide Details' : 'View Details'}
+            </ThemedText>
+            <Ionicons 
+              name={showDetailedStats ? 'chevron-up' : 'chevron-down'} 
+              size={16} 
+              color={currentColors.primary} 
+            />
+          </TouchableOpacity>
+        </View>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
             <ThemedText style={styles.statValue}>{mockStats.totalNotes}</ThemedText>
@@ -272,96 +322,98 @@ export default function ProfileScreen() {
       
       
       
-      {/* Detailed Learning Statistics Section */}
-      <View id="learningStats">
-        {/* Knowledge Health Card */}
-        <ThemedView style={styles.card}>
-          <ThemedText type="subtitle">Knowledge Health</ThemedText>
-          <View style={styles.healthContainer}>
-            <View style={styles.progressContainer}>
-              <View 
-                style={[
-                  styles.progressBar, 
-                  { width: `${detailedStats.knowledgeHealth}%`, backgroundColor: getHealthColor(detailedStats.knowledgeHealth) }
-                ]} 
-              />
-            </View>
-            <ThemedText type="defaultSemiBold" style={styles.percentage}>{detailedStats.knowledgeHealth}%</ThemedText>
-          </View>
-          <View style={styles.healthStatsRow}>
-            <View style={styles.healthStatItem}>
-              <View style={[styles.indicator, { backgroundColor: '#4CAF50' }]} />
-              <ThemedText style={styles.healthStatText}>
-                {detailedStats.topicsMastered} Topics Mastered
-              </ThemedText>
-            </View>
-            <View style={styles.healthStatItem}>
-              <View style={[styles.indicator, { backgroundColor: '#FFC107' }]} />
-              <ThemedText style={styles.healthStatText}>
-                {detailedStats.topicsInProgress} In Progress
-              </ThemedText>
-            </View>
-            <View style={styles.healthStatItem}>
-              <View style={[styles.indicator, { backgroundColor: '#F44336' }]} />
-              <ThemedText style={styles.healthStatText}>
-                {detailedStats.topicsToReview} Need Review
-              </ThemedText>
-            </View>
-          </View>
-        </ThemedView>
-
-        {/* Topics Progress Card */}
-        <ThemedView style={styles.card}>
-          <ThemedText type="subtitle">Topics Progress</ThemedText>
-          {topicStats.map((topic, index) => (
-            <View key={index} style={styles.topicItem}>
-              <View style={styles.topicHeader}>
-                <ThemedText style={styles.topicName}>{topic.name}</ThemedText>
-                <View style={styles.topicHeaderRight}>
-                  <ThemedText style={styles.topicPercentage}>{topic.progress}%</ThemedText>
-                  <ThemedText style={styles.topicAtoms}>{topic.atoms} atoms</ThemedText>
-                </View>
-              </View>
-              <View style={styles.topicProgressContainer}>
+      {/* Detailed Learning Statistics Section - Conditionally Rendered */}
+      {showDetailedStats && (
+        <View style={styles.detailedStatsContainer}>
+          {/* Knowledge Health Card */}
+          <ThemedView style={styles.card}>
+            <ThemedText type="subtitle">Knowledge Health</ThemedText>
+            <View style={styles.healthContainer}>
+              <View style={styles.progressContainer}>
                 <View 
                   style={[
-                    styles.topicProgressBar, 
-                    { width: `${topic.progress}%`, backgroundColor: getHealthColor(topic.progress) }
+                    styles.progressBar, 
+                    { width: `${detailedStats.knowledgeHealth}%`, backgroundColor: getHealthColor(detailedStats.knowledgeHealth) }
                   ]} 
                 />
               </View>
+              <ThemedText type="defaultSemiBold" style={styles.percentage}>{detailedStats.knowledgeHealth}%</ThemedText>
             </View>
-          ))}
-        </ThemedView>
+            <View style={styles.healthStatsRow}>
+              <View style={styles.healthStatItem}>
+                <View style={[styles.indicator, { backgroundColor: '#4CAF50' }]} />
+                <ThemedText style={styles.healthStatText}>
+                  {detailedStats.topicsMastered} Topics Mastered
+                </ThemedText>
+              </View>
+              <View style={styles.healthStatItem}>
+                <View style={[styles.indicator, { backgroundColor: '#FFC107' }]} />
+                <ThemedText style={styles.healthStatText}>
+                  {detailedStats.topicsInProgress} In Progress
+                </ThemedText>
+              </View>
+              <View style={styles.healthStatItem}>
+                <View style={[styles.indicator, { backgroundColor: '#F44336' }]} />
+                <ThemedText style={styles.healthStatText}>
+                  {detailedStats.topicsToReview} Need Review
+                </ThemedText>
+              </View>
+            </View>
+          </ThemedView>
 
-        {/* Study Habits Card */}
-        <ThemedView style={styles.card}>
-          <ThemedText type="subtitle">Study Habits</ThemedText>
-          <View style={styles.studyHabitsContainer}>
-            <View style={styles.studyHabitItem}>
-              <Ionicons name="alarm-outline" size={24} color={currentColors.primary} />
-              <View style={styles.studyHabitContent}>
-                <ThemedText style={styles.studyHabitLabel}>Optimal study time</ThemedText>
-                <ThemedText style={styles.studyHabitValue}>{detailedStats.optimalStudyTime}</ThemedText>
+          {/* Topics Progress Card */}
+          <ThemedView style={styles.card}>
+            <ThemedText type="subtitle">Topics Progress</ThemedText>
+            {topicStats.map((topic, index) => (
+              <View key={index} style={styles.topicItem}>
+                <View style={styles.topicHeader}>
+                  <ThemedText style={styles.topicName}>{topic.name}</ThemedText>
+                  <View style={styles.topicHeaderRight}>
+                    <ThemedText style={styles.topicPercentage}>{topic.progress}%</ThemedText>
+                    <ThemedText style={styles.topicAtoms}>{topic.atoms} atoms</ThemedText>
+                  </View>
+                </View>
+                <View style={styles.topicProgressContainer}>
+                  <View 
+                    style={[
+                      styles.topicProgressBar, 
+                      { width: `${topic.progress}%`, backgroundColor: getHealthColor(topic.progress) }
+                    ]} 
+                  />
+                </View>
+              </View>
+            ))}
+          </ThemedView>
+
+          {/* Study Habits Card */}
+          <ThemedView style={styles.card}>
+            <ThemedText type="subtitle">Study Habits</ThemedText>
+            <View style={styles.studyHabitsContainer}>
+              <View style={styles.studyHabitItem}>
+                <Ionicons name="alarm-outline" size={24} color={currentColors.primary} />
+                <View style={styles.studyHabitContent}>
+                  <ThemedText style={styles.studyHabitLabel}>Optimal study time</ThemedText>
+                  <ThemedText style={styles.studyHabitValue}>{detailedStats.optimalStudyTime}</ThemedText>
+                </View>
+              </View>
+              <View style={styles.studyHabitItem}>
+                <Ionicons name="time-outline" size={24} color={currentColors.primary} />
+                <View style={styles.studyHabitContent}>
+                  <ThemedText style={styles.studyHabitLabel}>Average daily study</ThemedText>
+                  <ThemedText style={styles.studyHabitValue}>{detailedStats.averageDailyStudy}</ThemedText>
+                </View>
+              </View>
+              <View style={styles.studyHabitItem}>
+                <Ionicons name="hourglass-outline" size={24} color={currentColors.primary} />
+                <View style={styles.studyHabitContent}>
+                  <ThemedText style={styles.studyHabitLabel}>Total study time</ThemedText>
+                  <ThemedText style={styles.studyHabitValue}>{detailedStats.totalStudyTime}</ThemedText>
+                </View>
               </View>
             </View>
-            <View style={styles.studyHabitItem}>
-              <Ionicons name="time-outline" size={24} color={currentColors.primary} />
-              <View style={styles.studyHabitContent}>
-                <ThemedText style={styles.studyHabitLabel}>Average daily study</ThemedText>
-                <ThemedText style={styles.studyHabitValue}>{detailedStats.averageDailyStudy}</ThemedText>
-              </View>
-            </View>
-            <View style={styles.studyHabitItem}>
-              <Ionicons name="hourglass-outline" size={24} color={currentColors.primary} />
-              <View style={styles.studyHabitContent}>
-                <ThemedText style={styles.studyHabitLabel}>Total study time</ThemedText>
-                <ThemedText style={styles.studyHabitValue}>{detailedStats.totalStudyTime}</ThemedText>
-              </View>
-            </View>
-          </View>
-        </ThemedView>
-      </View>
+          </ThemedView>
+        </View>
+      )}
       
       {/* Account Options */}
       <ThemedView style={styles.optionsCard}>
@@ -399,9 +451,19 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
-        <TouchableOpacity style={[styles.optionItem, styles.logoutButton]} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={20} color="#F44336" />
-          <ThemedText style={styles.logoutText}>Log Out</ThemedText>
+        <TouchableOpacity 
+          style={[styles.optionItem, styles.logoutButton, isLoggingOut && styles.logoutButtonDisabled]} 
+          onPress={handleLogout}
+          disabled={isLoggingOut}
+        >
+          {isLoggingOut ? (
+            <ActivityIndicator size="small" color="#F44336" />
+          ) : (
+            <Ionicons name="log-out-outline" size={20} color="#F44336" />
+          )}
+          <ThemedText style={[styles.logoutText, isLoggingOut && styles.logoutTextDisabled]}>
+            {isLoggingOut ? 'Logging out...' : 'Log Out'}
+          </ThemedText>
         </TouchableOpacity>
       </ThemedView>
     </ScrollView>
@@ -540,10 +602,32 @@ const styles = StyleSheet.create({
     shadowRadius: 3.84,
     elevation: 5,
   },
+  statsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  viewStatsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(10, 126, 164, 0.1)',
+  },
+  viewStatsText: {
+    color: '#0a7ea4',
+    fontSize: 14,
+    fontWeight: '600',
+    marginRight: 4,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 16,
+  },
+  detailedStatsContainer: {
+    marginBottom: 16,
   },
   statItem: {
     width: '50%',
@@ -596,11 +680,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     justifyContent: 'center',
   },
+  logoutButtonDisabled: {
+    opacity: 0.6,
+  },
   logoutText: {
     color: '#F44336',
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 16,
+  },
+  logoutTextDisabled: {
+    opacity: 0.6,
   },
   // Added styles for detailed learning stats
   card: {

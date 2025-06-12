@@ -63,8 +63,6 @@ export default function HomeScreen() {
         if (!token) {
           console.log('❌ No token available');
           setReviewError('Authentication required');
-          // Use mock data for development
-          setTodaysReviewAtoms(getMockAtoms());
           return;
         }
 
@@ -92,16 +90,16 @@ export default function HomeScreen() {
             // Fetch due reviews from backend
             const response = await reviewService.getDueReviews(userId, 15);
             
-            if (response.Success && response.Data) {
-              console.log('📊 Raw backend response:', response.Data);
-              console.log('📊 DueAtoms array:', response.Data.DueAtoms);
+            if (response.success && response.data) {
+              console.log('📊 Raw backend response:', response.data);
+              console.log('📊 DueAtoms array:', response.data.dueAtoms);
               
-              const uiAtoms = response.Data.DueAtoms.map((backendAtom, index) => {
+              const uiAtoms = response.data.dueAtoms.map((backendAtom, index) => {
                 console.log(`🔍 Processing backend atom ${index}:`, {
-                  AtomId: backendAtom.AtomId,
-                  Id: backendAtom.Id,
-                  Title: backendAtom.Title,
-                  Content: backendAtom.Content?.substring(0, 50)
+                  atomId: backendAtom.atomId,
+                  id: backendAtom.id,
+                  title: backendAtom.title,
+                  content: backendAtom.content?.substring(0, 50)
                 });
                 
                 // 🔄 Convert backend format to internal format first
@@ -121,29 +119,20 @@ export default function HomeScreen() {
               setTodaysReviewAtoms(uiAtoms);
               console.log(`✅ Loaded ${uiAtoms.length} due atoms from backend`);
             } else {
-              console.error('❌ Failed to fetch reviews:', response.Message);
-              setReviewError(response.Message || 'Failed to load reviews');
-              // Use mock data as fallback during development
-              console.log('🔄 Using mock data as fallback');
-              setTodaysReviewAtoms(getMockAtoms());
+              console.error('❌ Failed to fetch reviews:', response.message);
+              setReviewError(response.message || 'Failed to load reviews');
             }
           } else {
             console.error('❌ No user ID found in token');
             setReviewError('User ID not found');
-            // Use mock data as fallback
-            setTodaysReviewAtoms(getMockAtoms());
           }
         } else {
           console.error('❌ Failed to decode token');
           setReviewError('Invalid authentication');
-          // Use mock data as fallback
-          setTodaysReviewAtoms(getMockAtoms());
         }
       } catch (error) {
         console.error('❌ Error fetching review data:', error);
         setReviewError('Network error occurred');
-        // Use mock data as fallback during development
-        setTodaysReviewAtoms(getMockAtoms());
       } finally {
         setIsLoadingReviews(false);
       }
@@ -152,50 +141,6 @@ export default function HomeScreen() {
     fetchData();
   }, [getToken]);
 
-  // Mock data function for development/fallback
-  const getMockAtoms = (): UIReviewAtom[] => {
-    const mockData = [
-      { 
-        id: `mock-atom-001-${Date.now()}`, 
-        title: "Photosynthesis Process",
-        content: "Photosynthesis is the process by which plants convert light into chemical energy",
-        difficulty: 3,
-        lastReview: "2 days ago",
-        masteryLevel: 75,
-        category: "Biology",
-        tags: ['biology', 'plants', 'photosynthesis'],
-        reviewCount: 8,
-        nextReview: "Today"
-      },
-      { 
-        id: `mock-atom-002-${Date.now() + 1}`, 
-        title: "Economic Inflation",
-        content: "Inflation is a state of continuous increase in the general price level of the economy",
-        difficulty: 4,
-        lastReview: "1 day ago", 
-        masteryLevel: 62,
-        category: "Economics",
-        tags: ['economics', 'inflation', 'finance'],
-        reviewCount: 5,
-        nextReview: "Today"
-      },
-      { 
-        id: `mock-atom-003-${Date.now() + 2}`, 
-        title: "React Native Architecture",
-        content: "React Native uses a bridge to communicate between JavaScript and native code",
-        difficulty: 5,
-        lastReview: "3 days ago",
-        masteryLevel: 45,
-        category: "Technology",
-        tags: ['react-native', 'mobile', 'javascript'],
-        reviewCount: 12,
-        nextReview: "Overdue"
-      },
-    ];
-    
-    console.log('🧪 Mock atoms generated:', mockData.map(atom => ({ id: atom.id, title: atom.title })));
-    return mockData;
-  };
 
   // Get tag colors using the review service
   const getTagColor = (tag: string) => {
@@ -336,14 +281,14 @@ export default function HomeScreen() {
                         const userId = decoded?.sub || decoded?.userId || decoded?.id;
                         if (userId) {
                           const response = await reviewService.getDueReviews(userId, 15);
-                          if (response.Success && response.Data) {
-                            const uiAtoms = response.Data.DueAtoms.map(backendAtom => {
+                          if (response.success && response.data) {
+                            const uiAtoms = response.data.dueAtoms.map(backendAtom => {
                               const reviewAtom = reviewService.convertBackendAtom(backendAtom);
                               return reviewService.convertToUIAtom(reviewAtom);
                             });
                             setTodaysReviewAtoms(uiAtoms);
                           } else {
-                            setReviewError(response.Message || 'Failed to load reviews');
+                            setReviewError(response.message || 'Failed to load reviews');
                           }
                         }
                       }

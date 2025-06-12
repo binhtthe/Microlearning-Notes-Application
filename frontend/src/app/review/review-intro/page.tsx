@@ -29,7 +29,7 @@ export default function ReviewIntroPage() {
       try {
         const userId = getCurrentUserId()
         const metadata = await reviewService.getDueReviewsWithMetadata(userId)
-        setAtomsCount(metadata?.TotalCount || 0)
+        setAtomsCount(metadata?.totalCount || 0)
       } catch (error) {
         console.error('Error fetching atoms count:', error)
       }

@@ -7,40 +7,97 @@
 
 import { api } from './client';
 
-// Type definitions for Notes
+// Type definitions for Notes (matching backend structure)
 export interface Note {
-  id: string;
+  noteId: string;
   title: string;
   content: string;
+  format: string;
   tags: string[];
   createdAt: string;
   updatedAt: string;
+  isArchived: boolean;
+  sourceType?: string;
+  sourceUrl?: string;
+  qualityScore: number;
+  knowledgeDensity: number;
+  wordCount: number;
+  atomCount: number;
+}
+
+export interface NoteListResponse {
+  notes: Note[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message: string;
+}
+
+export interface Atom {
+  atomId: string;
+  noteId: string;
+  userId: string;
+  title: string;
+  content: string;
+  atomType: string;
+  levelContent: {
+    level1: string;
+    level2: string;
+    level3: string;
+  };
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  isArchived: boolean;
+  masteryStatus: string;
+  levelStatus: string;
+  connections: string[];
+  importanceScore: number;
+  difficultyLevel: number;
 }
 
 export interface CreateNoteRequest {
   title: string;
   content: string;
+  format?: string;
   tags?: string[];
+  sourceType?: string;
+  sourceUrl?: string;
 }
 
 export interface UpdateNoteRequest {
+  noteId: string;
   title?: string;
   content?: string;
+  format?: string;
   tags?: string[];
 }
 
 // Notes API endpoints
 const NOTES_ENDPOINT = '/notes';
+const ATOMS_ENDPOINT = '/atoms';
 
 /**
  * Notes API Service with methods for CRUD operations
  */
 export const notesService = {
   /**
-   * Get all notes for the current user
+   * Get all notes for the current user with pagination
    */
-  getAllNotes: async () => {
-    const response = await api.get<Note[]>(NOTES_ENDPOINT);
+  getAllNotes: async (page: number = 1, pageSize: number = 20, includeArchived: boolean = false) => {
+    const queryParams = new URLSearchParams({
+      page: page.toString(),
+      pageSize: pageSize.toString(),
+      includeArchived: includeArchived.toString()
+    });
+    
+    const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}?${queryParams}`);
     return response;
   },
 
@@ -48,7 +105,15 @@ export const notesService = {
    * Get a specific note by ID
    */
   getNoteById: async (noteId: string) => {
-    const response = await api.get<Note>(`${NOTES_ENDPOINT}/${noteId}`);
+    const response = await api.get<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteId}`);
+    return response;
+  },
+
+  /**
+   * Get atoms for a specific note
+   */
+  getAtomsByNoteId: async (noteId: string) => {
+    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}/note/${noteId}`);
     return response;
   },
 
@@ -56,15 +121,15 @@ export const notesService = {
    * Create a new note
    */
   createNote: async (noteData: CreateNoteRequest) => {
-    const response = await api.post<Note>(NOTES_ENDPOINT, noteData);
+    const response = await api.post<ApiResponse<Note>>(NOTES_ENDPOINT, noteData);
     return response;
   },
 
   /**
    * Update an existing note
    */
-  updateNote: async (noteId: string, noteData: UpdateNoteRequest) => {
-    const response = await api.put<Note>(`${NOTES_ENDPOINT}/${noteId}`, noteData);
+  updateNote: async (noteData: UpdateNoteRequest) => {
+    const response = await api.put<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteData.noteId}`, noteData);
     return response;
   },
 
@@ -72,15 +137,37 @@ export const notesService = {
    * Delete a note
    */
   deleteNote: async (noteId: string) => {
-    const response = await api.delete<void>(`${NOTES_ENDPOINT}/${noteId}`);
+    const response = await api.delete<ApiResponse<void>>(`${NOTES_ENDPOINT}/${noteId}`);
+    return response;
+  },
+
+  /**
+   * Archive/Unarchive a note
+   */
+  archiveNote: async (noteId: string, archive: boolean = true) => {
+    const response = await api.post<ApiResponse<void>>(`${NOTES_ENDPOINT}/${noteId}/${archive ? 'archive' : 'restore'}`, {});
     return response;
   },
 
   /**
    * Search notes by query
    */
-  searchNotes: async (query: string) => {
-    const response = await api.get<Note[]>(`${NOTES_ENDPOINT}/search?q=${encodeURIComponent(query)}`);
+  searchNotes: async (query: string, page: number = 1, pageSize: number = 20) => {
+    const queryParams = new URLSearchParams({
+      q: query,
+      page: page.toString(),
+      pageSize: pageSize.toString()
+    });
+    
+    const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}/search?${queryParams}`);
+    return response;
+  },
+
+  /**
+   * Get all tags for the current user
+   */
+  getAllTags: async () => {
+    const response = await api.get<ApiResponse<string[]>>(`${NOTES_ENDPOINT}/tags`);
     return response;
   },
 };

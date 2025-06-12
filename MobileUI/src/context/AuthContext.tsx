@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import { authService } from '../api/authService';
 
 // Define user data structure to match backend
 interface UserData {
@@ -102,14 +103,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Remove token and clear authenticated state
   const logout = async () => {
     try {
+      console.log('🚪 Starting logout process...');
+      
+      // Try to call backend logout endpoint to invalidate refresh token
+      try {
+        const logoutResponse = await authService.logout();
+        console.log('✅ Backend logout successful:', logoutResponse);
+      } catch (backendError) {
+        // Log error but don't prevent logout - we still want to clear local storage
+        console.warn('⚠️ Backend logout failed, continuing with local logout:', backendError);
+      }
+      
+      // Clear local storage regardless of backend response
       await SecureStore.deleteItemAsync(TOKEN_KEY);
       await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
       await SecureStore.deleteItemAsync(USER_DATA_KEY);
+      
+      // Update state
+      setIsAuthenticated(false);
+      setUser(null);
+      
+      console.log('✅ Local logout completed');
+      
+      // Navigate to login screen
+      router.replace('/auth/login');
+    } catch (error) {
+      console.error('❌ Error during logout:', error);
+      
+      // Even if there's an error, try to clear state and redirect for security
       setIsAuthenticated(false);
       setUser(null);
       router.replace('/auth/login');
-    } catch (error) {
-      console.error('Error removing auth token:', error);
       throw error;
     }
   };

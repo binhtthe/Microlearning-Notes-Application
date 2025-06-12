@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { Clock, Play, ChevronRight, X, BookOpen, Target, BarChart3, ChevronLeft } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 
 import Sidebar from '@/components/Sidebar'
 import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/services/reviewService'
@@ -48,21 +49,21 @@ export default function ReviewPage() {
   const [startingSession, setStartingSession] = useState(false)
 
   const atomsPerPage = 4
-  const totalAtoms = reviewMetadata?.TotalCount || reviewAtoms.length
+  const totalAtoms = reviewMetadata?.totalCount || reviewAtoms.length
   const learnedToday = Math.max(0, totalAtoms - reviewAtoms.length) // Atoms completed today
 
   // Function to convert ReviewAtom to Atom interface
   const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): Atom => {
-    const masteryLevel = Math.round((reviewAtom.EaseFactor || 2.5) * 20); // Convert ease factor to percentage
-    const difficulty = Math.round((reviewAtom.DifficultyScore || 0.5) * 5); // Convert to 1-5 scale
+    const masteryLevel = Math.round((reviewAtom.easeFactor || 2.5) * 20); // Convert ease factor to percentage
+    const difficulty = Math.round((reviewAtom.difficultyScore || 0.5) * 5); // Convert to 1-5 scale
 
-    const content = reviewAtom.Content || 'No content available';
+    const content = reviewAtom.content || 'No content available';
 
-    // Use Title field if available, otherwise extract from content
+    // Use title field if available, otherwise extract from content
     const getTitle = (): string => {
-      if (reviewAtom.Title && reviewAtom.Title.trim()) {
-        console.log('🔍 Using provided title:', reviewAtom.Title.trim());
-        return reviewAtom.Title.trim();
+      if (reviewAtom.title && reviewAtom.title.trim()) {
+        console.log('🔍 Using provided title:', reviewAtom.title.trim());
+        return reviewAtom.title.trim();
       }
 
       // Fallback: Extract title from content with improved logic
@@ -112,26 +113,26 @@ export default function ReviewPage() {
     };
 
     return {
-      id: reviewAtom.AtomId || `atom-${index + 1}`,
+      id: reviewAtom.atomId || `atom-${index + 1}`,
       title: getTitle(),
       content: content,
       preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
-      source: `Note ${reviewAtom.NoteId || 'Unknown'}`,
+      source: `Note ${reviewAtom.noteId || 'Unknown'}`,
       difficulty,
-      lastReview: reviewAtom.LastReviewDate ? formatRelativeTime(reviewAtom.LastReviewDate) : 'Never',
+      lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
       masteryLevel,
-      category: reviewAtom.Type || 'General',
-      reviewCount: reviewAtom.ReviewCount || 0,
-      nextReview: reviewAtom.NextReviewDate ? (isOverdue(reviewAtom.NextReviewDate) ? 'Overdue' : 'Today') : 'Today',
+      category: reviewAtom.type || 'General',
+      reviewCount: reviewAtom.reviewCount || 0,
+      nextReview: reviewAtom.nextReviewDate ? (isOverdue(reviewAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Today',
       details: {
         fullContent: content,
         examples: [], // We don't have examples in ReviewAtom, so empty array
         relatedNote: {
-          title: `Note ${reviewAtom.NoteId || 'Unknown'}`,
-          createdAt: reviewAtom.CreatedAt ? new Date(reviewAtom.CreatedAt).toLocaleDateString() : 'Unknown',
-          id: reviewAtom.NoteId || `note-${index + 100}`
+          title: `Note ${reviewAtom.noteId || 'Unknown'}`,
+          createdAt: reviewAtom.createdAt ? new Date(reviewAtom.createdAt).toLocaleDateString() : 'Unknown',
+          id: reviewAtom.noteId || `note-${index + 100}`
         },
-        tags: reviewAtom.Tags || [],
+        tags: reviewAtom.tags || [],
         studyHistory: [], // We don't have study history in ReviewAtom, so empty array
         estimatedStudyTime: '5 min' // Default estimate
       }
@@ -155,53 +156,93 @@ export default function ReviewPage() {
   useEffect(() => {
     const fetchReviewAtoms = async () => {
       try {
+        console.log('🚀 Starting to fetch review atoms...');
         setLoading(true);
         setError(null);
 
-        const userId = getCurrentUserId();
-        console.log('Fetching review atoms for user:', userId);
+        let userId: string;
+        try {
+          userId = getCurrentUserId();
+          console.log('✅ Successfully got user ID for review atoms:', userId);
+        } catch (authError) {
+          console.warn('❌ Authentication required:', authError);
+          setError('Please log in to view your review atoms');
+          setReviewAtoms([]);
+          setLoading(false);
+          return;
+        }
+
+        console.log('📡 Calling reviewService.getDueReviewsWithMetadata...');
 
         // Get both the atoms and metadata
         const metadata = await reviewService.getDueReviewsWithMetadata(userId);
 
+        console.log('📦 Received metadata from service:', metadata);
+
         if (metadata) {
+          console.log('✅ Metadata received successfully');
           setReviewMetadata(metadata);
 
           // Debug timezone information
-          console.log('🕐 Server Time (UTC):', metadata.ServerTimeUtc);
-          console.log('🌍 User Timezone:', metadata.UserTimezone);
-          if (metadata.DueAtoms.length > 0) {
-            debugTimezone(metadata.DueAtoms[0].NextReviewDate || '');
-          }
+          console.log('🕐 Server Time (UTC):', metadata.serverTimeUtc);
+          console.log('🌍 User Timezone:', metadata.userTimezone);
+          console.log('📊 Total Count:', metadata.totalCount);
+          console.log('📊 Due Atoms Count:', metadata.dueAtoms?.length || 0);
+          console.log('📊 Estimated Time:', metadata.estimatedReviewTimeMinutes);
 
-          // Debug: Check if Title field is present in the API response
-          if (metadata.DueAtoms.length > 0) {
-            console.log('🔍 Sample ReviewAtom from API:', metadata.DueAtoms[0]);
-            console.log('🔍 Title field present:', !!metadata.DueAtoms[0].Title);
-            console.log('🔍 Title value:', metadata.DueAtoms[0].Title);
-            console.log('🔍 Content preview:', metadata.DueAtoms[0].Content?.substring(0, 100));
-          }
+          if (metadata.dueAtoms && metadata.dueAtoms.length > 0) {
+            debugTimezone(metadata.dueAtoms[0].nextReviewDate || '');
 
-          // Convert ReviewAtom[] to Atom[]
-          const convertedAtoms = metadata.DueAtoms.map(convertReviewAtomToAtom);
-          setReviewAtoms(convertedAtoms);
+            // Debug: Check if title field is present in the API response
+            console.log('🔍 Sample ReviewAtom from API:', metadata.dueAtoms[0]);
+            console.log('🔍 title field present:', !!metadata.dueAtoms[0].title);
+            console.log('🔍 title value:', metadata.dueAtoms[0].title);
+            console.log('🔍 content preview:', metadata.dueAtoms[0].content?.substring(0, 100));
 
-          console.log('Successfully loaded review atoms:', convertedAtoms.length);
-          if (convertedAtoms.length > 0) {
-            console.log('🔍 Sample converted atom title:', convertedAtoms[0]?.title);
-            console.log('🔍 Sample converted atom content preview:', convertedAtoms[0]?.content?.substring(0, 100));
+            // Convert ReviewAtom[] to Atom[]
+            console.log('🔄 Converting ReviewAtoms to UI Atoms...');
+            const convertedAtoms = metadata.dueAtoms.map(convertReviewAtomToAtom);
+            setReviewAtoms(convertedAtoms);
+
+            console.log('✅ Successfully loaded review atoms:', convertedAtoms.length);
+            if (convertedAtoms.length > 0) {
+              console.log('🔍 Sample converted atom title:', convertedAtoms[0]?.title);
+              console.log('🔍 Sample converted atom content preview:', convertedAtoms[0]?.content?.substring(0, 100));
+            }
+          } else {
+            console.log('📭 No due atoms found in metadata');
+            setReviewAtoms([]);
           }
         } else {
           // No data available from API
-          console.warn('No review atoms data received from API');
+          console.warn('❌ No review atoms data received from API');
           setReviewAtoms([]);
+          setError('No review data available. This could be due to authentication issues or no atoms being due for review.');
         }
       } catch (err) {
-        console.error('Error fetching review atoms:', err);
-        setError('Failed to load review atoms. Please try again.');
+        console.error('❌ Error fetching review atoms:', err);
+
+        // Log detailed error information
+        if (err instanceof Error) {
+          console.error('❌ Error name:', err.name);
+          console.error('❌ Error message:', err.message);
+          console.error('❌ Error stack:', err.stack);
+        }
+
+        // Check if it's an authentication error
+        const token = localStorage.getItem('token');
+        if (!token) {
+          console.error('❌ No authentication token found');
+          setError('Please log in to view your review atoms');
+        } else {
+          console.error('❌ Authentication token exists but request failed');
+          console.log('🔍 Token preview:', token.substring(0, 50) + '...');
+          setError('Failed to load review atoms. Please try again.');
+        }
         setReviewAtoms([]);
       } finally {
         setLoading(false);
+        console.log('🏁 Finished fetching review atoms');
       }
     };
 
@@ -310,7 +351,7 @@ export default function ReviewPage() {
                   <div>
                     <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today&apos;s Learning</h1>
                     <p className="text-sm text-[var(--foreground-secondary)]">
-                      {totalAtoms - learnedToday} atoms remaining • {reviewMetadata?.EstimatedReviewTimeMinutes || reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)} min total
+                      {totalAtoms - learnedToday} atoms remaining • {reviewMetadata?.estimatedReviewTimeMinutes || reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)} min total
                     </p>
                   </div>
                 </div>
@@ -372,12 +413,22 @@ export default function ReviewPage() {
                     </div>
                     <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Failed to Load Review Atoms</h3>
                     <p className="text-[var(--foreground-secondary)] mb-4">{error}</p>
-                    <button
-                      onClick={() => window.location.reload()}
-                      className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors"
-                    >
-                      Try Again
-                    </button>
+                    <div className="flex items-center justify-center space-x-3">
+                      {error.includes('log in') ? (
+                        <Link href="/login">
+                          <button className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors">
+                            Go to Login
+                          </button>
+                        </Link>
+                      ) : (
+                        <button
+                          onClick={() => window.location.reload()}
+                          className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors"
+                        >
+                          Try Again
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
