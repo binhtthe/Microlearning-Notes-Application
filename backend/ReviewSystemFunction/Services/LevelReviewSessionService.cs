@@ -390,8 +390,63 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         string sessionId,
         ILambdaContext context)
     {
-        // Implementation for ending session
-        throw new NotImplementedException("EndLevelReviewSessionAsync will be implemented in next iteration");
+        context.Logger.LogInformation($"Ending level review session: {sessionId}");
+
+        try
+        {
+            // Get the session from DynamoDB
+            var session = await GetLevelReviewSessionByIdAsync(sessionId, context);
+
+            if (session == null)
+            {
+                throw new KeyNotFoundException($"Level review session {sessionId} not found");
+            }
+
+            // Update session status to completed
+            var updateExpression = "SET #status = :status, EndTime = :endTime, UpdatedAt = :updatedAt";
+            var expressionAttributeNames = new Dictionary<string, string>
+            {
+                ["#status"] = "Status"
+            };
+            var expressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":status"] = new AttributeValue { S = "completed" },
+                [":endTime"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() },
+                [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+            };
+
+            var updateRequest = new UpdateItemRequest
+            {
+                TableName = _reviewSessionsTableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["SessionId"] = new AttributeValue { S = sessionId }
+                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeNames = expressionAttributeNames,
+                ExpressionAttributeValues = expressionAttributeValues
+            };
+
+            await _dynamoDbClient.UpdateItemAsync(updateRequest);
+
+            context.Logger.LogInformation($"Successfully ended level review session: {sessionId}");
+
+            // Return session summary
+            return new EndReviewSessionResponse
+            {
+                SessionId = sessionId,
+                Status = "completed",
+                EndTime = DateTime.UtcNow,
+                TotalAtoms = session.TotalAtoms,
+                CompletedAtoms = session.CompletedAtoms,
+                SessionSummary = $"Session completed: {session.CompletedAtoms}/{session.TotalAtoms} atoms reviewed"
+            };
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError($"Error ending level review session {sessionId}: {ex.Message}");
+            throw;
+        }
     }
 
     public async Task<GetSessionResponse> GetLevelReviewSessionAsync(
