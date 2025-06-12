@@ -285,7 +285,7 @@ export default function ProfileScreen() {
       {/* Stats Card */}
       <ThemedView style={styles.statsCard}>
         <View style={styles.statsHeader}>
-          <ThemedText type="subtitle">Your Status</ThemedText>
+          <ThemedText type="subtitle">Your Statistics</ThemedText>
           <TouchableOpacity 
             style={styles.viewStatsButton}
             onPress={() => setShowDetailedStats(!showDetailedStats)}

@@ -79,6 +79,15 @@ export interface UpdateNoteRequest {
   tags?: string[];
 }
 
+export interface UserLearningStatistics {
+  totalNotes: number;
+  archivedNotes: number;
+  totalWords: number;
+  totalAtoms: number;
+  averageQualityScore: number;
+  topTags: string[];
+}
+
 // Notes API endpoints
 const NOTES_ENDPOINT = '/notes';
 const ATOMS_ENDPOINT = '/atoms';
@@ -168,6 +177,22 @@ export const notesService = {
    */
   getAllTags: async () => {
     const response = await api.get<ApiResponse<string[]>>(`${NOTES_ENDPOINT}/tags`);
+    return response;
+  },
+
+  /**
+   * Get learning statistics for the current user's notes and progress
+   */
+  getUserLearningStatistics: async () => {
+    const response = await api.get<ApiResponse<UserLearningStatistics>>(`${NOTES_ENDPOINT}/statistics`);
+    return response;
+  },
+
+  /**
+   * Get current user information (for debugging)
+   */
+  getCurrentUser: async () => {
+    const response = await api.get<ApiResponse<{userId: string, timestamp: string, headers: string[]}>>(`${NOTES_ENDPOINT}/current-user`);
     return response;
   },
 };

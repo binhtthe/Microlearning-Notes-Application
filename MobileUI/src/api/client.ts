@@ -62,6 +62,13 @@ export async function apiRequest<T>(
   };
 
   try {
+    console.log('🌐 Making API request:', {
+      method: options.method,
+      url: url,
+      hasBody: !!options.body,
+      headers: Object.keys(headers)
+    });
+
     // Create AbortController for timeout handling
     const controller = new AbortController();
     const timeoutId = setTimeout(
@@ -74,30 +81,51 @@ export async function apiRequest<T>(
     // Make the request
     const response = await fetch(url, config);
     
+    console.log('📡 API response received:', {
+      status: response.status,
+      statusText: response.statusText,
+      ok: response.ok,
+      headers: Object.fromEntries(response.headers.entries())
+    });
+    
     // Clear timeout
     clearTimeout(timeoutId);
     
     // Parse response
     let data = null;
+    const responseText = await response.text();
+    console.log('📄 Raw response text:', responseText.substring(0, 500) + (responseText.length > 500 ? '...' : ''));
+    
     try {
-      data = await response.json();
+      data = responseText ? JSON.parse(responseText) : null;
+      console.log('✅ Parsed JSON data:', data ? Object.keys(data) : 'null');
     } catch (e) {
-      // Response is not JSON or is empty
+      console.error('❌ Failed to parse JSON:', e);
+      console.log('Raw response was:', responseText);
     }
     
     // Check for authentication errors
     if (isAuthError(response.status)) {
-      // You could trigger a logout or token refresh here
-      console.warn('Authentication error detected');
+      console.warn('🔒 Authentication error detected');
     }
     
     // Return formatted response
-    return {
+    const result = {
       data: response.ok ? data : null,
-      error: response.ok ? null : new Error(data?.message || 'API request failed'),
+      error: response.ok ? null : new Error(data?.message || `API request failed with status ${response.status}`),
       status: response.status,
     };
+    
+    console.log('🔄 Final API result:', {
+      hasData: !!result.data,
+      hasError: !!result.error,
+      status: result.status,
+      errorMessage: result.error?.message
+    });
+    
+    return result;
   } catch (error) {
+    console.error('💥 Network/fetch error:', error);
     // Handle network errors or timeouts
     return {
       data: null,

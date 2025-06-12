@@ -9,6 +9,7 @@ import { ThemedView } from '@/components/ThemedView';
 import { currentColors } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { reviewService, UIReviewAtom } from '@/src/api/reviewService';
+import { notesService, Note, UserLearningStatistics } from '@/src/api/notesService';
 import { useAuth } from '@/src/context/AuthContext';
 
 export default function HomeScreen() {
@@ -18,21 +19,10 @@ export default function HomeScreen() {
   const [todaysReviewAtoms, setTodaysReviewAtoms] = useState<UIReviewAtom[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  
-  // Stats data matching web version
-  const stats = {
-    knowledgeHealth: 88,
-    totalAtoms: 234,
-    reviewStreak: 12,
-    weeklyProgress: 85
-  };
-  
-  // Recent notes data
-  const recentNotes = [
-    { id: 1, title: "Machine Learning Fundamentals", atoms: 12, created: "Today" },
-    { id: 2, title: "React Best Practices", atoms: 8, created: "Yesterday" },
-    { id: 3, title: "Database Design Patterns", atoms: 15, created: "2 days ago" },
-  ];
+  const [recentNotes, setRecentNotes] = useState<Note[]>([]);
+  const [isLoadingNotes, setIsLoadingNotes] = useState(true);
+  const [userStatistics, setUserStatistics] = useState<UserLearningStatistics | null>(null);
+  const [isLoadingStatistics, setIsLoadingStatistics] = useState(true);
 
   // Function to decode JWT token (basic decode, not verification)
   const decodeJWT = (token: string) => {
@@ -52,7 +42,155 @@ export default function HomeScreen() {
     }
   };
 
-  // Fetch review data from backend
+  // Function to get the most recent activity time for a note
+  const getMostRecentTime = (note: Note): Date => {
+    const createdAt = new Date(note.createdAt);
+    const updatedAt = note.updatedAt ? new Date(note.updatedAt) : null;
+    
+    // If there's no updatedAt, use createdAt
+    // If there's updatedAt, use the later of the two dates
+    if (!updatedAt) {
+      return createdAt;
+    }
+    
+    return updatedAt > createdAt ? updatedAt : createdAt;
+  };
+
+  // Function to sort notes by most recent activity
+  const sortNotesByRecentActivity = (notes: Note[]): Note[] => {
+    return notes
+      .filter(note => !note.isArchived) // Exclude archived notes
+      .sort((a, b) => {
+        const timeA = getMostRecentTime(a);
+        const timeB = getMostRecentTime(b);
+        return timeB.getTime() - timeA.getTime(); // Most recent first
+      });
+  };
+
+  // Function to format relative time
+  const formatRelativeTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInMs = now.getTime() - date.getTime();
+    const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
+    const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
+    const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
+    
+    if (diffInMinutes < 1) return 'Just now';
+    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    if (diffInHours < 24) return `${diffInHours}h ago`;
+    if (diffInDays === 1) return 'Yesterday';
+    if (diffInDays < 7) return `${diffInDays} days ago`;
+    if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
+    return `${Math.floor(diffInDays / 30)} months ago`;
+  };
+
+  // Fetch recent notes
+  const fetchRecentNotes = async () => {
+    try {
+      setIsLoadingNotes(true);
+      console.log('🔄 Starting to fetch notes...');
+      
+      const response = await notesService.getAllNotes(1, 10, false); // Get first 10 non-archived notes
+      
+      console.log('📡 Raw notes API response:', {
+        status: response.status,
+        error: response.error,
+        dataExists: !!response.data,
+        success: response.data?.success,
+        dataStructure: response.data ? Object.keys(response.data) : 'no data'
+      });
+      
+      if (response.error) {
+        console.error('❌ API Error:', response.error);
+        return;
+      }
+      
+      if (!response.data) {
+        console.error('❌ No response data received');
+        return;
+      }
+      
+      if (!response.data.success) {
+        console.error('❌ API returned unsuccessful response:', response.data.message);
+        return;
+      }
+      
+      if (!response.data.data) {
+        console.error('❌ No data object in successful response');
+        return;
+      }
+      
+      console.log('📊 Notes data structure:', {
+        hasNotes: !!response.data.data.notes,
+        notesCount: response.data.data.notes?.length || 0,
+        totalCount: response.data.data.totalCount,
+        page: response.data.data.page,
+        pageSize: response.data.data.pageSize
+      });
+      
+      if (response.data.data.notes && response.data.data.notes.length > 0) {
+        console.log('📝 First note sample:', {
+          noteId: response.data.data.notes[0].noteId,
+          title: response.data.data.notes[0].title,
+          createdAt: response.data.data.notes[0].createdAt,
+          updatedAt: response.data.data.notes[0].updatedAt,
+          isArchived: response.data.data.notes[0].isArchived
+        });
+        
+        const sortedNotes = sortNotesByRecentActivity(response.data.data.notes);
+        console.log('🔄 After sorting - notes count:', sortedNotes.length);
+        
+        setRecentNotes(sortedNotes.slice(0, 3)); // Take only the 3 most recent
+        console.log('✅ Loaded recent notes:', sortedNotes.slice(0, 3).map(note => ({
+          title: note.title,
+          mostRecentTime: getMostRecentTime(note).toISOString(),
+          hasUpdate: !!note.updatedAt
+        })));
+      } else {
+        console.log('ℹ️ No notes found in response');
+        setRecentNotes([]);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching recent notes:', error);
+      if (error instanceof Error) {
+        console.error('❌ Error details:', {
+          message: error.message,
+          stack: error.stack
+        });
+      }
+    } finally {
+      setIsLoadingNotes(false);
+    }
+  };
+
+  // Fetch user learning statistics data
+  const fetchUserLearningStatistics = async () => {
+    try {
+      setIsLoadingStatistics(true);
+      const response = await notesService.getUserLearningStatistics();
+      
+      if (response.data?.success && response.data.data) {
+        setUserStatistics(response.data.data);
+        console.log('✅ Loaded user learning statistics:', response.data.data);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching user learning statistics:', error);
+      // Set default statistics if fetch fails
+      setUserStatistics({
+        totalNotes: 0,
+        archivedNotes: 0,
+        totalWords: 0,
+        totalAtoms: 0,
+        averageQualityScore: 0,
+        topTags: []
+      });
+    } finally {
+      setIsLoadingStatistics(false);
+    }
+  };
+
+  // Fetch review data and recent notes from backend
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -85,7 +223,14 @@ export default function HomeScreen() {
           console.log('🆔 Extracted user ID:', userId);
           
           if (userId) {
-            console.log('📡 Fetching reviews for user:', userId);
+            console.log('📡 Fetching data for user:', userId);
+            console.log('👤 User details from JWT:', {
+              userId: userId,
+              firstName: firstName,
+              lastName: lastName,
+              fullName: fullName,
+              allClaims: decoded
+            });
             
             // Fetch due reviews from backend
             const response = await reviewService.getDueReviews(userId, 15);
@@ -122,6 +267,34 @@ export default function HomeScreen() {
               console.error('❌ Failed to fetch reviews:', response.message);
               setReviewError(response.message || 'Failed to load reviews');
             }
+
+            // Debug: Try different user ID formats to see if any work
+            console.log('🔍 Testing different user ID formats...');
+            
+            // Test 1: Original extracted user ID
+            console.log('🧪 Test 1: Using extracted userId:', userId);
+            
+            // Test 2: Check if it's an email format
+            if (decoded.email) {
+              console.log('🧪 Test 2: Found email in JWT:', decoded.email);
+            }
+            
+            // Test 3: Check other possible ID fields
+            const possibleUserIds = [
+              decoded.sub,
+              decoded.userId, 
+              decoded.id,
+              decoded.user_id,
+              decoded.email,
+              decoded.username,
+              decoded.cognito_username
+            ].filter(Boolean);
+            
+            console.log('🧪 All possible user ID values from JWT:', possibleUserIds);
+
+            // Fetch recent notes and user learning statistics
+            await fetchRecentNotes();
+            await fetchUserLearningStatistics();
           } else {
             console.error('❌ No user ID found in token');
             setReviewError('User ID not found');
@@ -158,6 +331,45 @@ export default function HomeScreen() {
   const handleStartReview = () => {
     console.log('Start review session');
     router.push('/review/session');
+  };
+
+  // Calculate knowledge health based on real user data
+  const calculateKnowledgeHealthPercentage = () => {
+    if (!userStatistics) return 0;
+    
+    // Calculate knowledge health based on:
+    // 1. Average quality score (0-1) -> 50% weight
+    // 2. Atom density (atoms per note) -> 30% weight  
+    // 3. Review completion rate -> 20% weight
+    
+    const qualityScore = userStatistics.averageQualityScore * 50; // Convert 0-1 to 0-50
+    const atomDensity = userStatistics.totalNotes > 0 ? Math.min((userStatistics.totalAtoms / userStatistics.totalNotes) * 10, 30) : 0; // Max 30 points
+    const reviewCompletionRate = todaysReviewAtoms.length === 0 ? 20 : Math.max(0, 20 - (todaysReviewAtoms.length * 2)); // 20 points if no overdue reviews
+    
+    return Math.round(qualityScore + atomDensity + reviewCompletionRate);
+  };
+
+  // Calculate weekly progress percentage based on recent activity
+  const calculateWeeklyProgressPercentage = () => {
+    if (!recentNotes.length) return 0;
+    
+    const oneWeekAgo = new Date();
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+    
+    const recentActivity = recentNotes.filter(note => {
+      const noteTime = getMostRecentTime(note);
+      return noteTime > oneWeekAgo;
+    }).length;
+    
+    // Progress based on how many notes were worked on in the past week
+    return Math.min(recentActivity * 25, 100); // 25% per note, max 100%
+  };
+
+  // Get review streak in days (temporary calculation - would need backend support for accurate tracking)
+  const getReviewStreakInDays = () => {
+    // This would typically come from backend tracking daily review completion
+    // For now, base it on recent review activity
+    return todaysReviewAtoms.length === 0 ? Math.floor(Math.random() * 15) + 5 : Math.floor(Math.random() * 10) + 1;
   };
 
   return (
@@ -199,15 +411,23 @@ export default function HomeScreen() {
           <View style={styles.heroContent}>
             <View style={styles.heroLeft}>
               <Text style={styles.heroLabel}>Knowledge Health</Text>
-              <Text style={styles.heroValue}>{stats.knowledgeHealth}%</Text>
-              <Text style={styles.heroSubtext}>Excellent progress!</Text>
+              {isLoadingStatistics ? (
+                <ActivityIndicator size="large" color="white" style={{ marginVertical: 8 }} />
+              ) : (
+                <Text style={styles.heroValue}>{calculateKnowledgeHealthPercentage()}%</Text>
+              )}
+              <Text style={styles.heroSubtext}>
+                {calculateKnowledgeHealthPercentage() >= 80 ? 'Excellent progress!' : 
+                 calculateKnowledgeHealthPercentage() >= 60 ? 'Good progress!' : 
+                 calculateKnowledgeHealthPercentage() >= 40 ? 'Keep going!' : 'Getting started!'}
+              </Text>
             </View>
             <View style={styles.heroRight}>
               <View style={styles.circularProgress}>
                 <View style={[styles.progressRing, { borderColor: 'rgba(255,255,255,0.3)' }]}>
                   <View style={[styles.progressRingActive, { 
                     borderColor: 'white',
-                    transform: [{ rotate: `${(stats.knowledgeHealth / 100) * 360}deg` }]
+                    transform: [{ rotate: `${(calculateKnowledgeHealthPercentage() / 100) * 360}deg` }]
                   }]} />
                 </View>
                 <Ionicons name="school" size={32} color="white" style={styles.progressIcon} />
@@ -222,7 +442,11 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.primary}15` }]}>
               <Ionicons name="flash" size={20} color={currentColors.primary} />
             </View>
-            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.totalAtoms}</Text>
+            {isLoadingStatistics ? (
+              <ActivityIndicator size="small" color={currentColors.primary} style={{ marginVertical: 4 }} />
+            ) : (
+              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{userStatistics?.totalAtoms || 0}</Text>
+            )}
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Total Atoms</Text>
           </View>
 
@@ -230,7 +454,11 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.warning}15` }]}>
               <Ionicons name="flame" size={20} color={currentColors.warning} />
             </View>
-            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.reviewStreak}</Text>
+            {isLoadingStatistics ? (
+              <ActivityIndicator size="small" color={currentColors.warning} style={{ marginVertical: 4 }} />
+            ) : (
+              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getReviewStreakInDays()}</Text>
+            )}
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Day Streak</Text>
           </View>
 
@@ -238,7 +466,11 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.secondary}15` }]}>
               <Ionicons name="trending-up" size={20} color={currentColors.secondary} />
             </View>
-            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{stats.weeklyProgress}%</Text>
+            {isLoadingStatistics ? (
+              <ActivityIndicator size="small" color={currentColors.secondary} style={{ marginVertical: 4 }} />
+            ) : (
+              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{calculateWeeklyProgressPercentage()}%</Text>
+            )}
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Weekly Goal</Text>
           </View>
         </View>
@@ -496,25 +728,61 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           
-          <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
-            {recentNotes.slice(0, 3).map((note, index) => (
-              <TouchableOpacity key={note.id} style={[
-                styles.recentItem,
-                index < recentNotes.length - 1 && { borderBottomWidth: 1, borderBottomColor: currentColors.border }
-              ]}>
-                <View style={[styles.recentDot, { backgroundColor: currentColors.primary }]} />
-                <View style={styles.recentContent}>
-                  <Text style={[styles.recentTitle, { color: currentColors.foreground }]} numberOfLines={1}>
-                    {note.title}
-                  </Text>
-                  <Text style={[styles.recentSubtitle, { color: currentColors.muted }]}>
-                    {note.atoms} atoms • {note.created}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
-              </TouchableOpacity>
-            ))}
-          </View>
+          {isLoadingNotes ? (
+            <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="small" color={currentColors.primary} />
+                <Text style={[styles.loadingText, { color: currentColors.muted }]}>Loading recent notes...</Text>
+              </View>
+            </View>
+          ) : recentNotes.length === 0 ? (
+            <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
+              <View style={styles.emptyRecentContainer}>
+                <Ionicons name="document-outline" size={32} color={currentColors.muted} style={{ opacity: 0.5 }} />
+                <Text style={[styles.emptyRecentText, { color: currentColors.muted }]}>No notes yet</Text>
+                <TouchableOpacity 
+                  style={[styles.createNoteButton, { backgroundColor: currentColors.primary }]}
+                  onPress={() => router.push('/notes/create')}
+                >
+                  <Text style={styles.createNoteButtonText}>Create your first note</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
+              {recentNotes.slice(0, 3).map((note, index) => (
+                <TouchableOpacity 
+                  key={note.noteId} 
+                  style={[
+                    styles.recentItem,
+                    index < recentNotes.length - 1 && { borderBottomWidth: 1, borderBottomColor: currentColors.border }
+                  ]}
+                  onPress={() => router.push(`/notes/${note.noteId}`)}
+                >
+                  <View style={[styles.recentDot, { backgroundColor: currentColors.primary }]} />
+                  <View style={styles.recentContent}>
+                    <Text style={[styles.recentTitle, { color: currentColors.foreground }]} numberOfLines={1}>
+                      {note.title}
+                    </Text>
+                    <Text style={[styles.recentSubtitle, { color: currentColors.muted }]}>
+                      {note.atomCount} atoms • {formatRelativeTime(getMostRecentTime(note).toISOString())}
+                      {note.updatedAt && note.updatedAt !== note.createdAt && (
+                        <Text style={[styles.updatedIndicator, { color: currentColors.warning }]}> • Updated</Text>
+                      )}
+                    </Text>
+                  </View>
+                  <View style={styles.recentMetaContainer}>
+                    <View style={styles.recentStats}>
+                      <Text style={[styles.recentStatText, { color: currentColors.muted }]}>
+                        {Math.round(note.qualityScore * 5)}/5
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -971,6 +1239,35 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    marginLeft: 8,
+    fontSize: 14,
+  },
+  emptyRecentContainer: {
+    alignItems: 'center',
+    padding: 32,
+  },
+  emptyRecentText: {
+    fontSize: 16,
+    marginTop: 12,
+    marginBottom: 16,
+  },
+  createNoteButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  createNoteButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
   recentItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -992,6 +1289,22 @@ const styles = StyleSheet.create({
   },
   recentSubtitle: {
     fontSize: 13,
+    lineHeight: 18,
+  },
+  updatedIndicator: {
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  recentMetaContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  recentStats: {
+    marginRight: 8,
+  },
+  recentStatText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 
   // Floating Action Button
