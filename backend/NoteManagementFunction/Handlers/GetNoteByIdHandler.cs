@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
 using Common.Responses;
+using Common.Helpers;
 using NoteManagementFunction.Services;
 
 namespace NoteManagementFunction.Handlers
@@ -25,8 +25,8 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Note ID is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Body = JsonHelper.Serialize(new { message = "Note ID is required" }),
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -37,30 +37,30 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Note not found" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Body = JsonHelper.Serialize(new { message = "Note not found" }),
+                    Headers = GetCorsHeaders()
                 };
             }
 
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<NoteResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<NoteResponse>
                 {
                     Success = true,
                     Data = note,
                     Message = "Note retrieved successfully"
                 }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
             };
         }
 
         private string ExtractNoteIdFromPath(string path)
         {
             // Extract noteId from path like "/notes/{noteId}"
-            var segments = path.Split('/');
+            var segments = path.Split('/', System.StringSplitOptions.RemoveEmptyEntries);
             var noteIndex = -1;
-            
+
             for (int i = 0; i < segments.Length; i++)
             {
                 if (segments[i] == "notes" && i + 1 < segments.Length)
@@ -71,6 +71,18 @@ namespace NoteManagementFunction.Handlers
             }
 
             return noteIndex >= 0 && noteIndex < segments.Length ? segments[noteIndex] : null;
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
+            };
         }
     }
 } 
