@@ -431,15 +431,36 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
             context.Logger.LogInformation($"Successfully ended level review session: {sessionId}");
 
+            // Calculate session duration
+            var startTime = DateTime.Parse(session.StartTime);
+            var sessionDurationMinutes = (int)(DateTime.UtcNow - startTime).TotalMinutes;
+
             // Return session summary
             return new EndReviewSessionResponse
             {
                 SessionId = sessionId,
-                Status = "completed",
-                EndTime = DateTime.UtcNow,
-                TotalAtoms = session.TotalAtoms,
-                CompletedAtoms = session.CompletedAtoms,
-                SessionSummary = $"Session completed: {session.CompletedAtoms}/{session.TotalAtoms} atoms reviewed"
+                CompletedAt = DateTime.UtcNow,
+                SessionDurationMinutes = sessionDurationMinutes,
+                SessionStatistics = new SessionStatistics
+                {
+                    TotalResponses = session.CompletedAtoms,
+                    AverageSuccessRating = 0.0, // Will be calculated from actual responses
+                    AverageResponseTimeMs = 0,
+                    ExcellentCount = 0,
+                    GoodCount = 0,
+                    FairCount = 0,
+                    NeedsReviewCount = 0,
+                    FastestResponseMs = 0,
+                    SlowestResponseMs = 0
+                },
+                PerformanceSummary = new PerformanceSummary
+                {
+                    OverallGrade = "Completed",
+                    StrengthAreas = new List<string> { "Session completion" },
+                    ImprovementAreas = new List<string>(),
+                    StudyRecommendations = new List<string> { "Continue with regular review sessions" }
+                },
+                NextReviewSuggestion = $"Session completed: {session.CompletedAtoms}/{session.TotalAtoms} atoms reviewed"
             };
         }
         catch (Exception ex)
