@@ -21,12 +21,30 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
+                Console.WriteLine($"Starting reindex for user: {userId}");
+
                 // Get all notes for the user
                 var notes = await _noteService.GetAllNotesAsync(userId);
+                Console.WriteLine($"Found {notes.Count} notes for user {userId}");
+
+                if (notes.Count == 0)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
+                        {
+                            Success = true,
+                            Message = $"No notes found for user {userId}"
+                        }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
 
                 // Index each note
                 foreach (var note in notes)
                 {
+                    Console.WriteLine($"Indexing note: {note.NoteId} - {note.Title}");
                     await _luceneSearchService.IndexNoteAsync(note);
                 }
 
@@ -36,13 +54,15 @@ namespace NoteManagementFunction.Handlers
                     Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = true,
-                        Message = $"Successfully reindexed {notes.Count} notes"
+                        Message = $"Successfully reindexed {notes.Count} notes for user {userId}"
                     }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"Error during reindex: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
