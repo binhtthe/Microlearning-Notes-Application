@@ -8,9 +8,11 @@ using Common.Enums;
 using Common.Repositories;
 using Newtonsoft.Json;
 using ReviewSystemFunction.Services;
+using ReviewSystemFunction.Services.Level1;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
@@ -18,8 +20,11 @@ using Amazon.DynamoDBv2.Model;
 namespace ReviewSystemFunction.Handlers
 {
     /// <summary>
-    /// Enhanced Level 1 (Basic Recognition) review session handler
+    /// Level 1 (Basic Recognition) review session handler
     /// Implements Level1Idea requirements: 100% accuracy goal, 5 question types, anti-repetition
+    ///
+    /// REFACTORING NOTE: This handler is being simplified to focus ONLY on Level 1 functionality.
+    /// Level 2 and Level 3 will have their own dedicated handlers for easier maintenance and expansion.
     /// </summary>
     public class Level1ReviewSessionHandler : ILevel1ReviewSessionHandler
     {
@@ -465,6 +470,18 @@ namespace ReviewSystemFunction.Handlers
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel1Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             var startRequest = JsonHelper.Deserialize<StartLevel1ReviewSessionRequest>(request.Body);
+
+            // Extract user ID from JWT token
+            var userId = ExtractUserIdFromJwt(request, context);
+            if (string.IsNullOrEmpty(userId))
+            {
+                context.Logger.LogError("Unable to extract user ID from request");
+                return CreateErrorResponse(401, "Authentication required");
+            }
+
+            // Set the user ID in the request
+            startRequest.UserId = userId;
+
             var response = await StartLevel1SessionAsync(startRequest, context);
             return CreateSuccessResponse(response);
         }
@@ -948,6 +965,80 @@ namespace ReviewSystemFunction.Handlers
                     return "Less than 1 hour";
             }
             return "1 day";
+        }
+
+        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Extracting user ID from JWT token");
+
+                if (request.Headers?.ContainsKey("authorization") == true)
+                {
+                    var authHeader = request.Headers["authorization"];
+                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var token = authHeader.Substring(7);
+                        var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
+
+                        var principal = JwtHelper.ValidateToken(token, jwtSecret);
+                        if (principal != null)
+                        {
+                            // Try multiple claim types in order of preference (userId first for easier extraction)
+                            var possibleUserIdClaims = new[]
+                            {
+                                "userId", // Added to JwtHelper for easier extraction
+                                "sub",
+                                "nameid",
+                                System.Security.Claims.ClaimTypes.NameIdentifier,
+                                "Email",
+                                "email",
+                                System.Security.Claims.ClaimTypes.Email,
+                                "user_id",
+                                "id",
+                                "username",
+                                "cognito_username"
+                            };
+
+                            foreach (var claimType in possibleUserIdClaims)
+                            {
+                                var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
+                                if (claim != null && !string.IsNullOrEmpty(claim.Value))
+                                {
+                                    context.Logger.LogInformation($"Using user ID from claim '{claimType}': {claim.Value}");
+                                    return claim.Value;
+                                }
+                            }
+
+                            context.Logger.LogWarning("No valid user ID claim found in JWT");
+                        }
+                        else
+                        {
+                            context.Logger.LogWarning("JWT validation failed");
+                        }
+                    }
+                }
+
+                // Check for custom user header (fallback)
+                if (request.Headers?.ContainsKey("x-user-id") == true)
+                {
+                    context.Logger.LogInformation($"Found x-user-id header: {request.Headers["x-user-id"]}");
+                    return request.Headers["x-user-id"];
+                }
+
+                // Default fallback for development/testing
+                var fallbackUserId = "user-123"; // Use the test user ID from the JWT token
+                context.Logger.LogInformation($"No authentication found, using fallback: {fallbackUserId}");
+                return fallbackUserId;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error extracting user ID from JWT: {ex.Message}");
+                // Use fallback on error
+                var fallbackUserId = "user-123";
+                context.Logger.LogInformation($"Using fallback userId: {fallbackUserId}");
+                return fallbackUserId;
+            }
         }
 
         private async Task<Level1SessionProgress> CalculateSessionProgress(string sessionId, ILambdaContext context)

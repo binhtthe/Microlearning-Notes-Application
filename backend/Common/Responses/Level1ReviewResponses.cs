@@ -195,6 +195,21 @@ namespace Common.Responses
     }
 
     /// <summary>
+    /// Response when getting Level 1 session status
+    /// </summary>
+    public class GetLevel1SessionResponse
+    {
+        public string SessionId { get; set; }
+        public string Status { get; set; }
+        public Level1SessionProgress Progress { get; set; }
+        public Level1SessionSettings Settings { get; set; }
+        public string CurrentAtomId { get; set; }
+        public int CurrentAtomIndex { get; set; }
+        public int TotalAtoms { get; set; }
+        public List<string> AtomsToReview { get; set; } = new List<string>();
+    }
+
+    /// <summary>
     /// Response when ending a Level 1 session
     /// </summary>
     public class EndLevel1SessionResponse

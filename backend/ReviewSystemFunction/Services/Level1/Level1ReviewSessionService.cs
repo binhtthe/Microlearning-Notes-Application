@@ -1,0 +1,466 @@
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Amazon.Lambda.Core;
+using Common.Helpers;
+using Common.Models;
+using Common.Requests;
+using Common.Responses;
+
+using ReviewSystemFunction.Services.Level1;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace ReviewSystemFunction.Services.Level1
+{
+    /// <summary>
+    /// Implementation of Level 1 (Basic Recognition) review session service
+    /// Focused only on Level 1 functionality for simplicity and performance
+    /// </summary>
+    public class Level1ReviewSessionService : ILevel1ReviewSessionService
+    {
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly ILevel1EvaluationService _level1EvaluationService;
+        private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
+        private readonly IReviewService _reviewService;
+        private readonly string _atomsTableName;
+        private readonly string _reviewSessionsTableName;
+        private readonly string _level1ResponsesTableName;
+
+        public Level1ReviewSessionService(
+            IAmazonDynamoDB dynamoDbClient,
+            ILevel1EvaluationService level1EvaluationService,
+            ILevel1QuestionGenerationService level1QuestionGenerationService,
+            IReviewService reviewService)
+        {
+            _dynamoDbClient = dynamoDbClient;
+            _level1EvaluationService = level1EvaluationService;
+            _level1QuestionGenerationService = level1QuestionGenerationService;
+            _reviewService = reviewService;
+            
+            _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
+        }
+
+        public async Task<StartLevel1ReviewSessionResponse> StartLevel1SessionAsync(
+            StartLevel1ReviewSessionRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Starting Level 1 session for user: {request.UserId}");
+
+            // Get atoms that need Level 1 review
+            var atomsForReview = await GetAtomsForLevel1ReviewAsync(request.UserId, request.MaxAtoms, context);
+            
+            if (!atomsForReview.Any())
+            {
+                context.Logger.LogInformation($"[Level1] No atoms found for Level 1 review");
+                return new StartLevel1ReviewSessionResponse
+                {
+                    SessionId = "",
+                    Message = "No atoms available for Level 1 review at this time.",
+                    TotalAtoms = 0
+                };
+            }
+
+            // Create session
+            var sessionId = Guid.NewGuid().ToString();
+            var session = new Level1ReviewSession
+            {
+                SessionId = sessionId,
+                UserId = request.UserId,
+                SessionType = "level1_review",
+                Status = "active",
+                CreatedAt = DateTime.UtcNow,
+                AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
+                TotalAtoms = atomsForReview.Length,
+                CurrentAtomIndex = 0,
+                CompletedAtoms = 0,
+                Settings = new Level1SessionSettings
+                {
+                    ShowHints = request.ShowHints,
+                    PreferredQuestionTypes = request.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = request.DisabledQuestionTypes ?? new List<string>(),
+                    MaxAttemptsPerAtom = 3,
+                    AutoProgressOnCorrect = true
+                }
+            };
+
+            // Save session to DynamoDB
+            await SaveLevel1SessionAsync(session, context);
+
+            // Generate first question if we have atoms
+            LevelQuestionData currentQuestion = null;
+            if (atomsForReview.Any())
+            {
+                var firstAtom = atomsForReview[0];
+                var preferences = new Level1QuestionPreferences
+                {
+                    PreferredQuestionTypes = request.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = request.DisabledQuestionTypes ?? new List<string>(),
+                    ShowHints = request.ShowHints,
+                    LastQuestionType = firstAtom.LastLevel1QuestionType
+                };
+
+                currentQuestion = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
+                    firstAtom.AtomId, firstAtom.Content, preferences, context);
+            }
+
+            context.Logger.LogInformation($"[Level1] Created Level 1 session {sessionId} with {atomsForReview.Length} atoms");
+
+            return new StartLevel1ReviewSessionResponse
+            {
+                SessionId = sessionId,
+                AtomsToReview = atomsForReview.Select(a => new AtomForLevelReview
+                {
+                    AtomId = a.AtomId,
+                    Title = a.Title,
+                    Content = a.Content,
+                    CurrentLevel = 1,
+                    Level1Status = ParseLevel1Status(a.Level1Status),
+                    Level2Status = Common.Enums.AtomLevelStatus.Locked,
+                    Level3Status = Common.Enums.AtomLevelStatus.Locked
+                }).ToList(),
+                TotalAtoms = atomsForReview.Length,
+                EstimatedTimeMinutes = atomsForReview.Length * 2, // 2 minutes per atom for Level 1
+                CurrentAtomId = atomsForReview.FirstOrDefault()?.AtomId,
+                CurrentQuestion = currentQuestion,
+                Message = $"Level 1 review session started with {atomsForReview.Length} atoms",
+                Progress = new Level1SessionProgress
+                {
+                    CurrentAtomIndex = 0,
+                    TotalAtoms = atomsForReview.Length,
+                    CompletedAtoms = 0,
+                    CorrectAnswers = 0,
+                    TotalAnswers = 0,
+                    Status = "in_progress"
+                },
+                Settings = session.Settings
+            };
+        }
+
+        public async Task<SubmitLevel1ResponseResponse> SubmitLevel1ResponseAsync(
+            string sessionId,
+            SubmitLevel1ResponseRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Submitting Level 1 response for session: {sessionId}");
+
+            // Get session
+            var session = await GetLevel1SessionAsync(sessionId, context);
+            if (session == null)
+            {
+                throw new ArgumentException($"Level 1 session not found: {sessionId}");
+            }
+
+            // Get current atom
+            var currentAtom = await GetAtomForLevel1ReviewAsync(request.AtomId, context);
+            if (currentAtom == null)
+            {
+                throw new ArgumentException($"Atom not found: {request.AtomId}");
+            }
+
+            // Generate question for evaluation (we need the correct answer)
+            var preferences = new Level1QuestionPreferences
+            {
+                ShowHints = session.Settings.ShowHints,
+                LastQuestionType = currentAtom.LastLevel1QuestionType
+            };
+
+            var question = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
+                currentAtom.AtomId, currentAtom.Content, preferences, context);
+
+            // Use the generated question data for evaluation
+
+            // Evaluate response
+            var evaluation = await _level1EvaluationService.EvaluateLevel1ResponseAsync(
+                question, request.UserAnswer, context);
+
+            // Update atom Level 1 status
+            var reviewResult = new Level1ReviewResult
+            {
+                IsCorrect = evaluation.IsCorrect,
+                Score = evaluation.Score,
+                Feedback = evaluation.Feedback,
+                NextAction = evaluation.NextAction,
+                NextReviewDate = CalculateNextReviewDate(evaluation.IsCorrect, currentAtom.Level1CorrectCount),
+                NewInterval = CalculateNewInterval(evaluation.IsCorrect, currentAtom.Level1CorrectCount)
+            };
+
+            await UpdateAtomLevel1StatusAsync(currentAtom.AtomId, reviewResult, context);
+
+            // Store response
+            await StoreLevel1ResponseAsync(sessionId, request, evaluation, context);
+
+            // Update session progress
+            await UpdateLevel1SessionProgressAsync(sessionId, evaluation.IsCorrect, context);
+
+            // Determine next action
+            var hasNextQuestion = session.CurrentAtomIndex < session.TotalAtoms - 1;
+            var nextAtomId = hasNextQuestion ?
+                session.AtomsToReview[session.CurrentAtomIndex + 1] : null;
+
+            context.Logger.LogInformation($"[Level1] Level 1 response processed. IsCorrect: {evaluation.IsCorrect}");
+
+            return new SubmitLevel1ResponseResponse
+            {
+                IsCorrect = evaluation.IsCorrect,
+                Score = evaluation.Score,
+                Feedback = evaluation.Feedback,
+                Explanation = evaluation.Explanation,
+                CorrectAnswer = question.CorrectAnswer,
+                NextAction = evaluation.NextAction,
+                HasNextQuestion = hasNextQuestion,
+                NextAtomId = nextAtomId,
+                Progress = await CalculateLevel1SessionProgressAsync(sessionId, context),
+                Performance = await CalculateLevel1PerformanceAsync(sessionId, context)
+            };
+        }
+
+        public async Task<GetLevel1SessionResponse> GetLevel1SessionAsync(string sessionId, ILambdaContext context)
+        {
+            var session = await GetLevel1SessionFromDbAsync(sessionId, context);
+            if (session == null)
+            {
+                return null;
+            }
+
+            return new GetLevel1SessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = session.Status,
+                Progress = await CalculateLevel1SessionProgressAsync(sessionId, context),
+                Settings = session.Settings,
+                CurrentAtomId = session.CurrentAtomIndex < session.AtomsToReview.Count ?
+                    session.AtomsToReview[session.CurrentAtomIndex] : null
+            };
+        }
+
+        public async Task<EndLevel1SessionResponse> EndLevel1SessionAsync(string sessionId, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Ending Level 1 session: {sessionId}");
+
+            var session = await GetLevel1SessionFromDbAsync(sessionId, context);
+            if (session == null)
+            {
+                throw new ArgumentException($"Level 1 session not found: {sessionId}");
+            }
+
+            // Update session status
+            session.Status = "completed";
+            session.EndedAt = DateTime.UtcNow;
+            await SaveLevel1SessionAsync(session, context);
+
+            var finalProgress = await CalculateLevel1SessionProgressAsync(sessionId, context);
+            var finalPerformance = await CalculateLevel1PerformanceAsync(sessionId, context);
+
+            return new EndLevel1SessionResponse
+            {
+                SessionId = sessionId,
+                FinalProgress = finalProgress,
+                FinalMetrics = finalPerformance,
+                SessionSummary = GenerateSessionSummary(finalProgress, finalPerformance),
+                NextRecommendedSession = DateTime.UtcNow.AddDays(1)
+            };
+        }
+
+        public async Task<AtomForLevel1Review[]> GetAtomsForLevel1ReviewAsync(
+            string userId, int maxAtoms, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review for user: {userId}");
+
+            // Get due atoms from the review service
+            var dueAtoms = await _reviewService.GetDueAtomsAsync(userId, maxAtoms * 2, context);
+
+            // Filter for atoms that need Level 1 review
+            var level1Atoms = dueAtoms
+                .Where(atom => IsAtomReadyForLevel1Review(atom))
+                .Take(maxAtoms)
+                .Select(atom => new AtomForLevel1Review
+                {
+                    AtomId = atom.AtomId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    Level1Status = GetLevel1Status(atom).ToString().ToLower(),
+                    Level1AttemptCount = GetLevel1AttemptCount(atom),
+                    Level1CorrectCount = GetLevel1CorrectCount(atom),
+                    LastLevel1QuestionType = GetLastLevel1QuestionType(atom),
+                    NextLevel1ReviewDate = GetNextLevel1ReviewDate(atom),
+                    LastLevel1Date = GetLastLevel1Date(atom)
+                })
+                .ToArray();
+
+            context.Logger.LogInformation($"[Level1] Found {level1Atoms.Length} atoms for Level 1 review");
+            return level1Atoms;
+        }
+
+        public bool IsAtomReadyForLevel1Review(ReviewAtom atom)
+        {
+            // Check if atom needs Level 1 review
+            var level1Status = GetLevel1Status(atom);
+            var nextReviewDate = GetNextLevel1ReviewDate(atom);
+
+            // Atom is ready if:
+            // 1. Never attempted Level 1 (Active), OR
+            // 2. Failed Level 1 and review date has passed, OR
+            // 3. Completed Level 1 but needs periodic review
+            return level1Status == Common.Enums.AtomLevelStatus.Active ||
+                   (level1Status == Common.Enums.AtomLevelStatus.Failed && DateTime.Parse(nextReviewDate) <= DateTime.UtcNow) ||
+                   (level1Status == Common.Enums.AtomLevelStatus.Completed && DateTime.Parse(nextReviewDate) <= DateTime.UtcNow);
+        }
+
+        public async Task UpdateAtomLevel1StatusAsync(string atomId, Level1ReviewResult result, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1] Updating Level 1 status for atom: {atomId}");
+
+            var updateExpression = "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
+
+            var correctIncrement = result.IsCorrect ? 1 : 0;
+
+            var expressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":status"] = new AttributeValue { S = result.IsCorrect ? "completed" : "failed" },
+                [":nextDate"] = new AttributeValue { S = result.NextReviewDate },
+                [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                [":correctInc"] = new AttributeValue { N = correctIncrement.ToString() },
+                [":attemptInc"] = new AttributeValue { N = "1" },
+                [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+            };
+
+            var updateRequest = new UpdateItemRequest
+            {
+                TableName = _atomsTableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["AtomId"] = new AttributeValue { S = atomId }
+                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeValues = expressionAttributeValues
+            };
+
+            await _dynamoDbClient.UpdateItemAsync(updateRequest);
+            context.Logger.LogInformation($"[Level1] Updated Level 1 status for atom {atomId}");
+        }
+
+        // Helper methods
+        private Common.Enums.AtomLevelStatus GetLevel1Status(ReviewAtom atom)
+        {
+            return atom.Level1Status;
+        }
+
+        private int GetLevel1AttemptCount(ReviewAtom atom)
+        {
+            return atom.Level1AttemptCount;
+        }
+
+        private int GetLevel1CorrectCount(ReviewAtom atom)
+        {
+            return atom.Level1CorrectCount;
+        }
+
+        private string GetLastLevel1QuestionType(ReviewAtom atom)
+        {
+            // This would need to be added to ReviewAtom model or stored separately
+            return "";
+        }
+
+        private string GetNextLevel1ReviewDate(ReviewAtom atom)
+        {
+            return atom.NextLevel1ReviewDate ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+
+        private string GetLastLevel1Date(ReviewAtom atom)
+        {
+            return atom.LastLevel1Date ?? "";
+        }
+
+        private string CalculateNextReviewDate(bool isCorrect, int correctCount)
+        {
+            var baseInterval = isCorrect ? Math.Pow(2, correctCount) : 0.5; // Exponential backoff for correct, quick retry for incorrect
+            return DateTime.UtcNow.AddDays(baseInterval).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+
+        private int CalculateNewInterval(bool isCorrect, int correctCount)
+        {
+            return isCorrect ? (int)Math.Pow(2, correctCount) : 1;
+        }
+
+        private string GenerateSessionSummary(Level1SessionProgress progress, Level1PerformanceMetrics performance)
+        {
+            var accuracy = progress.TotalAnswers > 0 ? (progress.CorrectAnswers * 100 / progress.TotalAnswers) : 0;
+            return $"Level 1 session completed. Accuracy: {accuracy}%, Atoms completed: {progress.CompletedAtoms}/{progress.TotalAtoms}";
+        }
+
+        private Common.Enums.AtomLevelStatus ParseLevel1Status(string status)
+        {
+            return status?.ToLower() switch
+            {
+                "not_started" => Common.Enums.AtomLevelStatus.Active,
+                "in_progress" => Common.Enums.AtomLevelStatus.Active,
+                "completed" => Common.Enums.AtomLevelStatus.Completed,
+                "failed" => Common.Enums.AtomLevelStatus.Failed,
+                _ => Common.Enums.AtomLevelStatus.Active
+            };
+        }
+
+        // Placeholder methods - to be implemented
+        private async Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            // TODO: Implement DynamoDB retrieval
+            return new Level1ReviewSession { SessionId = sessionId, Status = "active" };
+        }
+
+        private async Task SaveLevel1SessionAsync(Level1ReviewSession session, ILambdaContext context)
+        {
+            // TODO: Implement DynamoDB save
+            await Task.CompletedTask;
+        }
+
+        private async Task<AtomForLevel1Review> GetAtomForLevel1ReviewAsync(string atomId, ILambdaContext context)
+        {
+            // TODO: Implement DynamoDB retrieval
+            return new AtomForLevel1Review { AtomId = atomId };
+        }
+
+        private async Task StoreLevel1ResponseAsync(string sessionId, SubmitLevel1ResponseRequest request, Level1EvaluationResult evaluation, ILambdaContext context)
+        {
+            // TODO: Implement response storage
+            await Task.CompletedTask;
+        }
+
+        private async Task UpdateLevel1SessionProgressAsync(string sessionId, bool isCorrect, ILambdaContext context)
+        {
+            // TODO: Implement progress update
+            await Task.CompletedTask;
+        }
+
+        private async Task<Level1SessionProgress> CalculateLevel1SessionProgressAsync(string sessionId, ILambdaContext context)
+        {
+            // TODO: Implement progress calculation
+            return new Level1SessionProgress();
+        }
+
+        private async Task<Level1PerformanceMetrics> CalculateLevel1PerformanceAsync(string sessionId, ILambdaContext context)
+        {
+            // TODO: Implement performance calculation
+            return new Level1PerformanceMetrics();
+        }
+    }
+
+    // Supporting classes
+    public class Level1ReviewSession
+    {
+        public string SessionId { get; set; }
+        public string UserId { get; set; }
+        public string SessionType { get; set; }
+        public string Status { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? EndedAt { get; set; }
+        public List<string> AtomsToReview { get; set; } = new List<string>();
+        public int TotalAtoms { get; set; }
+        public int CurrentAtomIndex { get; set; }
+        public int CompletedAtoms { get; set; }
+        public Level1SessionSettings Settings { get; set; }
+    }
+}

@@ -77,3 +77,5 @@ public class ProgressReviewRequest
     public int CurrentLevel { get; set; }
     public string Action { get; set; } // "next_level", "next_atom", "retry_level", "give_up"
 }
+
+

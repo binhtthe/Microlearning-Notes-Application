@@ -3,6 +3,7 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ReviewSystemFunction.Handlers;
 using ReviewSystemFunction.Services;
+using ReviewSystemFunction.Services.Level1;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -24,6 +25,9 @@ namespace ReviewSystemFunction
         private readonly IReviewSessionService _reviewSessionService;
         private readonly ILevelEvaluationService _levelEvaluationService;
         private readonly ILevelReviewSessionService _levelReviewSessionService;
+        private readonly ILevel1ReviewSessionService _level1ReviewSessionService;
+        private readonly ILevel1EvaluationService _level1EvaluationService;
+        private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
         private readonly CalculateIntervalHandler _calculateIntervalHandler;
         private readonly ReviewSessionHandler _reviewSessionHandler;
@@ -32,6 +36,10 @@ namespace ReviewSystemFunction
         /// <summary>
         /// Constructor that initializes the dependency chain:
         /// DynamoDBClient -> Services -> Handlers
+        ///
+        /// REFACTORING NOTE: We're transitioning to Level-specific services.
+        /// Level 1 now has dedicated services for better maintainability.
+        /// Level 2 and Level 3 services will be added when needed.
         /// </summary>
         public Function()
         {
@@ -45,6 +53,11 @@ namespace ReviewSystemFunction
             _levelEvaluationService = new LevelEvaluationService(_superMemoService);
             var questionGenerationService = new QuestionGenerationService();
             _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService, questionGenerationService);
+
+            // Initialize Level 1 specific services
+            _level1EvaluationService = new Level1EvaluationService();
+            _level1QuestionGenerationService = new Level1QuestionGenerationService();
+            _level1ReviewSessionService = new Level1ReviewSessionService(_dynamoDbClient, _level1EvaluationService, _level1QuestionGenerationService, _reviewService);
 
             // Initialize repositories
             var atomRepository = new AtomRepository(_dynamoDbClient);

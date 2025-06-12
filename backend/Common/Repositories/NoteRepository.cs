@@ -101,7 +101,7 @@ namespace Common.Repositories
 
             if (!includeArchived)
             {
-                request.FilterExpression = "IsArchived = :archived";
+                request.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :archived";
                 request.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
             }
 
@@ -262,26 +262,38 @@ namespace Common.Repositories
 
         private Note MapFromDynamoDb(Dictionary<string, AttributeValue> item)
         {
-            return new Note
+            try
             {
-                UserId = item["UserId"].S,
-                NoteId = item["NoteId"].S,
-                Title = item["Title"].S,
-                Content = item["Content"].S,
-                Format = item["Format"].S,
-                Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0 
-                    ? new HashSet<string>(item["Tags"].SS) 
-                    : new HashSet<string>(),
-                CreatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime,
-                UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime,
-                IsArchived = item["IsArchived"].BOOL ?? false,
-                SourceType = item["SourceType"].S,
-                SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
-                QualityScore = double.Parse(item["QualityScore"].N),
-                KnowledgeDensity = double.Parse(item["KnowledgeDensity"].N),
-                WordCount = int.Parse(item["WordCount"].N),
-                AtomCount = int.Parse(item["AtomCount"].N)
-            };
+                return new Note
+                {
+                    UserId = item.ContainsKey("UserId") ? item["UserId"].S : throw new KeyNotFoundException("UserId not found in note data"),
+                    NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : throw new KeyNotFoundException("NoteId not found in note data"),
+                    Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
+                    Content = item.ContainsKey("Content") ? item["Content"].S : "",
+                    Format = item.ContainsKey("Format") ? item["Format"].S : "text",
+                    Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0 
+                        ? new HashSet<string>(item["Tags"].SS) 
+                        : new HashSet<string>(),
+                    CreatedAt = item.ContainsKey("CreatedAt") 
+                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime 
+                        : DateTime.UtcNow,
+                    UpdatedAt = item.ContainsKey("UpdatedAt") 
+                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime 
+                        : DateTime.UtcNow,
+                    IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
+                    SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
+                    SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
+                    QualityScore = item.ContainsKey("QualityScore") ? double.Parse(item["QualityScore"].N) : 0.0,
+                    KnowledgeDensity = item.ContainsKey("KnowledgeDensity") ? double.Parse(item["KnowledgeDensity"].N) : 0.0,
+                    WordCount = item.ContainsKey("WordCount") ? int.Parse(item["WordCount"].N) : 0,
+                    AtomCount = item.ContainsKey("AtomCount") ? int.Parse(item["AtomCount"].N) : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Error mapping note from DynamoDB: {ex.Message}");
+                throw;
+            }
         }
     }
 }

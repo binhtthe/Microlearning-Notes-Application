@@ -78,19 +78,19 @@ namespace NoteManagementFunction.Services
             return response;
         }
 
-        public async Task<List<NoteResponse>> GetNotesByUserIdAsync(string userId)
+        public async Task<List<NoteResponse>> GetNotesByUserIdAsync(string userId, bool includeArchived = false)
         {
-            // Get all notes for the user (including non-archived)
-            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            // Get all notes for the user (with includeArchived parameter)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
             // Map to response objects
             return notes.Select(MapToResponse).ToList();
         }
 
-        public async Task<List<NoteResponse>> GetNotesByUserIdWithAtomsAsync(string userId, IAtomRepository atomRepository)
+        public async Task<List<NoteResponse>> GetNotesByUserIdWithAtomsAsync(string userId, IAtomRepository atomRepository, bool includeArchived = false)
         {
-            // Get all notes for the user (including non-archived)
-            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            // Get all notes for the user (with includeArchived parameter)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
             // Create response list
             var noteResponses = new List<NoteResponse>();
@@ -131,10 +131,10 @@ namespace NoteManagementFunction.Services
             return noteResponses;
         }
 
-        public async Task<List<NoteResponse>> GetNotesByUserIdSortedByTimeAsync(string userId)
+        public async Task<List<NoteResponse>> GetNotesByUserIdSortedByTimeAsync(string userId, bool includeArchived = false)
         {
-            // Get all notes for the user (including non-archived)
-            var notes = await _noteRepository.GetByUserIdAsync(userId, false);
+            // Get all notes for the user (with includeArchived parameter)
+            var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
             // Sort by UpdatedAt first (if available and not default), then by CreatedAt
             // Both in descending order (newest first)

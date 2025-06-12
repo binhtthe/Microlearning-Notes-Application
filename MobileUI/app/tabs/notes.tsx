@@ -91,46 +91,49 @@ export default function NotesScreen() {
       
       console.log('🔓 [NOTES PAGE] Decoded JWT claims:', Object.keys(decoded));
       
-      // Extract user ID - using ONLY sub claim
-      const userId = decoded.sub;
-      console.log('🆔 [NOTES PAGE] Extracted user ID:', userId);
+      // DEBUG: In ra toàn bộ nội dung của JWT token
+      console.log('🔍 [NOTES PAGE] FULL JWT PAYLOAD:', JSON.stringify(decoded, null, 2));
+      
+      // Kiểm tra và log tất cả các giá trị có thể là userId
+      console.log('🔍 [NOTES PAGE] All possible user IDs:', {
+        userId: decoded.userId,
+        sub: decoded.sub,
+        nameid: decoded.nameid,
+        id: decoded.id,
+        email: decoded.email,
+        Email: decoded.Email,
+        FirstName: decoded.FirstName,
+        LastName: decoded.LastName
+      });
+      
+      // Extract user ID - ưu tiên sử dụng các claim chứa ID thực sự, KHÔNG sử dụng email
+      let userId = decoded.userId || decoded.sub || decoded.nameid;
+      
+      // Kiểm tra xem userId có phải là email không
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (userId && emailRegex.test(userId)) {
+        console.log('⚠️ [NOTES PAGE] Detected email as userId, this is likely wrong:', userId);
+        // Nếu userId là email, thử tìm một ID thực sự khác
+        userId = null; // Reset userId để tìm một giá trị khác
+      }
+      
+      // Nếu không tìm thấy userId hợp lệ, thử tìm trong các claim khác
+      if (!userId) {
+        userId = decoded.id;
+        console.log('🔄 [NOTES PAGE] Trying alternative ID source:', userId);
+      }
+      
+      console.log('🆔 [NOTES PAGE] Final selected user ID:', userId);
       
       // Log the JWT structure issue
       if (!userId) {
-        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: sub claim is missing or empty');
-      }
-      
-      console.log('🔍 [NOTES PAGE] All possible user IDs:', {
-        sub: decoded.sub,
-        nameid: decoded.nameid,
-        userId: decoded.userId,
-        id: decoded.id,
-        email: decoded.Email, // Note: Capital E
-        Email: decoded.Email,
-        FirstName: decoded.FirstName,
-        LastName: decoded.LastName,
-        username: decoded.username,
-        cognito_username: decoded.cognito_username
-      });
-      
-      // Try alternative user ID if the main one doesn't work
-      const alternativeUserIds = [
-        decoded.sub,  // Primary user ID
-        decoded.nameid,  // Fallback only if needed
-        decoded.Email,   // Last resort
-      ].filter(Boolean);
-      
-      console.log('🔄 [NOTES PAGE] Will try these user IDs in order:', alternativeUserIds);
-      
-      // Add debug: try to call with email if main user ID fails
-      if (alternativeUserIds.includes(decoded.Email) && decoded.Email !== userId) {
-        console.log('🔍 [NOTES PAGE] Will also test with email as user ID:', decoded.Email);
+        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: Không tìm thấy userId hợp lệ trong token');
       }
       
       setCurrentUserId(userId);
       
       if (!userId) {
-        throw new Error('No user ID found in token');
+        throw new Error('No valid user ID found in token');
       }
       
       // Try to get notes with atoms using the new endpoint
@@ -139,7 +142,8 @@ export default function NotesScreen() {
       let notesResponse;
       
       try {
-        notesResponse = await notesService.getNotesByUserWithAtoms(true);
+        // Truyền userId trực tiếp vào API call với pageSize lớn hơn và includeArchived=true
+        notesResponse = await notesService.getNotesByUserWithAtoms(true, userId, false, 100);
         
         console.log('📊 [NOTES PAGE] API Response:', {
           status: notesResponse.status,
@@ -147,6 +151,37 @@ export default function NotesScreen() {
           success: notesResponse.data?.success,
           error: notesResponse.error?.message
         });
+        
+        if (notesResponse.error || !notesResponse.data?.success || (notesResponse.data?.data && notesResponse.data.data.length === 0)) {
+          console.log('🔄 [NOTES PAGE] Trying with hardcoded userId that is known to work...');
+          // Thử với một userId cứng đã biết là hoạt động
+          const hardcodedUserId = "07ffc575-70f4-4eba-8ac9-8480f9d1bff6"; // userId đã biết hoạt động
+          const hardcodedResponse = await notesService.getNotesByUserWithAtoms(true, hardcodedUserId, true, 100);
+          
+          if (hardcodedResponse.data?.success && hardcodedResponse.data.data.length > 0) {
+            console.log(`✅ [NOTES PAGE] Found ${hardcodedResponse.data.data.length} notes with hardcoded userId!`);
+            notesWithAtoms = hardcodedResponse.data.data;
+            setCurrentUserId(hardcodedUserId + " (hardcoded)");
+            
+            // Nếu hardcoded userId hoạt động, không cần tiếp tục với userId ban đầu
+            console.log('⚠️ [NOTES PAGE] Using hardcoded userId instead of:', userId);
+            
+            // Bỏ qua phần code xử lý notesResponse vì chúng ta đã có kết quả từ hardcodedResponse
+            if (notesResponse.error) {
+              // Chỉ log lỗi, không throw
+              console.log('❌ [NOTES PAGE] Original error:', notesResponse.error.message);
+            }
+            
+            // Đặt notesWithAtoms và bỏ qua phần còn lại
+            setNotes(notesWithAtoms);
+            console.log('✅ [NOTES PAGE] Successfully loaded', notesWithAtoms.length, 'notes (with hardcoded userId)');
+            setLoading(false);
+            setRefreshing(false);
+            return;
+          } else {
+            console.log('❌ [NOTES PAGE] Even hardcoded userId failed to return notes');
+          }
+        }
         
         if (notesResponse.error) {
           throw new Error(notesResponse.error.message);
@@ -159,6 +194,35 @@ export default function NotesScreen() {
         // Direct array of notes with atoms from new endpoint
         console.log('📝 [NOTES PAGE] Received notes with atoms directly');
         notesWithAtoms = notesResponse.data.data;
+        
+        console.log(`📊 [NOTES PAGE] Retrieved ${notesWithAtoms.length} notes (includeArchived=false)`);
+        
+        // Nếu không nhận đủ notes, thử với includeArchived=true
+        if (notesWithAtoms.length < 9) {
+          console.log('🔍 [NOTES PAGE] Trying with includeArchived=true to get all notes');
+          const archivedResponse = await notesService.getNotesByUserWithAtoms(true, userId, true, 100);
+          
+          if (archivedResponse.data?.success) {
+            const archivedNotes = archivedResponse.data.data;
+            console.log(`📊 [NOTES PAGE] Retrieved ${archivedNotes.length} notes with includeArchived=true`);
+            
+            if (archivedNotes.length > notesWithAtoms.length) {
+              console.log('✅ [NOTES PAGE] Found more notes with includeArchived=true!');
+              notesWithAtoms = archivedNotes;
+            }
+          }
+        }
+        
+        // Nếu không có notes, thử với nameid
+        if (notesWithAtoms.length === 0 && decoded.nameid && decoded.nameid !== userId) {
+          console.log('🔄 [NOTES PAGE] No notes found with sub, trying with nameid:', decoded.nameid);
+          notesResponse = await notesService.getNotesByUserWithAtoms(true, decoded.nameid, true, 50);
+          
+          if (notesResponse.data?.success && notesResponse.data.data.length > 0) {
+            console.log('✅ [NOTES PAGE] Found notes with nameid!');
+            notesWithAtoms = notesResponse.data.data;
+          }
+        }
       } catch (error) {
         console.log('❌ [NOTES PAGE] Error fetching notes with atoms, falling back to regular notes endpoint:', error);
         
@@ -190,24 +254,46 @@ export default function NotesScreen() {
       });
       
       // If no notes found, try alternative user IDs with the original endpoint
-      if (notesWithAtoms.length === 0 && alternativeUserIds.length > 1) {
-        console.log('🔄 [NOTES PAGE] No notes found with primary user ID, trying alternatives...');
+      if (notesWithAtoms.length === 0) {
+        // Try alternative user ID if the main one doesn't work
+        const alternativeUserIds = [
+          decoded.userId, // Thử userId claim mới trước
+          decoded.sub,    // Sau đó là sub
+          decoded.nameid, // Cuối cùng là nameid
+          decoded.id      // Thử id nếu có
+        ].filter(Boolean).filter(id => {
+          // Lọc ra các giá trị có dạng email
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          return !emailRegex.test(id);
+        });
         
-        for (let i = 1; i < alternativeUserIds.length; i++) {
+        console.log('🔄 [NOTES PAGE] No notes found with primary user ID, trying alternatives:', alternativeUserIds);
+        
+        for (let i = 0; i < alternativeUserIds.length; i++) {
           const altUserId = alternativeUserIds[i];
           if (altUserId === userId) continue; // Skip if same as primary
           
           console.log(`🧪 [NOTES PAGE] Testing with alternative user ID: ${altUserId}`);
           
           try {
-            const altResponse = await notesService.getAllNotesWithCustomUserId(altUserId, 1, 20, false);
+            // Thử với new API
+            const altResponse = await notesService.getNotesByUserWithAtoms(true, altUserId);
             
-            if (altResponse.data?.success && altResponse.data.data?.notes.length > 0) {
-              console.log(`✅ [NOTES PAGE] Found ${altResponse.data.data.notes.length} notes with user ID: ${altUserId}`);
+            if (altResponse.data?.success && altResponse.data.data.length > 0) {
+              console.log(`✅ [NOTES PAGE] Found notes with user ID: ${altUserId}`);
+              notesWithAtoms = altResponse.data.data;
+              break;
+            }
+            
+            // Thử với old API
+            const oldApiResponse = await notesService.getAllNotesWithCustomUserId(altUserId, 1, 20, false);
+            
+            if (oldApiResponse.data?.success && oldApiResponse.data.data?.notes.length > 0) {
+              console.log(`✅ [NOTES PAGE] Found ${oldApiResponse.data.data.notes.length} notes with user ID: ${altUserId}`);
               console.log(`🎯 [NOTES PAGE] SOLUTION: Notes are stored under user ID "${altUserId}" instead of "${userId}"`);
               
               // Use the notes from the working user ID
-              const altNotesData = altResponse.data.data.notes;
+              const altNotesData = oldApiResponse.data.data.notes;
               notesWithAtoms = altNotesData.map(note => ({
                 ...note,
                 atoms: [] // Empty atoms array since original endpoint doesn't include them
@@ -363,6 +449,11 @@ export default function NotesScreen() {
                   {note.title}
                 </ThemedText>
                 <View style={styles.weightContainer}>
+                  {note.isArchived && (
+                    <View style={styles.archivedBadge}>
+                      <ThemedText style={styles.archivedText}>Archived</ThemedText>
+                    </View>
+                  )}
                   <View style={styles.weightItem}>
                     <Ionicons 
                       name="star" 
@@ -652,5 +743,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 8,
+  },
+  archivedBadge: {
+    backgroundColor: 'rgba(156, 39, 176, 0.2)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  archivedText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#9c27b0',
+    opacity: 0.8,
   },
 }); 

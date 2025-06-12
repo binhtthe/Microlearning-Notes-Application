@@ -38,7 +38,10 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         _questionGenerationService = questionGenerationService ?? throw new ArgumentNullException(nameof(questionGenerationService));
         _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
         _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
-        _levelResponsesTableName = Environment.GetEnvironmentVariable("LEVEL_RESPONSES_TABLE_NAME") ?? "LevelResponses";
+        _levelResponsesTableName = Environment.GetEnvironmentVariable("LEVEL_RESPONSES_TABLE_NAME") ?? "Level1Responses";
+
+        // TODO: This service will be refactored to focus on Level 1 only
+        // Level 2 and Level 3 will have their own dedicated services
     }
 
     #region Start Level Review Session
@@ -481,11 +484,12 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         ReviewScheduleResult scheduleResult,
         ILambdaContext context)
     {
+        // Use ADD for numeric increments to handle missing attributes gracefully
         var updateExpression = level switch
         {
-            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, Level1CorrectCount = Level1CorrectCount + :inc, Level1AttemptCount = Level1AttemptCount + :attemptInc, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt",
-            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, Level2CorrectCount = Level2CorrectCount + :inc, Level2AttemptCount = Level2AttemptCount + :attemptInc, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt",
-            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, Level3CorrectCount = Level3CorrectCount + :inc, Level3AttemptCount = Level3AttemptCount + :attemptInc, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt",
+            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level1CorrectCount :inc, Level1AttemptCount :attemptInc",
+            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level2CorrectCount :inc, Level2AttemptCount :attemptInc",
+            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level3CorrectCount :inc, Level3AttemptCount :attemptInc",
             _ => throw new ArgumentException($"Invalid level: {level}")
         };
 
@@ -876,6 +880,14 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             return null;
         }
 
+        // Check if this is a regular session that needs to be converted to a level session
+        var sessionType = response.Item.GetValueOrDefault("SessionType")?.S;
+        if (sessionType == "regular" || sessionType == "level1_focused")
+        {
+            context.Logger.LogInformation($"Converting regular/level1_focused session {sessionId} to level review session format");
+            return ConvertRegularSessionToLevelSession(response.Item, context);
+        }
+
         return MapDynamoDbItemToLevelReviewSession(response.Item);
     }
 
@@ -899,6 +911,40 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             CompletedLevels = ParseInt(item.GetValueOrDefault("CompletedLevels")),
             TotalLevels = ParseInt(item.GetValueOrDefault("TotalLevels")),
             SessionMode = item.GetValueOrDefault("SessionMode")?.S ?? "atom_by_atom"
+        };
+    }
+
+    private LevelReviewSession ConvertRegularSessionToLevelSession(Dictionary<string, AttributeValue> item, ILambdaContext context)
+    {
+        var atomsToReview = item.GetValueOrDefault("AtomsToReview")?.SS?.ToList() ?? new List<string>();
+        var totalAtoms = ParseInt(item.GetValueOrDefault("TotalAtoms"));
+        var completedAtoms = ParseInt(item.GetValueOrDefault("CompletedAtoms"));
+
+        // Calculate current atom and level based on progress
+        var currentAtomIndex = completedAtoms;
+        var currentAtomId = currentAtomIndex < atomsToReview.Count ? atomsToReview[currentAtomIndex] : atomsToReview.FirstOrDefault();
+
+        context.Logger.LogInformation($"Converting session: {completedAtoms}/{totalAtoms} atoms completed, current atom: {currentAtomId}");
+
+        return new LevelReviewSession
+        {
+            SessionId = item.GetValueOrDefault("SessionId")?.S,
+            UserId = item.GetValueOrDefault("UserId")?.S,
+            SessionType = "level_based", // Convert to level-based
+            Status = item.GetValueOrDefault("Status")?.S,
+            StartTime = ConvertEpochToDateTimeString(item.GetValueOrDefault("StartTime")),
+            EndTime = item.GetValueOrDefault("EndTime")?.S,
+            TotalAtoms = totalAtoms,
+            CompletedAtoms = completedAtoms,
+            AtomsToReview = atomsToReview,
+            SessionSettings = JsonConvert.DeserializeObject<SessionSettings>(item.GetValueOrDefault("SessionSettings")?.S ?? "{}"),
+            // Set level-specific defaults
+            CurrentAtomId = currentAtomId,
+            CurrentLevel = 1, // Start at level 1
+            CurrentAtomIndex = currentAtomIndex,
+            CompletedLevels = completedAtoms * 3, // Assume 3 levels per completed atom
+            TotalLevels = totalAtoms * 3, // 3 levels per atom
+            SessionMode = "atom_by_atom"
         };
     }
 

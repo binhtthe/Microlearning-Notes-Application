@@ -90,6 +90,26 @@ const NOTES_ENDPOINT = '/notes';
 const ATOMS_ENDPOINT = '/atoms';
 
 /**
+ * Decode JWT token (basic decode, not verification)
+ */
+const decodeJWT = (token: string) => {
+  try {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch (error) {
+    console.error('Error decoding JWT:', error);
+    return null;
+  }
+};
+
+/**
  * Notes API Service with methods for CRUD operations
  */
 export const notesService = {
@@ -108,12 +128,19 @@ export const notesService = {
   },
 
   /**
-   * Get all notes with atoms included
+   * Get all notes with atoms included and option to provide explicit userId
    */
-  getNotesByUserWithAtoms: async (sortByTime: boolean = true) => {
+  getNotesByUserWithAtoms: async (
+    sortByTime: boolean = true, 
+    explicitUserId?: string, 
+    includeArchived: boolean = false,
+    pageSize: number = 100
+  ) => {
     const queryParams = new URLSearchParams({
       sortByTime: sortByTime.toString(),
-      includeAtoms: 'true'
+      includeAtoms: 'true',
+      includeArchived: includeArchived.toString(),
+      pageSize: pageSize.toString()
     });
     
     // The response is an array of Note objects with atoms included
@@ -121,7 +148,25 @@ export const notesService = {
       atoms: Atom[];
     }
     
-    const response = await api.get<ApiResponse<NoteWithAtoms[]>>(`${NOTES_ENDPOINT}/by-user?${queryParams}`);
+    // Add the x-user-id header explicitly if provided
+    const headers: Record<string, string> = {};
+    if (explicitUserId) {
+      headers['x-user-id'] = explicitUserId;
+      console.log('[API] Using explicit userId:', explicitUserId);
+      
+      // DEBUG: Thêm log để kiểm tra userId được gửi đi
+      console.log('[DEBUG] Headers being sent:', headers);
+      console.log('[DEBUG] UserId format check:', {
+        userId: explicitUserId,
+        length: explicitUserId.length,
+        isEmail: explicitUserId.includes('@'),
+        isGuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(explicitUserId)
+      });
+    }
+    
+    const response = await api.get<ApiResponse<NoteWithAtoms[]>>(`${NOTES_ENDPOINT}/by-user?${queryParams}`, {
+      headers
+    });
     return response;
   },
 

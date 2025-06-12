@@ -26,6 +26,7 @@ namespace NoteManagementFunction.Handlers
             
             bool sortByTime = false;
             bool includeAtoms = true; // Default to include atoms
+            bool includeArchived = false; // Default to not include archived notes
             
             // Check query parameters
             if (request.QueryStringParameters != null)
@@ -39,7 +40,14 @@ namespace NoteManagementFunction.Handlers
                 {
                     bool.TryParse(request.QueryStringParameters["includeAtoms"], out includeAtoms);
                 }
+                
+                if (request.QueryStringParameters.ContainsKey("includeArchived"))
+                {
+                    bool.TryParse(request.QueryStringParameters["includeArchived"], out includeArchived);
+                }
             }
+            
+            Console.WriteLine($"[DEBUG] Query parameters: sortByTime={sortByTime}, includeAtoms={includeAtoms}, includeArchived={includeArchived}");
             
             try
             {
@@ -48,7 +56,7 @@ namespace NoteManagementFunction.Handlers
                 if (includeAtoms)
                 {
                     Console.WriteLine("[DEBUG] Getting notes with atoms");
-                    notes = await _noteService.GetNotesByUserIdWithAtomsAsync(userId, _atomRepository);
+                    notes = await _noteService.GetNotesByUserIdWithAtomsAsync(userId, _atomRepository, includeArchived);
                     
                     if (sortByTime)
                     {
@@ -61,12 +69,12 @@ namespace NoteManagementFunction.Handlers
                 else if (sortByTime)
                 {
                     Console.WriteLine("[DEBUG] Getting notes sorted by time without atoms");
-                    notes = await _noteService.GetNotesByUserIdSortedByTimeAsync(userId);
+                    notes = await _noteService.GetNotesByUserIdSortedByTimeAsync(userId, includeArchived);
                 }
                 else
                 {
                     Console.WriteLine("[DEBUG] Getting notes without sorting or atoms");
-                    notes = await _noteService.GetNotesByUserIdAsync(userId);
+                    notes = await _noteService.GetNotesByUserIdAsync(userId, includeArchived);
                 }
                 
                 Console.WriteLine($"[DEBUG] Retrieved {notes.Count} notes for user {userId}");
