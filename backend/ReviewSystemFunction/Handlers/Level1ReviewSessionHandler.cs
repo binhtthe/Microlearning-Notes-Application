@@ -231,8 +231,28 @@ namespace ReviewSystemFunction.Handlers
 
             try
             {
+                // Validate inputs
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    throw new ArgumentException("SessionId cannot be null or empty");
+                }
+
+                if (request == null)
+                {
+                    throw new ArgumentException("Request cannot be null");
+                }
+
+                if (string.IsNullOrEmpty(request.AtomId))
+                {
+                    throw new ArgumentException("AtomId cannot be null or empty");
+                }
+
+                context.Logger.LogInformation($"[Level1Idea] Validation passed. Saving response...");
+
                 // Save the Level 1 response data using repository
                 await _reviewSessionRepository.SaveLevel1ResponseAsync(sessionId, request.AtomId, request, context);
+
+                context.Logger.LogInformation($"[Level1Idea] Response saved. Creating level request...");
 
                 // Convert to level response request
                 var levelRequest = new SubmitLevelResponseRequest
@@ -249,7 +269,11 @@ namespace ReviewSystemFunction.Handlers
                     }
                 };
 
+                context.Logger.LogInformation($"[Level1Idea] Calling level review session service...");
+
                 var levelResponse = await _levelReviewSessionService.SubmitLevelResponseAsync(sessionId, levelRequest, context);
+
+                context.Logger.LogInformation($"[Level1Idea] Level response received. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
 
                 // Update session progress
                 var currentProgress = await CalculateSessionProgress(sessionId, context);
@@ -284,6 +308,8 @@ namespace ReviewSystemFunction.Handlers
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level1Idea] Error submitting Level 1 response: {ex.Message}");
+                context.Logger.LogError($"[Level1Idea] Stack trace: {ex.StackTrace}");
+                context.Logger.LogError($"[Level1Idea] Inner exception: {ex.InnerException?.Message}");
                 throw;
             }
         }
@@ -451,9 +477,42 @@ namespace ReviewSystemFunction.Handlers
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel1Response(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var submitRequest = JsonHelper.Deserialize<SubmitLevel1ResponseRequest>(request.Body);
-            var response = await SubmitLevel1ResponseAsync(sessionId, submitRequest, context);
-            return CreateSuccessResponse(response);
+            try
+            {
+                context.Logger.LogInformation($"[Level1Idea] HandleSubmitLevel1Response - SessionId: {sessionId}");
+                context.Logger.LogInformation($"[Level1Idea] Request Body: {request.Body}");
+
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    context.Logger.LogError("[Level1Idea] SessionId is null or empty");
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    context.Logger.LogError("[Level1Idea] Request body is null or empty");
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var submitRequest = JsonHelper.Deserialize<SubmitLevel1ResponseRequest>(request.Body);
+
+                if (submitRequest == null)
+                {
+                    context.Logger.LogError("[Level1Idea] Failed to deserialize request body");
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                context.Logger.LogInformation($"[Level1Idea] Deserialized request - AtomId: {submitRequest.AtomId}, UserAnswer: {submitRequest.UserAnswer}");
+
+                var response = await SubmitLevel1ResponseAsync(sessionId, submitRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Idea] Error in HandleSubmitLevel1Response: {ex.Message}");
+                context.Logger.LogError($"[Level1Idea] Stack trace: {ex.StackTrace}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextQuestion(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
