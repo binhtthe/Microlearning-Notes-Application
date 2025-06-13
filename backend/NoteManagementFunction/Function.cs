@@ -22,6 +22,7 @@ namespace NoteManagementFunction
     {
         private readonly INoteRepository _noteRepository;
         private readonly IAtomRepository _atomRepository;
+        private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
 
@@ -30,6 +31,7 @@ namespace NoteManagementFunction
             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
+            _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
         }
@@ -46,7 +48,7 @@ namespace NoteManagementFunction
                 // Handle test endpoints without authentication
                 if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
                 {
-                    var tokenResponse = await new GenerateJwtTokenTestHandler().HandleAsync(request);
+                    var tokenResponse = await new GenerateJwtTokenTestHandler(_userRepository).HandleAsync(request);
 
                     // Add CORS headers
                     if (tokenResponse.Headers == null)
