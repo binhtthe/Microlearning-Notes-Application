@@ -126,27 +126,34 @@ namespace NoteManagementFunction.Handlers
                 {
                     // If the result is a job ID, return it to the client
                     _context?.Logger.LogInformation("Transcription job is still in progress");
-                    var response = new APIGatewayHttpApiV2ProxyResponse
+                    return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 202,
                         Headers = GetCorsHeaders(),
                         Body = JsonSerializer.Serialize(new { jobId = result.Substring(4) })
                     };
-                    _context?.Logger.LogInformation($"Response: {response.Body}");
-                    return response;
+                }
+                else if (string.IsNullOrEmpty(result))
+                {
+                    // If the result is empty, the job is still in progress
+                    _context?.Logger.LogInformation("Transcription job is still in progress");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 202,
+                        Headers = GetCorsHeaders(),
+                        Body = JsonSerializer.Serialize(new { message = "Transcription in progress" })
+                    };
                 }
                 else
                 {
                     // If we have the text result, return it
                     _context?.Logger.LogInformation("Successfully converted audio to text");
-                    var response = new APIGatewayHttpApiV2ProxyResponse
+                    return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 200,
                         Headers = GetCorsHeaders(),
                         Body = JsonSerializer.Serialize(new { text = result })
                     };
-                    _context?.Logger.LogInformation($"Response: {response.Body}");
-                    return response;
                 }
             }
             catch (Exception ex)

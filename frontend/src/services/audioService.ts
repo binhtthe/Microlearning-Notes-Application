@@ -82,11 +82,23 @@ export const audioService = {
           return response.data.text;
         }
 
+        // If we get a 202 status, the job is still in progress
+        if (response.status === 202) {
+          console.log('Transcription still in progress, waiting...');
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+
         // Wait before next attempt
         await new Promise(resolve => setTimeout(resolve, delay));
-      } catch (error) {
+      } catch (error: any) {
         console.error('Error polling transcription result:', error);
-        throw new Error('Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
+        if (error.response?.status === 202) {
+          console.log('Transcription still in progress, waiting...');
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        throw new Error(error.response?.data?.error || 'Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
       }
     }
 

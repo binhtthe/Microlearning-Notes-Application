@@ -60,7 +60,6 @@ namespace NoteManagementFunction.Services
                     {
                         ShowSpeakerLabels = false,
                         MaxAlternatives = 2,
-                        MaxSpeakerLabels = 2,
                         ShowAlternatives = true
                     },
                     MediaFormat = MediaFormat.Webm
