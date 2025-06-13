@@ -22,7 +22,7 @@ export default function Notification({
 
   useEffect(() => {
     // Start countdown animation
-    const timeout = setTimeout(() => {
+    setTimeout(() => {
       setProgressWidth('0%');
     }, 50); // delay 50ms để đảm bảo render DOM trước khi animate
 
@@ -33,15 +33,14 @@ export default function Notification({
 
     return () => {
       clearTimeout(timer);
-      clearTimeout(timeout);
     };
   }, [duration, onClose]);
 
   const typeStyles = {
-    success: 'bg-white border-2 border-blue-500 text-black',
-    error: 'bg-white border-2 border-blue-500 text-black',
-    warning: 'bg-white border-2 border-blue-500 text-black',
-    info: 'bg-white border-2 border-blue-500 text-black'
+    success: 'bg-green-100 border-green-400 text-green-700',
+    error: 'bg-red-100 border-red-400 text-red-700',
+    warning: 'bg-yellow-100 border-yellow-400 text-yellow-700',
+    info: 'bg-blue-100 border-blue-400 text-blue-700'
   };
 
   return (

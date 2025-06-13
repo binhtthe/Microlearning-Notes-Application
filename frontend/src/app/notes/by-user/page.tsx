@@ -13,6 +13,7 @@ import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
 import DashboardLayout from '@/components/DashboardLayout';
 import { decodeJWT } from '@/utils/auth';
+import { NotificationData } from '@/types/notification';
 
 interface ApiNote {
   noteId: string;
@@ -43,7 +44,7 @@ export default function NotesListPage() {
   const [notesPerPage] = useState(4);
   const [selectedNoteIdToDelete, setSelectedNoteIdToDelete] = useState<string | null>(null);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
-  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' | 'warning' | 'info' } | null>(null);
+  const [notification, setNotification] = useState<NotificationData | null>(null);
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -69,7 +70,7 @@ export default function NotesListPage() {
         }
       });
   
-      const notes = res.data?.data?.notes;
+      const notes = res.data?.data;
 
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
@@ -82,7 +83,7 @@ export default function NotesListPage() {
         preview: note.content,
         isArchived: note.isArchived,
         createdAt: note.createdAt,
-        tags: note.tags
+        tags: note.tags ?? []
       }));
   
       const sorted = mapped.sort((a, b) =>
@@ -328,6 +329,7 @@ export default function NotesListPage() {
             noteId={selectedNoteIdToArchive}
             onCancel={() => setSelectedNoteIdToArchive(null)}
             onConfirm={handleArchiveConfirm}
+            setNotification={setNotification}
           />
         )}
         {notification && (
