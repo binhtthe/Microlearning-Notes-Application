@@ -1,20 +1,30 @@
 {
+  "Information": [
+    "This file provides default values for the deployment wizard inside Visual Studio and the AWS Lambda commands added to the .NET Core CLI.",
+    "To learn more about the Lambda commands with the .NET Core CLI execute the following command at the command line in the project root directory.",
+    "dotnet lambda help",
+    "All the command line options for the Lambda command can be specified in this file.",
+    "To invoke an AWS Lambda function from a test project, set the '--no-launch-profile' option to true."
+  ],
   "profile": "default",
   "region": "ap-southeast-1",
   "configuration": "Release",
   "function-runtime": "dotnet8",
-  "function-memory-size": 256,
-  "function-timeout": 30,
+  "function-memory-size": 512,
+  "function-timeout": 300,
   "function-handler": "NoteManagementFunction::NoteManagementFunction.Function::FunctionHandler",
   "framework": "net8.0",
   "function-name": "NoteManagementFunction",
-  "function-description": "",
+  "function-description": "Function to handle note management and audio processing",
   "package-type": "Zip",
   "function-role": "arn:aws:iam::078944522241:role/IamServiceAdm",
   "function-architecture": "x86_64",
   "function-subnets": "",
   "function-security-groups": "",
   "tracing-mode": "PassThrough",
-  "environment-variables": "",
+  "environment-variables": {
+    "JWT_SECRET": "mySuperSecretJwtKey1234567890!@#",
+    "AUDIO_BUCKET_NAME": "voice-notes-micronotes"
+  },
   "image-tag": ""
 }
