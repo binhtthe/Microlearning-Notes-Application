@@ -60,7 +60,9 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                // Handle get all notes endpoint without authentication - shows all notes from all users
+                var userId = GetUserIdFromClaims(request);
+
+                // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
@@ -76,10 +78,6 @@ namespace NoteManagementFunction
 
                     return allNotesResponse;
                 }
-
-
-
-                var userId = GetUserIdFromClaims(request);
 
                 // Extract noteId from path for archive/restore operations
                 string noteId = null;
@@ -120,13 +118,13 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
-                    
+
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
-                    
+
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
@@ -174,7 +172,7 @@ namespace NoteManagementFunction
             {
                 Console.WriteLine($"[DEBUG] Extracting user ID from request");
                 Console.WriteLine($"[DEBUG] Available headers: {string.Join(", ", request.Headers?.Keys ?? new string[0])}");
-                
+
                 // Remove query parameter fallback - only use JWT authentication
 
                 // Check for Authorization header with Bearer token
@@ -182,25 +180,25 @@ namespace NoteManagementFunction
                 {
                     var authHeader = request.Headers["authorization"];
                     Console.WriteLine($"[DEBUG] Found authorization header: {authHeader.Substring(0, Math.Min(20, authHeader.Length))}...");
-                    
+
                     if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                     {
                         var token = authHeader.Substring(7); // Remove "Bearer " prefix
                         var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
-                        
+
                         Console.WriteLine($"[DEBUG] Attempting to validate JWT token");
                         var principal = JwtHelper.ValidateToken(token, jwtSecret);
                         if (principal != null)
                         {
                             Console.WriteLine($"[DEBUG] JWT validation successful, extracting claims");
                             Console.WriteLine($"[DEBUG] Available claims: {string.Join(", ", principal.Claims.Select(c => c.Type))}");
-                            
+
                             // Log all claim values for debugging
                             foreach (var claim in principal.Claims)
                             {
                                 Console.WriteLine($"[DEBUG] Claim '{claim.Type}': {claim.Value}");
                             }
-                            
+
                             // Try multiple claim types in order of preference (userId first since that's what we generate)
                             var possibleUserIdClaims = new[]
                             {
@@ -216,7 +214,7 @@ namespace NoteManagementFunction
                                 "username",
                                 "cognito_username"
                             };
-                            
+
                             foreach (var claimType in possibleUserIdClaims)
                             {
                                 var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
@@ -226,7 +224,7 @@ namespace NoteManagementFunction
                                     return claim.Value;
                                 }
                             }
-                            
+
                             Console.WriteLine($"[DEBUG] No valid user ID claim found in JWT");
                         }
                         else
