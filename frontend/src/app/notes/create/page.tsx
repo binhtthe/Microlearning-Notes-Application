@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from 'react';
 import {
@@ -313,7 +313,6 @@ export default function CreateNotePage() {
     try {
       // Get plain text content
       const textContent = editor.getText();
-      const plainTextContent = editor.getText();
 
       // Calculate what parameters the backend will use (for logging/debugging)
       const extractionParams = atomService.getExtractionParameters(textContent);
@@ -321,7 +320,7 @@ export default function CreateNotePage() {
 
       // Get user ID and log authentication info
       const userId = getCurrentUserId();
-      console.log('🔐 Authentication Info:');
+      console.log('ðŸ” Authentication Info:');
       console.log('  - User ID:', userId);
       console.log('  - Token exists:', !!localStorage.getItem('token'));
 
@@ -561,7 +560,7 @@ export default function CreateNotePage() {
               {/* Brain Icon */}
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-                  <span className="text-lg">🧠</span>
+                  <span className="text-lg">ðŸ§ </span>
                 </div>
                 <button
                   onClick={toggleMenu}
@@ -610,7 +609,7 @@ export default function CreateNotePage() {
                 }`}
                 style={{ 
                   boxShadow: 'var(--shadow-md)',
-                  backgroundColor: 'var(--pink)', // Luôn giữ màu hồng
+                  backgroundColor: 'var(--pink)', // LuÃ´n giá»¯ mÃ u há»“ng
                   transition: 'all 0.2s ease'
                 }}
                 onMouseEnter={(e) => {
@@ -633,7 +632,7 @@ export default function CreateNotePage() {
                 ) : isNoteSaved ? (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Saved ✓</span>
+                    <span>Saved âœ“</span>
                   </>
                 ) : (
                   <>
@@ -646,7 +645,7 @@ export default function CreateNotePage() {
               {/* Extract Atoms Button */}
               <button
                 onClick={(e) => {
-                  console.log('🔥 BUTTON CLICKED - Event:', e);
+                  console.log('ðŸ”¥ BUTTON CLICKED - Event:', e);
                   handleExtractAtoms();
                 }}
                 className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
@@ -1031,7 +1030,7 @@ export default function CreateNotePage() {
                     ) : isAllSaved ? (
                       <>
                         <Database className="w-3 h-3" />
-                        <span>Saved All ✓</span>
+                        <span>Saved All âœ“</span>
                       </>
                     ) : (
                       <>
