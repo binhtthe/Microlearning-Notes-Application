@@ -41,15 +41,18 @@ namespace NoteManagementFunction.Services
             try
             {
                 _context?.Logger.LogInformation($"Starting audio conversion for file: {fileKey}");
-                
-                // Start transcription job
+
+                // Create a unique job name
                 var jobName = $"transcription-{Guid.NewGuid()}";
                 _context?.Logger.LogInformation($"Creating transcription job: {jobName}");
-                
-                var startRequest = new StartTranscriptionJobRequest
+
+                // Start the transcription job
+                _context?.Logger.LogInformation("Starting transcription job...");
+                var startJobRequest = new StartTranscriptionJobRequest
                 {
                     TranscriptionJobName = jobName,
                     LanguageCode = LanguageCode.ViVN,
+                    MediaFormat = MediaFormat.Webm,
                     Media = new Media
                     {
                         MediaFileUri = $"s3://{_bucketName}/{fileKey}"
@@ -58,68 +61,60 @@ namespace NoteManagementFunction.Services
                     OutputKey = $"transcriptions/{jobName}.json",
                     Settings = new Settings
                     {
-                        ShowSpeakerLabels = false,
+                        ShowAlternatives = true,
                         MaxAlternatives = 2,
-                        ShowAlternatives = true
-                    },
-                    MediaFormat = MediaFormat.Webm
+                        ShowSpeakerLabels = false
+                    }
                 };
 
-                _context?.Logger.LogInformation("Starting transcription job...");
-                _context?.Logger.LogInformation($"Request configuration: {JsonSerializer.Serialize(startRequest)}");
-                
-                var startResponse = await _transcribeClient.StartTranscriptionJobAsync(startRequest);
+                _context?.Logger.LogInformation($"Request configuration: {JsonSerializer.Serialize(startJobRequest)}");
+                var response = await _transcribeClient.StartTranscriptionJobAsync(startJobRequest);
                 _context?.Logger.LogInformation("Transcription job started successfully");
 
-                // Check job status a few times
-                var getRequest = new GetTranscriptionJobRequest
+                // Wait for the job to complete
+                while (true)
                 {
-                    TranscriptionJobName = jobName
-                };
+                    var status = await _transcribeClient.GetTranscriptionJobAsync(new GetTranscriptionJobRequest
+                    {
+                        TranscriptionJobName = jobName
+                    });
 
-                // Check status up to 3 times with 5-second intervals
-                for (int i = 0; i < 3; i++)
-                {
-                    await Task.Delay(5000);
-                    var getResponse = await _transcribeClient.GetTranscriptionJobAsync(getRequest);
-                    var status = getResponse.TranscriptionJob.TranscriptionJobStatus;
-                    _context?.Logger.LogInformation($"Transcription job status: {status}");
+                    _context?.Logger.LogInformation($"Transcription job status: {status.TranscriptionJob.TranscriptionJobStatus}");
 
-                    if (status == TranscriptionJobStatus.COMPLETED)
+                    if (status.TranscriptionJob.TranscriptionJobStatus == TranscriptionJobStatus.COMPLETED)
                     {
                         _context?.Logger.LogInformation("Transcription completed successfully");
-                        
-                        // Get the transcription result from S3
-                        var transcriptionKey = $"transcriptions/{jobName}.json";
-                        _context?.Logger.LogInformation($"Getting transcription result from: {transcriptionKey}");
-                        
-                        var response = await _s3Client.GetObjectAsync(_bucketName, transcriptionKey);
-                        using var reader = new StreamReader(response.ResponseStream);
-                        var transcriptionJson = await reader.ReadToEndAsync();
-                        _context?.Logger.LogInformation($"Raw transcription result: {transcriptionJson}");
-
-                        // Parse the JSON to get the transcript text
-                        var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
-                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
-                        _context?.Logger.LogInformation($"Parsed transcription result: {text}");
-                        return text;
+                        break;
                     }
-                    else if (status == TranscriptionJobStatus.FAILED)
+                    else if (status.TranscriptionJob.TranscriptionJobStatus == TranscriptionJobStatus.FAILED)
                     {
-                        var errorMessage = $"Transcription failed: {startResponse.TranscriptionJob.FailureReason}";
-                        _context?.Logger.LogError(errorMessage);
-                        throw new Exception(errorMessage);
+                        var failureReason = status.TranscriptionJob.FailureReason;
+                        _context?.Logger.LogError($"Transcription failed: {failureReason}");
+                        throw new Exception($"Transcription failed: {failureReason}");
                     }
+
+                    await Task.Delay(5000); // Wait 5 seconds before checking again
                 }
 
-                // If we get here, the job is still in progress
-                _context?.Logger.LogInformation("Transcription job is still in progress, returning job name for status check");
-                return $"JOB_{jobName}";
+                // Get the transcription result
+                var outputKey = $"transcriptions/{jobName}.json";
+                _context?.Logger.LogInformation($"Getting transcription result from: {outputKey}");
+
+                var getObjectResponse = await _s3Client.GetObjectAsync(_bucketName, outputKey);
+                using var reader = new StreamReader(getObjectResponse.ResponseStream);
+                var transcriptionJson = await reader.ReadToEndAsync();
+                _context?.Logger.LogInformation($"Raw transcription result: {transcriptionJson}");
+
+                // Parse the JSON to get the transcript text
+                var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
+                var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
+                _context?.Logger.LogInformation($"Parsed transcription result: {text}");
+                return text;
             }
             catch (Exception ex)
             {
                 _context?.Logger.LogError($"Error converting audio to text: {ex.Message}");
-                throw new Exception($"Error converting audio to text: {ex.Message}", ex);
+                throw;
             }
         }
 
