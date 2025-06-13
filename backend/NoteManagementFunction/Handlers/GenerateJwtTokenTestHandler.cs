@@ -56,7 +56,7 @@ namespace NoteManagementFunction.Handlers
                     Body = JsonConvert.SerializeObject(new
                     {
                         token = token,
-                        userId = realUser.UserId,
+                        userid = realUser.UserId,
                         email = realUser.Email,
                         firstName = realUser.FirstName,
                         lastName = realUser.LastName,
