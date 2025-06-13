@@ -218,6 +218,8 @@ namespace Common.Repositories
 
         public async Task<bool> ArchiveAsync(string noteId, string userId, bool archive = true)
         {
+            Console.WriteLine($"[DEBUG] ArchiveAsync called - NoteId: {noteId}, UserId: {userId}, Archive: {archive}");
+
             var request = new UpdateItemRequest
             {
                 TableName = _tableName,
@@ -231,11 +233,39 @@ namespace Common.Repositories
                 {
                     [":archived"] = new AttributeValue { BOOL = archive },
                     [":updatedAt"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() }
-                }
+                },
+                // Add condition to ensure the item exists
+                ConditionExpression = "attribute_exists(NoteId) AND attribute_exists(UserId)",
+                ReturnValues = ReturnValue.ALL_NEW
             };
 
-            var response = await _dynamoDb.UpdateItemAsync(request);
-            return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+            Console.WriteLine($"[DEBUG] DynamoDB UpdateItem request - Table: {_tableName}");
+            Console.WriteLine($"[DEBUG] Key - NoteId: {noteId}, UserId: {userId}");
+            Console.WriteLine($"[DEBUG] UpdateExpression: {request.UpdateExpression}");
+
+            try
+            {
+                var response = await _dynamoDb.UpdateItemAsync(request);
+                Console.WriteLine($"[DEBUG] DynamoDB response - StatusCode: {response.HttpStatusCode}");
+
+                if (response.Attributes != null && response.Attributes.ContainsKey("IsArchived"))
+                {
+                    var updatedValue = response.Attributes["IsArchived"].BOOL;
+                    Console.WriteLine($"[DEBUG] Updated IsArchived value: {updatedValue}");
+                }
+
+                return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] ArchiveAsync failed - {ex.Message}");
+                Console.WriteLine($"[ERROR] Exception type: {ex.GetType().Name}");
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"[ERROR] Inner exception: {ex.InnerException.Message}");
+                }
+                return false;
+            }
         }
 
         public async Task<int> GetCountAsync(string userId, bool includeArchived = false)

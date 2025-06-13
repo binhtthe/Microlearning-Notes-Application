@@ -25,6 +25,7 @@ namespace NoteManagementFunction.Handlers
         {
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
+            _logger.LogInformation($"UserId from JWT: {userId}");
 
             // Extract noteId from path parameters
             if (!request.PathParameters.TryGetValue("noteId", out string noteId) || string.IsNullOrEmpty(noteId))
@@ -32,6 +33,8 @@ namespace NoteManagementFunction.Handlers
                 _logger.LogError("Missing noteId in path parameters");
                 return BadRequest("Missing noteId in path");
             }
+
+            _logger.LogInformation($"Extracted noteId from path: {noteId}");
 
             if (!Guid.TryParse(noteId, out _))
             {
@@ -57,18 +60,51 @@ namespace NoteManagementFunction.Handlers
                 return BadRequest("Request body is null");
             }
 
+            _logger.LogInformation($"Archive flag from request: {requestBody.Archive}");
+
+            // First, verify the note exists and belongs to the user
+            var existingNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            if (existingNote == null)
+            {
+                _logger.LogError($"Note not found - NoteId: {noteId}, UserId: {userId}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 404,
+                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Data = null,
+                        Message = "Note not found or you don't have permission to access it",
+                        Error = $"No note found with ID: {noteId} for user: {userId}"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+
+            _logger.LogInformation($"Found note: {existingNote.Title}, Current IsArchived: {existingNote.IsArchived}");
+
             var archived = await _noteService.ArchiveNoteAsync(noteId, userId, requestBody.Archive);
 
             if (!archived)
             {
-                _logger.LogError($"Note not found or failed to archive - NoteId: {noteId}");
+                _logger.LogError($"Failed to archive note - NoteId: {noteId}, UserId: {userId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Note not found or could not be archived" }),
+                    StatusCode = 500,
+                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Data = null,
+                        Message = "Failed to update note archive status",
+                        Error = "Database update operation failed"
+                    }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
+
+            // Verify the update was successful
+            var updatedNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            _logger.LogInformation($"After update - IsArchived: {updatedNote?.IsArchived}");
 
             _logger.LogInformation($"Note archived successfully - NoteId: {noteId}");
             return new APIGatewayHttpApiV2ProxyResponse
@@ -77,8 +113,13 @@ namespace NoteManagementFunction.Handlers
                 Body = JsonConvert.SerializeObject(new ApiResponse<object>
                 {
                     Success = true,
-                    Data = null,
-                    Message = "Note archived successfully"
+                    Data = new
+                    {
+                        NoteId = noteId,
+                        IsArchived = updatedNote?.IsArchived,
+                        Message = requestBody.Archive ? "Note archived successfully" : "Note restored successfully"
+                    },
+                    Message = requestBody.Archive ? "Note archived successfully" : "Note restored successfully"
                 }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
