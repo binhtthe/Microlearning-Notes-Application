@@ -6,13 +6,13 @@ import { Loader2, Mic, Square } from 'lucide-react';
 interface AudioRecorderProps {
   onTextConverted: (text: string) => void;
   onError?: (error: string) => void;
-  isLoading?: boolean;
+  onLoadingChange?: (isLoading: boolean) => void;
 }
 
 export const AudioRecorder: React.FC<AudioRecorderProps> = ({ 
   onTextConverted, 
   onError,
-  isLoading = false 
+  onLoadingChange
 }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
@@ -55,29 +55,23 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({
   const handleAudioUpload = async (audioBlob: Blob) => {
     try {
       setIsConverting(true);
+      onLoadingChange?.(true);
       const fileName = `recording-${Date.now()}.webm`;
       const file = new File([audioBlob], fileName, { type: 'audio/webm' });
 
-      console.log('Getting presigned URL...');
+      // Get presigned URL and upload audio
       const { presignedUrl, fileKey } = await audioService.getPresignedUrl(fileName);
-      
-      console.log('Uploading audio...');
       await audioService.uploadAudio(presignedUrl, file);
 
-      console.log('Converting audio to text...');
+      // Convert audio to text
       const text = await audioService.convertAudioToText(fileKey);
-      
-      console.log('Conversion result:', text);
-      if (text) {
-        onTextConverted(text);
-      } else {
-        onError?.('Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
-      }
-    } catch (error) {
+      onTextConverted(text);
+    } catch (error: any) {
       console.error('Error processing audio:', error);
-      onError?.('Có lỗi xảy ra khi xử lý audio. Vui lòng thử lại.');
+      onError?.(error.message || 'Có lỗi xảy ra khi xử lý audio. Vui lòng thử lại.');
     } finally {
       setIsConverting(false);
+      onLoadingChange?.(false);
     }
   };
 
@@ -85,10 +79,10 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({
     <div className="flex items-center gap-2">
       <Button
         onClick={isRecording ? stopRecording : startRecording}
-        disabled={isConverting || isLoading}
+        disabled={isConverting}
         variant={isRecording ? "primary" : "secondary"}
       >
-        {isConverting || isLoading ? (
+        {isConverting ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : isRecording ? (
           <Square className="h-4 w-4" />
@@ -96,7 +90,7 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({
           <Mic className="h-4 w-4" />
         )}
         <span className="ml-2">
-          {isConverting || isLoading ? 'Đang xử lý...' : isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+          {isConverting ? 'Đang xử lý...' : isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
         </span>
       </Button>
     </div>

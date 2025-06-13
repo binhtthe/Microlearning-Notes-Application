@@ -59,9 +59,10 @@ export const audioService = {
       } else {
         throw new Error('Không nhận được kết quả chuyển đổi');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error converting audio to text:', error);
-      throw new Error('Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
+      const errorMessage = error.response?.data?.error || error.message || 'Không thể chuyển đổi audio thành text. Vui lòng thử lại.';
+      throw new Error(errorMessage);
     }
   },
 

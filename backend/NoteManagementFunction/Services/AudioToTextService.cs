@@ -59,9 +59,9 @@ namespace NoteManagementFunction.Services
                     Settings = new Settings
                     {
                         ShowSpeakerLabels = false,
-                        MaxSpeakerLabels = 1,
-                        ShowAlternatives = true,
-                        MaxAlternatives = 1
+                        MaxAlternatives = 2,
+                        MaxSpeakerLabels = 2,
+                        ShowAlternatives = true
                     },
                     MediaFormat = MediaFormat.Webm
                 };
