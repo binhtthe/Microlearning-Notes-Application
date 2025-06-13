@@ -3,6 +3,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using System.Text.Json;
 using NoteManagementFunction.Services;
+using Amazon.Lambda.Core;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -11,52 +12,78 @@ namespace NoteManagementFunction.Handlers
         private readonly IAmazonS3 _s3Client;
         private readonly string _bucketName;
         private readonly AudioToTextService _audioToTextService;
+        private readonly ILambdaContext _context;
 
-        public AudioProcessingHandler()
+        public AudioProcessingHandler(ILambdaContext context = null)
         {
             _s3Client = new AmazonS3Client();
-            _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME") ?? "your-audio-bucket-name";
+            _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME");
+            if (string.IsNullOrEmpty(_bucketName))
+            {
+                throw new InvalidOperationException("AUDIO_BUCKET_NAME environment variable is not set");
+            }
             _audioToTextService = new AudioToTextService();
+            _context = context;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandlePresignedUrlRequest(APIGatewayHttpApiV2ProxyRequest request)
         {
             try
             {
+                _context?.Logger.LogInformation($"Processing presigned URL request. Bucket: {_bucketName}");
+                
                 var requestBody = JsonSerializer.Deserialize<PresignedUrlRequest>(request.Body);
                 if (requestBody == null || string.IsNullOrEmpty(requestBody.FileName))
                 {
+                    _context?.Logger.LogWarning("Invalid request body: FileName is missing or empty");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
                         Headers = GetCorsHeaders(),
-                        Body = JsonSerializer.Serialize(new { error = "Invalid request body" })
+                        Body = JsonSerializer.Serialize(new { error = "Invalid request body: FileName is required" })
                     };
                 }
 
                 var fileKey = $"audio/{Guid.NewGuid()}_{requestBody.FileName}";
-                var presignedUrl = _s3Client.GetPreSignedURL(new GetPreSignedUrlRequest
-                {
-                    BucketName = _bucketName,
-                    Key = fileKey,
-                    Verb = HttpVerb.PUT,
-                    Expires = DateTime.UtcNow.AddMinutes(15)
-                });
+                _context?.Logger.LogInformation($"Generating presigned URL for file: {fileKey}");
 
-                return new APIGatewayHttpApiV2ProxyResponse
+                try
                 {
-                    StatusCode = 200,
-                    Headers = GetCorsHeaders(),
-                    Body = JsonSerializer.Serialize(new { presignedUrl, fileKey })
-                };
+                    var presignedUrl = _s3Client.GetPreSignedURL(new GetPreSignedUrlRequest
+                    {
+                        BucketName = _bucketName,
+                        Key = fileKey,
+                        Verb = HttpVerb.PUT,
+                        Expires = DateTime.UtcNow.AddMinutes(15)
+                    });
+
+                    _context?.Logger.LogInformation("Successfully generated presigned URL");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = GetCorsHeaders(),
+                        Body = JsonSerializer.Serialize(new { presignedUrl, fileKey })
+                    };
+                }
+                catch (AmazonS3Exception s3Ex)
+                {
+                    _context?.Logger.LogError($"S3 error: {s3Ex.Message}");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 500,
+                        Headers = GetCorsHeaders(),
+                        Body = JsonSerializer.Serialize(new { error = $"S3 error: {s3Ex.Message}" })
+                    };
+                }
             }
             catch (Exception ex)
             {
+                _context?.Logger.LogError($"Unexpected error: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
                     Headers = GetCorsHeaders(),
-                    Body = JsonSerializer.Serialize(new { error = ex.Message })
+                    Body = JsonSerializer.Serialize(new { error = $"Internal server error: {ex.Message}" })
                 };
             }
         }
@@ -65,19 +92,24 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
+                _context?.Logger.LogInformation("Processing audio conversion request");
+                
                 var requestBody = JsonSerializer.Deserialize<ConvertRequest>(request.Body);
                 if (requestBody == null || string.IsNullOrEmpty(requestBody.FileKey))
                 {
+                    _context?.Logger.LogWarning("Invalid request body: FileKey is missing or empty");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
                         Headers = GetCorsHeaders(),
-                        Body = JsonSerializer.Serialize(new { error = "Invalid request body" })
+                        Body = JsonSerializer.Serialize(new { error = "Invalid request body: FileKey is required" })
                     };
                 }
 
+                _context?.Logger.LogInformation($"Converting audio file: {requestBody.FileKey}");
                 var text = await _audioToTextService.ConvertAudioToText(requestBody.FileKey);
 
+                _context?.Logger.LogInformation("Successfully converted audio to text");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
@@ -87,11 +119,12 @@ namespace NoteManagementFunction.Handlers
             }
             catch (Exception ex)
             {
+                _context?.Logger.LogError($"Error converting audio: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
                     Headers = GetCorsHeaders(),
-                    Body = JsonSerializer.Serialize(new { error = ex.Message })
+                    Body = JsonSerializer.Serialize(new { error = $"Error converting audio: {ex.Message}" })
                 };
             }
         }
