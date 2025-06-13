@@ -11,7 +11,7 @@
   "configuration": "Release",
   "function-runtime": "dotnet8",
   "function-memory-size": 512,
-  "function-timeout": 30,
+  "function-timeout": 300,
   "function-handler": "NoteManagementFunction::NoteManagementFunction.Function::FunctionHandler",
   "framework": "net8.0",
   "function-name": "NoteManagementFunction",

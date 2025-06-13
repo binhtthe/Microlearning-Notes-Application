@@ -61,20 +61,72 @@ namespace NoteManagementFunction.Services
                 var startResponse = await _transcribeClient.StartTranscriptionJobAsync(startRequest);
                 _context?.Logger.LogInformation("Transcription job started successfully");
 
-                // Wait for transcription to complete
+                // Check job status a few times
                 var getRequest = new GetTranscriptionJobRequest
                 {
                     TranscriptionJobName = jobName
                 };
 
-                TranscriptionJobStatus status;
-                do
+                // Check status up to 3 times with 5-second intervals
+                for (int i = 0; i < 3; i++)
                 {
-                    await Task.Delay(5000); // Wait 5 seconds before checking status
+                    await Task.Delay(5000);
                     var getResponse = await _transcribeClient.GetTranscriptionJobAsync(getRequest);
-                    status = getResponse.TranscriptionJob.TranscriptionJobStatus;
+                    var status = getResponse.TranscriptionJob.TranscriptionJobStatus;
                     _context?.Logger.LogInformation($"Transcription job status: {status}");
-                } while (status == TranscriptionJobStatus.IN_PROGRESS);
+
+                    if (status == TranscriptionJobStatus.COMPLETED)
+                    {
+                        _context?.Logger.LogInformation("Transcription completed successfully");
+                        
+                        // Get the transcription result from S3
+                        var transcriptionKey = $"transcriptions/{jobName}.json";
+                        _context?.Logger.LogInformation($"Getting transcription result from: {transcriptionKey}");
+                        
+                        var response = await _s3Client.GetObjectAsync(_bucketName, transcriptionKey);
+                        using var reader = new StreamReader(response.ResponseStream);
+                        var transcriptionJson = await reader.ReadToEndAsync();
+                        _context?.Logger.LogInformation("Successfully retrieved transcription result");
+
+                        // Parse the JSON to get the transcript text
+                        var transcription = System.Text.Json.JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
+                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
+                        _context?.Logger.LogInformation($"Transcription result: {text}");
+                        return text;
+                    }
+                    else if (status == TranscriptionJobStatus.FAILED)
+                    {
+                        var errorMessage = $"Transcription failed: {startResponse.TranscriptionJob.FailureReason}";
+                        _context?.Logger.LogError(errorMessage);
+                        throw new Exception(errorMessage);
+                    }
+                }
+
+                // If we get here, the job is still in progress
+                _context?.Logger.LogInformation("Transcription job is still in progress, returning job name for status check");
+                return $"JOB_{jobName}";
+            }
+            catch (Exception ex)
+            {
+                _context?.Logger.LogError($"Error converting audio to text: {ex.Message}");
+                throw new Exception($"Error converting audio to text: {ex.Message}", ex);
+            }
+        }
+
+        public async Task<string> GetTranscriptionResult(string jobName)
+        {
+            try
+            {
+                _context?.Logger.LogInformation($"Checking transcription job status: {jobName}");
+                
+                var getRequest = new GetTranscriptionJobRequest
+                {
+                    TranscriptionJobName = jobName
+                };
+
+                var getResponse = await _transcribeClient.GetTranscriptionJobAsync(getRequest);
+                var status = getResponse.TranscriptionJob.TranscriptionJobStatus;
+                _context?.Logger.LogInformation($"Transcription job status: {status}");
 
                 if (status == TranscriptionJobStatus.COMPLETED)
                 {
@@ -97,18 +149,18 @@ namespace NoteManagementFunction.Services
                 }
                 else if (status == TranscriptionJobStatus.FAILED)
                 {
-                    var errorMessage = $"Transcription failed: {startResponse.TranscriptionJob.FailureReason}";
+                    var errorMessage = $"Transcription failed: {getResponse.TranscriptionJob.FailureReason}";
                     _context?.Logger.LogError(errorMessage);
                     throw new Exception(errorMessage);
                 }
 
-                _context?.Logger.LogWarning("Transcription job ended with unknown status");
+                // If still in progress, return empty string
                 return string.Empty;
             }
             catch (Exception ex)
             {
-                _context?.Logger.LogError($"Error converting audio to text: {ex.Message}");
-                throw new Exception($"Error converting audio to text: {ex.Message}", ex);
+                _context?.Logger.LogError($"Error getting transcription result: {ex.Message}");
+                throw new Exception($"Error getting transcription result: {ex.Message}", ex);
             }
         }
     }

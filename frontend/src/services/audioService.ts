@@ -7,7 +7,8 @@ export interface AudioResponse {
 }
 
 export interface ConvertResponse {
-  text: string;
+  text?: string;
+  jobId?: string;
 }
 
 export const audioService = {
@@ -47,10 +48,47 @@ export const audioService = {
         fileKey
       });
       console.log('Received conversion response:', response.data);
-      return response.data.text;
+
+      if (response.data.jobId) {
+        // If we got a job ID, poll for the result
+        console.log('Transcription job started, polling for result...');
+        return await this.pollTranscriptionResult(response.data.jobId);
+      } else if (response.data.text) {
+        // If we got the text directly, return it
+        return response.data.text;
+      } else {
+        throw new Error('Không nhận được kết quả chuyển đổi');
+      }
     } catch (error) {
       console.error('Error converting audio to text:', error);
       throw new Error('Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
     }
+  },
+
+  async pollTranscriptionResult(jobId: string): Promise<string> {
+    const maxAttempts = 12; // 1 minute total (5 seconds * 12)
+    const delay = 5000; // 5 seconds
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        console.log(`Polling attempt ${attempt + 1}/${maxAttempts}`);
+        const response = await axios.post<ConvertResponse>(`${API_URL}/notes/audio/convert`, {
+          jobId
+        });
+
+        if (response.data.text) {
+          console.log('Received transcription result:', response.data.text);
+          return response.data.text;
+        }
+
+        // Wait before next attempt
+        await new Promise(resolve => setTimeout(resolve, delay));
+      } catch (error) {
+        console.error('Error polling transcription result:', error);
+        throw new Error('Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
+      }
+    }
+
+    throw new Error('Hết thời gian chờ kết quả chuyển đổi');
   }
 }; 
