@@ -1,4 +1,4 @@
-using Amazon.Lambda.APIGatewayEvents;
+I have got the user token, what should I do to test A with the token I got?using Amazon.Lambda.APIGatewayEvents;
 using Common.Helpers;
 using Common.Repositories;
 using Newtonsoft.Json;

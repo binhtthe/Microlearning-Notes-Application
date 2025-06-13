@@ -8,14 +8,16 @@ using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {
+    /// <summary>
+    /// Basic search handler that performs simple text matching without Lucene full-text search.
+    /// This is a temporary implementation while full-text search is being separated.
+    /// </summary>
     public class SearchNotesHandler
     {
-        private readonly LuceneSearchService _luceneSearchService;
         private readonly NoteService _noteService;
 
-        public SearchNotesHandler(LuceneSearchService luceneSearchService, NoteService noteService)
+        public SearchNotesHandler(NoteService noteService)
         {
-            _luceneSearchService = luceneSearchService;
             _noteService = noteService;
         }
 
@@ -67,24 +69,37 @@ namespace NoteManagementFunction.Handlers
                 }
             }
 
-            var results = await _luceneSearchService.SearchAsync(
-                searchRequest.Query,
-                userId,
-                searchRequest.IncludeArchived,
-                searchRequest.Page,
-                searchRequest.PageSize
-            );
+            // Perform basic search using NoteService instead of Lucene
+            var allUserNotes = await _noteService.GetNotesByUserIdAsync(userId, searchRequest.IncludeArchived);
 
-            var noteResponses = results.Select(MapToResponse).ToList();
+            // Simple text matching - search in title and content
+            var query = searchRequest.Query.ToLowerInvariant();
+            var filteredNotes = allUserNotes.Where(note =>
+                (note.Title.ToLowerInvariant().Contains(query) ||
+                 note.Content.ToLowerInvariant().Contains(query) ||
+                 note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
+            ).ToList();
+
+            // Apply pagination
+            var totalCount = filteredNotes.Count;
+            var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
+            var noteResponses = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
 
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = true,
-                    Data = new NoteListResponse { Notes = noteResponses },
-                    Message = "Search completed successfully"
+                    Data = new
+                    {
+                        Notes = noteResponses,
+                        TotalCount = totalCount,
+                        Page = searchRequest.Page,
+                        PageSize = searchRequest.PageSize,
+                        TotalPages = (int)Math.Ceiling((double)totalCount / searchRequest.PageSize)
+                    },
+                    Message = $"Basic search completed successfully. Found {totalCount} results."
                 }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
