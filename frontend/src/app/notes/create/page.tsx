@@ -945,7 +945,7 @@ export default function CreateNotePage() {
                     disabled={isSaving || isAllSaved}
                     className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center ${
                       isAllSaved 
-                        ? 'bg-green-500 text-white cursor-default'
+                        ? 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
                         : isSaving
                         ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
                         : 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'

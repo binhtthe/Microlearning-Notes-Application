@@ -1,9 +1,10 @@
 interface DeleteModalProps {
+    noteId: string;
     onCancel: () => void;
-    onConfirm: () => void;
+    onConfirm: (noteId: string) => void;
   }
   
-  export default function DeleteConfirmationModal({ onCancel, onConfirm }: DeleteModalProps) {
+  export default function DeleteConfirmationModal({ noteId, onCancel, onConfirm }: DeleteModalProps) {
     return (
       <div className="fixed inset-0 bg-black bg-opacity-30 flex justify-center items-center z-50">
         <div className="bg-white p-6 rounded-lg shadow-md w-96">
@@ -17,7 +18,7 @@ interface DeleteModalProps {
               Cancel
             </button>
             <button
-              onClick={onConfirm}
+              onClick={() => onConfirm(noteId)}
               className="px-4 py-2 text-sm bg-red-600 text-white rounded-md hover:bg-red-700"
             >
               Delete
