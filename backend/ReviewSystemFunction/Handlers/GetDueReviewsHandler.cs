@@ -5,6 +5,7 @@ using Common.Helpers;
 using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 
@@ -69,6 +70,19 @@ namespace ReviewSystemFunction.Handlers
             // Delegate to service layer for business logic and data operations
             var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, limit, context);
 
+            // Calculate level counts for frontend display
+            var level1Count = reviewData.SortedAtoms.Count(atom => atom.ReviewLevel == 1);
+            var level2Count = reviewData.SortedAtoms.Count(atom => atom.ReviewLevel == 2);
+            var level3Count = reviewData.SortedAtoms.Count(atom => atom.ReviewLevel == 3);
+
+            context.Logger.LogInformation($"Level breakdown: Level 1: {level1Count}, Level 2: {level2Count}, Level 3: {level3Count}");
+
+            // Debug: Log each atom's ReviewLevel
+            foreach (var atom in reviewData.SortedAtoms)
+            {
+                context.Logger.LogInformation($"Atom {atom.AtomId} has ReviewLevel: {atom.ReviewLevel}");
+            }
+
             // Prepare response - Handler responsibility
             var response = new GetDueReviewsResponse
             {
@@ -78,6 +92,11 @@ namespace ReviewSystemFunction.Handlers
                 EstimatedReviewTimeMinutes = reviewData.EstimatedTimeMinutes,
                 NextReviewTime = reviewData.NextReviewTime,
 
+                // Level breakdown for frontend display
+                Level1Count = level1Count,
+                Level2Count = level2Count,
+                Level3Count = level3Count,
+
                 // Add timezone context for frontend
                 ServerTimeUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 UserTimezone = "UTC" // TODO: Get from user profile when implemented
@@ -85,15 +104,23 @@ namespace ReviewSystemFunction.Handlers
 
             context.Logger.LogInformation($"Found {reviewData.SortedAtoms.Count} due atoms");
 
+            // Debug: Log the response structure before serialization
+            context.Logger.LogInformation($"Response structure - TotalCount: {response.TotalCount}, Level1Count: {response.Level1Count}, Level2Count: {response.Level2Count}, Level3Count: {response.Level3Count}");
+
+            var apiResponse = new ApiResponse<GetDueReviewsResponse>
+            {
+                Success = true,
+                Data = response,
+                Message = "Notes retrieved successfully"
+            };
+
+            var serializedResponse = JsonHelper.Serialize(apiResponse);
+            context.Logger.LogInformation($"Serialized response (first 500 chars): {serializedResponse.Substring(0, Math.Min(500, serializedResponse.Length))}");
+
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<GetDueReviewsResponse>
-                {
-                    Success = true,
-                    Data = response,
-                    Message = "Notes retrieved successfully"
-                }),
+                Body = serializedResponse,
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }

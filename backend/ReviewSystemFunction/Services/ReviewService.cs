@@ -22,7 +22,9 @@ namespace ReviewSystemFunction.Services
         }
 
         /// <summary>
-        /// Main orchestration method that combines all business logic for getting due reviews
+        /// Main orchestration method that combines all business logic for getting due reviews.
+        /// Implements progressive level system: Level 1 → Level 2 → Level 3
+        /// Atoms must complete each level before progressing to the next.
         /// </summary>
         public async Task<ReviewData> GetDueReviewsDataAsync(string userId, int limit, ILambdaContext context)
         {
@@ -57,20 +59,25 @@ namespace ReviewSystemFunction.Services
 
         public async Task<List<ReviewAtom>> GetDueAtomsAsync(string userId, int limit, ILambdaContext context)
         {
-            var currentTimeUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-            var currentDateTime = DateTime.UtcNow; // Store the same DateTime for consistent comparison
-            context.Logger.LogLine($"Getting due atoms for user {userId}, current UTC time: {currentTimeUtc}, limit: {limit}");
+            var currentDateTime = DateTime.UtcNow;
+            var currentTimeUtc = currentDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            // Use end of today for the query to include all atoms due today regardless of time
+            var endOfToday = currentDateTime.Date.AddDays(1).AddTicks(-1);
+            var endOfTodayUtc = endOfToday.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+
+            context.Logger.LogLine($"Getting due atoms for user {userId}, current UTC time: {currentTimeUtc}, query until: {endOfTodayUtc}, limit: {limit}");
 
             // Use UserReviewDateIndex for efficient querying
+            // Query for atoms due today or earlier (using end of today to include all times)
             var request = new QueryRequest
             {
                 TableName = _atomsTableName,
                 IndexName = "UserReviewDateIndex",
-                KeyConditionExpression = "UserId = :userId AND NextReviewDate <= :currentTime",
+                KeyConditionExpression = "UserId = :userId AND NextReviewDate <= :endOfToday",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":userId"] = new AttributeValue { S = userId },
-                    [":currentTime"] = new AttributeValue { S = currentTimeUtc }
+                    [":endOfToday"] = new AttributeValue { S = endOfTodayUtc }
                 },
                 Limit = Math.Max(limit * 2, 50), // Ensure minimum limit
                 ScanIndexForward = true, // Sort by NextReviewDate ascending
@@ -144,32 +151,28 @@ namespace ReviewSystemFunction.Services
                             
                             var atom = MapDynamoDbItemToReviewAtom(item);
                             context.Logger.LogLine($"Mapped atom - ID: {atom.AtomId}, Title: '{atom.Title}', Content: '{atom.Content?.Substring(0, Math.Min(50, atom.Content?.Length ?? 0))}...'");
-                            context.Logger.LogLine($"Processing atom {atom.AtomId} with NextReviewDate: {atom.NextReviewDate}");
+                            context.Logger.LogLine($"Processing atom {atom.AtomId} - checking all review levels");
 
-                            // Double-check điều kiện due date using the same timestamp for consistency
-                            if (DateTime.TryParse(atom.NextReviewDate, out var nextReviewDate))
+                            // Check which level this atom is due for (Level 1, 2, or 3)
+                            var dueLevel = GetDueLevelForAtom(atom, currentDateTime, context);
+
+                            if (dueLevel > 0)
                             {
-                                if (nextReviewDate <= currentDateTime)
-                                {
-                                    dueAtoms.Add(atom);
-                                    context.Logger.LogLine($"✅ Added atom {atom.AtomId} to due list (NextReview: {atom.NextReviewDate} <= Current: {currentTimeUtc})");
+                                // Set the review level for this atom
+                                atom.ReviewLevel = dueLevel;
+                                dueAtoms.Add(atom);
+                                context.Logger.LogLine($"✅ Added atom {atom.AtomId} to due list for Level {dueLevel} review");
+                                context.Logger.LogLine($"   Atom ReviewLevel field is now set to: {atom.ReviewLevel}");
 
-                                    if (dueAtoms.Count >= limit)
-                                    {
-                                        context.Logger.LogLine($"Reached target limit of {limit} atoms, breaking loop");
-                                        return dueAtoms.Take(limit).ToList();
-                                    }
-                                }
-                                else
+                                if (dueAtoms.Count >= limit)
                                 {
-                                    context.Logger.LogLine($"❌ Atom {atom.AtomId} not due yet: {atom.NextReviewDate} > {currentTimeUtc}");
+                                    context.Logger.LogLine($"Reached target limit of {limit} atoms, breaking loop");
+                                    return dueAtoms.Take(limit).ToList();
                                 }
                             }
                             else
                             {
-                                // Nếu không parse được date, vẫn add để tránh bỏ sót
-                                dueAtoms.Add(atom);
-                                context.Logger.LogLine($"⚠️ Warning: Could not parse NextReviewDate for atom {atom.AtomId}, adding anyway");
+                                context.Logger.LogLine($"❌ Atom {atom.AtomId} not due for any level review yet");
                             }
                         }
                         catch (Exception ex)
@@ -225,11 +228,107 @@ namespace ReviewSystemFunction.Services
         {
             if (DateTime.TryParse(nextReviewDateString, out var nextReviewDate))
             {
-                return nextReviewDate <= currentTime;
+                // Compare only the date part, ignoring time
+                return nextReviewDate.Date <= currentTime.Date;
             }
 
             // Nếu không parse được, coi như due để tránh bỏ sót
             return true;
+        }
+
+        /// <summary>
+        /// Determines which level (1, 2, or 3) an atom is due for review.
+        /// Returns 0 if the atom is not due for any level review.
+        /// IMPORTANT: Atoms must complete Level 1 before Level 2, and Level 2 before Level 3.
+        /// </summary>
+        private int GetDueLevelForAtom(ReviewAtom atom, DateTime currentTime, ILambdaContext context)
+        {
+            context.Logger.LogLine($"Checking due levels for atom {atom.AtomId}:");
+            context.Logger.LogLine($"  Level1Status: {atom.Level1Status}, NextLevel1ReviewDate: {atom.NextLevel1ReviewDate}");
+            context.Logger.LogLine($"  Level2Status: {atom.Level2Status}, NextLevel2ReviewDate: {atom.NextLevel2ReviewDate}");
+            context.Logger.LogLine($"  Level3Status: {atom.Level3Status}, NextLevel3ReviewDate: {atom.NextLevel3ReviewDate}");
+
+            // Level 1: Always check first - atoms start here or return here for review
+            if (atom.Level1Status != Common.Enums.AtomLevelStatus.Completed ||
+                IsLevelDueForReview(atom.NextLevel1ReviewDate, currentTime))
+            {
+                // Atom needs Level 1 review (either not completed yet or due for review)
+                if (atom.Level1Status == Common.Enums.AtomLevelStatus.Active ||
+                    atom.Level1Status == Common.Enums.AtomLevelStatus.Failed ||
+                    atom.Level1Status == Common.Enums.AtomLevelStatus.Locked ||
+                    IsLevelDueForReview(atom.NextLevel1ReviewDate, currentTime))
+                {
+                    context.Logger.LogLine($"  → Atom {atom.AtomId} is due for Level 1 review");
+                    return 1;
+                }
+            }
+
+            // Level 2: Only available if Level 1 is completed
+            if (atom.Level1Status == Common.Enums.AtomLevelStatus.Completed)
+            {
+                if (atom.Level2Status != Common.Enums.AtomLevelStatus.Completed ||
+                    IsLevelDueForReview(atom.NextLevel2ReviewDate, currentTime))
+                {
+                    // Atom needs Level 2 review (either not completed yet or due for review)
+                    if (atom.Level2Status == Common.Enums.AtomLevelStatus.Active ||
+                        atom.Level2Status == Common.Enums.AtomLevelStatus.Failed ||
+                        IsLevelDueForReview(atom.NextLevel2ReviewDate, currentTime))
+                    {
+                        context.Logger.LogLine($"  → Atom {atom.AtomId} is due for Level 2 review");
+                        return 2;
+                    }
+                }
+
+                // Level 3: Only available if both Level 1 and Level 2 are completed
+                if (atom.Level2Status == Common.Enums.AtomLevelStatus.Completed)
+                {
+                    if (atom.Level3Status != Common.Enums.AtomLevelStatus.Completed ||
+                        IsLevelDueForReview(atom.NextLevel3ReviewDate, currentTime))
+                    {
+                        // Atom needs Level 3 review (either not completed yet or due for review)
+                        if (atom.Level3Status == Common.Enums.AtomLevelStatus.Active ||
+                            atom.Level3Status == Common.Enums.AtomLevelStatus.Failed ||
+                            IsLevelDueForReview(atom.NextLevel3ReviewDate, currentTime))
+                        {
+                            context.Logger.LogLine($"  → Atom {atom.AtomId} is due for Level 3 review");
+                            return 3;
+                        }
+                    }
+                }
+            }
+
+            // Fallback: If no level-specific data is available, check traditional NextReviewDate
+            if (string.IsNullOrEmpty(atom.NextLevel1ReviewDate) &&
+                string.IsNullOrEmpty(atom.NextLevel2ReviewDate) &&
+                string.IsNullOrEmpty(atom.NextLevel3ReviewDate))
+            {
+                if (IsAtomDueForReview(atom.NextReviewDate, currentTime))
+                {
+                    context.Logger.LogLine($"  → Atom {atom.AtomId} is due for Level 1 review (fallback to traditional logic)");
+                    return 1; // Default to Level 1 for backward compatibility
+                }
+            }
+
+            context.Logger.LogLine($"  → Atom {atom.AtomId} is not due for any level review");
+            return 0; // Not due for any level
+        }
+
+        /// <summary>
+        /// Checks if a specific level is due for review based on the review date.
+        /// Compares only the date part (year-month-day), ignoring time.
+        /// </summary>
+        private bool IsLevelDueForReview(string reviewDateString, DateTime currentTime)
+        {
+            if (string.IsNullOrEmpty(reviewDateString))
+                return false;
+
+            if (DateTime.TryParse(reviewDateString, out var reviewDate))
+            {
+                // Compare only the date part, ignoring time
+                return reviewDate.Date <= currentTime.Date;
+            }
+
+            return false; // If can't parse, assume not due
         }
 
         private ReviewAtom MapDynamoDbItemToReviewAtom(Dictionary<string, AttributeValue> item)
@@ -277,7 +376,10 @@ namespace ReviewSystemFunction.Services
                 // Initialize default objects
                 ReviewSchedule = new Common.Models.ReviewSchedule(),
                 ReviewData = new Common.Models.ReviewData(),
-                LevelContent = new Common.Models.AtomLevelContent()
+                LevelContent = new Common.Models.AtomLevelContent(),
+
+                // Default review level (will be set by GetDueLevelForAtom)
+                ReviewLevel = 1
             };
         }
 
@@ -293,8 +395,36 @@ namespace ReviewSystemFunction.Services
         public double CalculatePriority(ReviewAtom atom)
         {
             var importance = (double)(atom.ImportanceScore ?? 0.5m);
-            var urgency = CalculateUrgencyScore(atom.NextReviewDate);
-            return importance * urgency;
+
+            // Calculate urgency based on the specific level's review date
+            var urgency = CalculateUrgencyScoreForLevel(atom);
+
+            // Add level priority multiplier - Level 1 gets highest priority since it's required for progression
+            var levelMultiplier = atom.ReviewLevel switch
+            {
+                1 => 1.2,   // Level 1: highest priority (required for progression)
+                2 => 1.0,   // Level 2: normal priority (only after Level 1 completion)
+                3 => 0.8,   // Level 3: lower priority (only after Level 2 completion)
+                _ => 1.0    // Default
+            };
+
+            return importance * urgency * levelMultiplier;
+        }
+
+        /// <summary>
+        /// Calculate urgency score based on the specific level's review date
+        /// </summary>
+        private double CalculateUrgencyScoreForLevel(ReviewAtom atom)
+        {
+            string reviewDate = atom.ReviewLevel switch
+            {
+                1 => atom.NextLevel1ReviewDate,
+                2 => atom.NextLevel2ReviewDate,
+                3 => atom.NextLevel3ReviewDate,
+                _ => atom.NextReviewDate // Fallback to traditional date
+            };
+
+            return CalculateUrgencyScore(reviewDate);
         }
 
         private double CalculateUrgencyScore(string nextReviewDate)

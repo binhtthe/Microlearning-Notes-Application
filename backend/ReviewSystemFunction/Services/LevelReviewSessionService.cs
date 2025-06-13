@@ -294,7 +294,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
     private ReviewAtom MapDynamoDbItemToReviewAtom(Dictionary<string, AttributeValue> item)
     {
-        return new ReviewAtom
+        var atom = new ReviewAtom
         {
             AtomId = item.GetValueOrDefault("AtomId")?.S,
             UserId = item.GetValueOrDefault("UserId")?.S,
@@ -330,8 +330,13 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             NextLevel2ReviewDate = item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
             NextLevel3ReviewDate = item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
             MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
-            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S)
+            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S),
+
+            // Default review level (will be determined by the calling service)
+            ReviewLevel = 1
         };
+
+        return atom;
     }
 
     private decimal? ParseDecimal(AttributeValue value)
@@ -679,16 +684,6 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     {
         var now = DateTime.UtcNow;
 
-        // Check if any level is due for review
-        var level1Due = IsLevelDueForReview(atom.NextLevel1ReviewDate, now);
-        var level2Due = IsLevelDueForReview(atom.NextLevel2ReviewDate, now);
-        var level3Due = IsLevelDueForReview(atom.NextLevel3ReviewDate, now);
-
-        var levelBasedReady = level1Due || level2Due || level3Due ||
-               atom.Level1Status == AtomLevelStatus.Active ||
-               atom.Level2Status == AtomLevelStatus.Active ||
-               atom.Level3Status == AtomLevelStatus.Active;
-
         // FALLBACK: If no level-based data is set, fall back to traditional spaced-repetition
         // This ensures backward compatibility with existing atoms
         if (!HasLevelBasedData(atom))
@@ -698,7 +693,42 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             return traditionalDue;
         }
 
-        return levelBasedReady;
+        // Progressive level checking: Level 1 → Level 2 → Level 3
+        // Level 1: Always check first - atoms start here or return here for review
+        if (atom.Level1Status != AtomLevelStatus.Completed ||
+            IsLevelDueForReview(atom.NextLevel1ReviewDate, now))
+        {
+            return atom.Level1Status == AtomLevelStatus.Active ||
+                   atom.Level1Status == AtomLevelStatus.Failed ||
+                   atom.Level1Status == AtomLevelStatus.Locked ||
+                   IsLevelDueForReview(atom.NextLevel1ReviewDate, now);
+        }
+
+        // Level 2: Only available if Level 1 is completed
+        if (atom.Level1Status == AtomLevelStatus.Completed)
+        {
+            if (atom.Level2Status != AtomLevelStatus.Completed ||
+                IsLevelDueForReview(atom.NextLevel2ReviewDate, now))
+            {
+                return atom.Level2Status == AtomLevelStatus.Active ||
+                       atom.Level2Status == AtomLevelStatus.Failed ||
+                       IsLevelDueForReview(atom.NextLevel2ReviewDate, now);
+            }
+
+            // Level 3: Only available if both Level 1 and Level 2 are completed
+            if (atom.Level2Status == AtomLevelStatus.Completed)
+            {
+                if (atom.Level3Status != AtomLevelStatus.Completed ||
+                    IsLevelDueForReview(atom.NextLevel3ReviewDate, now))
+                {
+                    return atom.Level3Status == AtomLevelStatus.Active ||
+                           atom.Level3Status == AtomLevelStatus.Failed ||
+                           IsLevelDueForReview(atom.NextLevel3ReviewDate, now);
+                }
+            }
+        }
+
+        return false; // Not ready for any level review
     }
 
     public LevelSessionProgress CalculateSessionProgress(
@@ -733,7 +763,8 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
         if (DateTime.TryParse(reviewDateString, out var reviewDate))
         {
-            return now >= reviewDate;
+            // Compare only the date part, ignoring time
+            return now.Date >= reviewDate.Date;
         }
 
         return false;

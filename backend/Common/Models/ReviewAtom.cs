@@ -55,4 +55,7 @@ public class ReviewAtom
     // Add the missing properties
     public ReviewSchedule ReviewSchedule { get; set; } = new();
     public ReviewData ReviewData { get; set; } = new();
+
+    // Current review level for this atom (1, 2, or 3) - indicates which level this atom is due for
+    public int ReviewLevel { get; set; } = 1;
 }

@@ -87,7 +87,8 @@ public class FunctionTests : IDisposable
             NoteId = "note_123",
             Tags = new List<string> { "test", "csharp" },
             ReviewSchedule = new ReviewSchedule { IntervalDays = 1 },
-            ReviewData = new ReviewData()
+            ReviewData = new ReviewData(),
+            ReviewLevel = 1 // Default to Level 1 review
         };
     }
 

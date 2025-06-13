@@ -10,6 +10,11 @@ namespace Common.Responses
         public int EstimatedReviewTimeMinutes { get; set; }
         public string NextReviewTime { get; set; }
 
+        // Level breakdown for frontend display
+        public int Level1Count { get; set; }
+        public int Level2Count { get; set; }
+        public int Level3Count { get; set; }
+
         // Timezone context for frontend
         public string ServerTimeUtc { get; set; }
         public string UserTimezone { get; set; } = "UTC";

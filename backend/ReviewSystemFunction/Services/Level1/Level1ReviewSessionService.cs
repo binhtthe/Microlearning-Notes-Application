@@ -533,7 +533,10 @@ namespace ReviewSystemFunction.Services.Level1
                 // Initialize default objects
                 ReviewSchedule = new Common.Models.ReviewSchedule(),
                 ReviewData = new Common.Models.ReviewData(),
-                LevelContent = new Common.Models.AtomLevelContent()
+                LevelContent = new Common.Models.AtomLevelContent(),
+
+                // Default review level (will be determined by the calling service)
+                ReviewLevel = 1
             };
         }
 
