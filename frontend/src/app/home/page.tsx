@@ -41,9 +41,9 @@ export default function Dashboard() {
   const router = useRouter()
 
   interface JwtPayload {
-  Email: string
-  FirstName?: string
-  LastName?: string
+  email: string
+  firstname?: string
+  lastname?: string
 }
 
 const [userName, setUserName] = useState('')
@@ -237,8 +237,8 @@ useEffect(() => {
         const decoded = jwtDecode<JwtPayload>(token)
         console.log("Decoded token:", decoded)
 
-        const firstName = decoded.FirstName ?? ""
-        const lastName = decoded.LastName ?? ""
+        const firstName = decoded.firstname ?? ""
+        const lastName = decoded.lastname ?? ""
         const fullName = `${firstName} ${lastName}`.trim()
 
         setUserName(fullName)
