@@ -4,6 +4,7 @@ using Amazon.S3.Model;
 using System.Text.Json;
 using NoteManagementFunction.Services;
 using Amazon.Lambda.Core;
+using Amazon.Runtime;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -16,7 +17,11 @@ namespace NoteManagementFunction.Handlers
 
         public AudioProcessingHandler(ILambdaContext context = null)
         {
-            _s3Client = new AmazonS3Client();
+            var config = new AmazonS3Config
+            {
+                RegionEndpoint = Amazon.RegionEndpoint.APSoutheast1
+            };
+            _s3Client = new AmazonS3Client(config);
             _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME");
             if (string.IsNullOrEmpty(_bucketName))
             {
