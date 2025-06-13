@@ -5,6 +5,7 @@ using System.Text.Json;
 using NoteManagementFunction.Services;
 using Amazon.Lambda.Core;
 using Amazon.Runtime;
+using System.Text.Json.Serialization;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -156,11 +157,13 @@ namespace NoteManagementFunction.Handlers
 
     public class PresignedUrlRequest
     {
+        [JsonPropertyName("fileName")]
         public string FileName { get; set; }
     }
 
     public class ConvertRequest
     {
+        [JsonPropertyName("fileKey")]
         public string FileKey { get; set; }
     }
 } 
