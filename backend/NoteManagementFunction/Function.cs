@@ -25,6 +25,7 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
+        private readonly AudioProcessingHandler _audioProcessingHandler;
 
         public Function()
         {
@@ -34,6 +35,7 @@ namespace NoteManagementFunction
             _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
+            _audioProcessingHandler = new AudioProcessingHandler();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -60,6 +62,16 @@ namespace NoteManagementFunction
                     }
 
                     return tokenResponse;
+                }
+
+                // Handle audio processing endpoints
+                if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
+                {
+                    return await _audioProcessingHandler.HandlePresignedUrlRequest(request);
+                }
+                else if (path.EndsWith("/notes/audio/convert") && method == "POST")
+                {
+                    return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
                 var userId = GetUserIdFromClaims(request);
