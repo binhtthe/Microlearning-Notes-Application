@@ -37,6 +37,8 @@ export interface ReviewAtom {
   createdAt?: string;
   updatedAt?: string;
   noteId?: string;
+  // Review level (1, 2, or 3) indicating which level this atom is due for
+  reviewLevel?: number;
 }
 
 // Backend response format (camelCase - as returned by JsonHelper)
@@ -46,6 +48,11 @@ export interface GetDueReviewsResponse {
   reviewLimitReached: boolean;
   estimatedReviewTimeMinutes: number;
   nextReviewTime: string;
+
+  // Level breakdown for frontend display
+  level1Count: number;
+  level2Count: number;
+  level3Count: number;
 
   // Timezone context
   serverTimeUtc: string;
@@ -79,7 +86,8 @@ function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom
     tags: reviewAtom.tags || [],
     createdAt: reviewAtom.createdAt || new Date().toISOString(),
     updatedAt: reviewAtom.updatedAt || new Date().toISOString(),
-    noteId: reviewAtom.noteId
+    noteId: reviewAtom.noteId,
+    reviewLevel: reviewAtom.reviewLevel || 1
   };
 }
 

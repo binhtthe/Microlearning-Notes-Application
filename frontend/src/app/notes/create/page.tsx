@@ -17,10 +17,9 @@ import '@/styles/tiptap.css';
 import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
-import { API_URL } from '@/API/URIB';
 import { getCurrentUserId } from '@/utils/auth';
-import axios from 'axios';
 import { toast } from 'react-toastify';
+import { noteService } from '@/services/noteService';
 
 
 const md = new MarkdownIt();
@@ -54,6 +53,8 @@ export default function CreateNotePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [isNoteSaved, setIsNoteSaved] = useState(false);
 
 
 
@@ -153,6 +154,47 @@ export default function CreateNotePage() {
     }
   };
 
+  // Handle Save Note button click
+  const handleSaveNote = async () => {
+    if (!editor || !editor.getText().trim()) {
+      toast.error('Please add some content before saving the note.');
+      return;
+    }
+
+    if (!documentTitle.trim()) {
+      toast.error('Please add a title before saving the note.');
+      return;
+    }
+
+    setIsSavingNote(true);
+
+    try {
+      const noteData = {
+        title: documentTitle,
+        content: editor.getText(),
+        format: 'plain',
+        tags: [],
+        sourceType: 'manual'
+      };
+
+      const savedNote = await noteService.createNote(noteData);
+
+      if (savedNote) {
+        setSavedNoteId(savedNote.id);
+        setIsNoteSaved(true);
+        toast.success('Note saved successfully!');
+        console.log('Note saved with ID:', savedNote.id);
+      } else {
+        toast.error('Failed to save note. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error saving note:', error);
+      toast.error('An error occurred while saving the note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
 
 
   const handleFormatting = (format: string) => {
@@ -230,44 +272,51 @@ export default function CreateNotePage() {
         }
       }));
 
-      // Step 1: Save the note first
-      console.log('Saving note before extracting atoms...');
-      try {
-        const headers = {
-          'Content-Type': 'application/json',
-        };
+      // Step 1: Use existing saved note ID or save the note first
+      let actualNoteId = savedNoteId;
 
-        const requestBody = {
-          Title: documentTitle,
-          Content: plainTextContent,
-          Format: "plain",
-          Tags: [],
-          SourceType: "manual",
-          SourceUrl: null,
-          UserId: userId // Add userId to body instead of header
-        };
+      if (!actualNoteId) {
+        console.log('No saved note ID found. Saving note before extracting atoms...');
+        try {
+          const noteData = {
+            title: documentTitle,
+            content: plainTextContent,
+            format: 'plain',
+            tags: [],
+            sourceType: 'manual'
+          };
 
-        const noteSaveResponse = await axios.post(`${API_URL}/notes`, requestBody, { headers });
-        const actualNoteId = noteSaveResponse.data?.Data?.NoteId; // Capture the NoteId from backend
+          const savedNote = await noteService.createNote(noteData);
 
-        console.log(`Backend note save response data: ${JSON.stringify(noteSaveResponse.data)}`);
-        console.log(`Captured actualNoteId: ${actualNoteId}`);
+          if (!savedNote) {
+            console.error('Failed to save note before extracting atoms.');
+            toast.error('Failed to save note. Please try again.');
+            setIsExtracting(false);
+            return;
+          }
 
-        if (!actualNoteId) {
-          console.error('Backend did not return a NoteId for the created note.');
+          actualNoteId = savedNote.id;
+          setSavedNoteId(actualNoteId);
+          setIsNoteSaved(true);
+          console.log(`Note saved with ID: ${actualNoteId}. Proceeding to extract atoms...`);
+        } catch (error) {
+          console.error('Error saving note before extraction:', error);
+          toast.error('Failed to save note before extracting atoms.');
           setIsExtracting(false);
           return;
         }
+      } else {
+        console.log(`Using existing saved note ID: ${actualNoteId} for atom extraction.`);
+      }
 
-        console.log(`Note saved with ID: ${actualNoteId}. Proceeding to extract atoms...`);
-        setSavedNoteId(actualNoteId); // Store the actualNoteId in state
+      try {
 
         const extractRequest = {
           userId: userId,
           content: textContent,
           chunkSize: extractionParams.chunkSize,
           chunkOverlap: extractionParams.chunkOverlap,
-          noteId: actualNoteId, // Use the actual NoteId from the backend
+          noteId: actualNoteId, // Use the actual NoteId
         };
 
         const extractionResult = await atomService.extractAtoms(extractRequest);
@@ -276,7 +325,7 @@ export default function CreateNotePage() {
         const uiAtoms = atomService.transformAtomsForUI(apiAtoms);
         setExtractedAtoms(uiAtoms);
 
-        // Removed automatic save: Only display if there are atoms to save
+        // Only display if there are atoms to save
         if (uiAtoms.length > 0) {
           setIsAllSaved(false); // Reset saved state for new extraction
           toast.success('Atoms extracted successfully! Review and save.');
@@ -285,8 +334,8 @@ export default function CreateNotePage() {
         }
 
       } catch (error) {
-        console.error('Error saving note or extracting atoms:', error);
-        toast.error('Failed to save note or extract atoms.');
+        console.error('Error extracting atoms:', error);
+        toast.error('Failed to extract atoms.');
       } finally {
         setIsExtracting(false);
       }
@@ -518,8 +567,42 @@ export default function CreateNotePage() {
               </div>
             </div>
 
-            {/* Right Section - Extract Atoms Button */}
+            {/* Right Section - Save and Extract Buttons */}
             <div className="flex items-center space-x-2">
+              {/* Save Note Button */}
+              <button
+                onClick={handleSaveNote}
+                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 ${
+                  isNoteSaved
+                    ? 'bg-green-500 text-white cursor-default'
+                    : isSavingNote
+                    ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
+                    : 'bg-blue-500 hover:bg-blue-600 text-white'
+                }`}
+                style={{ boxShadow: 'var(--shadow-md)' }}
+                disabled={isSavingNote || isNoteSaved || !editor?.getText().trim() || !documentTitle.trim()}
+              >
+                {isSavingNote ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Saving...</span>
+                  </>
+                ) : isNoteSaved ? (
+                  <>
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path>
+                    </svg>
+                    <span>Saved ✓</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save Note</span>
+                  </>
+                )}
+              </button>
+
+              {/* Extract Atoms Button */}
               <button
                 onClick={(e) => {
                   console.log('🔥 BUTTON CLICKED - Event:', e);
@@ -541,8 +624,6 @@ export default function CreateNotePage() {
                   </>
                 )}
               </button>
-
-
             </div>
           </div>
         </header>

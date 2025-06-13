@@ -21,6 +21,7 @@ interface Atom {
   category: string
   reviewCount: number
   nextReview: string
+  reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
   details: {
     fullContent: string
     examples: string[]
@@ -124,6 +125,7 @@ export default function ReviewPage() {
       category: reviewAtom.type || 'General',
       reviewCount: reviewAtom.reviewCount || 0,
       nextReview: reviewAtom.nextReviewDate ? (isOverdue(reviewAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Today',
+      reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
       details: {
         fullContent: content,
         examples: [], // We don't have examples in ReviewAtom, so empty array
@@ -189,6 +191,9 @@ export default function ReviewPage() {
           console.log('📊 Total Count:', metadata.totalCount);
           console.log('📊 Due Atoms Count:', metadata.dueAtoms?.length || 0);
           console.log('📊 Estimated Time:', metadata.estimatedReviewTimeMinutes);
+          console.log('📊 Level 1 Count:', metadata.level1Count);
+          console.log('📊 Level 2 Count:', metadata.level2Count);
+          console.log('📊 Level 3 Count:', metadata.level3Count);
 
           if (metadata.dueAtoms && metadata.dueAtoms.length > 0) {
             debugTimezone(metadata.dueAtoms[0].nextReviewDate || '');
@@ -198,6 +203,8 @@ export default function ReviewPage() {
             console.log('🔍 title field present:', !!metadata.dueAtoms[0].title);
             console.log('🔍 title value:', metadata.dueAtoms[0].title);
             console.log('🔍 content preview:', metadata.dueAtoms[0].content?.substring(0, 100));
+            console.log('🔍 reviewLevel field present:', !!metadata.dueAtoms[0].reviewLevel);
+            console.log('🔍 reviewLevel value:', metadata.dueAtoms[0].reviewLevel);
 
             // Convert ReviewAtom[] to Atom[]
             console.log('🔄 Converting ReviewAtoms to UI Atoms...');
@@ -321,6 +328,19 @@ export default function ReviewPage() {
       'Version Control': 'bg-teal-100 text-teal-700 border-teal-200'
     }
     return colors[category as keyof typeof colors] || 'bg-gray-100 text-gray-700 border-gray-200'
+  }
+
+  const getReviewLevelColor = (level: number) => {
+    switch (level) {
+      case 1:
+        return 'bg-emerald-100 text-emerald-700 border-emerald-200'
+      case 2:
+        return 'bg-amber-100 text-amber-700 border-amber-200'
+      case 3:
+        return 'bg-purple-100 text-purple-700 border-purple-200'
+      default:
+        return 'bg-gray-100 text-gray-700 border-gray-200'
+    }
   }
 
   // Pagination logic
@@ -461,6 +481,9 @@ export default function ReviewPage() {
                       <div className="flex items-center space-x-2">
                         <span className={`px-2 py-1 rounded-md text-xs font-medium ${getCategoryColor(atom.category)}`}>
                           {atom.category}
+                        </span>
+                        <span className={`px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(atom.reviewLevel)}`}>
+                          Level {atom.reviewLevel}
                         </span>
                         {atom.nextReview === 'Overdue' && (
                           <span className="px-2 py-1 rounded-md text-xs font-medium bg-red-100 text-red-700">

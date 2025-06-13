@@ -24,6 +24,8 @@ export interface ExtractedAtom {
   tags: string[];
   createdAt?: string;
   updatedAt?: string;
+  // Review level (1, 2, or 3) indicating which level this atom is due for
+  reviewLevel?: number;
   // Additional UI fields
   source?: string;
   difficulty?: number; // 1-5 scale for UI

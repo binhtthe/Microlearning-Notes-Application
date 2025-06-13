@@ -41,7 +41,74 @@ export interface NoteResponse {
   AtomCount: number
 }
 
+export interface CreateNoteRequest {
+  title: string
+  content: string
+  format?: string
+  tags?: string[]
+  sourceType?: string
+  sourceUrl?: string
+}
+
 export const noteService = {
+  /**
+   * Create a new note
+   */
+  async createNote(noteData: CreateNoteRequest): Promise<Note | null> {
+    try {
+      const requestBody = {
+        Title: noteData.title,
+        Content: noteData.content,
+        Format: noteData.format || 'plain',
+        Tags: noteData.tags || [],
+        SourceType: noteData.sourceType || 'manual',
+        SourceUrl: noteData.sourceUrl || null
+      }
+
+      const response = await fetch(`${API_URL}/notes`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse: ApiResponse<NoteResponse> = await response.json()
+
+      if (!apiResponse.Success || !apiResponse.Data) {
+        console.warn('API returned unsuccessful response:', apiResponse.Message)
+        return null
+      }
+
+      // Convert API response to frontend Note interface
+      const noteResponseData = apiResponse.Data
+      return {
+        id: noteResponseData.NoteId,
+        title: noteResponseData.Title,
+        content: noteResponseData.Content,
+        format: noteResponseData.Format,
+        tags: noteResponseData.Tags || [],
+        createdAt: noteResponseData.CreatedAt,
+        updatedAt: noteResponseData.UpdatedAt,
+        isArchived: noteResponseData.IsArchived,
+        sourceType: noteResponseData.SourceType,
+        sourceUrl: noteResponseData.SourceUrl,
+        qualityScore: noteResponseData.QualityScore,
+        knowledgeDensity: noteResponseData.KnowledgeDensity,
+        wordCount: noteResponseData.WordCount,
+        atomCount: noteResponseData.AtomCount
+      }
+    } catch (error) {
+      console.error('Error creating note:', error)
+      return null
+    }
+  },
+
   /**
    * Get a specific note by ID
    */
