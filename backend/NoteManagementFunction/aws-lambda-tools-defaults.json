@@ -17,7 +17,7 @@
   "function-name": "NoteManagementFunction",
   "function-description": "Function to handle note management and audio processing",
   "package-type": "Zip",
-  "function-role": "arn:aws:iam::123456789012:role/lambda-role",
+  "function-role": "arn:aws:iam::078944522241:role/IamServiceAdm",
   "function-architecture": "x86_64",
   "function-subnets": "",
   "function-security-groups": "",
