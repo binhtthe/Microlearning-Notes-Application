@@ -83,6 +83,30 @@ namespace NoteManagementFunction.Handlers
 
             _logger.LogInformation($"Found note: {existingNote.Title}, Current IsArchived: {existingNote.IsArchived}");
 
+            // Check if the note is already in the desired state
+            if (existingNote.IsArchived == requestBody.Archive)
+            {
+                var statusMessage = requestBody.Archive ? "already archived" : "already restored";
+                _logger.LogInformation($"Note is {statusMessage} - no update needed");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    {
+                        Success = true,
+                        Data = new
+                        {
+                            NoteId = noteId,
+                            IsArchived = existingNote.IsArchived,
+                            Message = $"Note is {statusMessage}"
+                        },
+                        Message = $"Note is {statusMessage}"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+
             var archived = await _noteService.ArchiveNoteAsync(noteId, userId, requestBody.Archive);
 
             if (!archived)
