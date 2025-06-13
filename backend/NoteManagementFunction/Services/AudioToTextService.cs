@@ -100,7 +100,7 @@ namespace NoteManagementFunction.Services
 
                         // Parse the JSON to get the transcript text
                         var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
-                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Transcript ?? string.Empty;
+                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
                         _context?.Logger.LogInformation($"Parsed transcription result: {text}");
                         return text;
                     }
@@ -193,7 +193,7 @@ namespace NoteManagementFunction.Services
 
     public class Transcript
     {
-        public string Transcript { get; set; }
+        public string Text { get; set; }
     }
 
     public class Item
@@ -217,7 +217,7 @@ namespace NoteManagementFunction.Services
 
     public class SegmentAlternative
     {
-        public string Transcript { get; set; }
+        public string Text { get; set; }
         public List<Item> Items { get; set; }
     }
 } 
