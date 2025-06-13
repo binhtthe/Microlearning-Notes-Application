@@ -4,6 +4,7 @@ using Amazon.TranscribeService.Model;
 using System;
 using System.Threading.Tasks;
 using Amazon.Lambda.Core;
+using System.Text.Json;
 
 namespace NoteManagementFunction.Services
 {
@@ -54,10 +55,20 @@ namespace NoteManagementFunction.Services
                         MediaFileUri = $"s3://{_bucketName}/{fileKey}"
                     },
                     OutputBucketName = _bucketName,
-                    OutputKey = $"transcriptions/{jobName}.json"
+                    OutputKey = $"transcriptions/{jobName}.json",
+                    Settings = new Settings
+                    {
+                        ShowSpeakerLabels = false,
+                        MaxSpeakerLabels = 1,
+                        ShowAlternatives = true,
+                        MaxAlternatives = 1
+                    },
+                    MediaFormat = MediaFormat.Webm
                 };
 
                 _context?.Logger.LogInformation("Starting transcription job...");
+                _context?.Logger.LogInformation($"Request configuration: {JsonSerializer.Serialize(startRequest)}");
+                
                 var startResponse = await _transcribeClient.StartTranscriptionJobAsync(startRequest);
                 _context?.Logger.LogInformation("Transcription job started successfully");
 
@@ -86,12 +97,12 @@ namespace NoteManagementFunction.Services
                         var response = await _s3Client.GetObjectAsync(_bucketName, transcriptionKey);
                         using var reader = new StreamReader(response.ResponseStream);
                         var transcriptionJson = await reader.ReadToEndAsync();
-                        _context?.Logger.LogInformation("Successfully retrieved transcription result");
+                        _context?.Logger.LogInformation($"Raw transcription result: {transcriptionJson}");
 
                         // Parse the JSON to get the transcript text
-                        var transcription = System.Text.Json.JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
+                        var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
                         var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
-                        _context?.Logger.LogInformation($"Transcription result: {text}");
+                        _context?.Logger.LogInformation($"Parsed transcription result: {text}");
                         return text;
                     }
                     else if (status == TranscriptionJobStatus.FAILED)
@@ -139,12 +150,12 @@ namespace NoteManagementFunction.Services
                     var response = await _s3Client.GetObjectAsync(_bucketName, transcriptionKey);
                     using var reader = new StreamReader(response.ResponseStream);
                     var transcriptionJson = await reader.ReadToEndAsync();
-                    _context?.Logger.LogInformation("Successfully retrieved transcription result");
+                    _context?.Logger.LogInformation($"Raw transcription result: {transcriptionJson}");
 
                     // Parse the JSON to get the transcript text
-                    var transcription = System.Text.Json.JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
+                    var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
                     var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
-                    _context?.Logger.LogInformation($"Transcription result: {text}");
+                    _context?.Logger.LogInformation($"Parsed transcription result: {text}");
                     return text;
                 }
                 else if (status == TranscriptionJobStatus.FAILED)
