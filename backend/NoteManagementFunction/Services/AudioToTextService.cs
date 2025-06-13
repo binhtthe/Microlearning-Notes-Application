@@ -100,7 +100,7 @@ namespace NoteManagementFunction.Services
 
                         // Parse the JSON to get the transcript text
                         var transcription = JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
-                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
+                        var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Transcript ?? string.Empty;
                         _context?.Logger.LogInformation($"Parsed transcription result: {text}");
                         return text;
                     }
@@ -178,16 +178,46 @@ namespace NoteManagementFunction.Services
     // Classes to deserialize the transcription result
     public class TranscriptionResult
     {
+        public string JobName { get; set; }
+        public string AccountId { get; set; }
+        public string Status { get; set; }
         public Results Results { get; set; }
     }
 
     public class Results
     {
         public List<Transcript> Transcripts { get; set; }
+        public List<Item> Items { get; set; }
+        public List<Segment> Segments { get; set; }
     }
 
     public class Transcript
     {
-        public string Text { get; set; }
+        public string Transcript { get; set; }
+    }
+
+    public class Item
+    {
+        public string Type { get; set; }
+        public List<Alternative> Alternatives { get; set; }
+    }
+
+    public class Alternative
+    {
+        public string Content { get; set; }
+        public string Confidence { get; set; }
+    }
+
+    public class Segment
+    {
+        public string StartTime { get; set; }
+        public string EndTime { get; set; }
+        public List<SegmentAlternative> Alternatives { get; set; }
+    }
+
+    public class SegmentAlternative
+    {
+        public string Transcript { get; set; }
+        public List<Item> Items { get; set; }
     }
 } 
