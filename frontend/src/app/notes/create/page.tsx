@@ -632,7 +632,7 @@ export default function CreateNotePage() {
                 ) : isNoteSaved ? (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Saved âœ“</span>
+                    <span>Saved</span>
                   </>
                 ) : (
                   <>
@@ -1036,7 +1036,7 @@ export default function CreateNotePage() {
                     ) : isAllSaved ? (
                       <>
                         <Database className="w-3 h-3" />
-                        <span>Saved All âœ“</span>
+                        <span>Saved All</span>
                       </>
                     ) : (
                       <>

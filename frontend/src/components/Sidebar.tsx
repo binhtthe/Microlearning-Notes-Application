@@ -171,7 +171,7 @@ export default function Sidebar({
               {!sidebarCollapsed && <span className="text-sm font-medium">Home</span>}
             </Link>
             <Link
-              href="/notes"
+              href="/notes/by-user"
               className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
               title={sidebarCollapsed ? "All Notes" : ""}
             >
