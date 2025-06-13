@@ -198,14 +198,17 @@ namespace NoteManagementFunction.Services
 
     public class Item
     {
+        public int Id { get; set; }
         public string Type { get; set; }
         public List<Alternative> Alternatives { get; set; }
+        public string StartTime { get; set; }
+        public string EndTime { get; set; }
     }
 
     public class Alternative
     {
-        public string Content { get; set; }
         public string Confidence { get; set; }
+        public string Content { get; set; }
     }
 
     public class Segment

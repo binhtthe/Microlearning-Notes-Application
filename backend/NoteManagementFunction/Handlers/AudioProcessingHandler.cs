@@ -121,40 +121,20 @@ namespace NoteManagementFunction.Handlers
 
                 _context?.Logger.LogInformation($"Converting audio file: {requestBody.FileKey}");
                 var result = await _audioToTextService.ConvertAudioToText(requestBody.FileKey);
+                _context?.Logger.LogInformation($"Converted text: {result}");
 
-                if (result.StartsWith("JOB_"))
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    // If the result is a job ID, return it to the client
-                    _context?.Logger.LogInformation("Transcription job is still in progress");
-                    return new APIGatewayHttpApiV2ProxyResponse
+                    StatusCode = 200,
+                    Headers = new Dictionary<string, string>
                     {
-                        StatusCode = 202,
-                        Headers = GetCorsHeaders(),
-                        Body = JsonSerializer.Serialize(new { jobId = result.Substring(4) })
-                    };
-                }
-                else if (string.IsNullOrEmpty(result))
-                {
-                    // If the result is empty, the job is still in progress
-                    _context?.Logger.LogInformation("Transcription job is still in progress");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 202,
-                        Headers = GetCorsHeaders(),
-                        Body = JsonSerializer.Serialize(new { message = "Transcription in progress" })
-                    };
-                }
-                else
-                {
-                    // If we have the text result, return it
-                    _context?.Logger.LogInformation("Successfully converted audio to text");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 200,
-                        Headers = GetCorsHeaders(),
-                        Body = JsonSerializer.Serialize(new { text = result })
-                    };
-                }
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Headers", "Content-Type,Authorization" },
+                        { "Access-Control-Allow-Methods", "OPTIONS,POST" }
+                    },
+                    Body = JsonSerializer.Serialize(new { text = result })
+                };
             }
             catch (Exception ex)
             {
