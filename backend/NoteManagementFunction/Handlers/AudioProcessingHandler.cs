@@ -31,7 +31,7 @@ namespace NoteManagementFunction.Handlers
                 throw new InvalidOperationException("AUDIO_BUCKET_NAME environment variable is not set");
             }
             _context?.Logger.LogInformation($"Using S3 bucket: {_bucketName}");
-            _audioToTextService = new AudioToTextService();
+            _audioToTextService = new AudioToTextService(context);
             _context = context;
         }
 

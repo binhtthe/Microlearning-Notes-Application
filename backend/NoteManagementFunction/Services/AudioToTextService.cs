@@ -3,6 +3,7 @@ using Amazon.TranscribeService;
 using Amazon.TranscribeService.Model;
 using System;
 using System.Threading.Tasks;
+using Amazon.Lambda.Core;
 
 namespace NoteManagementFunction.Services
 {
@@ -11,20 +12,39 @@ namespace NoteManagementFunction.Services
         private readonly IAmazonS3 _s3Client;
         private readonly IAmazonTranscribeService _transcribeClient;
         private readonly string _bucketName;
+        private readonly ILambdaContext _context;
 
-        public AudioToTextService()
+        public AudioToTextService(ILambdaContext context = null)
         {
-            _s3Client = new AmazonS3Client();
+            _context = context;
+            _context?.Logger.LogInformation("Initializing AudioToTextService");
+            
+            var config = new AmazonS3Config
+            {
+                RegionEndpoint = Amazon.RegionEndpoint.APSoutheast1
+            };
+            _s3Client = new AmazonS3Client(config);
             _transcribeClient = new AmazonTranscribeServiceClient();
-            _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME") ?? "your-audio-bucket-name";
+            
+            _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME");
+            if (string.IsNullOrEmpty(_bucketName))
+            {
+                _context?.Logger.LogError("AUDIO_BUCKET_NAME environment variable is not set");
+                throw new InvalidOperationException("AUDIO_BUCKET_NAME environment variable is not set");
+            }
+            _context?.Logger.LogInformation($"Using S3 bucket: {_bucketName}");
         }
 
         public async Task<string> ConvertAudioToText(string fileKey)
         {
             try
             {
+                _context?.Logger.LogInformation($"Starting audio conversion for file: {fileKey}");
+                
                 // Start transcription job
                 var jobName = $"transcription-{Guid.NewGuid()}";
+                _context?.Logger.LogInformation($"Creating transcription job: {jobName}");
+                
                 var startRequest = new StartTranscriptionJobRequest
                 {
                     TranscriptionJobName = jobName,
@@ -37,7 +57,9 @@ namespace NoteManagementFunction.Services
                     OutputKey = $"transcriptions/{jobName}.json"
                 };
 
+                _context?.Logger.LogInformation("Starting transcription job...");
                 var startResponse = await _transcribeClient.StartTranscriptionJobAsync(startRequest);
+                _context?.Logger.LogInformation("Transcription job started successfully");
 
                 // Wait for transcription to complete
                 var getRequest = new GetTranscriptionJobRequest
@@ -51,29 +73,41 @@ namespace NoteManagementFunction.Services
                     await Task.Delay(5000); // Wait 5 seconds before checking status
                     var getResponse = await _transcribeClient.GetTranscriptionJobAsync(getRequest);
                     status = getResponse.TranscriptionJob.TranscriptionJobStatus;
+                    _context?.Logger.LogInformation($"Transcription job status: {status}");
                 } while (status == TranscriptionJobStatus.IN_PROGRESS);
 
                 if (status == TranscriptionJobStatus.COMPLETED)
                 {
+                    _context?.Logger.LogInformation("Transcription completed successfully");
+                    
                     // Get the transcription result from S3
                     var transcriptionKey = $"transcriptions/{jobName}.json";
+                    _context?.Logger.LogInformation($"Getting transcription result from: {transcriptionKey}");
+                    
                     var response = await _s3Client.GetObjectAsync(_bucketName, transcriptionKey);
                     using var reader = new StreamReader(response.ResponseStream);
                     var transcriptionJson = await reader.ReadToEndAsync();
+                    _context?.Logger.LogInformation("Successfully retrieved transcription result");
 
                     // Parse the JSON to get the transcript text
                     var transcription = System.Text.Json.JsonSerializer.Deserialize<TranscriptionResult>(transcriptionJson);
-                    return transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
+                    var text = transcription?.Results?.Transcripts?.FirstOrDefault()?.Text ?? string.Empty;
+                    _context?.Logger.LogInformation($"Transcription result: {text}");
+                    return text;
                 }
                 else if (status == TranscriptionJobStatus.FAILED)
                 {
-                    throw new Exception($"Transcription failed: {startResponse.TranscriptionJob.FailureReason}");
+                    var errorMessage = $"Transcription failed: {startResponse.TranscriptionJob.FailureReason}";
+                    _context?.Logger.LogError(errorMessage);
+                    throw new Exception(errorMessage);
                 }
 
+                _context?.Logger.LogWarning("Transcription job ended with unknown status");
                 return string.Empty;
             }
             catch (Exception ex)
             {
+                _context?.Logger.LogError($"Error converting audio to text: {ex.Message}");
                 throw new Exception($"Error converting audio to text: {ex.Message}", ex);
             }
         }

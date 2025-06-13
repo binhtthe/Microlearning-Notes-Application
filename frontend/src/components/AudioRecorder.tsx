@@ -5,9 +5,15 @@ import { Loader2, Mic, Square } from 'lucide-react';
 
 interface AudioRecorderProps {
   onTextConverted: (text: string) => void;
+  onError?: (error: string) => void;
+  isLoading?: boolean;
 }
 
-export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextConverted }) => {
+export const AudioRecorder: React.FC<AudioRecorderProps> = ({ 
+  onTextConverted, 
+  onError,
+  isLoading = false 
+}) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -35,6 +41,7 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextConverted })
       setIsRecording(true);
     } catch (error) {
       console.error('Error accessing microphone:', error);
+      onError?.('Không thể truy cập microphone. Vui lòng kiểm tra quyền truy cập.');
     }
   };
 
@@ -51,15 +58,24 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextConverted })
       const fileName = `recording-${Date.now()}.webm`;
       const file = new File([audioBlob], fileName, { type: 'audio/webm' });
 
-      // Get presigned URL and upload audio
+      console.log('Getting presigned URL...');
       const { presignedUrl, fileKey } = await audioService.getPresignedUrl(fileName);
+      
+      console.log('Uploading audio...');
       await audioService.uploadAudio(presignedUrl, file);
 
-      // Convert audio to text
+      console.log('Converting audio to text...');
       const text = await audioService.convertAudioToText(fileKey);
-      onTextConverted(text);
+      
+      console.log('Conversion result:', text);
+      if (text) {
+        onTextConverted(text);
+      } else {
+        onError?.('Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
+      }
     } catch (error) {
       console.error('Error processing audio:', error);
+      onError?.('Có lỗi xảy ra khi xử lý audio. Vui lòng thử lại.');
     } finally {
       setIsConverting(false);
     }
@@ -69,10 +85,10 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextConverted })
     <div className="flex items-center gap-2">
       <Button
         onClick={isRecording ? stopRecording : startRecording}
-        disabled={isConverting}
+        disabled={isConverting || isLoading}
         variant={isRecording ? "primary" : "secondary"}
       >
-        {isConverting ? (
+        {isConverting || isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : isRecording ? (
           <Square className="h-4 w-4" />
@@ -80,7 +96,7 @@ export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextConverted })
           <Mic className="h-4 w-4" />
         )}
         <span className="ml-2">
-          {isConverting ? 'Converting...' : isRecording ? 'Stop Recording' : 'Start Recording'}
+          {isConverting || isLoading ? 'Đang xử lý...' : isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
         </span>
       </Button>
     </div>
