@@ -5,6 +5,7 @@ using System;
 using System.Threading.Tasks;
 using Amazon.Lambda.Core;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NoteManagementFunction.Services
 {
@@ -173,49 +174,79 @@ namespace NoteManagementFunction.Services
     // Classes to deserialize the transcription result
     public class TranscriptionResult
     {
+        [JsonPropertyName("jobName")]
         public string JobName { get; set; }
+
+        [JsonPropertyName("accountId")]
         public string AccountId { get; set; }
+
+        [JsonPropertyName("status")]
         public string Status { get; set; }
+
+        [JsonPropertyName("results")]
         public Results Results { get; set; }
     }
 
     public class Results
     {
+        [JsonPropertyName("transcripts")]
         public List<Transcript> Transcripts { get; set; }
+
+        [JsonPropertyName("items")]
         public List<Item> Items { get; set; }
+
+        [JsonPropertyName("segments")]
         public List<Segment> Segments { get; set; }
     }
 
     public class Transcript
     {
+        [JsonPropertyName("transcript")]
         public string Text { get; set; }
     }
 
     public class Item
     {
-        public int Id { get; set; }
+        [JsonPropertyName("type")]
         public string Type { get; set; }
+
+        [JsonPropertyName("alternatives")]
         public List<Alternative> Alternatives { get; set; }
+
+        [JsonPropertyName("start_time")]
         public string StartTime { get; set; }
+
+        [JsonPropertyName("end_time")]
         public string EndTime { get; set; }
     }
 
     public class Alternative
     {
+        [JsonPropertyName("confidence")]
         public string Confidence { get; set; }
+
+        [JsonPropertyName("content")]
         public string Content { get; set; }
     }
 
     public class Segment
     {
+        [JsonPropertyName("start_time")]
         public string StartTime { get; set; }
+
+        [JsonPropertyName("end_time")]
         public string EndTime { get; set; }
+
+        [JsonPropertyName("alternatives")]
         public List<SegmentAlternative> Alternatives { get; set; }
     }
 
     public class SegmentAlternative
     {
+        [JsonPropertyName("transcript")]
         public string Text { get; set; }
+
+        [JsonPropertyName("items")]
         public List<Item> Items { get; set; }
     }
 } 
