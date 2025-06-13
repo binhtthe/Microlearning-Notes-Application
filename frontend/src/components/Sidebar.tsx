@@ -20,9 +20,9 @@ import {
 } from 'lucide-react'
 
 interface JwtPayload {
-  Email: string
-  FirstName?: string
-  LastName?: string
+  email: string
+  firstname?: string
+  lastname?: string
 }
 
 interface SidebarProps {
@@ -50,9 +50,9 @@ export default function Sidebar({
       const token = localStorage.getItem("token")
       if (token) {
         const decoded = jwtDecode<JwtPayload>(token)
-        const email = decoded.Email
-        const firstName = decoded.FirstName ?? ""
-        const lastName = decoded.LastName ?? ""
+        const email = decoded.email
+        const firstName = decoded.firstname ?? ""
+        const lastName = decoded.lastname ?? ""
         const fullName = `${firstName} ${lastName}`.trim()
         setUserEmail(email)
         setUserName(fullName)

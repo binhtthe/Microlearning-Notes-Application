@@ -22,7 +22,7 @@ namespace AuthenticationFunction.Handlers
             VerifyRequest? body;
             try
             {
-                body = JsonSerializer.Deserialize<VerifyRequest>(request.Body);
+                body = JsonHelper.Deserialize<VerifyRequest>(request.Body);
             }
             catch
             {

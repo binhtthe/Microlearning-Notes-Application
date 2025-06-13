@@ -39,15 +39,12 @@ public static class JwtHelper
         {
             Subject = new ClaimsIdentity(new[]
             {
-           new Claim("sub", userId ?? ""),
-           new Claim(ClaimTypes.NameIdentifier, userId ?? ""),
-           new Claim("userId", userId ?? ""), // Added for easier extraction
-            new Claim("Email", email ?? ""),
+            new Claim("sub", userId ?? ""),
+            new Claim("userid", userId ?? ""),
             new Claim("email", email ?? ""),
-            new Claim("FirstName", firstName ?? ""),
-            new Claim("LastName", lastName ?? ""),
-            new Claim("Role", role ?? "Basic"),
-            new Claim("role", role ?? "Basic"),
+            new Claim("firstname", firstName ?? ""),
+            new Claim("lastname", lastName ?? ""),
+            new Claim("role", role ?? "basic"),
         }),
             Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
             SigningCredentials = new SigningCredentials(
@@ -59,6 +56,7 @@ public static class JwtHelper
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
     }
+
 
     public static string GenerateRefreshToken()
     {
