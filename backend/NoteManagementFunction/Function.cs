@@ -25,7 +25,7 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
-        private readonly AudioProcessingHandler _audioProcessingHandler;
+        private AudioProcessingHandler _audioProcessingHandler;
 
         public Function()
         {
@@ -35,7 +35,6 @@ namespace NoteManagementFunction
             _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
-            _audioProcessingHandler = new AudioProcessingHandler();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -46,6 +45,9 @@ namespace NoteManagementFunction
                 var path = request.RequestContext.Http.Path;
 
                 context.Logger.LogInformation($"Processing request: {method} {path}");
+
+                // Initialize AudioProcessingHandler with context
+                _audioProcessingHandler = new AudioProcessingHandler(context);
 
                 // Handle test endpoints without authentication
                 if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
