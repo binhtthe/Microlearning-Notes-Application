@@ -211,15 +211,15 @@ export default function HomeScreen() {
         console.log('🔓 Decoded JWT:', decoded);
         
         if (decoded) {
-          // Extract user name from token (adjust field names based on your JWT structure)
-          const firstName = decoded.FirstName || decoded.given_name || decoded.name || '';
-          const lastName = decoded.LastName || decoded.family_name || '';
+          // Extract user name from token (ưu tiên lấy cả viết hoa và viết thường)
+          const firstName = decoded.FirstName || decoded.firstName || decoded.given_name || decoded.name || '';
+          const lastName = decoded.LastName || decoded.lastName || decoded.family_name || '';
           const fullName = `${firstName} ${lastName}`.trim() || decoded.sub || 'User';
           setUserName(fullName);
           console.log('👤 User name set to:', fullName);
 
-          // Extract user ID for API calls (nameid is the correct field)
-          const userId = decoded.nameid || decoded.sub || decoded.userId || decoded.id;
+          // Extract user ID cho API (ưu tiên userId, sau đó nameid, sub, id, user_id, Email, email)
+          const userId = decoded.userId || decoded.UserId || decoded.nameid || decoded.sub || decoded.id || decoded.user_id || decoded.Email || decoded.email || '';
           console.log('🆔 Extracted user ID:', userId);
           
           if (userId) {
