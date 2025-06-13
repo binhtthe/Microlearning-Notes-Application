@@ -1,10 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from 'react';
 import {
   Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
-  ClipboardPaste, MousePointer, Settings, FileText, Save
+  ClipboardPaste, MousePointer, Settings, FileText, Save, Database
 } from 'lucide-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -18,7 +18,6 @@ import MarkdownIt from 'markdown-it';
 import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
 import { getCurrentUserId } from '@/utils/auth';
-import { toast } from 'react-toastify';
 import { noteService } from '@/services/noteService';
 
 
@@ -54,7 +53,43 @@ export default function CreateNotePage() {
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
   const [isSavingNote, setIsSavingNote] = useState(false);
+  // Custom notification state
+  const [notifications, setNotifications] = useState<Array<{
+    id: string;
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+    timestamp: number;
+  }>>([]);
+
+  // Custom notification function
+  const showCustomNotification = (title: string, message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    const id = Math.random().toString(36).substr(2, 9);
+    const notification = {
+      id,
+      type,
+      title,
+      message,
+      timestamp: Date.now()
+    };
+    
+    setNotifications(prev => [...prev, notification]);
+    
+    // Auto remove after 5 seconds
+    setTimeout(() => {
+      setNotifications(prev => prev.filter(n => n.id !== id));
+    }, 5000);
+  };
+
+  // Remove notification manually
+  const removeNotification = (id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+  };
+
   const [isNoteSaved, setIsNoteSaved] = useState(false);
+  const [hasContent, setHasContent] = useState(false);
+  const [contentChanged, setContentChanged] = useState(false);
+  const [hasExtractedCurrentContent, setHasExtractedCurrentContent] = useState(false);
 
 
 
@@ -113,6 +148,30 @@ export default function CreateNotePage() {
       const text = editor.getText();
       const words = text.trim().split(/\s+/).filter(word => word.length > 0);
       setWordCount(words.length);
+      
+      // Check if there's meaningful content
+      const hasContentNow = text.trim().length > 0;
+      setHasContent(hasContentNow);
+      
+      // Check if content has changed from saved state
+      if (hasContentNow && (isNoteSaved || isAllSaved || hasExtractedCurrentContent)) {
+        setContentChanged(true);
+        setIsNoteSaved(false); // Reset note saved state when content changes
+        setIsAllSaved(false); // Reset atoms saved state when content changes
+        setHasExtractedCurrentContent(false); // Reset extraction state when content changes
+        
+        // Clear extracted atoms when content changes significantly
+        if (extractedAtoms.length > 0) {
+          setExtractedAtoms([]);
+        }
+      } else if (!hasContentNow) {
+        setContentChanged(false);
+        setHasExtractedCurrentContent(false); // Reset when no content
+        // Clear extracted atoms when no content
+        if (extractedAtoms.length > 0) {
+          setExtractedAtoms([]);
+        }
+      }
     },
   });
 
@@ -156,13 +215,13 @@ export default function CreateNotePage() {
 
   // Handle Save Note button click
   const handleSaveNote = async () => {
-    if (!editor || !editor.getText().trim()) {
-      toast.error('Please add some content before saving the note.');
+    if (!editor || !hasContent) {
+      showCustomNotification('Content Required', 'Please add some content before saving the note.', 'error');
       return;
     }
 
     if (!documentTitle.trim()) {
-      toast.error('Please add a title before saving the note.');
+      showCustomNotification('Title Required', 'Please add a title before saving the note.', 'error');
       return;
     }
 
@@ -182,14 +241,15 @@ export default function CreateNotePage() {
       if (savedNote) {
         setSavedNoteId(savedNote.id);
         setIsNoteSaved(true);
-        toast.success('Note saved successfully!');
+        setContentChanged(false); // Reset content changed state
+        showCustomNotification('Note Saved Successfully!', 'Your note has been saved to the system.', 'success');
         console.log('Note saved with ID:', savedNote.id);
       } else {
-        toast.error('Failed to save note. Please try again.');
+        showCustomNotification('Save Failed', 'Unable to save note. Please try again.', 'error');
       }
     } catch (error) {
       console.error('Error saving note:', error);
-      toast.error('An error occurred while saving the note.');
+      showCustomNotification('System Error', 'An error occurred while saving the note.', 'error');
     } finally {
       setIsSavingNote(false);
     }
@@ -243,7 +303,7 @@ export default function CreateNotePage() {
 
   // Handle Extract Atoms button click
   const handleExtractAtoms = async () => {
-    if (!editor || !editor.getText().trim()) {
+    if (!editor || !hasContent) {
       // Don't extract from empty content
       return;
     }
@@ -251,10 +311,8 @@ export default function CreateNotePage() {
     setIsExtracting(true);
 
     try {
-      // Get plain text and HTML content
+      // Get plain text content
       const textContent = editor.getText();
-      // const htmlContent = editor.getHTML();
-      const plainTextContent = editor.getText();
 
       // Calculate what parameters the backend will use (for logging/debugging)
       const extractionParams = atomService.getExtractionParameters(textContent);
@@ -262,61 +320,17 @@ export default function CreateNotePage() {
 
       // Get user ID and log authentication info
       const userId = getCurrentUserId();
-      console.log('🔐 Authentication Info:');
+      console.log('ðŸ” Authentication Info:');
       console.log('  - User ID:', userId);
       console.log('  - Token exists:', !!localStorage.getItem('token'));
-      console.log('  - Token expired:', import('@/utils/auth').then(auth => {
-        const token = localStorage.getItem('token');
-        if (token) {
-          console.log('  - Token payload:', auth.decodeJWT(token));
-        }
-      }));
-
-      // Step 1: Use existing saved note ID or save the note first
-      let actualNoteId = savedNoteId;
-
-      if (!actualNoteId) {
-        console.log('No saved note ID found. Saving note before extracting atoms...');
-        try {
-          const noteData = {
-            title: documentTitle,
-            content: plainTextContent,
-            format: 'plain',
-            tags: [],
-            sourceType: 'manual'
-          };
-
-          const savedNote = await noteService.createNote(noteData);
-
-          if (!savedNote) {
-            console.error('Failed to save note before extracting atoms.');
-            toast.error('Failed to save note. Please try again.');
-            setIsExtracting(false);
-            return;
-          }
-
-          actualNoteId = savedNote.id;
-          setSavedNoteId(actualNoteId);
-          setIsNoteSaved(true);
-          console.log(`Note saved with ID: ${actualNoteId}. Proceeding to extract atoms...`);
-        } catch (error) {
-          console.error('Error saving note before extraction:', error);
-          toast.error('Failed to save note before extracting atoms.');
-          setIsExtracting(false);
-          return;
-        }
-      } else {
-        console.log(`Using existing saved note ID: ${actualNoteId} for atom extraction.`);
-      }
 
       try {
-
         const extractRequest = {
           userId: userId,
           content: textContent,
           chunkSize: extractionParams.chunkSize,
           chunkOverlap: extractionParams.chunkOverlap,
-          noteId: actualNoteId, // Use the actual NoteId
+          noteId: savedNoteId, // Use saved note ID if available, or null if not saved yet
         };
 
         const extractionResult = await atomService.extractAtoms(extractRequest);
@@ -328,14 +342,16 @@ export default function CreateNotePage() {
         // Only display if there are atoms to save
         if (uiAtoms.length > 0) {
           setIsAllSaved(false); // Reset saved state for new extraction
-          toast.success('Atoms extracted successfully! Review and save.');
+          setHasExtractedCurrentContent(true); // Mark current content as extracted
+          showCustomNotification('Atoms Extracted Successfully!', `${uiAtoms.length} atoms extracted. Review and save them.`, 'success');
         } else {
-          toast.info('No atoms extracted from the content.');
+          setHasExtractedCurrentContent(true); // Still mark as extracted even if no atoms found
+          showCustomNotification('No Atoms Found', 'No atoms were extracted from this content.', 'info');
         }
 
       } catch (error) {
         console.error('Error extracting atoms:', error);
-        toast.error('Failed to extract atoms.');
+        showCustomNotification('Extraction Failed', 'Unable to extract atoms. Please try again.', 'error');
       } finally {
         setIsExtracting(false);
       }
@@ -352,6 +368,7 @@ export default function CreateNotePage() {
       setExtractedAtoms(fallbackAtoms);
       setActiveExtractionTab('atoms');
       setIsAllSaved(false); // Reset saved state when new atoms are extracted
+      setHasExtractedCurrentContent(true); // Mark as extracted even for fallback
     }
   };
 
@@ -387,71 +404,19 @@ export default function CreateNotePage() {
     setExtractedAtoms(atoms => atoms.filter(atom => atom.id !== atomId));
   };
 
-  // Custom notification component
-  const showNotification = (title: string, message: string, type: 'success' | 'error' = 'success') => {
-    // Create notification element
-    const notification = document.createElement('div');
-    notification.className = `fixed top-4 right-4 z-50 max-w-md w-full bg-white rounded-lg shadow-lg border-l-4 transform transition-all duration-500 translate-x-full ${
-      type === 'success' ? 'border-green-500' : 'border-red-500'
-    }`;
-    
-    notification.innerHTML = `
-      <div class="p-4">
-        <div class="flex items-start">
-          <div class="flex-shrink-0">
-            <div class="w-6 h-6 rounded-full flex items-center justify-center ${
-              type === 'success' ? 'bg-green-100' : 'bg-red-100'
-            }">
-              <svg class="w-4 h-4 ${
-                type === 'success' ? 'text-green-600' : 'text-red-600'
-              }" fill="currentColor" viewBox="0 0 20 20">
-                ${type === 'success' 
-                  ? '<path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path>'
-                  : '<path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>'
-                }
-              </svg>
-            </div>
-          </div>
-          <div class="ml-3 flex-1">
-            <h3 class="text-sm font-semibold text-gray-900">${title}</h3>
-            <p class="mt-1 text-sm text-gray-600">${message}</p>
-          </div>
-          <div class="ml-4 flex-shrink-0">
-            <button onclick="this.parentElement.parentElement.parentElement.parentElement.remove()" class="inline-flex text-gray-400 hover:text-gray-600 focus:outline-none">
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-    
-    document.body.appendChild(notification);
-    
-    // Animate in
-    setTimeout(() => {
-      notification.classList.remove('translate-x-full');
-    }, 100);
-    
-    // Auto remove after 5 seconds
-    setTimeout(() => {
-      notification.classList.add('translate-x-full');
-      setTimeout(() => {
-        if (notification.parentNode) {
-          notification.parentNode.removeChild(notification);
-        }
-      }, 500);
-    }, 5000);
-  };
-
   // Save all remaining atoms to database
   const handleSaveAllAtoms = async () => {
     if (extractedAtoms.length === 0) {
-      showNotification('No Atoms Available', 'There are no atoms to save. Please extract atoms first.', 'error');
+      showCustomNotification('No Atoms Available', 'There are no atoms to save. Please extract atoms first.', 'error');
       return;
     }
 
+    // Continue with saving atoms directly
+    await saveAtomsToDatabase();
+  };
+
+  // Actual function to save atoms to database
+  const saveAtomsToDatabase = async () => {
     setIsSaving(true);
     
     try {
@@ -459,7 +424,7 @@ export default function CreateNotePage() {
       const userId = getCurrentUserId();
       
       if (!userId) {
-        showNotification('Authentication Required', 'Please log in to save atoms to your knowledge base.', 'error');
+        showCustomNotification('Authentication Required', 'Please log in to save atoms to your knowledge base.', 'error');
         setIsSaving(false);
         return;
       }
@@ -471,17 +436,18 @@ export default function CreateNotePage() {
       if (success) {
         console.log(`Successfully saved ${extractedAtoms.length} atoms`);
         setIsAllSaved(true);
+        setContentChanged(false); // Reset content changed state
         
-        showNotification(
-          'Knowledge Base Updated! 🎉',
-          `Successfully saved ${extractedAtoms.length} knowledge atoms to your personal library. They're now ready for spaced repetition learning.`,
+        showCustomNotification(
+          'Knowledge Base Updated!',
+          `Successfully saved ${extractedAtoms.length} atoms to your personal library. They're now ready for spaced repetition learning.`,
           'success'
         );
         
         // Optional: Clear the extracted atoms after saving
         // setExtractedAtoms([]);
       } else {
-        showNotification(
+        showCustomNotification(
           'Save Failed',
           'Unable to save atoms to your knowledge base. Please check your connection and try again.',
           'error'
@@ -489,9 +455,9 @@ export default function CreateNotePage() {
       }
     } catch (error) {
       console.error('Error saving atoms:', error);
-      showNotification(
+      showCustomNotification(
         'Unexpected Error',
-        'An error occurred while saving your atoms. Please try again or contact support if the issue persists.',
+        'An error occurred while saving your atoms. Please try again or contact support.',
         'error'
       );
     } finally {
@@ -522,6 +488,68 @@ export default function CreateNotePage() {
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
+      {/* Custom Notifications */}
+      <div className="fixed top-4 right-4 z-[60] space-y-2 max-w-md w-full">
+        {notifications.map((notification) => (
+          <div
+            key={notification.id}
+            className={`transform transition-all duration-500 translate-x-0 bg-white rounded-xl shadow-xl border-l-4 ${
+              notification.type === 'success' 
+                ? 'border-green-500' 
+                : notification.type === 'error'
+                ? 'border-red-500'
+                : 'border-blue-500'
+            } backdrop-blur-md bg-opacity-95`}
+            style={{
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)'
+            }}
+          >
+            <div className="p-4">
+              <div className="flex items-start">
+                <div className="flex-shrink-0">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                    notification.type === 'success' 
+                      ? 'bg-green-100' 
+                      : notification.type === 'error'
+                      ? 'bg-red-100'
+                      : 'bg-blue-100'
+                  }`}>
+                    {notification.type === 'success' && (
+                      <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path>
+                      </svg>
+                    )}
+                    {notification.type === 'error' && (
+                      <svg className="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                      </svg>
+                    )}
+                    {notification.type === 'info' && (
+                      <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd"></path>
+                      </svg>
+                    )}
+                  </div>
+                </div>
+                <div className="ml-3 flex-1">
+                  <h3 className="text-sm font-semibold text-gray-900 mb-1">{notification.title}</h3>
+                  <p className="text-sm text-gray-600 leading-relaxed">{notification.message}</p>
+                </div>
+                <div className="ml-4 flex-shrink-0">
+                  <button
+                    onClick={() => removeNotification(notification.id)}
+                    className="inline-flex text-gray-400 hover:text-gray-600 focus:outline-none transition-colors p-1 rounded-md hover:bg-gray-100"
+                  >
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
       {/* Left Side - Main Content with Header */}
       <div className="flex-1 flex flex-col">
         {/* Header Section - Only spans the left side */}
@@ -532,7 +560,7 @@ export default function CreateNotePage() {
               {/* Brain Icon */}
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-                  <span className="text-lg">🧠</span>
+                  <span className="text-lg">ðŸ§ </span>
                 </div>
                 <button
                   onClick={toggleMenu}
@@ -572,15 +600,29 @@ export default function CreateNotePage() {
               {/* Save Note Button */}
               <button
                 onClick={handleSaveNote}
-                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 ${
-                  isNoteSaved
-                    ? 'bg-green-500 text-white cursor-default'
-                    : isSavingNote
-                    ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
-                    : 'bg-blue-500 hover:bg-blue-600 text-white'
+                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
+                  isSavingNote || (!hasContent || (!contentChanged && isNoteSaved)) || !documentTitle.trim()
+                    ? 'cursor-not-allowed opacity-40'
+                    : isNoteSaved
+                    ? 'cursor-default'
+                    : 'hover:opacity-90'
                 }`}
-                style={{ boxShadow: 'var(--shadow-md)' }}
-                disabled={isSavingNote || isNoteSaved || !editor?.getText().trim() || !documentTitle.trim()}
+                style={{ 
+                  boxShadow: 'var(--shadow-md)',
+                  backgroundColor: 'var(--pink)', // LuÃ´n giá»¯ mÃ u há»“ng
+                  transition: 'all 0.2s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isNoteSaved && !isSavingNote && hasContent && (contentChanged || !isNoteSaved) && documentTitle.trim()) {
+                    e.currentTarget.style.backgroundColor = 'var(--pink-hover)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isNoteSaved && !isSavingNote && hasContent && (contentChanged || !isNoteSaved) && documentTitle.trim()) {
+                    e.currentTarget.style.backgroundColor = 'var(--pink)';
+                  }
+                }}
+                disabled={isSavingNote || (!hasContent || (!contentChanged && isNoteSaved)) || !documentTitle.trim()}
               >
                 {isSavingNote ? (
                   <>
@@ -589,15 +631,13 @@ export default function CreateNotePage() {
                   </>
                 ) : isNoteSaved ? (
                   <>
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path>
-                    </svg>
-                    <span>Saved ✓</span>
+                    <Save className="w-4 h-4" />
+                    <span>Saved âœ“</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Save Note</span>
+                    <span>Save</span>
                   </>
                 )}
               </button>
@@ -605,12 +645,30 @@ export default function CreateNotePage() {
               {/* Extract Atoms Button */}
               <button
                 onClick={(e) => {
-                  console.log('🔥 BUTTON CLICKED - Event:', e);
+                  console.log('ðŸ”¥ BUTTON CLICKED - Event:', e);
                   handleExtractAtoms();
                 }}
-                className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
-                style={{ boxShadow: 'var(--shadow-md)' }}
-                disabled={isExtracting || !editor?.getText().trim()}
+                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
+                  isExtracting || (!hasContent || hasExtractedCurrentContent)
+                    ? 'cursor-not-allowed opacity-40'
+                    : 'hover:opacity-90'
+                }`}
+                style={{ 
+                  boxShadow: 'var(--shadow-md)',
+                  backgroundColor: 'var(--primary)',
+                  transition: 'all 0.2s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isExtracting && hasContent && !hasExtractedCurrentContent) {
+                    e.currentTarget.style.backgroundColor = 'var(--primary-hover)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isExtracting && hasContent && !hasExtractedCurrentContent) {
+                    e.currentTarget.style.backgroundColor = 'var(--primary)';
+                  }
+                }}
+                disabled={isExtracting || (!hasContent || hasExtractedCurrentContent)}
               >
                 {isExtracting ? (
                   <>
@@ -943,13 +1001,26 @@ export default function CreateNotePage() {
                   <button
                     onClick={handleSaveAllAtoms}
                     disabled={isSaving || isAllSaved}
-                    className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center ${
-                      isAllSaved 
-                        ? 'bg-green-500 text-white cursor-default'
-                        : isSaving
-                        ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
-                        : 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
+                    className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center text-white ${
+                      isSaving || isAllSaved
+                        ? 'cursor-not-allowed'
+                        : 'hover:opacity-90'
                     }`}
+                    style={{
+                      backgroundColor: isAllSaved ? 'var(--primary)' : 'var(--secondary)',
+                      opacity: isSaving ? 0.4 : isAllSaved ? 1 : 1,
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!isAllSaved && !isSaving) {
+                        e.currentTarget.style.backgroundColor = 'var(--secondary-hover)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isAllSaved && !isSaving) {
+                        e.currentTarget.style.backgroundColor = 'var(--secondary)';
+                      }
+                    }}
                   >
                     {isSaving ? (
                       <>
@@ -958,14 +1029,12 @@ export default function CreateNotePage() {
                       </>
                     ) : isAllSaved ? (
                       <>
-                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path>
-                        </svg>
-                        <span>Saved All ✓</span>
+                        <Database className="w-3 h-3" />
+                        <span>Saved All âœ“</span>
                       </>
                     ) : (
                       <>
-                        <Save className="w-3 h-3" />
+                        <Database className="w-3 h-3" />
                         <span>Save All ({extractedAtoms.length})</span>
                       </>
                     )}
