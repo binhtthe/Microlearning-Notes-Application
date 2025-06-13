@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import { API_URL } from '@/API/URIB';
 
 export interface AudioResponse {
@@ -9,6 +9,11 @@ export interface AudioResponse {
 export interface ConvertResponse {
   text?: string;
   jobId?: string;
+  error?: string;
+}
+
+export interface ErrorResponse {
+  error: string;
 }
 
 export const audioService = {
@@ -45,7 +50,11 @@ export const audioService = {
     try {
       console.log('Requesting audio conversion for file:', fileKey);
       const response = await axios.post<ConvertResponse>(`${API_URL}/notes/audio/convert`, {
-        fileKey
+        fileKey: fileKey
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
       });
       console.log('Received conversion response:', response.data);
 
@@ -59,49 +68,49 @@ export const audioService = {
       } else {
         throw new Error('Không nhận được kết quả chuyển đổi');
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error converting audio to text:', error);
-      const errorMessage = error.response?.data?.error || error.message || 'Không thể chuyển đổi audio thành text. Vui lòng thử lại.';
-      throw new Error(errorMessage);
+      if (error instanceof AxiosError) {
+        const errorMessage = error.response?.data?.error || error.message;
+        throw new Error(errorMessage || 'Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
+      }
+      throw new Error('Không thể chuyển đổi audio thành text. Vui lòng thử lại.');
     }
   },
 
   async pollTranscriptionResult(jobId: string): Promise<string> {
-    const maxAttempts = 12; // 1 minute total (5 seconds * 12)
-    const delay = 5000; // 5 seconds
+    const maxAttempts = 30; // 5 minutes total (10 seconds * 30)
+    let attempts = 0;
 
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    while (attempts < maxAttempts) {
       try {
-        console.log(`Polling attempt ${attempt + 1}/${maxAttempts}`);
+        console.log(`Polling attempt ${attempts + 1}/${maxAttempts} for job ${jobId}`);
         const response = await axios.post<ConvertResponse>(`${API_URL}/notes/audio/convert`, {
-          jobId
+          jobId: jobId
+        }, {
+          headers: {
+            'Content-Type': 'application/json'
+          }
         });
 
         if (response.data.text) {
-          console.log('Received transcription result:', response.data.text);
+          console.log('Received transcription result');
           return response.data.text;
         }
 
-        // If we get a 202 status, the job is still in progress
-        if (response.status === 202) {
-          console.log('Transcription still in progress, waiting...');
-          await new Promise(resolve => setTimeout(resolve, delay));
-          continue;
-        }
-
-        // Wait before next attempt
-        await new Promise(resolve => setTimeout(resolve, delay));
-      } catch (error: any) {
+        // Wait 10 seconds before next attempt
+        await new Promise(resolve => setTimeout(resolve, 10000));
+        attempts++;
+      } catch (error) {
         console.error('Error polling transcription result:', error);
-        if (error.response?.status === 202) {
-          console.log('Transcription still in progress, waiting...');
-          await new Promise(resolve => setTimeout(resolve, delay));
-          continue;
+        if (error instanceof AxiosError) {
+          const errorMessage = error.response?.data?.error || error.message;
+          throw new Error(errorMessage || 'Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
         }
-        throw new Error(error.response?.data?.error || 'Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
+        throw new Error('Không thể lấy kết quả chuyển đổi. Vui lòng thử lại.');
       }
     }
 
-    throw new Error('Hết thời gian chờ kết quả chuyển đổi');
+    throw new Error('Hết thời gian chờ kết quả chuyển đổi. Vui lòng thử lại.');
   }
 }; 

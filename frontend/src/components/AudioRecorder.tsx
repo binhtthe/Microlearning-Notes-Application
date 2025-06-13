@@ -1,98 +1,111 @@
-import React, { useState, useRef } from 'react';
-import { audioService } from '@/services/audioService';
+import React, { useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Loader2, Mic, Square } from 'lucide-react';
+import { Mic, Square, Loader2 } from 'lucide-react';
+import { audioService } from '@/services/audioService';
 
 interface AudioRecorderProps {
-  onTextConverted: (text: string) => void;
-  onError?: (error: string) => void;
-  onLoadingChange?: (isLoading: boolean) => void;
+  onTextReceived: (text: string) => void;
+  onLoadingChange: (isLoading: boolean) => void;
 }
 
-export const AudioRecorder: React.FC<AudioRecorderProps> = ({ 
-  onTextConverted, 
-  onError,
-  onLoadingChange
-}) => {
+export const AudioRecorder: React.FC<AudioRecorderProps> = ({ onTextReceived, onLoadingChange }) => {
   const [isRecording, setIsRecording] = useState(false);
-  const [isConverting, setIsConverting] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const chunksRef = useRef<Blob[]>([]);
 
-  const startRecording = async () => {
+  const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
+      chunksRef.current = [];
 
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
         }
       };
 
       mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        await handleAudioUpload(audioBlob);
+        const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const fileName = `recording-${Date.now()}.webm`;
+        const file = new File([audioBlob], fileName, { type: 'audio/webm' });
+
+        try {
+          setIsProcessing(true);
+          onLoadingChange(true);
+
+          // Get presigned URL
+          const { presignedUrl, fileKey } = await audioService.getPresignedUrl(fileName);
+
+          // Upload audio file
+          await audioService.uploadAudio(presignedUrl, file);
+
+          // Convert audio to text
+          const text = await audioService.convertAudioToText(fileKey);
+          onTextReceived(text);
+        } catch (error) {
+          console.error('Error processing audio:', error);
+          if (error instanceof Error) {
+            alert(error.message);
+          } else {
+            alert('Có lỗi xảy ra khi xử lý audio. Vui lòng thử lại.');
+          }
+        } finally {
+          setIsProcessing(false);
+          onLoadingChange(false);
+        }
+
+        // Stop all tracks
+        stream.getTracks().forEach(track => track.stop());
       };
 
       mediaRecorder.start();
       setIsRecording(true);
     } catch (error) {
-      console.error('Error accessing microphone:', error);
-      onError?.('Không thể truy cập microphone. Vui lòng kiểm tra quyền truy cập.');
+      console.error('Error starting recording:', error);
+      if (error instanceof Error) {
+        alert(error.message);
+      } else {
+        alert('Không thể truy cập microphone. Vui lòng kiểm tra quyền truy cập.');
+      }
     }
-  };
+  }, [onTextReceived, onLoadingChange]);
 
-  const stopRecording = () => {
+  const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
     }
-  };
-
-  const handleAudioUpload = async (audioBlob: Blob) => {
-    try {
-      setIsConverting(true);
-      onLoadingChange?.(true);
-      const fileName = `recording-${Date.now()}.webm`;
-      const file = new File([audioBlob], fileName, { type: 'audio/webm' });
-
-      // Get presigned URL and upload audio
-      const { presignedUrl, fileKey } = await audioService.getPresignedUrl(fileName);
-      await audioService.uploadAudio(presignedUrl, file);
-
-      // Convert audio to text
-      const text = await audioService.convertAudioToText(fileKey);
-      onTextConverted(text);
-    } catch (error: any) {
-      console.error('Error processing audio:', error);
-      onError?.(error.message || 'Có lỗi xảy ra khi xử lý audio. Vui lòng thử lại.');
-    } finally {
-      setIsConverting(false);
-      onLoadingChange?.(false);
-    }
-  };
+  }, [isRecording]);
 
   return (
     <div className="flex items-center gap-2">
-      <Button
-        onClick={isRecording ? stopRecording : startRecording}
-        disabled={isConverting}
-        variant={isRecording ? "primary" : "secondary"}
-      >
-        {isConverting ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : isRecording ? (
+      {!isRecording ? (
+        <Button
+          onClick={startRecording}
+          disabled={isProcessing}
+          variant="outline"
+          size="sm"
+          className="h-10 w-10 p-0"
+        >
+          {isProcessing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Mic className="h-4 w-4" />
+          )}
+        </Button>
+      ) : (
+        <Button
+          onClick={stopRecording}
+          variant="outline"
+          size="sm"
+          className="h-10 w-10 p-0"
+        >
           <Square className="h-4 w-4" />
-        ) : (
-          <Mic className="h-4 w-4" />
-        )}
-        <span className="ml-2">
-          {isConverting ? 'Đang xử lý...' : isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
-        </span>
-      </Button>
+        </Button>
+      )}
     </div>
   );
 }; 
