@@ -17,6 +17,7 @@ namespace NoteManagementFunction.Handlers
 
         public AudioProcessingHandler(ILambdaContext context = null)
         {
+            _context?.Logger.LogInformation("Initializing AudioProcessingHandler");
             var config = new AmazonS3Config
             {
                 RegionEndpoint = Amazon.RegionEndpoint.APSoutheast1
@@ -25,8 +26,10 @@ namespace NoteManagementFunction.Handlers
             _bucketName = Environment.GetEnvironmentVariable("AUDIO_BUCKET_NAME");
             if (string.IsNullOrEmpty(_bucketName))
             {
+                _context?.Logger.LogError("AUDIO_BUCKET_NAME environment variable is not set");
                 throw new InvalidOperationException("AUDIO_BUCKET_NAME environment variable is not set");
             }
+            _context?.Logger.LogInformation($"Using S3 bucket: {_bucketName}");
             _audioToTextService = new AudioToTextService();
             _context = context;
         }
@@ -36,6 +39,7 @@ namespace NoteManagementFunction.Handlers
             try
             {
                 _context?.Logger.LogInformation($"Processing presigned URL request. Bucket: {_bucketName}");
+                _context?.Logger.LogInformation($"Request body: {request.Body}");
                 
                 var requestBody = JsonSerializer.Deserialize<PresignedUrlRequest>(request.Body);
                 if (requestBody == null || string.IsNullOrEmpty(requestBody.FileName))
@@ -63,12 +67,14 @@ namespace NoteManagementFunction.Handlers
                     });
 
                     _context?.Logger.LogInformation("Successfully generated presigned URL");
-                    return new APIGatewayHttpApiV2ProxyResponse
+                    var response = new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 200,
                         Headers = GetCorsHeaders(),
                         Body = JsonSerializer.Serialize(new { presignedUrl, fileKey })
                     };
+                    _context?.Logger.LogInformation($"Response: {response.Body}");
+                    return response;
                 }
                 catch (AmazonS3Exception s3Ex)
                 {
@@ -98,6 +104,7 @@ namespace NoteManagementFunction.Handlers
             try
             {
                 _context?.Logger.LogInformation("Processing audio conversion request");
+                _context?.Logger.LogInformation($"Request body: {request.Body}");
                 
                 var requestBody = JsonSerializer.Deserialize<ConvertRequest>(request.Body);
                 if (requestBody == null || string.IsNullOrEmpty(requestBody.FileKey))
@@ -115,12 +122,14 @@ namespace NoteManagementFunction.Handlers
                 var text = await _audioToTextService.ConvertAudioToText(requestBody.FileKey);
 
                 _context?.Logger.LogInformation("Successfully converted audio to text");
-                return new APIGatewayHttpApiV2ProxyResponse
+                var response = new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
                     Headers = GetCorsHeaders(),
                     Body = JsonSerializer.Serialize(new { text })
                 };
+                _context?.Logger.LogInformation($"Response: {response.Body}");
+                return response;
             }
             catch (Exception ex)
             {
