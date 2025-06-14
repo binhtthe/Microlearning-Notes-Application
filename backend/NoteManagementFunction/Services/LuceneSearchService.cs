@@ -15,6 +15,8 @@ namespace NoteManagementFunction.Services
     {
         private readonly string _indexPath;
         private const LuceneVersion AppLuceneVersion = LuceneVersion.LUCENE_48;
+        private static bool _isInitialized = false;
+        private static readonly object _lock = new object();
 
         public LuceneSearchService(string indexPath)
         {
@@ -43,30 +45,41 @@ namespace NoteManagementFunction.Services
 
         private void InitializeIndex()
         {
-            try
+            lock (_lock)
             {
-                Console.WriteLine("[DEBUG] Starting index initialization");
-                using var analyzer = new StandardAnalyzer(AppLuceneVersion);
-                using var directory = FSDirectory.Open(_indexPath);
-                
-                // Check if index exists
-                if (!DirectoryReader.IndexExists(directory))
+                if (_isInitialized)
                 {
-                    Console.WriteLine("[DEBUG] Index does not exist, creating new index");
-                    using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
-                    writer.Commit();
-                    Console.WriteLine("[DEBUG] New index created successfully");
+                    Console.WriteLine("[DEBUG] Index already initialized");
+                    return;
                 }
-                else
+
+                try
                 {
-                    Console.WriteLine("[DEBUG] Existing index found");
+                    Console.WriteLine("[DEBUG] Starting index initialization");
+                    using var analyzer = new StandardAnalyzer(AppLuceneVersion);
+                    using var directory = FSDirectory.Open(_indexPath);
+                    
+                    // Check if index exists
+                    if (!DirectoryReader.IndexExists(directory))
+                    {
+                        Console.WriteLine("[DEBUG] Index does not exist, creating new index");
+                        using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
+                        writer.Commit();
+                        Console.WriteLine("[DEBUG] New index created successfully");
+                    }
+                    else
+                    {
+                        Console.WriteLine("[DEBUG] Existing index found");
+                    }
+
+                    _isInitialized = true;
                 }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[ERROR] Failed to initialize index: {ex.Message}");
-                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-                throw;
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Failed to initialize index: {ex.Message}");
+                    Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                    throw;
+                }
             }
         }
 
@@ -116,6 +129,10 @@ namespace NoteManagementFunction.Services
             try
             {
                 Console.WriteLine($"[DEBUG] Starting search with query: {query}, userId: {userId}");
+                
+                // Ensure index is initialized
+                InitializeIndex();
+                
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
 
