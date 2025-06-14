@@ -99,15 +99,15 @@ namespace NoteManagementFunction
                     {
                         try
                         {
-                            var body = JsonConvert.DeserializeObject<Dictionary<string, string>>(request.Body);
-                            if (body != null && body.ContainsKey("userId"))
+                            dynamic body = JsonConvert.DeserializeObject(request.Body);
+                            if (body != null && body.userId != null)
                             {
-                                testUserId = body["userId"];
+                                testUserId = body.userId.ToString();
                             }
                         }
-                        catch
+                        catch (Exception ex)
                         {
-                            // Ignore JSON parsing errors
+                            context.Logger.LogError($"Error parsing request body: {ex.Message}");
                         }
                     }
 
@@ -140,7 +140,8 @@ namespace NoteManagementFunction
                             StatusCode = 400,
                             Body = JsonConvert.SerializeObject(new { 
                                 message = "userId is required for test endpoints",
-                                details = "Please provide userId in query parameters, x-user-id header, or request body"
+                                details = "Please provide userId in query parameters, x-user-id header, or request body",
+                                receivedBody = request.Body // Add this for debugging
                             }),
                             Headers = GetCorsHeaders()
                         };
