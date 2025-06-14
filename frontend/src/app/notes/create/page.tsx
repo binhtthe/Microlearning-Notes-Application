@@ -20,6 +20,7 @@ import { UIAtom } from '@/types/atom';
 import { getCurrentUserId } from '@/utils/auth';
 import { toast } from 'react-toastify';
 import { noteService } from '@/services/noteService';
+import { AudioRecorder } from '@/components/AudioRecorder';
 
 
 const md = new MarkdownIt();
@@ -520,6 +521,13 @@ export default function CreateNotePage() {
     // Implementation would reject and possibly learn from the rejection
   };
 
+  const handleAudioTextReceived = (text: string) => {
+    if (editor && text) {
+      // Insert the transcribed text at the current cursor position
+      editor.commands.insertContent(text + ' ');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Left Side - Main Content with Header */}
@@ -882,6 +890,14 @@ export default function CreateNotePage() {
                   >
                     <Type className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   </button>
+
+                  {/* Audio Recorder */}
+                  <div className="relative">
+                    <AudioRecorder
+                      onTextReceived={handleAudioTextReceived}
+                      onLoadingChange={() => {}}
+                    />
+                  </div>
                 </div>
 
                 {/* Word Count */}
