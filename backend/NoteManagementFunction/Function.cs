@@ -106,6 +106,15 @@ namespace NoteManagementFunction
                         }
                         return testResponse;
                     }
+                    else
+                    {
+                        return new APIGatewayHttpApiV2ProxyResponse
+                        {
+                            StatusCode = 400,
+                            Body = JsonConvert.SerializeObject(new { message = "userId is required for test endpoints" }),
+                            Headers = GetCorsHeaders()
+                        };
+                    }
                 }
 
                 // Handle audio processing endpoints
@@ -119,7 +128,20 @@ namespace NoteManagementFunction
                 }
 
                 // For all other endpoints, require JWT authentication
-                var userId = GetUserIdFromClaims(request);
+                string userId;
+                try
+                {
+                    userId = GetUserIdFromClaims(request);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 401,
+                        Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = "Authentication required. Please provide a valid JWT token in the Authorization header." }),
+                        Headers = GetCorsHeaders()
+                    };
+                }
 
                 // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
@@ -182,16 +204,6 @@ namespace NoteManagementFunction
                 }
 
                 return response;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                context.Logger.LogError($"Authentication Error: {ex.Message}");
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 401,
-                    Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = ex.Message }),
-                    Headers = GetCorsHeaders()
-                };
             }
             catch (Exception ex)
             {
