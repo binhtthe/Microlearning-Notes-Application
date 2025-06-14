@@ -66,25 +66,22 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                // Handle fulltext search with userId directly for testing
-                if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
+                // Handle test endpoints that use userId directly
+                if ((method == "GET" && path.EndsWith("/notes/fulltext-search")) ||
+                    (method == "POST" && path.EndsWith("/notes/reindex")))
                 {
                     string testUserId = null;
                     if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                     {
                         testUserId = request.QueryStringParameters["userId"];
-                        return await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
-                    }
-                }
-
-                // Handle reindex with userId directly for testing
-                if (method == "POST" && path.EndsWith("/notes/reindex"))
-                {
-                    string testUserId = null;
-                    if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
-                    {
-                        testUserId = request.QueryStringParameters["userId"];
-                        return await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
+                        if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
+                        {
+                            return await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
+                        }
+                        else if (method == "POST" && path.EndsWith("/notes/reindex"))
+                        {
+                            return await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
+                        }
                     }
                 }
 
@@ -98,6 +95,7 @@ namespace NoteManagementFunction
                     return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
+                // For all other endpoints, require JWT authentication
                 var userId = GetUserIdFromClaims(request);
 
                 // Handle get all notes endpoint with authentication
