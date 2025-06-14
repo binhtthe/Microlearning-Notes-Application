@@ -33,7 +33,7 @@ namespace NoteManagementFunction
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
-            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
+            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
         }
 
@@ -48,64 +48,6 @@ namespace NoteManagementFunction
 
                 // Initialize AudioProcessingHandler with context
                 _audioProcessingHandler = new AudioProcessingHandler(context);
-
-                // Handle test endpoints without authentication
-                if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
-                {
-                    var tokenResponse = await new GenerateJwtTokenTestHandler(_userRepository).HandleAsync(request);
-
-                    // Add CORS headers
-                    if (tokenResponse.Headers == null)
-                        tokenResponse.Headers = new Dictionary<string, string>();
-
-                    foreach (var header in GetCorsHeaders())
-                    {
-                        tokenResponse.Headers[header.Key] = header.Value;
-                    }
-
-                    return tokenResponse;
-                }
-
-                // Handle audio processing endpoints
-                if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandlePresignedUrlRequest(request);
-                }
-                else if (path.EndsWith("/notes/audio/convert") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandleConvertRequest(request);
-                }
-
-                var userId = GetUserIdFromClaims(request);
-
-                // Handle get all notes endpoint with authentication
-                if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
-                {
-                    var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
-
-                    // Add CORS headers
-                    if (allNotesResponse.Headers == null)
-                        allNotesResponse.Headers = new Dictionary<string, string>();
-
-                    foreach (var header in GetCorsHeaders())
-                    {
-                        allNotesResponse.Headers[header.Key] = header.Value;
-                    }
-
-                    return allNotesResponse;
-                }
-
-                // Extract noteId from path for archive/restore operations
-                string noteId = null;
-                if (path.Contains("/archive") || path.Contains("/restore"))
-                {
-                    var pathParts = path.Split('/');
-                    if (pathParts.Length >= 3)
-                    {
-                        noteId = pathParts[2];
-                        context.Logger.LogInformation($"Extracted noteId: {noteId}");
-                    }
-                }
 
                 // Handle CORS preflight requests
                 if (method == "OPTIONS")
@@ -123,16 +65,69 @@ namespace NoteManagementFunction
                     };
                 }
 
+                // Handle test endpoints without authentication
+                if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
+                {
+                    var tokenResponse = await new GenerateJwtTokenTestHandler(_userRepository).HandleAsync(request);
+                    if (tokenResponse.Headers == null)
+                        tokenResponse.Headers = new Dictionary<string, string>();
+                    foreach (var header in GetCorsHeaders())
+                    {
+                        tokenResponse.Headers[header.Key] = header.Value;
+                    }
+                    return tokenResponse;
+                }
+
+
+                // Handle audio processing endpoints
+                if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
+                {
+                    return await _audioProcessingHandler.HandlePresignedUrlRequest(request);
+                }
+                else if (path.EndsWith("/notes/audio/convert") && method == "POST")
+                {
+                    return await _audioProcessingHandler.HandleConvertRequest(request);
+                }
+
+                // For all other endpoints, require JWT authentication
+                var userId = GetUserIdFromClaims(request);
+
+                // Handle get all notes endpoint with authentication
+                if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
+                {
+                    var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
+                    if (allNotesResponse.Headers == null)
+                        allNotesResponse.Headers = new Dictionary<string, string>();
+                    foreach (var header in GetCorsHeaders())
+                    {
+                        allNotesResponse.Headers[header.Key] = header.Value;
+                    }
+                    return allNotesResponse;
+                }
+
+                // Extract noteId from path for archive/restore operations
+                string noteId = null;
+                if (path.Contains("/archive") || path.Contains("/restore"))
+                {
+                    var pathParts = path.Split('/');
+                    if (pathParts.Length >= 3)
+                    {
+                        noteId = pathParts[2];
+                        context.Logger.LogInformation($"Extracted noteId: {noteId}");
+                    }
+                }
+
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
+                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, userId),
-                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
 
@@ -160,16 +155,6 @@ namespace NoteManagementFunction
                 }
 
                 return response;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                context.Logger.LogError($"Authentication Error: {ex.Message}");
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 401,
-                    Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = ex.Message }),
-                    Headers = GetCorsHeaders()
-                };
             }
             catch (Exception ex)
             {

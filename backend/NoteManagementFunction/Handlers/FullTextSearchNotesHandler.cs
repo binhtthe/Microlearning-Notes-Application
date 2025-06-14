@@ -26,48 +26,47 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
-            // TODO: Implement full-text search with Lucene
-            // Current issues to resolve:
-            // 1. Lucene index initialization - "no segments* file found" error
-            // 2. Index building/rebuilding mechanism
-            // 3. Proper error handling for missing index
-            
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 501,
-                Body = JsonHelper.Serialize(new ApiResponse<object>
-                {
-                    Success = false,
-                    Data = null,
-                    Message = "Full-text search is temporarily disabled. Please use basic search instead.",
-                    Error = "Lucene full-text search is not yet implemented. Use /notes/search for basic search functionality."
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+            Console.WriteLine($"[DEBUG] Starting full text search for user: {userId}");
+            Console.WriteLine($"[DEBUG] Request body: {request.Body}");
 
-            /* 
-            // Original Lucene implementation (commented out until index issues are resolved):
-            
             var searchRequest = new SearchNotesRequest();
 
-            // Parse query parameters
+            // Parse request body first
+            if (!string.IsNullOrEmpty(request.Body))
+            {
+                try
+                {
+                    var body = JsonConvert.DeserializeObject<SearchNotesRequest>(request.Body);
+                    if (body != null)
+                    {
+                        searchRequest = body;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Error parsing request body: {ex.Message}");
+                }
+            }
+
+            // Parse query parameters as fallback
             if (request.QueryStringParameters != null)
             {
                 if (request.QueryStringParameters.ContainsKey("query"))
+                {
                     searchRequest.Query = request.QueryStringParameters["query"];
+                }
 
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
+                {
                     bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                    searchRequest.IncludeArchived = includeArchived;
+                }
 
                 if (request.QueryStringParameters.ContainsKey("page"))
                 {
                     if (int.TryParse(request.QueryStringParameters["page"], out var page))
                     {
                         searchRequest.Page = page;
-                    }
-                    else
-                    {
-                        searchRequest.Page = 1; // Default page if parsing fails
                     }
                 }
 
@@ -77,45 +76,69 @@ namespace NoteManagementFunction.Handlers
                     {
                         searchRequest.PageSize = pageSize;
                     }
-                    else
-                    {
-                        searchRequest.PageSize = 20; // Default page size if parsing fails
-                    }
-                }
-
-                if (string.IsNullOrWhiteSpace(searchRequest.Query))
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new { message = "Search query is required" }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
                 }
             }
 
-            var results = await _luceneSearchService.SearchAsync(
-                searchRequest.Query,
-                userId,
-                searchRequest.IncludeArchived,
-                searchRequest.Page,
-                searchRequest.PageSize
-            );
-
-            var noteResponses = results.Select(MapToResponse).ToList();
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            if (string.IsNullOrWhiteSpace(searchRequest.Query))
             {
-                StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
+                Console.WriteLine("[WARN] Search query is empty");
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    Success = true,
-                    Data = new NoteListResponse { Notes = noteResponses },
-                    Message = "Full-text search completed successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
-            */
+                    StatusCode = 400,
+                    Body = JsonHelper.Serialize(new { message = "Search query is required" }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+
+            try
+            {
+                Console.WriteLine("[DEBUG] Calling LuceneSearchService.SearchAsync");
+                var results = await _luceneSearchService.SearchAsync(
+                    searchRequest.Query,
+                    userId,
+                    searchRequest.IncludeArchived,
+                    searchRequest.Page,
+                    searchRequest.PageSize
+                );
+                Console.WriteLine($"[DEBUG] Search returned {results.Count} results");
+
+                var noteResponses = results.Select(MapToResponse).ToList();
+                Console.WriteLine($"[DEBUG] Mapped {noteResponses.Count} results to response objects");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
+                    {
+                        Success = true,
+                        Data = new NoteListResponse 
+                        { 
+                            Notes = noteResponses,
+                            TotalCount = noteResponses.Count,
+                            Page = searchRequest.Page,
+                            PageSize = searchRequest.PageSize,
+                            TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize)
+                        },
+                        Message = "Full-text search completed successfully"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Search failed: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Message = $"Error during search: {ex.Message}"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
         }
 
         private NoteResponse MapToResponse(Note note)
