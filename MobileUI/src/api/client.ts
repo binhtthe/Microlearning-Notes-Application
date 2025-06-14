@@ -6,12 +6,18 @@
  */
 
 import { withAuthToken, isAuthError } from './authMiddleware';
+import * as SecureStore from 'expo-secure-store';
 
 // Base API URL - AWS Lambda endpoint
 const API_BASE_URL = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
 
 // Default request timeout in milliseconds
 const DEFAULT_TIMEOUT = 30000;
+
+// Storage keys - must match AuthContext
+const TOKEN_KEY = 'notesprint_auth_token';
+const REFRESH_TOKEN_KEY = 'notesprint_refresh_token';
+const USER_DATA_KEY = 'notesprint_user_data';
 
 // HTTP request methods
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -29,6 +35,100 @@ interface ApiResponse<T> {
   data: T | null;
   error: Error | null;
   status: number;
+}
+
+/**
+ * JWT decode function (for token refresh)
+ */
+function decodeJWT(token: string): any {
+  try {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch (error) {
+    console.error('Error decoding JWT:', error);
+    return null;
+  }
+}
+
+/**
+ * Attempt to refresh the authentication token
+ */
+async function attemptTokenRefresh(): Promise<boolean> {
+  try {
+    const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    if (!refreshToken) {
+      console.error('❌ No refresh token available');
+      return false;
+    }
+
+    console.log('📡 Attempting token refresh...');
+    
+    const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+
+    if (!refreshResponse.ok) {
+      console.error('❌ Refresh token request failed:', refreshResponse.status);
+      return false;
+    }
+
+    const refreshData = await refreshResponse.json();
+    
+    if (refreshData.token) {
+      console.log('✅ New token received');
+      
+      // Decode new JWT to get updated user information
+      const decoded = decodeJWT(refreshData.token);
+      
+      if (decoded) {
+        const userData = {
+          userid: decoded?.userid || decoded?.sub || decoded?.nameid || decoded?.id || decoded?.user_id || '',
+          email: decoded?.email || '',
+          firstname: decoded?.firstname || decoded?.given_name || '',
+          lastname: decoded?.lastname || decoded?.family_name || '',
+          role: decoded?.role || 'user'
+        };
+
+        // Update stored token and user data
+        await SecureStore.setItemAsync(TOKEN_KEY, refreshData.token);
+        await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
+        
+        console.log('✅ Token and user data updated in storage');
+        return true;
+      }
+    }
+    
+    return false;
+  } catch (error) {
+    console.error('❌ Token refresh error:', error);
+    return false;
+  }
+}
+
+/**
+ * Clear all authentication data when refresh fails
+ */
+async function clearAuthData(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await SecureStore.deleteItemAsync(USER_DATA_KEY);
+    console.log('🧹 Authentication data cleared');
+  } catch (error) {
+    console.error('❌ Error clearing auth data:', error);
+  }
 }
 
 /**
@@ -104,9 +204,42 @@ export async function apiRequest<T>(
       console.log('Raw response was:', responseText);
     }
     
-    // Check for authentication errors
-    if (isAuthError(response.status)) {
-      console.warn('🔒 Authentication error detected');
+    // Check for authentication errors and attempt token refresh
+    if (isAuthError(response.status) && !endpoint.includes('/auth/refresh')) {
+      console.warn('🔒 Authentication error detected, attempting token refresh...');
+      
+      try {
+        const refreshSuccess = await attemptTokenRefresh();
+        if (refreshSuccess) {
+          console.log('✅ Token refreshed, retrying original request...');
+          // Retry the original request with new token
+          const retryHeaders = await withAuthToken(baseHeaders);
+          const retryConfig = {
+            ...config,
+            headers: retryHeaders,
+          };
+          
+          const retryResponse = await fetch(url, retryConfig);
+          console.log('🔄 Retry response status:', retryResponse.status);
+          
+          if (retryResponse.ok) {
+            const retryText = await retryResponse.text();
+            const retryData = retryText ? JSON.parse(retryText) : null;
+            
+            return {
+              data: retryData,
+              error: null,
+              status: retryResponse.status,
+            };
+          }
+        } else {
+          console.error('❌ Token refresh failed, clearing auth data');
+          await clearAuthData();
+        }
+      } catch (refreshError) {
+        console.error('❌ Token refresh failed:', refreshError);
+        await clearAuthData();
+      }
     }
     
     // Return formatted response

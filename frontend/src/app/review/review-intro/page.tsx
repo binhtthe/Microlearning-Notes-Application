@@ -172,28 +172,28 @@ export default function ReviewIntroPage() {
       showProgress: true,
       progress: 33,
       content: (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center animate-slide-up">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center animate-slide-up">
           {/* Left: Instructions */}
-          <div className="space-y-8">
+          <div className="space-y-6">
             <div className="relative">
               <div className="absolute -inset-1 bg-gradient-to-r from-purple-400 to-purple-500 rounded-xl blur opacity-25 animate-pulse"></div>
-              <div className="relative bg-gradient-to-r from-purple-400 to-purple-500 text-white p-6 rounded-xl">
-                <div className="flex items-center space-x-3 mb-4">
-                  <Eye className="w-6 h-6" />
-                  <h4 className="font-semibold text-lg">Recognition Challenge</h4>
+              <div className="relative bg-gradient-to-r from-purple-400 to-purple-500 text-white p-5 rounded-xl">
+                <div className="flex items-center space-x-3 mb-3">
+                  <Eye className="w-5 h-5" />
+                  <h4 className="font-semibold text-base">Recognition Challenge</h4>
                 </div>
-                <p className="text-purple-100 leading-relaxed">
-                  "Test your understanding with interactive questions: multiple choice, true/false, flashcards, and more!"
+                <p className="text-purple-100 text-sm leading-relaxed">
+                  &ldquo;Test your understanding with interactive questions: multiple choice, true/false, flashcards, and more!&rdquo;
                 </p>
               </div>
             </div>
 
-            <div className="space-y-4">
-              <h4 className="font-semibold text-xl text-[var(--foreground)] flex items-center space-x-2">
-                <Lightbulb className="w-5 h-5 text-yellow-500" />
+            <div className="space-y-3">
+              <h4 className="font-semibold text-lg text-[var(--foreground)] flex items-center space-x-2">
+                <Lightbulb className="w-4 h-4 text-yellow-500" />
                 <span>5 Question Types:</span>
               </h4>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {[
                   { icon: CheckCircle, text: "Multiple Choice - Select the best answer", delay: "0ms", color: "bg-blue-100 text-blue-600" },
                   { icon: Target, text: "True/False - Verify statements", delay: "200ms", color: "bg-green-100 text-green-600" },
@@ -201,15 +201,15 @@ export default function ReviewIntroPage() {
                   { icon: Brain, text: "Flashcards - Quick recall practice", delay: "600ms", color: "bg-pink-100 text-pink-600" },
                   { icon: Star, text: "Matching - Connect related concepts", delay: "800ms", color: "bg-purple-100 text-purple-600" }
                 ].map((item, index) => (
-                  <div 
+                  <div
                     key={index}
-                    className="flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-50 transition-all duration-300 animate-slide-in"
+                    className="flex items-center space-x-2 p-2.5 rounded-lg hover:bg-gray-50 transition-all duration-300 animate-slide-in"
                     style={{ animationDelay: item.delay }}
                   >
-                    <div className={`w-8 h-8 ${item.color} rounded-full flex items-center justify-center`}>
-                      <item.icon className="w-4 h-4" />
+                    <div className={`w-7 h-7 ${item.color} rounded-full flex items-center justify-center`}>
+                      <item.icon className="w-3.5 h-3.5" />
                     </div>
-                    <span className="text-[var(--foreground-secondary)]">{item.text}</span>
+                    <span className="text-[var(--foreground-secondary)] text-sm">{item.text}</span>
                   </div>
                 ))}
               </div>
@@ -219,27 +219,26 @@ export default function ReviewIntroPage() {
           {/* Right: Interactive Demo */}
           <div className="relative">
             <div className="absolute -inset-1 bg-gradient-to-r from-blue-400 to-purple-500 rounded-xl blur opacity-25 animate-pulse"></div>
-            <div className="relative bg-white rounded-xl p-8 border border-gray-100 shadow-2xl">
-              <div className="space-y-6">
+            <div className="relative bg-white rounded-xl p-5 border border-gray-100 shadow-2xl overflow-hidden">
+              <div className="space-y-4">
                 <div className="text-center">
-                  <div className="w-20 h-20 bg-gradient-to-r from-purple-100 to-purple-200 rounded-full flex items-center justify-center mx-auto animate-bounce-gentle">
-                    <Lightbulb className="w-10 h-10 text-purple-600" />
+                  <div className="w-14 h-14 bg-gradient-to-r from-purple-100 to-purple-200 rounded-full flex items-center justify-center mx-auto animate-bounce-gentle">
+                    <Lightbulb className="w-7 h-7 text-purple-600" />
                   </div>
-                  
-                  <div>
-                    <h5 className="font-bold text-xl text-gray-900 mb-2">Interactive Question Demo</h5>
-                    <div className="h-px bg-gradient-to-r from-transparent via-purple-300 to-transparent mb-4"></div>
-                  </div>
+                  <h5 className="font-bold text-base text-gray-900 mt-2">Interactive Question Demo</h5>
                 </div>
 
                 {/* Question Demo */}
-                <div className="bg-gray-50 rounded-lg p-6">
-                  <div className="mb-4">
-                    <h6 className="font-semibold text-gray-800 mb-2">What does the useState Hook do in React?</h6>
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <div className="mb-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <h6 className="font-semibold text-gray-800 text-xs">What does the useState Hook do in React?</h6>
+                      <span className="text-xs text-gray-500">1/5</span>
+                    </div>
                     <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">Multiple Choice</span>
                   </div>
-                  
-                  <div className="space-y-2">
+
+                  <div className="space-y-1.5">
                     {[
                       { text: "Adds state to functional components", correct: true },
                       { text: "Handles HTTP requests", correct: false },
@@ -248,40 +247,69 @@ export default function ReviewIntroPage() {
                     ].map((option, index) => (
                       <button
                         key={index}
-                        className={`w-full text-left p-3 rounded-lg border transition-all duration-200 ${
-                          option.correct 
-                            ? 'border-green-300 bg-green-50 text-green-800' 
+                        className={`w-full text-left p-2 rounded-lg border transition-all duration-200 ${
+                          option.correct
+                            ? 'border-green-300 bg-green-50 text-green-800'
                             : 'border-gray-200 bg-white hover:border-purple-300 hover:bg-purple-50'
                         }`}
                       >
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
                             option.correct ? 'border-green-500 bg-green-500' : 'border-gray-300'
                           }`}>
-                            {option.correct && <CheckCircle className="w-3 h-3 text-white" />}
+                            {option.correct && <CheckCircle className="w-2 h-2 text-white" />}
                           </div>
-                          <span className="text-sm">{option.text}</span>
+                          <span className="text-xs">{option.text}</span>
                         </div>
                       </button>
                     ))}
                   </div>
-                  
-                  <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-                    <div className="flex items-center space-x-2 text-green-700 text-sm">
-                      <CheckCircle className="w-4 h-4" />
-                      <span className="font-medium">✨ Correct! useState adds state management to functional components.</span>
+
+                  <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-lg">
+                    <div className="flex items-center space-x-2 text-green-700 text-xs">
+                      <CheckCircle className="w-3 h-3" />
+                      <span className="font-medium">✨ Correct! useState adds state management.</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                  <span className="text-xs text-purple-600 font-semibold bg-purple-50 px-3 py-1 rounded-full">
+                {/* Quick Stats */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="text-center p-1.5 bg-blue-50 rounded-lg">
+                    <div className="text-sm font-bold text-blue-600">5</div>
+                    <div className="text-xs text-blue-700">Questions</div>
+                  </div>
+                  <div className="text-center p-1.5 bg-green-50 rounded-lg">
+                    <div className="text-sm font-bold text-green-600">2min</div>
+                    <div className="text-xs text-green-700">Average</div>
+                  </div>
+                  <div className="text-center p-1.5 bg-purple-50 rounded-lg">
+                    <div className="text-sm font-bold text-purple-600">85%</div>
+                    <div className="text-xs text-purple-700">Pass Rate</div>
+                  </div>
+                </div>
+
+                {/* Tips */}
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2">
+                  <div className="flex items-start space-x-2">
+                    <div className="w-3 h-3 bg-yellow-400 rounded-full flex items-center justify-center mt-0.5">
+                      <span className="text-white text-xs">💡</span>
+                    </div>
+                    <div>
+                      <h6 className="font-semibold text-yellow-800 text-xs">Pro Tip</h6>
+                      <p className="text-yellow-700 text-xs">Read each option carefully for best results.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                  <span className="text-xs text-purple-600 font-semibold bg-purple-50 px-2 py-1 rounded-full">
                     Level 1: Recognition
                   </span>
                   <div className="flex items-center space-x-1">
-                    <div className="w-2 h-2 bg-purple-400 rounded-full animate-pulse"></div>
-                    <div className="w-2 h-2 bg-purple-300 rounded-full animate-pulse" style={{animationDelay: '0.2s'}}></div>
-                    <div className="w-2 h-2 bg-purple-200 rounded-full animate-pulse" style={{animationDelay: '0.4s'}}></div>
+                    <div className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-pulse"></div>
+                    <div className="w-1.5 h-1.5 bg-purple-300 rounded-full animate-pulse" style={{animationDelay: '0.2s'}}></div>
+                    <div className="w-1.5 h-1.5 bg-purple-200 rounded-full animate-pulse" style={{animationDelay: '0.4s'}}></div>
                   </div>
                 </div>
               </div>
@@ -308,7 +336,7 @@ export default function ReviewIntroPage() {
                   <h4 className="font-semibold text-lg">Expression Challenge</h4>
                 </div>
                 <p className="text-purple-100 leading-relaxed">
-                  "Explain how useState works and why it's useful in your own words."
+                  &ldquo;Explain how useState works and why it&rsquo;s useful in your own words.&rdquo;
                 </p>
               </div>
             </div>
@@ -411,7 +439,7 @@ export default function ReviewIntroPage() {
                   <h4 className="font-semibold text-lg">Application Challenge</h4>
                 </div>
                 <p className="text-pink-100 leading-relaxed">
-                  "Build a counter component using useState. Show the increment and decrement functionality."
+                  &ldquo;Build a counter component using useState. Show the increment and decrement functionality.&rdquo;
                 </p>
               </div>
             </div>
@@ -470,7 +498,7 @@ export default function ReviewIntroPage() {
                     </pre>
                     <pre className="text-sm mt-2">
                       <code className="text-gray-300">
-                        <span className="text-gray-500">// Your solution here...</span>
+                        <span className="text-gray-500">{/* Your solution here... */}</span>
                       </code>
                     </pre>
                   </div>
@@ -585,7 +613,7 @@ export default function ReviewIntroPage() {
                   <h4 className="font-bold text-xl text-[var(--foreground)]">Pro Learning Tip</h4>
                 </div>
                 <p className="text-[var(--foreground-secondary)] leading-relaxed text-center">
-                  Don't worry if you don't master everything on the first try! Our intelligent system learns from your performance and will re-present challenging concepts at the perfect moment for optimal retention.
+                  Don&rsquo;t worry if you don&rsquo;t master everything on the first try! Our intelligent system learns from your performance and will re-present challenging concepts at the perfect moment for optimal retention.
                 </p>
               </div>
             </div>
@@ -645,14 +673,14 @@ export default function ReviewIntroPage() {
 
     window.addEventListener('keydown', handleKeyPress)
     return () => window.removeEventListener('keydown', handleKeyPress)
-  }, [currentSlide])
+  }, [currentSlide, handleStartReview, nextSlide, prevSlide, slides.length])
 
   const currentSlideData = slides[currentSlide]
 
   return (
-    <main className="h-screen bg-gradient-to-br from-[var(--background)] via-[var(--background-secondary)] to-[var(--primary-light)] text-[var(--foreground)] flex flex-col overflow-hidden">
+    <main className="min-h-screen bg-gradient-to-br from-[var(--background)] via-[var(--background-secondary)] to-[var(--primary-light)] text-[var(--foreground)] flex flex-col">
       {/* Header */}
-      <header className="px-6 py-2 border-b border-[var(--border)]/10 flex-shrink-0 backdrop-blur-sm bg-white/50">
+      <header className="px-6 py-2 border-b border-[var(--border)]/10 flex-shrink-0 backdrop-blur-sm bg-white/50 sticky top-0 z-50">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <button
@@ -748,7 +776,7 @@ export default function ReviewIntroPage() {
       </header>
 
       {/* Main Content - Slide Display */}
-      <section className="flex-1 px-6 py-4 flex items-center justify-center relative overflow-hidden">
+      <section className="flex-1 h-[calc(100vh-80px)] px-6 py-4 flex items-center justify-center relative overflow-hidden">
         {/* Background Decorations */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-200 rounded-full opacity-10 animate-float"></div>
@@ -758,7 +786,7 @@ export default function ReviewIntroPage() {
         <div className="max-w-6xl mx-auto w-full h-full flex items-center justify-center relative z-10">
           {/* Error Message for No Atoms */}
           {atomsCount === 0 && currentSlide === slides.length - 1 && (
-            <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20">
+            <div className="absolute top-8 left-1/2 transform -translate-x-1/2 z-20">
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 shadow-lg animate-slide-down">
                 <div className="flex items-center space-x-3">
                   <div className="w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center">
@@ -773,9 +801,9 @@ export default function ReviewIntroPage() {
           )}
 
           {/* Current Slide Content */}
-          <div 
-            key={currentSlide} 
-            className="w-full h-full flex items-center justify-center animate-slide-in"
+          <div
+            key={currentSlide}
+            className="w-full flex items-center justify-center animate-slide-in"
           >
             {currentSlideData.content}
           </div>

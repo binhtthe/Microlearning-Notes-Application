@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Image } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Image, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import { Colors } from '@/constants/Colors';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { currentColors, Shadows } from '@/constants/Colors';
 import { notesService, Note, Atom } from '@/src/api/notesService';
 import { useAuth } from '@/src/context/AuthContext';
 
@@ -15,10 +14,262 @@ interface NoteWithAtoms extends Note {
   atoms: Atom[];
 }
 
+// Custom Delete Confirmation Modal Component
+const DeleteConfirmationModal = ({ 
+  visible, 
+  noteTitle, 
+  onConfirm, 
+  onCancel, 
+  isLoading 
+}: { 
+  visible: boolean; 
+  noteTitle: string; 
+  onConfirm: () => void; 
+  onCancel: () => void; 
+  isLoading: boolean; 
+}) => {
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={onCancel}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContainer}>
+          {/* Header with Icon */}
+          <View style={styles.modalHeader}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="warning" size={32} color={currentColors.error} />
+            </View>
+            <ThemedText style={styles.modalTitle}>Delete Note</ThemedText>
+          </View>
+
+          {/* Content */}
+          <View style={styles.modalContent}>
+            <ThemedText style={styles.modalDescription}>
+              Are you sure you want to delete this note?
+            </ThemedText>
+            
+            <View style={styles.notePreviewContainer}>
+              <ThemedText style={styles.notePreviewTitle}>"{noteTitle}"</ThemedText>
+            </View>
+            
+            <View style={styles.warningContainer}>
+              <Ionicons name="alert-circle-outline" size={16} color={currentColors.warning} />
+              <ThemedText style={styles.warningText}>
+                This action cannot be undone. All content and associated atoms will be permanently deleted.
+              </ThemedText>
+            </View>
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.modalActions}>
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.cancelButton, isLoading && styles.disabledButton]} 
+              onPress={onCancel}
+              disabled={isLoading}
+            >
+              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.deleteButton, isLoading && styles.disabledButton]} 
+              onPress={onConfirm}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={currentColors.card} />
+              ) : (
+                <>
+                  <Ionicons name="trash" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
+                  <ThemedText style={styles.deleteButtonText}>Delete</ThemedText>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// Custom Archive Note Modal Component
+const ArchiveNoteModal = ({ 
+  visible, 
+  noteId, 
+  noteTitle,
+  atoms,
+  onConfirm, 
+  onCancel, 
+  isLoading 
+}: { 
+  visible: boolean; 
+  noteId: string;
+  noteTitle: string;
+  atoms: Atom[];
+  onConfirm: (selectedAtomIds: string[]) => void; 
+  onCancel: () => void; 
+  isLoading: boolean; 
+}) => {
+  const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
+  const [loadingAtoms, setLoadingAtoms] = useState(false);
+
+  // Load atoms when modal opens
+  useEffect(() => {
+    if (visible && noteId) {
+      loadAtoms();
+    }
+  }, [visible, noteId]);
+
+  const loadAtoms = async () => {
+    try {
+      setLoadingAtoms(true);
+      const response = await notesService.getAtomsByNoteId(noteId);
+      
+      if (response.error) {
+        console.error('Failed to load atoms:', response.error);
+        return;
+      }
+      
+      if (response.data?.success && response.data.data) {
+        // Initialize selected atoms to all non-archived atoms
+        const nonArchivedAtoms = response.data.data.filter(atom => !atom.isArchived);
+        setSelectedAtoms(nonArchivedAtoms.map(atom => atom.atomId));
+      }
+    } catch (error) {
+      console.error('Error loading atoms:', error);
+    } finally {
+      setLoadingAtoms(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedAtoms.length === atoms.length) {
+      setSelectedAtoms([]);
+    } else {
+      setSelectedAtoms(atoms.map(atom => atom.atomId));
+    }
+  };
+
+  const handleAtomSelect = (atomId: string) => {
+    setSelectedAtoms(prev => 
+      prev.includes(atomId)
+        ? prev.filter(id => id !== atomId)
+        : [...prev, atomId]
+    );
+  };
+
+  const handleConfirm = () => {
+    onConfirm(selectedAtoms);
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={onCancel}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContainer}>
+          {/* Header */}
+          <View style={styles.modalHeader}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="archive" size={32} color={currentColors.warning} />
+            </View>
+            <ThemedText style={styles.modalTitle}>Archive Note</ThemedText>
+          </View>
+
+          {/* Content */}
+          <View style={styles.modalContent}>
+            <ThemedText style={styles.modalDescription}>
+              Archive note "{noteTitle}" and select atoms to archive:
+            </ThemedText>
+            
+            {loadingAtoms ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="small" color={currentColors.primary} />
+                <ThemedText style={styles.loadingText}>Loading atoms...</ThemedText>
+              </View>
+            ) : (
+              <>
+                {/* Select All */}
+                <TouchableOpacity 
+                  style={styles.selectAllContainer}
+                  onPress={handleSelectAll}
+                >
+                  <Ionicons 
+                    name={selectedAtoms.length === atoms.length ? "checkbox" : "square-outline"} 
+                    size={20} 
+                    color={currentColors.primary} 
+                  />
+                  <ThemedText style={styles.selectAllText}>Select All Atoms</ThemedText>
+                </TouchableOpacity>
+
+                {/* Atoms List */}
+                <ScrollView style={styles.atomsList} showsVerticalScrollIndicator={false}>
+                  {atoms.map((atom) => (
+                    <TouchableOpacity
+                      key={atom.atomId}
+                      style={styles.atomItem}
+                      onPress={() => handleAtomSelect(atom.atomId)}
+                    >
+                      <Ionicons 
+                        name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"} 
+                        size={18} 
+                        color={currentColors.primary} 
+                      />
+                      <View style={styles.atomContent}>
+                        <ThemedText style={styles.atomTitle}>{atom.title}</ThemedText>
+                        <ThemedText style={styles.atomPreview} numberOfLines={2}>
+                          {atom.content.substring(0, 60)}...
+                        </ThemedText>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                <ThemedText style={styles.selectionInfo}>
+                  {selectedAtoms.length} of {atoms.length} atoms selected
+                </ThemedText>
+              </>
+            )}
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.modalActions}>
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.cancelButton, isLoading && styles.disabledButton]} 
+              onPress={onCancel}
+              disabled={isLoading}
+            >
+              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={[styles.modalButton, styles.archiveButton, isLoading && styles.disabledButton]} 
+              onPress={handleConfirm}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={currentColors.card} />
+              ) : (
+                <>
+                  <Ionicons name="archive" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
+                  <ThemedText style={styles.archiveButtonText}>Archive</ThemedText>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 // Empty state component
 const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onRefresh: () => Promise<void> }) => {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
   
   // Sample note templates
   const sampleNotes = [
@@ -65,13 +316,13 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
   
   return (
     <View style={styles.emptyStateContainer}>
-      <Ionicons name="document-text-outline" size={80} color={colors.primary} style={styles.emptyStateIcon} />
+      <Ionicons name="document-text-outline" size={80} color={currentColors.primary} style={styles.emptyStateIcon} />
       <ThemedText style={styles.emptyStateTitle}>No Notes Yet</ThemedText>
       <ThemedText style={styles.emptyStateDescription}>
         Create your first note to start building your knowledge base.
       </ThemedText>
       
-      <TouchableOpacity style={[styles.emptyStateButton, { backgroundColor: colors.primary }]} onPress={onCreateNote}>
+      <TouchableOpacity style={[styles.emptyStateButton, { backgroundColor: currentColors.primary }]} onPress={onCreateNote}>
         <ThemedText style={styles.emptyStateButtonText}>Create Note</ThemedText>
       </TouchableOpacity>
       
@@ -81,7 +332,7 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
         {sampleNotes.map((note, index) => (
           <TouchableOpacity
             key={index}
-            style={[styles.sampleNoteCard, { borderColor: colors.border }]}
+            style={[styles.sampleNoteCard, { borderColor: currentColors.border }]}
             onPress={() => createSampleNote(note)}
           >
             <ThemedText style={styles.sampleNoteTitle}>{note.title}</ThemedText>
@@ -90,7 +341,7 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
             </ThemedText>
             <View style={styles.sampleNoteTags}>
               {note.tags.map((tag, tagIndex) => (
-                <View key={tagIndex} style={[styles.sampleNoteTag, { backgroundColor: colors.card }]}>
+                <View key={tagIndex} style={[styles.sampleNoteTag, { backgroundColor: currentColors.card }]}>
                   <ThemedText style={styles.sampleNoteTagText}>#{tag}</ThemedText>
                 </View>
               ))}
@@ -104,9 +355,7 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
 
 export default function NotesScreen() {
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
-  const { getToken } = useAuth();
+  const { getToken, user, isAuthenticated, isLoading: authLoading, refreshToken } = useAuth();
 
   // State management
   const [notes, setNotes] = useState<NoteWithAtoms[]>([]);
@@ -114,12 +363,23 @@ export default function NotesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [deleteConfirmationModalVisible, setDeleteConfirmationModalVisible] = useState(false);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedNoteTitle, setSelectedNoteTitle] = useState<string>("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  
+  // Archive modal state
+  const [archiveModalVisible, setArchiveModalVisible] = useState(false);
+  const [archiveNoteId, setArchiveNoteId] = useState<string | null>(null);
+  const [archiveNoteTitle, setArchiveNoteTitle] = useState<string>("");
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [atoms, setAtoms] = useState<Atom[]>([]);
 
   // Get color based on weight value
   const getWeightColor = (weight: number) => {
-    if (weight >= 4) return '#2196F3'; // Blue
-    if (weight >= 2) return '#FFC107'; // Yellow
-    return '#F44336'; // Red
+    if (weight >= 4) return currentColors.primary; // High quality
+    if (weight >= 2) return currentColors.warning; // Medium quality
+    return currentColors.error; // Low quality
   };
 
   // Format date to relative time
@@ -136,23 +396,6 @@ export default function NotesScreen() {
     return `${Math.floor(diffInDays / 30)} months ago`;
   };
 
-  // Function to decode JWT token (basic decode, not verification)
-  const decodeJWT = (token: string) => {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      return JSON.parse(jsonPayload);
-    } catch (error) {
-      console.error('Error decoding JWT:', error);
-      return null;
-    }
-  };
 
   // Fetch notes with comprehensive debugging
   const fetchNotes = async () => {
@@ -161,71 +404,63 @@ export default function NotesScreen() {
       setError(null);
       
       console.log('📝 [NOTES PAGE] Starting to fetch notes...');
+      console.log('🔍 [NOTES PAGE] Auth state:', { isAuthenticated, authLoading, hasUser: !!user });
       
-      // Get and decode the JWT token
-      const token = await getToken();
-      if (!token) {
-        throw new Error('No authentication token found');
+      // Check authentication status first
+      if (!isAuthenticated) {
+        console.error('❌ [NOTES PAGE] User not authenticated');
+        setError('Please log in to view your notes');
+        setNotes([]);
+        return;
       }
       
-      console.log('🔐 [NOTES PAGE] Token obtained, length:', token.length);
-      
-      // Decode JWT to get user info
-      const decoded = decodeJWT(token);
-      if (!decoded) {
-        throw new Error('Failed to decode JWT token');
+      // Get user data from AuthContext first
+      if (!user) {
+        console.error('❌ [NOTES PAGE] User data not available from AuthContext');
+        setError('User data not available');
+        setNotes([]);
+        return;
       }
       
-      console.log('🔓 [NOTES PAGE] Decoded JWT claims:', Object.keys(decoded));
+      console.log('🔓 [NOTES PAGE] User data from AuthContext:', user);
       
-      // DEBUG: In ra toàn bộ nội dung của JWT token
-      console.log('🔍 [NOTES PAGE] FULL JWT PAYLOAD:', JSON.stringify(decoded, null, 2));
+      // Extract user ID from AuthContext
+      let userId = user.userid;
       
-      // Kiểm tra và log tất cả các giá trị có thể là userId
-      console.log('🔍 [NOTES PAGE] All possible user IDs:', {
-        userId: decoded.userId,
-        sub: decoded.sub,
-        nameid: decoded.nameid,
-        id: decoded.id,
-        email: decoded.email,
-        Email: decoded.Email,
-        FirstName: decoded.FirstName,
-        LastName: decoded.LastName
-      });
+      console.log('🆔 [NOTES PAGE] Using user ID from AuthContext:', userId);
       
-      // Extract user ID - ưu tiên sử dụng các claim chứa ID thực sự, KHÔNG sử dụng email
-      let userId = decoded.userId || decoded.sub || decoded.nameid;
-      
-      // Kiểm tra xem userId có phải là email không
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (userId && emailRegex.test(userId)) {
-        console.log('⚠️ [NOTES PAGE] Detected email as userId, this is likely wrong:', userId);
-        // Nếu userId là email, thử tìm một ID thực sự khác
-        userId = null; // Reset userId để tìm một giá trị khác
-      }
-      
-      // Nếu không tìm thấy userId hợp lệ, thử tìm trong các claim khác
       if (!userId) {
-        userId = decoded.id;
-        console.log('🔄 [NOTES PAGE] Trying alternative ID source:', userId);
-      }
-      
-      console.log('🆔 [NOTES PAGE] Final selected user ID:', userId);
-      
-      // Log the JWT structure issue
-      if (!userId) {
-        console.log('⚠️ [NOTES PAGE] JWT STRUCTURE ISSUE: Không tìm thấy userId hợp lệ trong token');
+        console.log('⚠️ [NOTES PAGE] No user ID available from AuthContext');
+        setError('User ID not available');
+        setNotes([]);
+        return;
       }
       
       setCurrentUserId(userId);
       
-      // IMPORTANT: Even if no valid userId is found, continue with a default one
-      // This ensures the app can still function for testing/demo purposes
-      if (!userId) {
-        console.log('⚠️ [NOTES PAGE] No valid user ID found in token, using hardcoded ID');
-        userId = "07ffc575-70f4-4eba-8ac9-8480f9d1bff6"; // Fallback to known working ID
-        setCurrentUserId(userId + " (fallback)");
+      // Get and decode the JWT token
+      const token = await getToken();
+      if (!token) {
+        console.error('❌ [NOTES PAGE] No authentication token found');
+        console.error('❌ [NOTES PAGE] User authentication status:', !!user);
+        
+        // Try to refresh token before giving up
+        console.log('🔄 [NOTES PAGE] Attempting to refresh token...');
+        const refreshSuccess = await refreshToken();
+        
+        if (refreshSuccess) {
+          console.log('✅ [NOTES PAGE] Token refreshed successfully, retrying fetch...');
+          // Retry the entire function
+          setTimeout(() => fetchNotes(), 100);
+          return;
+        } else {
+          setError('Authentication failed. Please log in again.');
+          setNotes([]);
+          return;
+        }
       }
+      
+      console.log('🔐 [NOTES PAGE] Token obtained, length:', token.length);
       
       // Try to get notes with atoms using the new endpoint
       console.log('📡 [NOTES PAGE] Calling API to get notes with atoms...');
@@ -233,7 +468,7 @@ export default function NotesScreen() {
       let notesResponse;
       
       try {
-        // Truyền userId trực tiếp vào API call với pageSize lớn hơn và includeArchived=true
+        // Get notes from backend using the getUserNotes endpoint with atoms
         notesResponse = await notesService.getNotesByUserWithAtoms(true, userId, false, 100);
         
         console.log('📊 [NOTES PAGE] API Response:', {
@@ -248,6 +483,21 @@ export default function NotesScreen() {
           console.log('⚠️ [NOTES PAGE] API returned unsuccessful response or missing data');
           console.log('🔍 [NOTES PAGE] Response details:', notesResponse);
           
+          // Check if it's an authentication error
+          if (notesResponse.status === 401) {
+            console.log('🔐 [NOTES PAGE] Authentication error, attempting token refresh...');
+            const refreshSuccess = await refreshToken();
+            if (refreshSuccess) {
+              console.log('✅ [NOTES PAGE] Token refreshed, retrying fetch...');
+              setTimeout(() => fetchNotes(), 100);
+              return;
+            } else {
+              setError('Authentication failed. Please log in again.');
+              setNotes([]);
+              return;
+            }
+          }
+          
           // Instead of throwing an error, continue with empty notes array
           setNotes([]);
           setLoading(false);
@@ -255,9 +505,9 @@ export default function NotesScreen() {
           return;
         }
         
-        // Direct array of notes with atoms from new endpoint
+        // Extract notes directly from the response (not paginated)
         console.log('📝 [NOTES PAGE] Received notes with atoms directly');
-        notesWithAtoms = notesResponse.data.data;
+        notesWithAtoms = notesResponse.data.data || [];
         
         console.log(`📊 [NOTES PAGE] Retrieved ${notesWithAtoms.length} notes (includeArchived=false)`);
         
@@ -276,6 +526,17 @@ export default function NotesScreen() {
       } catch (error) {
         console.error('❌ [NOTES PAGE] Error fetching notes with atoms:', error);
         
+        // Check if it's an authentication error
+        if (error instanceof Error && error.message.includes('401')) {
+          console.log('🔐 [NOTES PAGE] Authentication error in catch, attempting token refresh...');
+          const refreshSuccess = await refreshToken();
+          if (refreshSuccess) {
+            console.log('✅ [NOTES PAGE] Token refreshed, retrying fetch...');
+            setTimeout(() => fetchNotes(), 100);
+            return;
+          }
+        }
+        
         // Instead of throwing an error, continue with empty notes array
         setNotes([]);
       }
@@ -293,10 +554,21 @@ export default function NotesScreen() {
     }
   };
 
-  // Initial load
+  // Initial load - wait for auth to complete and user to be available
   useEffect(() => {
-    fetchNotes();
-  }, []);
+    if (!authLoading && isAuthenticated && user && user.userid) {
+      // Add a small delay to ensure SecureStore is ready
+      const timer = setTimeout(() => {
+        fetchNotes();
+      }, 100);
+      
+      return () => clearTimeout(timer);
+    } else if (!authLoading && !isAuthenticated) {
+      console.log('❌ [NOTES PAGE] User not authenticated');
+      setError('Please log in to view your notes');
+      setLoading(false);
+    }
+  }, [authLoading, isAuthenticated, user]);
 
   // Handle refresh
   const handleRefresh = () => {
@@ -314,23 +586,249 @@ export default function NotesScreen() {
     router.push(`/notes/${noteId}`);
   };
 
+  // Handle edit note
+  const handleEditNote = (noteId: string) => {
+    router.push(`/notes/${noteId}/edit`);
+  };
+
+  // Handle archive/unarchive note
+  const handleArchiveNote = async (noteId: string, archive: boolean) => {
+    if (archive) {
+      // Show archive modal for archiving
+      setArchiveNoteId(noteId);
+      setArchiveNoteTitle(notes.find(n => n.noteId === noteId)?.title || "");
+      setArchiveModalVisible(true);
+    } else {
+      // Direct unarchive without modal
+      await performArchiveOperation(noteId, false, []);
+    }
+  };
+
+  // Perform the actual archive operation (note + selected atoms)
+  const performArchiveOperation = async (noteId: string, archive: boolean, selectedAtomIds: string[]) => {
+    try {
+      setIsArchiving(true);
+      console.log(`📦 [NOTES PAGE] ${archive ? 'Archiving' : 'Unarchiving'} note:`, noteId);
+      console.log(`📦 [NOTES PAGE] Selected atoms:`, selectedAtomIds);
+      
+      // First, archive/unarchive the note
+      const noteResponse = await notesService.archiveNote(noteId, archive);
+      
+      if (noteResponse.error) {
+        console.error(`❌ [NOTES PAGE] Failed to ${archive ? 'archive' : 'unarchive'} note:`, noteResponse.error.message);
+        
+        let errorMessage = `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`;
+        
+        if (noteResponse.status === 400) {
+          errorMessage = "Invalid note ID. Please try again.";
+        } else if (noteResponse.status === 404) {
+          errorMessage = "Note not found. It may have been already deleted or moved.";
+        } else if (noteResponse.status === 401) {
+          errorMessage = "Please log in again to manage notes.";
+        } else if (noteResponse.status === 500) {
+          errorMessage = "Server error. Please try again later.";
+        }
+        
+        Alert.alert("Error", errorMessage);
+        return;
+      }
+      
+      // Then, archive/unarchive selected atoms if any
+      if (selectedAtomIds.length > 0) {
+        console.log(`📦 [NOTES PAGE] Archiving ${selectedAtomIds.length} atoms...`);
+        
+        // Call batch archive atoms API
+        const atomsResponse = await notesService.batchArchiveAtoms(selectedAtomIds, archive);
+        
+        if (atomsResponse.error) {
+          console.error(`❌ [NOTES PAGE] Failed to archive atoms:`, atomsResponse.error.message);
+          Alert.alert("Warning", "Note archived successfully, but some atoms could not be archived. Please try again.");
+          return;
+        }
+        
+        console.log(`✅ [NOTES PAGE] Successfully archived ${selectedAtomIds.length} atoms`);
+      }
+      
+      // Validate successful response format
+      if (!noteResponse.data || !noteResponse.data.success) {
+        console.error('❌ [NOTES PAGE] API returned unsuccessful response for note archive operation');
+        Alert.alert("Error", noteResponse.data?.message || `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`);
+        return;
+      }
+      
+      console.log('✅ [NOTES PAGE] Note archive operation completed successfully');
+      console.log('📊 [NOTES PAGE] Archive response:', noteResponse.data);
+      
+      // Refresh the notes list to reflect the changes
+      await fetchNotes();
+      
+      // Show success message
+      const successMessage = archive 
+        ? `Note and ${selectedAtomIds.length} atoms archived successfully`
+        : `Note unarchived successfully`;
+      
+      Alert.alert(
+        "Success", 
+        successMessage,
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              console.log(`✅ [NOTES PAGE] ${archive ? 'Archive' : 'Unarchive'} operation completed successfully`);
+            }
+          }
+        ]
+      );
+      
+    } catch (error) {
+      console.error(`💥 [NOTES PAGE] Unexpected error ${archive ? 'archiving' : 'unarchiving'} note:`, error);
+      Alert.alert(
+        "Error", 
+        "An unexpected error occurred. Please try again later.",
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              // Refresh notes list to ensure UI is in sync
+              fetchNotes();
+            }
+          }
+        ]
+      );
+    } finally {
+      setIsArchiving(false);
+    }
+  };
+
+  // Handle archive modal confirm
+  const handleArchiveModalConfirm = async (selectedAtomIds: string[]) => {
+    if (archiveNoteId) {
+      await performArchiveOperation(archiveNoteId, true, selectedAtomIds);
+      setArchiveModalVisible(false);
+      setArchiveNoteId(null);
+      setArchiveNoteTitle("");
+    }
+  };
+
+  // Handle archive modal cancel
+  const handleArchiveModalCancel = () => {
+    setArchiveModalVisible(false);
+    setArchiveNoteId(null);
+    setArchiveNoteTitle("");
+  };
+
+  // Handle delete note
+  const handleDeleteNote = (noteId: string, noteTitle: string) => {
+    setSelectedNoteId(noteId);
+    setSelectedNoteTitle(noteTitle);
+    setDeleteConfirmationModalVisible(true);
+  };
+
+  // Handle confirm delete
+  const handleConfirmDelete = async () => {
+    if (selectedNoteId) {
+      try {
+        setIsDeleting(true);
+        console.log('🗑️ [NOTES PAGE] Deleting note:', selectedNoteId);
+        
+        const response = await notesService.deleteNote(selectedNoteId);
+        
+        // Enhanced error handling based on DeleteNoteHandler.cs responses
+        if (response.error) {
+          console.error('❌ [NOTES PAGE] Failed to delete note:', response.error.message);
+          
+          // Provide specific error messages based on backend handler responses
+          let errorMessage = "Failed to delete note. Please try again.";
+          
+          if (response.status === 400) {
+            errorMessage = "Invalid note ID. Please try again.";
+          } else if (response.status === 404) {
+            errorMessage = "Note not found. It may have been already deleted.";
+          } else if (response.status === 401) {
+            errorMessage = "Please log in again to delete notes.";
+          } else if (response.status === 403) {
+            errorMessage = "You don't have permission to delete this note.";
+          } else if (response.status >= 500) {
+            errorMessage = "Server error. Please try again later.";
+          }
+          
+          Alert.alert("Error", errorMessage);
+          return;
+        }
+        
+        // Validate successful response format
+        if (!response.data || !response.data.success) {
+          console.error('❌ [NOTES PAGE] API returned unsuccessful response for note deletion');
+          Alert.alert("Error", response.data?.message || "Failed to delete note. Please try again.");
+          return;
+        }
+        
+        console.log('✅ [NOTES PAGE] Note deleted successfully');
+        
+        // Close the modal
+        setDeleteConfirmationModalVisible(false);
+        setSelectedNoteId(null);
+        setSelectedNoteTitle("");
+        
+        // Refresh the notes list to reflect the deletion
+        await fetchNotes();
+        
+        // Show success message with the backend handler's message
+        Alert.alert(
+          "Success", 
+          response.data.message || "Note deleted successfully",
+          [
+            {
+              text: "OK",
+              onPress: () => {
+                // Optional: Navigate back or perform any cleanup
+                console.log('✅ [NOTES PAGE] Delete operation completed successfully');
+              }
+            }
+          ]
+        );
+        
+      } catch (error) {
+        console.error('💥 [NOTES PAGE] Unexpected error deleting note:', error);
+        Alert.alert(
+          "Error", 
+          "An unexpected error occurred. Please try again later.",
+          [
+            {
+              text: "OK",
+              onPress: () => {
+                // Refresh notes list to ensure UI is in sync
+                fetchNotes();
+              }
+            }
+          ]
+        );
+      } finally {
+        setIsDeleting(false);
+      }
+    }
+  };
+
+  // Handle cancel delete
+  const handleCancelDelete = () => {
+    setSelectedNoteId(null);
+    setSelectedNoteTitle("");
+    setDeleteConfirmationModalVisible(false);
+  };
+
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <ThemedText style={styles.headerTitle}>My Notes</ThemedText>
-        <TouchableOpacity style={styles.addButton} onPress={handleAddNote}>
-          <Ionicons name="add" size={24} color="#fff" />
-        </TouchableOpacity>
       </View>
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={currentColors.primary} />
           <ThemedText style={styles.loadingText}>Loading notes...</ThemedText>
         </View>
       ) : error ? (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={48} color={colors.error} />
+          <Ionicons name="alert-circle-outline" size={48} color={currentColors.error} />
           <ThemedText style={styles.errorText}>{error}</ThemedText>
           <TouchableOpacity style={styles.retryButton} onPress={fetchNotes}>
             <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
@@ -343,7 +841,7 @@ export default function NotesScreen() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[currentColors.primary]} />
           }
         >
           {/* Notes List */}
@@ -358,97 +856,84 @@ export default function NotesScreen() {
                   <ThemedText type="defaultSemiBold" style={styles.noteTitle}>
                     {note.title}
                   </ThemedText>
-                  <View style={styles.weightContainer}>
-                    {note.isArchived && (
-                      <View style={styles.archivedBadge}>
-                        <ThemedText style={styles.archivedText}>Archived</ThemedText>
-                      </View>
-                    )}
-                    <View style={styles.weightItem}>
-                      <Ionicons 
-                        name="star" 
-                        size={14} 
-                        color={getWeightColor(Math.round(note.qualityScore * 5))} 
-                      />
-                      <ThemedText style={[
-                        styles.weightText, 
-                        { color: getWeightColor(Math.round(note.qualityScore * 5)) }
-                      ]}>
-                        {Math.round(note.qualityScore * 5)}
-                      </ThemedText>
+                  {note.isArchived && (
+                    <View style={styles.archivedBadge}>
+                      <ThemedText style={styles.archivedText}>Archived</ThemedText>
                     </View>
-                    <View style={styles.weightItem}>
-                      <Ionicons 
-                        name="bulb-outline" 
-                        size={14} 
-                        color={getWeightColor(Math.round(note.knowledgeDensity * 5))} 
-                      />
-                      <ThemedText style={[
-                        styles.weightText, 
-                        { color: getWeightColor(Math.round(note.knowledgeDensity * 5)) }
-                      ]}>
-                        {Math.round(note.knowledgeDensity * 5)}
-                      </ThemedText>
-                    </View>
-                  </View>
+                  )}
                 </View>
                 
                 <ThemedText style={styles.notePreview} numberOfLines={2}>
                   {note.content.substring(0, 100)}...
                 </ThemedText>
                 
-                {/* Atoms count */}
-                {note.atoms && note.atoms.length > 0 && (
-                  <View style={styles.atomsSection}>
-                    <Ionicons name="library-outline" size={14} color={colors.tint} />
-                    <ThemedText style={styles.atomsCount}>
-                      {note.atoms.length} atom{note.atoms.length !== 1 ? 's' : ''}
+                <View style={styles.noteFooter}>
+                  <View style={styles.footerLeft}>
+                    <ThemedText style={styles.noteDate}>
+                      {formatDate(note.updatedAt)}
                     </ThemedText>
-                    {/* Preview of first few atoms */}
-                    <View style={styles.atomPreviewContainer}>
-                      {note.atoms.slice(0, 2).map((atom, idx) => (
-                        <View key={idx} style={styles.atomPreviewItem}>
-                          <Ionicons name="ellipse" size={8} color={colors.tint} />
-                          <ThemedText style={styles.atomPreviewText} numberOfLines={1}>
-                            {atom.title || atom.content.substring(0, 20)}
-                          </ThemedText>
+                    <View style={styles.tagContainer}>
+                      {note.tags.slice(0, 2).map((tag, index) => (
+                        <View key={index} style={styles.tag}>
+                          <ThemedText style={styles.tagText}>{tag}</ThemedText>
                         </View>
                       ))}
-                      {note.atoms.length > 2 && (
-                        <ThemedText style={styles.moreAtomsText}>
-                          +{note.atoms.length - 2} more
+                      {note.tags.length > 2 && (
+                        <ThemedText style={styles.moreTagsText}>
+                          +{note.tags.length - 2}
                         </ThemedText>
                       )}
                     </View>
                   </View>
-                )}
-                
-                <View style={styles.noteFooter}>
-                  <ThemedText style={styles.noteDate}>
-                    {formatDate(note.updatedAt)}
-                  </ThemedText>
-                  <View style={styles.tagContainer}>
-                    {note.tags.slice(0, 2).map((tag, index) => (
-                      <View key={index} style={styles.tag}>
-                        <ThemedText style={styles.tagText}>{tag}</ThemedText>
-                      </View>
-                    ))}
-                    {note.tags.length > 2 && (
-                      <ThemedText style={styles.moreTagsText}>
-                        +{note.tags.length - 2}
-                      </ThemedText>
-                    )}
+                  
+                  <View style={styles.actionButtons}>
+                    {/* Edit button */}
+                    <TouchableOpacity 
+                      style={styles.actionButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleEditNote(note.noteId);
+                      }}
+                    >
+                      <Ionicons name="pencil" size={16} color={currentColors.muted} />
+                    </TouchableOpacity>
+                    
+                    {/* Archive/Unarchive button */}
+                    <TouchableOpacity 
+                      style={styles.actionButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleArchiveNote(note.noteId, !note.isArchived);
+                      }}
+                    >
+                      <Ionicons 
+                        name={note.isArchived ? "archive-outline" : "archive"} 
+                        size={16} 
+                        color={currentColors.warning} 
+                      />
+                    </TouchableOpacity>
+                    
+                    {/* Delete button */}
+                    <TouchableOpacity 
+                      style={styles.actionButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleDeleteNote(note.noteId, note.title);
+                      }}
+                    >
+                      <Ionicons name="trash" size={16} color={currentColors.error} />
+                    </TouchableOpacity>
                   </View>
                 </View>
                 
                 {/* Stats footer */}
                 <View style={styles.statsFooter}>
                   <View style={styles.statItem}>
-                    <Ionicons name="document-text-outline" size={12} color={colors.text} style={{ opacity: 0.6 }} />
+                    <Ionicons name="document-text-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
                     <ThemedText style={styles.statText}>{note.wordCount} words</ThemedText>
                   </View>
                   <View style={styles.statItem}>
-                    <Ionicons name="library-outline" size={12} color={colors.text} style={{ opacity: 0.6 }} />
+                    <Ionicons name="library-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
                     <ThemedText style={styles.statText}>{note.atomCount} atoms</ThemedText>
                   </View>
                 </View>
@@ -457,6 +942,34 @@ export default function NotesScreen() {
           ))}
         </ScrollView>
       )}
+
+      {/* Floating Action Button */}
+      <TouchableOpacity 
+        style={[styles.fab, { backgroundColor: currentColors.primary }]}
+        onPress={handleAddNote}
+      >
+        <Ionicons name="add" size={28} color={currentColors.card} />
+      </TouchableOpacity>
+
+      {/* Delete Confirmation Modal */}
+      <DeleteConfirmationModal
+        visible={deleteConfirmationModalVisible}
+        noteTitle={selectedNoteTitle}
+        onConfirm={handleConfirmDelete}
+        onCancel={handleCancelDelete}
+        isLoading={isDeleting}
+      />
+
+      {/* Archive Note Modal */}
+      <ArchiveNoteModal
+        visible={archiveModalVisible}
+        noteId={archiveNoteId || ""}
+        noteTitle={archiveNoteTitle}
+        atoms={atoms}
+        onConfirm={handleArchiveModalConfirm}
+        onCancel={handleArchiveModalCancel}
+        isLoading={isArchiving}
+      />
     </ThemedView>
   );
 }
@@ -470,15 +983,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  addButton: {
-    padding: 8,
-    borderRadius: 24,
-    backgroundColor: '#0a7ea4',
+    paddingHorizontal: 20,
   },
   loadingContainer: {
     flex: 1,
@@ -505,10 +1010,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: '#007AFF',
+    backgroundColor: currentColors.primary,
   },
   retryButtonText: {
-    color: '#fff',
+    color: currentColors.card,
     fontWeight: 'bold',
   },
   scrollView: {
@@ -522,14 +1027,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    ...Shadows.md,
   },
   noteTitleRow: {
     flexDirection: 'row',
@@ -542,19 +1040,15 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
-  weightContainer: {
+  actionButtons: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  weightItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 8,
-  },
-  weightText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    marginLeft: 2,
+  actionButton: {
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: `${currentColors.muted}10`,
   },
   notePreview: {
     fontSize: 14,
@@ -562,40 +1056,27 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   atomsSection: {
-    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   atomsCount: {
     fontSize: 12,
     marginLeft: 4,
     opacity: 0.8,
     fontWeight: '600',
-    marginBottom: 4,
-  },
-  atomPreviewContainer: {
-    marginLeft: 4,
-    marginTop: 4,
-  },
-  atomPreviewItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  atomPreviewText: {
-    fontSize: 11,
-    opacity: 0.7,
-    marginLeft: 2,
-  },
-  moreAtomsText: {
-    fontSize: 11,
-    opacity: 0.6,
-    fontStyle: 'italic',
-    marginLeft: 14,
   },
   noteFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
+  },
+  footerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   noteDate: {
     fontSize: 12,
@@ -606,7 +1087,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tag: {
-    backgroundColor: 'rgba(10, 126, 164, 0.1)',
+    backgroundColor: `${currentColors.primary}15`,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 4,
@@ -614,11 +1095,11 @@ const styles = StyleSheet.create({
   },
   tagText: {
     fontSize: 10,
-    color: '#0a7ea4',
+    color: currentColors.primary,
   },
   moreTagsText: {
     fontSize: 10,
-    color: '#0a7ea4',
+    color: currentColors.primary,
     marginLeft: 8,
     opacity: 0.7,
   },
@@ -627,7 +1108,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 0, 0, 0.1)',
+    borderTopColor: currentColors.border,
     paddingTop: 8,
     marginTop: 8,
   },
@@ -667,12 +1148,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   emptyStateButtonText: {
-    color: '#fff',
+    color: currentColors.card,
     fontWeight: 'bold',
     fontSize: 16,
   },
   archivedBadge: {
-    backgroundColor: 'rgba(156, 39, 176, 0.2)',
+    backgroundColor: `${currentColors.secondary}20`,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -681,7 +1162,7 @@ const styles = StyleSheet.create({
   archivedText: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#9c27b0',
+    color: currentColors.secondary,
     opacity: 0.8,
   },
   sampleNotesTitle: {
@@ -724,5 +1205,179 @@ const styles = StyleSheet.create({
   sampleNoteTagText: {
     fontSize: 12,
     opacity: 0.7,
+  },
+  fab: {
+    position: 'absolute',
+    bottom: 90, // Above tab bar
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.lg,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    padding: 20,
+  },
+  modalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 400,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    ...Shadows.lg,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  modalIconContainer: {
+    backgroundColor: `${currentColors.error}15`,
+    borderRadius: 20,
+    padding: 8,
+    marginRight: 12,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: currentColors.error,
+  },
+  modalContent: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalDescription: {
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 22,
+    color: currentColors.text,
+  },
+  notePreviewContainer: {
+    backgroundColor: `${currentColors.primary}10`,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: `${currentColors.primary}20`,
+    width: '100%',
+  },
+  notePreviewTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: currentColors.primary,
+  },
+  warningContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: `${currentColors.warning}10`,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: `${currentColors.warning}20`,
+  },
+  warningText: {
+    fontSize: 14,
+    marginLeft: 8,
+    lineHeight: 18,
+    color: currentColors.warning,
+    flex: 1,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  cancelButton: {
+    backgroundColor: currentColors.border,
+  },
+  deleteButton: {
+    backgroundColor: currentColors.error,
+  },
+  cancelButtonText: {
+    color: currentColors.text,
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  deleteButtonText: {
+    color: currentColors.card,
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  disabledButton: {
+    opacity: 0.5,
+  },
+  selectAllContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: `${currentColors.primary}10`,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  selectAllText: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 8,
+    color: currentColors.primary,
+  },
+  atomsList: {
+    maxHeight: 200,
+    marginBottom: 12,
+  },
+  atomItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: currentColors.border,
+  },
+  atomContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  atomTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  atomPreview: {
+    fontSize: 12,
+    opacity: 0.7,
+    lineHeight: 16,
+  },
+  selectionInfo: {
+    fontSize: 12,
+    opacity: 0.6,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  archiveButton: {
+    backgroundColor: currentColors.warning,
+  },
+  archiveButtonText: {
+    color: currentColors.card,
+    fontWeight: 'bold',
+    fontSize: 16,
   },
 }); 

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 // Hooks and services
 import { useThemeColor } from '@/src/hooks/useThemeColor';
 import { api } from '@/src/api';
+import { notesService } from '@/src/api/notesService';
 
 interface Note {
   id: string;
@@ -52,8 +53,19 @@ export default function NoteDetailsScreen() {
         if (response.error) {
           Alert.alert('Error', 'Failed to load note. Please try again.');
           router.back();
-        } else if (response.data) {
-          setNote(response.data);
+        } else if (response.data && typeof response.data === 'object') {
+          // Ensure the response data matches the Note interface
+          const noteData: Note = {
+            id: (response.data as any).noteId || (response.data as any).id || noteId,
+            title: (response.data as any).title || '',
+            content: (response.data as any).content || '',
+            tags: (response.data as any).tags || [],
+            createdAt: (response.data as any).createdAt || new Date().toISOString(),
+            updatedAt: (response.data as any).updatedAt || new Date().toISOString(),
+            format: (response.data as any).format || 'plain',
+            sourceType: (response.data as any).sourceType || 'manual'
+          };
+          setNote(noteData);
         }
       } catch (error) {
         Alert.alert('Error', 'An unexpected error occurred. Please try again later.');
@@ -84,17 +96,72 @@ export default function NoteDetailsScreen() {
           style: 'destructive', 
           onPress: async () => {
             try {
-              const response = await api.delete(`/notes/${noteId}`);
+              console.log('🗑️ [NOTE DETAILS] Deleting note:', noteId);
               
+              const response = await notesService.deleteNote(noteId);
+              
+              // Enhanced error handling based on DeleteNoteHandler.cs responses
               if (response.error) {
-                Alert.alert('Error', 'Failed to delete note. Please try again.');
-              } else {
-                Alert.alert('Success', 'Note deleted successfully.');
-                router.back();
+                console.error('❌ [NOTE DETAILS] Failed to delete note:', response.error.message);
+                
+                // Provide specific error messages based on backend handler responses
+                let errorMessage = "Failed to delete note. Please try again.";
+                
+                if (response.status === 400) {
+                  errorMessage = "Invalid note ID. Please try again.";
+                } else if (response.status === 404) {
+                  errorMessage = "Note not found. It may have been already deleted.";
+                } else if (response.status === 401) {
+                  errorMessage = "Please log in again to delete notes.";
+                } else if (response.status === 403) {
+                  errorMessage = "You don't have permission to delete this note.";
+                } else if (response.status >= 500) {
+                  errorMessage = "Server error. Please try again later.";
+                }
+                
+                Alert.alert('Error', errorMessage);
+                return;
               }
+              
+              // Validate successful response format
+              if (!response.data || !response.data.success) {
+                console.error('❌ [NOTE DETAILS] API returned unsuccessful response for note deletion');
+                Alert.alert('Error', response.data?.message || 'Failed to delete note. Please try again.');
+                return;
+              }
+              
+              console.log('✅ [NOTE DETAILS] Note deleted successfully');
+              
+              // Show success message with the backend handler's message
+              Alert.alert(
+                'Success', 
+                response.data.message || 'Note deleted successfully.',
+                [
+                  {
+                    text: 'OK',
+                    onPress: () => {
+                      // Navigate back to notes list
+                      router.back();
+                    }
+                  }
+                ]
+              );
+              
             } catch (error) {
-              Alert.alert('Error', 'An unexpected error occurred. Please try again later.');
-              console.error('Delete note error:', error);
+              console.error('💥 [NOTE DETAILS] Unexpected error deleting note:', error);
+              Alert.alert(
+                'Error', 
+                'An unexpected error occurred. Please try again later.',
+                [
+                  {
+                    text: 'OK',
+                    onPress: () => {
+                      // Stay on the current screen
+                      console.log('💥 [NOTE DETAILS] Delete operation failed');
+                    }
+                  }
+                ]
+              );
             }
           }
         }

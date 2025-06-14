@@ -104,6 +104,11 @@ namespace NoteManagementFunction
                     {
                         noteId = pathParts[2];
                         context.Logger.LogInformation($"Extracted noteId: {noteId}");
+                        
+                        // Set the noteId as a path parameter so handlers can access it
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["noteId"] = noteId;
                     }
                 }
 

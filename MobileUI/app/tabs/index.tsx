@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import { currentColors } from '@/constants/Colors';
+import { currentColors, Shadows } from '@/constants/Colors';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { reviewService, UIReviewAtom } from '@/src/api/reviewService';
 import { notesService, Note, UserLearningStatistics } from '@/src/api/notesService';
@@ -14,7 +14,7 @@ import { useAuth } from '@/src/context/AuthContext';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { getToken } = useAuth();
+  const { getToken, user } = useAuth();
   const [userName, setUserName] = useState('');
   const [todaysReviewAtoms, setTodaysReviewAtoms] = useState<UIReviewAtom[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
@@ -24,23 +24,6 @@ export default function HomeScreen() {
   const [userStatistics, setUserStatistics] = useState<UserLearningStatistics | null>(null);
   const [isLoadingStatistics, setIsLoadingStatistics] = useState(true);
 
-  // Function to decode JWT token (basic decode, not verification)
-  const decodeJWT = (token: string) => {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      return JSON.parse(jsonPayload);
-    } catch (error) {
-      console.error('Error decoding JWT:', error);
-      return null;
-    }
-  };
 
   // Function to get the most recent activity time for a note
   const getMostRecentTime = (note: Note): Date => {
@@ -91,7 +74,18 @@ export default function HomeScreen() {
       setIsLoadingNotes(true);
       console.log('🔄 Starting to fetch notes...');
       
-      const response = await notesService.getAllNotes(1, 10, false); // Get first 10 non-archived notes
+      // Get user ID from AuthContext
+      if (!user || !user.userid) {
+        console.error('❌ No user ID available for fetching notes');
+        setRecentNotes([]);
+        return;
+      }
+      
+      const userId = user.userid;
+      console.log('📡 Fetching notes for user:', userId);
+      
+      // Use getNotesByUserWithAtoms to get only current user's notes
+      const response = await notesService.getNotesByUserWithAtoms(true, userId, false, 10); // Get first 10 non-archived notes
       
       console.log('📡 Raw notes API response:', {
         status: response.status,
@@ -121,24 +115,24 @@ export default function HomeScreen() {
         return;
       }
       
+      // response.data.data is directly an array of notes, not a paginated object
+      const notes = response.data.data || [];
+      
       console.log('📊 Notes data structure:', {
-        hasNotes: !!response.data.data.notes,
-        notesCount: response.data.data.notes?.length || 0,
-        totalCount: response.data.data.totalCount,
-        page: response.data.data.page,
-        pageSize: response.data.data.pageSize
+        notesCount: notes.length,
+        isArray: Array.isArray(notes)
       });
       
-      if (response.data.data.notes && response.data.data.notes.length > 0) {
+      if (notes.length > 0) {
         console.log('📝 First note sample:', {
-          noteId: response.data.data.notes[0].noteId,
-          title: response.data.data.notes[0].title,
-          createdAt: response.data.data.notes[0].createdAt,
-          updatedAt: response.data.data.notes[0].updatedAt,
-          isArchived: response.data.data.notes[0].isArchived
+          noteId: notes[0].noteId,
+          title: notes[0].title,
+          createdAt: notes[0].createdAt,
+          updatedAt: notes[0].updatedAt,
+          isArchived: notes[0].isArchived
         });
         
-        const sortedNotes = sortNotesByRecentActivity(response.data.data.notes);
+        const sortedNotes = sortNotesByRecentActivity(notes);
         console.log('🔄 After sorting - notes count:', sortedNotes.length);
         
         setRecentNotes(sortedNotes.slice(0, 3)); // Take only the 3 most recent
@@ -148,7 +142,7 @@ export default function HomeScreen() {
           hasUpdate: !!note.updatedAt
         })));
       } else {
-        console.log('ℹ️ No notes found in response');
+        console.log('ℹ️ No notes found for user');
         setRecentNotes([]);
       }
     } catch (error) {
@@ -206,30 +200,28 @@ export default function HomeScreen() {
 
         console.log('🔐 Token available, length:', token.length);
 
-        // Decode JWT to get user info
-        const decoded = decodeJWT(token);
-        console.log('🔓 Decoded JWT:', decoded);
-        
-        if (decoded) {
-          // Extract user name from token (ưu tiên lấy cả viết hoa và viết thường)
-          const firstName = decoded.FirstName || decoded.firstName || decoded.given_name || decoded.name || '';
-          const lastName = decoded.LastName || decoded.lastName || decoded.family_name || '';
-          const fullName = `${firstName} ${lastName}`.trim() || decoded.sub || 'User';
-          setUserName(fullName);
-          console.log('👤 User name set to:', fullName);
+        // Set user name from AuthContext user data
+        if (user) {
+          const displayName = user.firstname && user.lastname 
+            ? `${user.firstname} ${user.lastname}`
+            : user.firstname || user.lastname || 'User';
+          
+          setUserName(displayName);
+          console.log('👤 Display name from AuthContext:', displayName);
 
-          // Extract user ID cho API (ưu tiên userId, sau đó nameid, sub, id, user_id, Email, email)
-          const userId = decoded.userId || decoded.UserId || decoded.nameid || decoded.sub || decoded.id || decoded.user_id || decoded.Email || decoded.email || '';
-          console.log('🆔 Extracted user ID:', userId);
+          // Use user ID from AuthContext with multiple fallbacks
+          const userId = user.userid || user.email || '';
+          console.log('🆔 User ID from AuthContext:', userId);
+          console.log('🔍 Full user object from AuthContext:', user);
           
           if (userId) {
             console.log('📡 Fetching data for user:', userId);
-            console.log('👤 User details from JWT:', {
+            console.log('👤 User details from AuthContext:', {
               userId: userId,
-              firstName: firstName,
-              lastName: lastName,
-              fullName: fullName,
-              allClaims: decoded
+              firstname: user.firstname,
+              lastname: user.lastname,
+              email: user.email,
+              role: user.role
             });
             
             // Fetch due reviews from backend
@@ -268,29 +260,6 @@ export default function HomeScreen() {
               setReviewError(response.message || 'Failed to load reviews');
             }
 
-            // Debug: Try different user ID formats to see if any work
-            console.log('🔍 Testing different user ID formats...');
-            
-            // Test 1: Original extracted user ID
-            console.log('🧪 Test 1: Using extracted userId:', userId);
-            
-            // Test 2: Check if it's an email format
-            if (decoded.email) {
-              console.log('🧪 Test 2: Found email in JWT:', decoded.email);
-            }
-            
-            // Test 3: Check other possible ID fields
-            const possibleUserIds = [
-              decoded.sub,
-              decoded.userId, 
-              decoded.id,
-              decoded.user_id,
-              decoded.email,
-              decoded.username,
-              decoded.cognito_username
-            ].filter(Boolean);
-            
-            console.log('🧪 All possible user ID values from JWT:', possibleUserIds);
 
             // Fetch recent notes and user statistics
             await fetchRecentNotes();
@@ -333,43 +302,38 @@ export default function HomeScreen() {
     router.push('/review/session');
   };
 
-  // Calculate knowledge health based on real user data
-  const calculateKnowledgeHealthPercentage = () => {
-    if (!userStatistics) return 0;
-    
-    // Calculate knowledge health based on:
-    // 1. Average quality score (0-1) -> 50% weight
-    // 2. Atom density (atoms per note) -> 30% weight  
-    // 3. Review completion rate -> 20% weight
-    
-    const qualityScore = userStatistics.averageQualityScore * 50; // Convert 0-1 to 0-50
-    const atomDensity = userStatistics.totalNotes > 0 ? Math.min((userStatistics.totalAtoms / userStatistics.totalNotes) * 10, 30) : 0; // Max 30 points
-    const reviewCompletionRate = todaysReviewAtoms.length === 0 ? 20 : Math.max(0, 20 - (todaysReviewAtoms.length * 2)); // 20 points if no overdue reviews
-    
-    return Math.round(qualityScore + atomDensity + reviewCompletionRate);
+  // Hardcoded stats values
+  const getKnowledgeHealthPercentage = () => 78;
+  const getTotalAtoms = () => 124;
+  const getDayStreak = () => 12;
+  const getWeeklyProgressPercentage = () => 85;
+
+  // Get level badge background color (light background like Overdue)
+  const getLevelBadgeBackgroundColor = (level: number) => {
+    switch (level) {
+      case 1:
+        return `${currentColors.success}15`; // Light green background - Level 1
+      case 2:
+        return `${currentColors.warning}15`; // Light amber background - Level 2  
+      case 3:
+        return `${currentColors.secondary}15`; // Light purple background - Level 3
+      default:
+        return `${currentColors.muted}15`; // Light gray background
+    }
   };
 
-  // Calculate weekly progress percentage based on recent activity
-  const calculateWeeklyProgressPercentage = () => {
-    if (!recentNotes.length) return 0;
-    
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    
-    const recentActivity = recentNotes.filter(note => {
-      const noteTime = getMostRecentTime(note);
-      return noteTime > oneWeekAgo;
-    }).length;
-    
-    // Progress based on how many notes were worked on in the past week
-    return Math.min(recentActivity * 25, 100); // 25% per note, max 100%
-  };
-
-  // Get review streak in days (temporary calculation - would need backend support for accurate tracking)
-  const getReviewStreakInDays = () => {
-    // This would typically come from backend tracking daily review completion
-    // For now, base it on recent review activity
-    return todaysReviewAtoms.length === 0 ? Math.floor(Math.random() * 15) + 5 : Math.floor(Math.random() * 10) + 1;
+  // Get level badge text color (colored text like Overdue)
+  const getLevelBadgeTextColor = (level: number) => {
+    switch (level) {
+      case 1:
+        return currentColors.success; // Green text - Level 1
+      case 2:
+        return currentColors.warning; // Amber text - Level 2  
+      case 3:
+        return currentColors.secondary; // Purple text - Level 3
+      default:
+        return currentColors.muted; // Gray text
+    }
   };
 
   return (
@@ -411,15 +375,11 @@ export default function HomeScreen() {
           <View style={styles.heroContent}>
             <View style={styles.heroLeft}>
               <Text style={styles.heroLabel}>Knowledge Health</Text>
-              {isLoadingStatistics ? (
-                <ActivityIndicator size="large" color="white" style={{ marginVertical: 8 }} />
-              ) : (
-                <Text style={styles.heroValue}>{calculateKnowledgeHealthPercentage()}%</Text>
-              )}
+              <Text style={styles.heroValue}>{getKnowledgeHealthPercentage()}%</Text>
               <Text style={styles.heroSubtext}>
-                {calculateKnowledgeHealthPercentage() >= 80 ? 'Excellent progress!' : 
-                 calculateKnowledgeHealthPercentage() >= 60 ? 'Good progress!' : 
-                 calculateKnowledgeHealthPercentage() >= 40 ? 'Keep going!' : 'Getting started!'}
+                {getKnowledgeHealthPercentage() >= 80 ? 'Excellent progress!' : 
+                 getKnowledgeHealthPercentage() >= 60 ? 'Good progress!' : 
+                 getKnowledgeHealthPercentage() >= 40 ? 'Keep going!' : 'Getting started!'}
               </Text>
             </View>
             <View style={styles.heroRight}>
@@ -427,7 +387,7 @@ export default function HomeScreen() {
                 <View style={[styles.progressRing, { borderColor: 'rgba(255,255,255,0.3)' }]}>
                   <View style={[styles.progressRingActive, { 
                     borderColor: 'white',
-                    transform: [{ rotate: `${(calculateKnowledgeHealthPercentage() / 100) * 360}deg` }]
+                    transform: [{ rotate: `${(getKnowledgeHealthPercentage() / 100) * 360}deg` }]
                   }]} />
                 </View>
                 <Ionicons name="school" size={32} color="white" style={styles.progressIcon} />
@@ -442,11 +402,7 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.primary}15` }]}>
               <Ionicons name="flash" size={20} color={currentColors.primary} />
             </View>
-            {isLoadingStatistics ? (
-              <ActivityIndicator size="small" color={currentColors.primary} style={{ marginVertical: 4 }} />
-            ) : (
-              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{userStatistics?.totalAtoms || 0}</Text>
-            )}
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getTotalAtoms()}</Text>
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Total Atoms</Text>
           </View>
 
@@ -454,11 +410,7 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.warning}15` }]}>
               <Ionicons name="flame" size={20} color={currentColors.warning} />
             </View>
-            {isLoadingStatistics ? (
-              <ActivityIndicator size="small" color={currentColors.warning} style={{ marginVertical: 4 }} />
-            ) : (
-              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getReviewStreakInDays()}</Text>
-            )}
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getDayStreak()}</Text>
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Day Streak</Text>
           </View>
 
@@ -466,11 +418,7 @@ export default function HomeScreen() {
             <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.secondary}15` }]}>
               <Ionicons name="trending-up" size={20} color={currentColors.secondary} />
             </View>
-            {isLoadingStatistics ? (
-              <ActivityIndicator size="small" color={currentColors.secondary} style={{ marginVertical: 4 }} />
-            ) : (
-              <Text style={[styles.statValue, { color: currentColors.foreground }]}>{calculateWeeklyProgressPercentage()}%</Text>
-            )}
+            <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getWeeklyProgressPercentage()}%</Text>
             <Text style={[styles.statLabel, { color: currentColors.muted }]}>Weekly Goal</Text>
           </View>
         </View>
@@ -508,9 +456,8 @@ export default function HomeScreen() {
                       setIsLoadingReviews(true);
                       setReviewError(null);
                       const token = await getToken();
-                      if (token) {
-                        const decoded = decodeJWT(token);
-                        const userId = decoded?.sub || decoded?.userId || decoded?.id;
+                      if (token && user) {
+                        const userId = user.userid || user.email;
                         if (userId) {
                           const response = await reviewService.getDueReviews(userId, 15);
                           if (response.success && response.data) {
@@ -585,7 +532,7 @@ export default function HomeScreen() {
                     </View>
                     
                     <View style={styles.focusContent}>
-                      {/* Title and Tags */}
+                      {/* Title */}
                       <View style={styles.titleRow}>
                         <Text style={[styles.focusTitle, { color: currentColors.foreground }]} numberOfLines={1}>
                           {atom.title}
@@ -640,7 +587,7 @@ export default function HomeScreen() {
                                 <Ionicons
                                   name="star"
                                   size={16}
-                                  color="#F59E0B"
+                                  color={currentColors.warning}
                                   style={styles.starFill}
                                 />
                               </View>
@@ -648,11 +595,18 @@ export default function HomeScreen() {
                           </View>
                         </View>
                         
-                        {atom.nextReview === 'Overdue' && (
-                          <View style={[styles.overdueFlag, { backgroundColor: `${currentColors.error}15` }]}>
-                            <Text style={[styles.overdueFlagText, { color: currentColors.error }]}>Overdue</Text>
+                        {/* Level Badge and Overdue Flag */}
+                        <View style={styles.metaRight}>
+                          <View style={[styles.levelBadge, { backgroundColor: getLevelBadgeBackgroundColor(atom.reviewLevel) }]}>
+                            <Text style={[styles.levelBadgeText, { color: getLevelBadgeTextColor(atom.reviewLevel) }]}>Level {atom.reviewLevel}</Text>
                           </View>
-                        )}
+                          
+                          {atom.nextReview === 'Overdue' && (
+                            <View style={[styles.overdueFlag, { backgroundColor: `${currentColors.error}15` }]}>
+                              <Text style={[styles.overdueFlagText, { color: currentColors.error }]}>Overdue</Text>
+                            </View>
+                          )}
+                        </View>
                       </View>
                     </View>
                     
@@ -772,11 +726,6 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                   <View style={styles.recentMetaContainer}>
-                    <View style={styles.recentStats}>
-                      <Text style={[styles.recentStatText, { color: currentColors.muted }]}>
-                        {Math.round(note.qualityScore * 5)}/5
-                      </Text>
-                    </View>
                     <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
                   </View>
                 </TouchableOpacity>
@@ -806,11 +755,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    ...Shadows.md,
   },
   headerContent: {
     flexDirection: 'row',
@@ -881,11 +826,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderRadius: 20,
     padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 8,
+    ...Shadows.lg,
   },
   heroContent: {
     flexDirection: 'row',
@@ -954,11 +895,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    ...Shadows.md,
   },
   statIconContainer: {
     width: 40,
@@ -1004,11 +941,7 @@ const styles = StyleSheet.create({
     padding: 32,
     borderRadius: 16,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    ...Shadows.md,
   },
   emptyIcon: {
     marginBottom: 16,
@@ -1040,11 +973,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    ...Shadows.md,
   },
   focusCardContent: {
     flexDirection: 'row',
@@ -1099,6 +1028,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 22,
   },
+  levelBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  levelBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
 
   // Tags
   tagsContainer: {
@@ -1133,6 +1071,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+  },
+  metaRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   focusMetaText: {
     fontSize: 13,
@@ -1170,7 +1113,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
-    marginLeft: 8,
   },
   overdueFlagText: {
     fontSize: 10,
@@ -1186,11 +1128,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginTop: 16,
     gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 6,
+    ...Shadows.md,
   },
   startReviewButtonText: {
     color: 'white',
@@ -1209,11 +1147,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    ...Shadows.md,
   },
   actionIcon: {
     width: 48,
@@ -1233,11 +1167,7 @@ const styles = StyleSheet.create({
   recentCard: {
     borderRadius: 16,
     padding: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    ...Shadows.md,
   },
   loadingContainer: {
     flexDirection: 'row',
@@ -1317,10 +1247,6 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    elevation: 8,
+    ...Shadows.lg,
   },
 });
