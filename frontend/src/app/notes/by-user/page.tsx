@@ -7,19 +7,21 @@ import Link from 'next/link';
 import { FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
 import TagBadge from '@/components/notes/TagBadge';
+import Notification from '@/components/common/Notification';
 import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
 import DashboardLayout from '@/components/DashboardLayout';
 import { decodeJWT } from '@/utils/auth';
+import { NotificationData } from '@/types/notification';
 
 interface ApiNote {
-  NoteId: string;
-  Title: string;
-  Content: string;
-  IsArchived: boolean;
-  CreatedAt: string;
-  Tags?: string[];
+  noteId: string;
+  title: string;
+  content: string;
+  isArchived: boolean;
+  createdAt: string;
+  tags?: string[];
 }
 
 interface Note {
@@ -42,6 +44,7 @@ export default function NotesListPage() {
   const [notesPerPage] = useState(4);
   const [selectedNoteIdToDelete, setSelectedNoteIdToDelete] = useState<string | null>(null);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
+  const [notification, setNotification] = useState<NotificationData | null>(null);
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -60,27 +63,27 @@ export default function NotesListPage() {
         return;
       }
   
-      const res = await axios.get(`${API_URL}/notes`, {
+      const res = await axios.get(`${API_URL}/notes/by-user`, {
         headers: {
           Authorization: `Bearer ${token}`,
           'x-user-id': userId
         }
       });
   
-      const notes = res.data?.Data?.Notes;
-  
+      const notes = res.data?.data;
+
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
         return;
       }
   
       const mapped = notes.map((note: ApiNote) => ({
-        id: note.NoteId,
-        title: note.Title,
-        preview: note.Content,
-        isArchived: note.IsArchived,
-        createdAt: note.CreatedAt,
-        tags: note.Tags
+        id: note.noteId,
+        title: note.title,
+        preview: note.content,
+        isArchived: note.isArchived,
+        createdAt: note.createdAt,
+        tags: note.tags ?? []
       }));
   
       const sorted = mapped.sort((a, b) =>
@@ -96,6 +99,7 @@ export default function NotesListPage() {
       setLoading(false);
     }
   }, []);
+
 
   useEffect(() => {
     fetchNotes();
@@ -121,18 +125,94 @@ export default function NotesListPage() {
   const confirmDeleteNote = (noteId: string) => {
     setSelectedNoteIdToDelete(noteId);
   };
+//   const handleUpdate = async (noteId: string, updatedNoteData: UpdateNoteRequest) => {
+//   try {
+//     const token = localStorage.getItem("token");
+//     if (!token) {
+//       console.warn("No token found");
+//       return;
+//     }
 
-  const handleDelete = async () => {
-    if (!selectedNoteIdToDelete) return;
-    try {
-      await axios.delete(`${API_URL}/notes/${selectedNoteIdToDelete}`);
-      toast.success('Note deleted successfully!');
-      setSelectedNoteIdToDelete(null);
-      location.reload();
-    } catch (error) {
-      console.error('Error deleting note', error);
+//     const decoded = decodeJWT(token);
+//     const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
+//     if (!userId) {
+//       console.warn("No userId found in token");
+//       return;
+//     }
+
+//     await axios.put(`${API_URL}/notes/${noteId}`, updatedNoteData, {
+//       headers: {
+//         Authorization: `Bearer ${token}`,
+//         'x-user-id': userId
+//       }
+//     });
+
+//     setNotes(prevNotes =>
+//       prevNotes.map(note =>
+//         note.id === noteId
+//           ? { ...note, ...updatedNoteData }
+//           : note
+//       )
+//     );
+
+//     setFilteredNotes(prevNotes =>
+//       prevNotes.map(note =>
+//         note.id === noteId
+//           ? { ...note, ...updatedNoteData }
+//           : note
+//       )
+//     );
+
+//     toast.success("Note updated successfully!");
+//   } catch (error) {
+//     console.error("Error updating note", error);
+//     toast.error("Failed to update note");
+//   }
+// };
+
+
+  const handleDelete = async (noteId: string) => {
+  console.log("Attempting to delete note:", noteId);
+  try {
+    // Optimistic update local state trước
+    setNotes(prevNotes => prevNotes.filter(note => note.id !== noteId));
+    setFilteredNotes(prevNotes => prevNotes.filter(note => note.id !== noteId));
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      console.warn("No token found");
+      return;
     }
-  };
+
+    const decoded = decodeJWT(token);
+    const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
+    if (!userId) {
+      console.warn("No userId found in token");
+      return;
+    }
+
+    await axios.delete(`${API_URL}/notes/${noteId}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-user-id': userId
+      }
+    });
+
+    // toast.success("Note deleted successfully!");
+    setNotification({
+      title: 'Note Deleted 🗑️',
+      message: 'The note has been successfully removed from your collection.',
+      type: 'success'
+    });
+    setSelectedNoteIdToDelete(null);
+  } catch (error) {
+    console.error("Error deleting note", error);
+    toast.error("Failed to delete note");
+    // Optional: rollback state nếu cần
+    fetchNotes(); 
+  }
+};
+
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
@@ -238,6 +318,7 @@ export default function NotesListPage() {
 
         {selectedNoteIdToDelete && (
           <DeleteConfirmationModal
+            noteId={selectedNoteIdToDelete}
             onCancel={() => setSelectedNoteIdToDelete(null)}
             onConfirm={handleDelete}
           />
@@ -248,6 +329,15 @@ export default function NotesListPage() {
             noteId={selectedNoteIdToArchive}
             onCancel={() => setSelectedNoteIdToArchive(null)}
             onConfirm={handleArchiveConfirm}
+            setNotification={setNotification}
+          />
+        )}
+        {notification && (
+          <Notification
+            title={notification.title}
+            message={notification.message}
+            type={notification.type}
+            onClose={() => setNotification(null)}
           />
         )}
       </div>

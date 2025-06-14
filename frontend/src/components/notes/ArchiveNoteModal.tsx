@@ -4,13 +4,14 @@ import { API_URL } from '@/API/URIB';
 import { X, Check } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { decodeJWT } from '@/utils/auth';
+import { NotificationData } from '@/types/notification';//import NotificationData
 
 // Interface for the raw API response from the backend (PascalCase properties)
 interface BackendAtomResponse {
-  atomId: string;
-  content: string;
-  isArchived: boolean;
-  title: string;
+  AtomId: string;
+  Content: string;
+  IsArchived: boolean;
+  Title: string;
 }
 
 interface Atom {
@@ -24,9 +25,10 @@ interface ArchiveNoteModalProps {
   noteId: string;
   onCancel: () => void;
   onConfirm: () => void;
+  setNotification: React.Dispatch<React.SetStateAction<NotificationData | null>>;
 }
 
-export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: ArchiveNoteModalProps) {
+export default function ArchiveNoteModal({ noteId, onCancel, onConfirm, setNotification }: ArchiveNoteModalProps) {
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,18 +62,18 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
           'x-user-id': userId
         }
       });
-
-      console.log('ArchiveNoteModal: API Response:', response.data);
-
+      // console.log('ArchiveNoteModal: API Response:', response);
+      // console.log('ArchiveNoteModal: API Response:', response.data);
+      // console.log("ArchiveNoteModal: Fetching atoms for noteId:", noteId);
       // Update how we access the atoms from the response
-      const apiAtoms = response.data?.Data?.atoms || [];
-      console.log('ArchiveNoteModal: Extracted atoms:', apiAtoms);
+      const apiAtoms = response.data?.Data?.Atoms || [];
+      // console.log('ArchiveNoteModal: Extracted atoms:', apiAtoms);
 
       const mappedAtoms: Atom[] = apiAtoms.map((atom: BackendAtomResponse) => ({
-        id: atom.atomId,
-        title: atom.title || (atom.content ? atom.content.substring(0, 50) + '...' : 'No content'),
-        content: atom.content,
-        isArchived: atom.isArchived || false,
+        id: atom.AtomId,
+        title: atom.Title || (atom.Content ? atom.Content.substring(0, 50) + '...' : 'No content'),
+        content: atom.Content,
+        isArchived: atom.IsArchived || false,
       }));
 
       console.log('ArchiveNoteModal: Mapped atoms:', mappedAtoms);
@@ -109,8 +111,8 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
   };
 
   const handleArchive = async () => {
-    console.log("Archiving note:", noteId);
-  console.log("Archiving atoms:", selectedAtoms);
+  //   console.log("Archiving note:", noteId);
+  // console.log("Archiving atoms:", selectedAtoms);
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -128,7 +130,6 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
   
       // Archive the note
       await axios.put(`${API_URL}/notes/${noteId}/archive`, {
-        noteId,
         archive: true
       }, {
         headers: {
@@ -140,6 +141,7 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
       // Archive selected atoms
       if (selectedAtoms.length > 0) {
         await axios.put(`${API_URL}/atoms/batch-archive`, {
+          noteId,
           atomIds: selectedAtoms,
           archive: true
         }, {
@@ -149,7 +151,12 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
           }
         });
       }
-  
+
+      setNotification({
+        title: 'Note Archived 📦',
+        message: 'The note and selected knowledge atoms have been successfully archived.',
+         type: 'success'
+      });
       onConfirm();
     } catch (err) {
       setError('Failed to archive note and atoms');
@@ -230,4 +237,4 @@ export default function ArchiveNoteModal({ noteId, onCancel, onConfirm }: Archiv
       </div>
     </div>
   );
-} 
+}

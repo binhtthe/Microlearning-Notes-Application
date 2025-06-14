@@ -22,7 +22,7 @@ namespace AuthenticationFunction.Handlers
             ConfirmResetPasswordRequest? body;
             try
             {
-                body = JsonSerializer.Deserialize<ConfirmResetPasswordRequest>(request.Body);
+                body = JsonHelper.Deserialize<ConfirmResetPasswordRequest>(request.Body);
             }
             catch
             {

@@ -23,7 +23,7 @@ namespace AuthenticationFunction.Handlers
 
         public async Task<object> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, Dictionary<string, string> corsHeaders)
         {
-            var registerRequest = JsonSerializer.Deserialize<RegisterRequest>(request.Body);
+            var registerRequest = JsonHelper.Deserialize<RegisterRequest>(request.Body);
 
             var existingUsers = await _dbContext.ScanAsync<User>(new[]
             {

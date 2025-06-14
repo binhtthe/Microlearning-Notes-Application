@@ -30,7 +30,7 @@ namespace AuthenticationFunction.Handlers
             AuthRequests? loginRequest;
             try
             {
-                loginRequest = JsonSerializer.Deserialize<AuthRequests>(request.Body);
+                loginRequest = JsonHelper.Deserialize<AuthRequests>(request.Body);
             }
             catch
             {

@@ -632,7 +632,7 @@ export default function CreateNotePage() {
                 ) : isNoteSaved ? (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Saved âœ“</span>
+                    <span>Saved</span>
                   </>
                 ) : (
                   <>
@@ -1001,6 +1001,12 @@ export default function CreateNotePage() {
                   <button
                     onClick={handleSaveAllAtoms}
                     disabled={isSaving || isAllSaved}
+                    // className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center ${
+                    //   isAllSaved 
+                    //     ? 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
+                    //     : isSaving
+                    //     ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
+                    //     : 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
                     className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center text-white ${
                       isSaving || isAllSaved
                         ? 'cursor-not-allowed'
@@ -1030,7 +1036,7 @@ export default function CreateNotePage() {
                     ) : isAllSaved ? (
                       <>
                         <Database className="w-3 h-3" />
-                        <span>Saved All âœ“</span>
+                        <span>Saved All</span>
                       </>
                     ) : (
                       <>
