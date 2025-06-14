@@ -196,6 +196,10 @@ namespace NoteManagementFunction.Services
             try
             {
                 Console.WriteLine($"[DEBUG] Indexing note: {note.NoteId}");
+                Console.WriteLine($"[DEBUG] Note title: {note.Title}");
+                Console.WriteLine($"[DEBUG] Note content: {note.Content}");
+                Console.WriteLine($"[DEBUG] Note tags: {string.Join(", ", note.Tags ?? new HashSet<string>())}");
+                
                 await InitializeIndex();
                 
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
@@ -225,6 +229,11 @@ namespace NoteManagementFunction.Services
                 writer.UpdateDocument(new Term("id", note.NoteId), doc);
                 writer.Commit();
                 Console.WriteLine($"[DEBUG] Successfully indexed note: {note.NoteId}");
+
+                // Verify the index
+                using var reader = DirectoryReader.Open(directory);
+                var numDocs = reader.NumDocs;
+                Console.WriteLine($"[DEBUG] Total documents in index: {numDocs}");
 
                 // Upload updated index to S3
                 await UploadIndexToS3();
