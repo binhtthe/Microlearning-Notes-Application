@@ -199,30 +199,34 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[DEBUG] Note title: {note.Title}");
                 Console.WriteLine($"[DEBUG] Note content: {note.Content}");
                 Console.WriteLine($"[DEBUG] Note tags: {string.Join(", ", note.Tags ?? new HashSet<string>())}");
-                
+
                 await InitializeIndex();
-                
+
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
 
                 var doc = new Document
-                {
-                    new TextField("id", note.NoteId, Field.Store.YES),
-                    new TextField("title", (note.Title ?? "").ToLower(), Field.Store.YES),
-                    new TextField("content", (note.Content ?? "").ToLower(), Field.Store.YES),
-                    new TextField("userId", note.UserId, Field.Store.YES),
-                    new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
-                    new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
-                    new StringField("isArchived", note.IsArchived.ToString(), Field.Store.YES)
-                };
+        {
+            // Use StringField for id and userId for exact match
+            new StringField("id", note.NoteId, Field.Store.YES),
+            new StringField("userId", note.UserId, Field.Store.YES),
 
-                // Add tags as a separate field
+            // Use TextField for fields you want full-text search
+            new TextField("title", (note.Title ?? "").ToLowerInvariant(), Field.Store.YES),
+            new TextField("content", (note.Content ?? "").ToLowerInvariant(), Field.Store.YES),
+
+            // Store metadata
+            new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
+            new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
+            new StringField("isArchived", note.IsArchived.ToString().ToLowerInvariant(), Field.Store.YES)
+        };
+
                 if (note.Tags != null && note.Tags.Any())
                 {
                     foreach (var tag in note.Tags)
                     {
-                        doc.Add(new TextField("tags", tag.ToLower(), Field.Store.YES));
+                        doc.Add(new TextField("tags", tag.ToLowerInvariant(), Field.Store.YES));
                     }
                 }
 
@@ -230,10 +234,9 @@ namespace NoteManagementFunction.Services
                 writer.Commit();
                 Console.WriteLine($"[DEBUG] Successfully indexed note: {note.NoteId}");
 
-                // Verify the index
+                // Optional: verify index
                 using var reader = DirectoryReader.Open(directory);
-                var numDocs = reader.NumDocs;
-                Console.WriteLine($"[DEBUG] Total documents in index: {numDocs}");
+                Console.WriteLine($"[DEBUG] Total documents in index: {reader.NumDocs}");
 
                 // Upload updated index to S3
                 await UploadIndexToS3();
@@ -246,19 +249,18 @@ namespace NoteManagementFunction.Services
             }
         }
 
+
         public async Task<List<Note>> SearchAsync(string query, string userId, bool includeArchived = false, int page = 1, int pageSize = 20)
         {
             try
             {
                 Console.WriteLine($"[DEBUG] Starting search with query: {query}, userId: {userId}");
-                
-                // Ensure index is initialized
+
                 await InitializeIndex();
-                
+
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
 
-                // Check if index exists
                 if (!DirectoryReader.IndexExists(directory))
                 {
                     Console.WriteLine("[WARN] Index does not exist, returning empty results");
@@ -268,41 +270,26 @@ namespace NoteManagementFunction.Services
                 using var reader = DirectoryReader.Open(directory);
                 var searcher = new IndexSearcher(reader);
 
-                // Create a more flexible query
                 var queryBuilder = new BooleanQuery();
-                
-                // Add user filter
+
+                // Filter: userId
                 queryBuilder.Add(new TermQuery(new Term("userId", userId)), Occur.MUST);
-                
-                // Add archived filter
-                queryBuilder.Add(new TermQuery(new Term("isArchived", includeArchived.ToString())), Occur.MUST);
 
-                // Split search query into terms and add each term as a SHOULD clause
-                var terms = query.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
-                Console.WriteLine($"[DEBUG] Split query into {terms.Length} terms: {string.Join(", ", terms)}");
+                // Filter: isArchived (convert to lowercase to match index)
+                queryBuilder.Add(new TermQuery(new Term("isArchived", includeArchived.ToString().ToLowerInvariant())), Occur.MUST);
 
-                if (terms.Length > 0)
+                // Parse user query across multiple fields
+                if (!string.IsNullOrWhiteSpace(query))
                 {
-                    var searchQuery = new BooleanQuery();
-                    foreach (var term in terms)
-                    {
-                        var lowerTerm = term.ToLower();
-                        // Search in title, content, and tags
-                        var termQuery = new BooleanQuery
-                        {
-                            { new FuzzyQuery(new Term("title", lowerTerm)), Occur.SHOULD },
-                            { new FuzzyQuery(new Term("content", lowerTerm)), Occur.SHOULD },
-                            { new FuzzyQuery(new Term("tags", lowerTerm)), Occur.SHOULD }
-                        };
-                        searchQuery.Add(termQuery, Occur.SHOULD);
-                    }
-                    queryBuilder.Add(searchQuery, Occur.MUST);
+                    var parser = new MultiFieldQueryParser(AppLuceneVersion, new[] { "title", "content", "tags" }, analyzer);
+                    var parsedQuery = parser.Parse(query);
+                    queryBuilder.Add(parsedQuery, Occur.MUST);
                 }
 
                 Console.WriteLine($"[DEBUG] Executing search with query: {queryBuilder}");
                 var hits = searcher.Search(queryBuilder, page * pageSize).ScoreDocs;
                 Console.WriteLine($"[DEBUG] Found {hits.Length} results");
-                
+
                 var results = new List<Note>();
 
                 for (int i = (page - 1) * pageSize; i < Math.Min(hits.Length, page * pageSize); i++)
@@ -310,7 +297,7 @@ namespace NoteManagementFunction.Services
                     var hit = hits[i];
                     var doc = searcher.Doc(hit.Doc);
                     Console.WriteLine($"[DEBUG] Processing result {i + 1}: Score={hit.Score}, NoteId={doc.Get("id")}");
-                    
+
                     var note = new Note
                     {
                         NoteId = doc.Get("id"),
@@ -326,6 +313,28 @@ namespace NoteManagementFunction.Services
                     results.Add(note);
                 }
 
+                Console.WriteLine($"[DEBUG] Total documents in index: {reader.NumDocs}");
+                var fields = new HashSet<string>();
+                for (int i = 0; i < reader.NumDocs; i++)
+                {
+                    var doc = reader.Document(i);
+                    foreach (var field in doc.Fields)
+                    {
+                        fields.Add(field.Name);
+                    }
+                }
+                Console.WriteLine($"[DEBUG] Index fields: {string.Join(", ", fields)}");
+
+                if (reader.NumDocs > 0)
+                {
+                    var firstDoc = reader.Document(0);
+                    Console.WriteLine("[DEBUG] First document content:");
+                    Console.WriteLine($"[DEBUG] Title: {firstDoc.Get("title")}");
+                    Console.WriteLine($"[DEBUG] Content: {firstDoc.Get("content")}");
+                    Console.WriteLine($"[DEBUG] Tags: {string.Join(", ", firstDoc.GetFields("tags").Select(f => f.GetStringValue()))}");
+                    Console.WriteLine($"[DEBUG] isArchived: {firstDoc.Get("isArchived")}");
+                }
+
                 Console.WriteLine($"[DEBUG] Returning {results.Count} results for page {page}");
                 return results;
             }
@@ -336,6 +345,7 @@ namespace NoteManagementFunction.Services
                 throw;
             }
         }
+
 
         public async Task DeleteNoteFromIndexAsync(string noteId)
         {

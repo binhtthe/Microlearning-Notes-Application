@@ -78,106 +78,6 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                // Handle test endpoints that use userId directly
-                if ((method == "GET" && path.EndsWith("/notes/fulltext-search")) ||
-                    (method == "POST" && path.EndsWith("/notes/reindex")))
-                {
-                    string testUserId = null;
-                    
-                    // Check query parameters
-                    if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
-                    {
-                        testUserId = request.QueryStringParameters["userId"];
-                    }
-                    // Check headers
-                    else if (request.Headers != null && request.Headers.ContainsKey("x-user-id"))
-                    {
-                        testUserId = request.Headers["x-user-id"];
-                    }
-                    // Check request body for both GET and POST requests
-                    else if (!string.IsNullOrEmpty(request.Body))
-                    {
-                        try
-                        {
-                            dynamic body = JsonConvert.DeserializeObject(request.Body);
-                            if (body != null && body.userId != null)
-                            {
-                                testUserId = body.userId.ToString();
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            context.Logger.LogError($"Error parsing request body: {ex.Message}");
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(testUserId))
-                    {
-                        APIGatewayHttpApiV2ProxyResponse testResponse;
-                        
-                        if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
-                        {
-                            // For fulltext search, also get other parameters from body
-                            string query = null;
-                            int page = 1;
-                            int pageSize = 20;
-                            bool includeArchived = false;
-
-                            try
-                            {
-                                dynamic body = JsonConvert.DeserializeObject(request.Body);
-                                if (body != null)
-                                {
-                                    if (body.query != null) query = body.query.ToString();
-                                    if (body.page != null) page = (int)body.page;
-                                    if (body.pageSize != null) pageSize = (int)body.pageSize;
-                                    if (body.includeArchived != null) includeArchived = (bool)body.includeArchived;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                context.Logger.LogError($"Error parsing search parameters: {ex.Message}");
-                            }
-
-                            // Add parameters to request for the handler
-                            if (request.QueryStringParameters == null)
-                                request.QueryStringParameters = new Dictionary<string, string>();
-                            
-                            request.QueryStringParameters["query"] = query ?? "";
-                            request.QueryStringParameters["page"] = page.ToString();
-                            request.QueryStringParameters["pageSize"] = pageSize.ToString();
-                            request.QueryStringParameters["includeArchived"] = includeArchived.ToString();
-
-                            testResponse = await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
-                        }
-                        else
-                        {
-                            testResponse = await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
-                        }
-
-                        // Add CORS headers
-                        if (testResponse.Headers == null)
-                            testResponse.Headers = new Dictionary<string, string>();
-                        foreach (var header in GetCorsHeaders())
-                        {
-                            testResponse.Headers[header.Key] = header.Value;
-                        }
-                        return testResponse;
-                    }
-                    else
-                    {
-                        return new APIGatewayHttpApiV2ProxyResponse
-                        {
-                            StatusCode = 400,
-                            Body = JsonConvert.SerializeObject(new { 
-                                message = "userId is required for test endpoints",
-                                details = "Please provide userId in query parameters, x-user-id header, or request body",
-                                receivedBody = request.Body
-                            }),
-                            Headers = GetCorsHeaders()
-                        };
-                    }
-                }
 
                 // Handle audio processing endpoints
                 if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
@@ -220,6 +120,8 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
+                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),

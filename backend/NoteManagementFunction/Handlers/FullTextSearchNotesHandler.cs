@@ -28,24 +28,38 @@ namespace NoteManagementFunction.Handlers
         {
             Console.WriteLine($"[DEBUG] Starting full text search for user: {userId}");
             Console.WriteLine($"[DEBUG] Request body: {request.Body}");
-            Console.WriteLine($"[DEBUG] Query parameters: {JsonConvert.SerializeObject(request.QueryStringParameters)}");
 
             var searchRequest = new SearchNotesRequest();
 
-            // Parse query parameters
+            // Parse request body first
+            if (!string.IsNullOrEmpty(request.Body))
+            {
+                try
+                {
+                    var body = JsonConvert.DeserializeObject<SearchNotesRequest>(request.Body);
+                    if (body != null)
+                    {
+                        searchRequest = body;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Error parsing request body: {ex.Message}");
+                }
+            }
+
+            // Parse query parameters as fallback
             if (request.QueryStringParameters != null)
             {
                 if (request.QueryStringParameters.ContainsKey("query"))
                 {
                     searchRequest.Query = request.QueryStringParameters["query"];
-                    Console.WriteLine($"[DEBUG] Search query: {searchRequest.Query}");
                 }
 
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
                 {
                     bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
                     searchRequest.IncludeArchived = includeArchived;
-                    Console.WriteLine($"[DEBUG] Include archived: {searchRequest.IncludeArchived}");
                 }
 
                 if (request.QueryStringParameters.ContainsKey("page"))
@@ -54,11 +68,6 @@ namespace NoteManagementFunction.Handlers
                     {
                         searchRequest.Page = page;
                     }
-                    else
-                    {
-                        searchRequest.Page = 1;
-                    }
-                    Console.WriteLine($"[DEBUG] Page: {searchRequest.Page}");
                 }
 
                 if (request.QueryStringParameters.ContainsKey("pageSize"))
@@ -67,23 +76,18 @@ namespace NoteManagementFunction.Handlers
                     {
                         searchRequest.PageSize = pageSize;
                     }
-                    else
-                    {
-                        searchRequest.PageSize = 20;
-                    }
-                    Console.WriteLine($"[DEBUG] Page size: {searchRequest.PageSize}");
                 }
+            }
 
-                if (string.IsNullOrWhiteSpace(searchRequest.Query))
+            if (string.IsNullOrWhiteSpace(searchRequest.Query))
+            {
+                Console.WriteLine("[WARN] Search query is empty");
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    Console.WriteLine("[WARN] Search query is empty");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new { message = "Search query is required" }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
-                }
+                    StatusCode = 400,
+                    Body = JsonHelper.Serialize(new { message = "Search query is required" }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
             }
 
             try
