@@ -209,8 +209,8 @@ namespace NoteManagementFunction.Services
                 var doc = new Document
                 {
                     new TextField("id", note.NoteId, Field.Store.YES),
-                    new TextField("title", note.Title ?? "", Field.Store.YES),
-                    new TextField("content", note.Content ?? "", Field.Store.YES),
+                    new TextField("title", (note.Title ?? "").ToLower(), Field.Store.YES),
+                    new TextField("content", (note.Content ?? "").ToLower(), Field.Store.YES),
                     new TextField("userId", note.UserId, Field.Store.YES),
                     new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
                     new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
@@ -222,7 +222,7 @@ namespace NoteManagementFunction.Services
                 {
                     foreach (var tag in note.Tags)
                     {
-                        doc.Add(new TextField("tags", tag, Field.Store.YES));
+                        doc.Add(new TextField("tags", tag.ToLower(), Field.Store.YES));
                     }
                 }
 
@@ -286,12 +286,13 @@ namespace NoteManagementFunction.Services
                     var searchQuery = new BooleanQuery();
                     foreach (var term in terms)
                     {
+                        var lowerTerm = term.ToLower();
                         // Search in title, content, and tags
                         var termQuery = new BooleanQuery
                         {
-                            { new FuzzyQuery(new Term("title", term.ToLower())), Occur.SHOULD },
-                            { new FuzzyQuery(new Term("content", term.ToLower())), Occur.SHOULD },
-                            { new FuzzyQuery(new Term("tags", term.ToLower())), Occur.SHOULD }
+                            { new FuzzyQuery(new Term("title", lowerTerm)), Occur.SHOULD },
+                            { new FuzzyQuery(new Term("content", lowerTerm)), Occur.SHOULD },
+                            { new FuzzyQuery(new Term("tags", lowerTerm)), Occur.SHOULD }
                         };
                         searchQuery.Add(termQuery, Occur.SHOULD);
                     }
