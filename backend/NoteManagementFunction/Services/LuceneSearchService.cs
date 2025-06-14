@@ -129,20 +129,38 @@ namespace NoteManagementFunction.Services
                 using var reader = DirectoryReader.Open(directory);
                 var searcher = new IndexSearcher(reader);
 
-                var queryParser = new MultiFieldQueryParser(AppLuceneVersion, new[] { "title", "content", "tags" }, analyzer);
-                var searchQuery = queryParser.Parse(query);
+                // Create a more flexible query
+                var queryBuilder = new BooleanQuery();
+                
+                // Add user filter
+                queryBuilder.Add(new TermQuery(new Term("userId", userId)), Occur.MUST);
+                
+                // Add archived filter
+                queryBuilder.Add(new TermQuery(new Term("isArchived", includeArchived.ToString())), Occur.MUST);
 
-                var userFilter = new TermQuery(new Term("userId", userId));
-                var archivedFilter = new TermQuery(new Term("isArchived", includeArchived.ToString()));
+                // Split search query into terms and add each term as a SHOULD clause
+                var terms = query.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                Console.WriteLine($"[DEBUG] Split query into {terms.Length} terms: {string.Join(", ", terms)}");
 
-                var combinedQuery = new BooleanQuery
+                if (terms.Length > 0)
                 {
-                    { searchQuery, Occur.MUST },
-                    { userFilter, Occur.MUST },
-                    { archivedFilter, Occur.MUST }
-                };
+                    var searchQuery = new BooleanQuery();
+                    foreach (var term in terms)
+                    {
+                        // Search in title, content, and tags
+                        var termQuery = new BooleanQuery
+                        {
+                            { new FuzzyQuery(new Term("title", term.ToLower())), Occur.SHOULD },
+                            { new FuzzyQuery(new Term("content", term.ToLower())), Occur.SHOULD },
+                            { new FuzzyQuery(new Term("tags", term.ToLower())), Occur.SHOULD }
+                        };
+                        searchQuery.Add(termQuery, Occur.SHOULD);
+                    }
+                    queryBuilder.Add(searchQuery, Occur.MUST);
+                }
 
-                var hits = searcher.Search(combinedQuery, page * pageSize).ScoreDocs;
+                Console.WriteLine($"[DEBUG] Executing search with query: {queryBuilder}");
+                var hits = searcher.Search(queryBuilder, page * pageSize).ScoreDocs;
                 Console.WriteLine($"[DEBUG] Found {hits.Length} results");
                 
                 var results = new List<Note>();
@@ -151,6 +169,7 @@ namespace NoteManagementFunction.Services
                 {
                     var hit = hits[i];
                     var doc = searcher.Doc(hit.Doc);
+                    Console.WriteLine($"[DEBUG] Processing result {i + 1}: Score={hit.Score}, NoteId={doc.Get("id")}");
                     
                     var note = new Note
                     {

@@ -26,16 +26,27 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
+            Console.WriteLine($"[DEBUG] Starting full text search for user: {userId}");
+            Console.WriteLine($"[DEBUG] Request body: {request.Body}");
+            Console.WriteLine($"[DEBUG] Query parameters: {JsonConvert.SerializeObject(request.QueryStringParameters)}");
+
             var searchRequest = new SearchNotesRequest();
 
             // Parse query parameters
             if (request.QueryStringParameters != null)
             {
                 if (request.QueryStringParameters.ContainsKey("query"))
+                {
                     searchRequest.Query = request.QueryStringParameters["query"];
+                    Console.WriteLine($"[DEBUG] Search query: {searchRequest.Query}");
+                }
 
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
+                {
                     bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                    searchRequest.IncludeArchived = includeArchived;
+                    Console.WriteLine($"[DEBUG] Include archived: {searchRequest.IncludeArchived}");
+                }
 
                 if (request.QueryStringParameters.ContainsKey("page"))
                 {
@@ -45,8 +56,9 @@ namespace NoteManagementFunction.Handlers
                     }
                     else
                     {
-                        searchRequest.Page = 1; // Default page if parsing fails
+                        searchRequest.Page = 1;
                     }
+                    Console.WriteLine($"[DEBUG] Page: {searchRequest.Page}");
                 }
 
                 if (request.QueryStringParameters.ContainsKey("pageSize"))
@@ -57,12 +69,14 @@ namespace NoteManagementFunction.Handlers
                     }
                     else
                     {
-                        searchRequest.PageSize = 20; // Default page size if parsing fails
+                        searchRequest.PageSize = 20;
                     }
+                    Console.WriteLine($"[DEBUG] Page size: {searchRequest.PageSize}");
                 }
 
                 if (string.IsNullOrWhiteSpace(searchRequest.Query))
                 {
+                    Console.WriteLine("[WARN] Search query is empty");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
@@ -72,27 +86,55 @@ namespace NoteManagementFunction.Handlers
                 }
             }
 
-            var results = await _luceneSearchService.SearchAsync(
-                searchRequest.Query,
-                userId,
-                searchRequest.IncludeArchived,
-                searchRequest.Page,
-                searchRequest.PageSize
-            );
-
-            var noteResponses = results.Select(MapToResponse).ToList();
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            try
             {
-                StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
+                Console.WriteLine("[DEBUG] Calling LuceneSearchService.SearchAsync");
+                var results = await _luceneSearchService.SearchAsync(
+                    searchRequest.Query,
+                    userId,
+                    searchRequest.IncludeArchived,
+                    searchRequest.Page,
+                    searchRequest.PageSize
+                );
+                Console.WriteLine($"[DEBUG] Search returned {results.Count} results");
+
+                var noteResponses = results.Select(MapToResponse).ToList();
+                Console.WriteLine($"[DEBUG] Mapped {noteResponses.Count} results to response objects");
+
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    Success = true,
-                    Data = new NoteListResponse { Notes = noteResponses },
-                    Message = "Full-text search completed successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<NoteListResponse>
+                    {
+                        Success = true,
+                        Data = new NoteListResponse 
+                        { 
+                            Notes = noteResponses,
+                            TotalCount = noteResponses.Count,
+                            Page = searchRequest.Page,
+                            PageSize = searchRequest.PageSize,
+                            TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize)
+                        },
+                        Message = "Full-text search completed successfully"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Search failed: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Message = $"Error during search: {ex.Message}"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
         }
 
         private NoteResponse MapToResponse(Note note)
