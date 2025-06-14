@@ -126,6 +126,7 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
+                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
