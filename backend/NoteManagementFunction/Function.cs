@@ -94,8 +94,8 @@ namespace NoteManagementFunction
                     {
                         testUserId = request.Headers["x-user-id"];
                     }
-                    // Check request body for POST requests
-                    else if (method == "POST" && !string.IsNullOrEmpty(request.Body))
+                    // Check request body for both GET and POST requests
+                    else if (!string.IsNullOrEmpty(request.Body))
                     {
                         try
                         {
@@ -117,6 +117,37 @@ namespace NoteManagementFunction
                         
                         if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
                         {
+                            // For fulltext search, also get other parameters from body
+                            string query = null;
+                            int page = 1;
+                            int pageSize = 20;
+                            bool includeArchived = false;
+
+                            try
+                            {
+                                dynamic body = JsonConvert.DeserializeObject(request.Body);
+                                if (body != null)
+                                {
+                                    if (body.query != null) query = body.query.ToString();
+                                    if (body.page != null) page = (int)body.page;
+                                    if (body.pageSize != null) pageSize = (int)body.pageSize;
+                                    if (body.includeArchived != null) includeArchived = (bool)body.includeArchived;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                context.Logger.LogError($"Error parsing search parameters: {ex.Message}");
+                            }
+
+                            // Add parameters to request for the handler
+                            if (request.QueryStringParameters == null)
+                                request.QueryStringParameters = new Dictionary<string, string>();
+                            
+                            request.QueryStringParameters["query"] = query ?? "";
+                            request.QueryStringParameters["page"] = page.ToString();
+                            request.QueryStringParameters["pageSize"] = pageSize.ToString();
+                            request.QueryStringParameters["includeArchived"] = includeArchived.ToString();
+
                             testResponse = await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
                         }
                         else
@@ -141,7 +172,7 @@ namespace NoteManagementFunction
                             Body = JsonConvert.SerializeObject(new { 
                                 message = "userId is required for test endpoints",
                                 details = "Please provide userId in query parameters, x-user-id header, or request body",
-                                receivedBody = request.Body // Add this for debugging
+                                receivedBody = request.Body
                             }),
                             Headers = GetCorsHeaders()
                         };
