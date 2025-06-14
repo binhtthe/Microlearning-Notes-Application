@@ -83,9 +83,36 @@ namespace NoteManagementFunction
                     (method == "POST" && path.EndsWith("/notes/reindex")))
                 {
                     string testUserId = null;
+                    
+                    // Check query parameters
                     if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                     {
                         testUserId = request.QueryStringParameters["userId"];
+                    }
+                    // Check headers
+                    else if (request.Headers != null && request.Headers.ContainsKey("x-user-id"))
+                    {
+                        testUserId = request.Headers["x-user-id"];
+                    }
+                    // Check request body for POST requests
+                    else if (method == "POST" && !string.IsNullOrEmpty(request.Body))
+                    {
+                        try
+                        {
+                            var body = JsonConvert.DeserializeObject<Dictionary<string, string>>(request.Body);
+                            if (body != null && body.ContainsKey("userId"))
+                            {
+                                testUserId = body["userId"];
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore JSON parsing errors
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(testUserId))
+                    {
                         APIGatewayHttpApiV2ProxyResponse testResponse;
                         
                         if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
@@ -111,7 +138,10 @@ namespace NoteManagementFunction
                         return new APIGatewayHttpApiV2ProxyResponse
                         {
                             StatusCode = 400,
-                            Body = JsonConvert.SerializeObject(new { message = "userId is required for test endpoints" }),
+                            Body = JsonConvert.SerializeObject(new { 
+                                message = "userId is required for test endpoints",
+                                details = "Please provide userId in query parameters, x-user-id header, or request body"
+                            }),
                             Headers = GetCorsHeaders()
                         };
                     }
@@ -128,7 +158,7 @@ namespace NoteManagementFunction
                 }
 
                 // For all other endpoints, require JWT authentication
-                string userId;
+                var userId;
                 try
                 {
                     userId = GetUserIdFromClaims(request);
