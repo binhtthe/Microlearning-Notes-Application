@@ -66,6 +66,28 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
+                // Handle fulltext search with userId directly for testing
+                if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
+                {
+                    string testUserId = null;
+                    if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                    {
+                        testUserId = request.QueryStringParameters["userId"];
+                        return await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
+                    }
+                }
+
+                // Handle reindex with userId directly for testing
+                if (method == "POST" && path.EndsWith("/notes/reindex"))
+                {
+                    string testUserId = null;
+                    if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
+                    {
+                        testUserId = request.QueryStringParameters["userId"];
+                        return await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
+                    }
+                }
+
                 // Handle audio processing endpoints
                 if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
                 {
