@@ -4,7 +4,7 @@ import { API_URL } from '@/API/URIB';
 import { X, Check } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { decodeJWT } from '@/utils/auth';
-import { NotificationData } from '@/types/Notification';
+import { NotificationData } from '@/types/Notification';//import NotificationData
 
 // Interface for the raw API response from the backend (PascalCase properties)
 interface BackendAtomResponse {
