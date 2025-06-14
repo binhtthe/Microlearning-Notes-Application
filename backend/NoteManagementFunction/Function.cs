@@ -49,20 +49,32 @@ namespace NoteManagementFunction
                 // Initialize AudioProcessingHandler with context
                 _audioProcessingHandler = new AudioProcessingHandler(context);
 
+                // Handle CORS preflight requests
+                if (method == "OPTIONS")
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                            { "Access-Control-Max-Age", "86400" }
+                        }
+                    };
+                }
+
                 // Handle test endpoints without authentication
                 if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
                 {
                     var tokenResponse = await new GenerateJwtTokenTestHandler(_userRepository).HandleAsync(request);
-
-                    // Add CORS headers
                     if (tokenResponse.Headers == null)
                         tokenResponse.Headers = new Dictionary<string, string>();
-
                     foreach (var header in GetCorsHeaders())
                     {
                         tokenResponse.Headers[header.Key] = header.Value;
                     }
-
                     return tokenResponse;
                 }
 
@@ -74,14 +86,25 @@ namespace NoteManagementFunction
                     if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                     {
                         testUserId = request.QueryStringParameters["userId"];
+                        APIGatewayHttpApiV2ProxyResponse testResponse;
+                        
                         if (method == "GET" && path.EndsWith("/notes/fulltext-search"))
                         {
-                            return await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
+                            testResponse = await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, testUserId);
                         }
-                        else if (method == "POST" && path.EndsWith("/notes/reindex"))
+                        else
                         {
-                            return await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
+                            testResponse = await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, testUserId);
                         }
+
+                        // Add CORS headers
+                        if (testResponse.Headers == null)
+                            testResponse.Headers = new Dictionary<string, string>();
+                        foreach (var header in GetCorsHeaders())
+                        {
+                            testResponse.Headers[header.Key] = header.Value;
+                        }
+                        return testResponse;
                     }
                 }
 
@@ -102,16 +125,12 @@ namespace NoteManagementFunction
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
-
-                    // Add CORS headers
                     if (allNotesResponse.Headers == null)
                         allNotesResponse.Headers = new Dictionary<string, string>();
-
                     foreach (var header in GetCorsHeaders())
                     {
                         allNotesResponse.Headers[header.Key] = header.Value;
                     }
-
                     return allNotesResponse;
                 }
 
@@ -127,33 +146,15 @@ namespace NoteManagementFunction
                     }
                 }
 
-                // Handle CORS preflight requests
-                if (method == "OPTIONS")
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 200,
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Access-Control-Allow-Origin", "*" },
-                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
-                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
-                            { "Access-Control-Max-Age", "86400" }
-                        }
-                    };
-                }
-
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, userId),
-                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
 
