@@ -158,20 +158,7 @@ namespace NoteManagementFunction
                 }
 
                 // For all other endpoints, require JWT authentication
-                var userId;
-                try
-                {
-                    userId = GetUserIdFromClaims(request);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = "Authentication required. Please provide a valid JWT token in the Authorization header." }),
-                        Headers = GetCorsHeaders()
-                    };
-                }
+                var userId = GetUserIdFromClaims(request);
 
                 // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
