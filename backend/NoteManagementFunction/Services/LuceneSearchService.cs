@@ -41,9 +41,6 @@ namespace NoteManagementFunction.Services
                     Console.WriteLine($"[DEBUG] Creating directory: {_indexPath}");
                     Directory.CreateDirectory(_indexPath);
                 }
-                
-                // Initialize index if it doesn't exist
-                InitializeIndex();
             }
             catch (Exception ex)
             {
