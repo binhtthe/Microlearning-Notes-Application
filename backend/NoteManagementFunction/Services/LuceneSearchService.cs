@@ -8,28 +8,38 @@ using Lucene.Net.QueryParsers.Classic;
 using Common.Models;
 using System.Text;
 using System.Collections.Generic;
+using Amazon.S3;
+using Amazon.S3.Model;
+using System.IO.Compression;
+using Directory = System.IO.Directory;
 
 namespace NoteManagementFunction.Services
 {
     public class LuceneSearchService
     {
         private readonly string _indexPath;
+        private readonly string _bucketName;
+        private readonly string _indexPrefix;
+        private readonly IAmazonS3 _s3Client;
         private const LuceneVersion AppLuceneVersion = LuceneVersion.LUCENE_48;
         private static bool _isInitialized = false;
         private static readonly object _lock = new object();
 
-        public LuceneSearchService(string indexPath)
+        public LuceneSearchService(string indexPath, string bucketName, string indexPrefix)
         {
             _indexPath = indexPath;
-            Console.WriteLine($"[DEBUG] Initializing LuceneSearchService with path: {_indexPath}");
+            _bucketName = bucketName;
+            _indexPrefix = indexPrefix;
+            _s3Client = new AmazonS3Client();
+            Console.WriteLine($"[DEBUG] Initializing LuceneSearchService with path: {_indexPath}, bucket: {_bucketName}, prefix: {_indexPrefix}");
             
             try
             {
                 // Ensure directory exists
-                if (!System.IO.Directory.Exists(_indexPath))
+                if (!Directory.Exists(_indexPath))
                 {
                     Console.WriteLine($"[DEBUG] Creating directory: {_indexPath}");
-                    System.IO.Directory.CreateDirectory(_indexPath);
+                    Directory.CreateDirectory(_indexPath);
                 }
                 
                 // Initialize index if it doesn't exist
@@ -43,7 +53,102 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        private void InitializeIndex()
+        private async Task<bool> IndexExistsInS3()
+        {
+            try
+            {
+                var request = new ListObjectsV2Request
+                {
+                    BucketName = _bucketName,
+                    Prefix = _indexPrefix
+                };
+
+                var response = await _s3Client.ListObjectsV2Async(request);
+                return response.S3Objects.Any();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to check if index exists in S3: {ex.Message}");
+                return false;
+            }
+        }
+
+        private async Task UploadIndexToS3()
+        {
+            try
+            {
+                Console.WriteLine("[DEBUG] Uploading index to S3");
+                var zipPath = Path.Combine(Path.GetTempPath(), "lucene-index.zip");
+                
+                // Create zip file
+                if (File.Exists(zipPath))
+                {
+                    File.Delete(zipPath);
+                }
+                ZipFile.CreateFromDirectory(_indexPath, zipPath);
+
+                // Upload to S3
+                var putRequest = new PutObjectRequest
+                {
+                    BucketName = _bucketName,
+                    Key = $"{_indexPrefix}/lucene-index.zip",
+                    FilePath = zipPath
+                };
+
+                await _s3Client.PutObjectAsync(putRequest);
+                Console.WriteLine("[DEBUG] Successfully uploaded index to S3");
+
+                // Clean up
+                File.Delete(zipPath);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to upload index to S3: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task DownloadIndexFromS3()
+        {
+            try
+            {
+                Console.WriteLine("[DEBUG] Downloading index from S3");
+                var zipPath = Path.Combine(Path.GetTempPath(), "lucene-index.zip");
+
+                // Download from S3
+                var getRequest = new GetObjectRequest
+                {
+                    BucketName = _bucketName,
+                    Key = $"{_indexPrefix}/lucene-index.zip"
+                };
+
+                using (var response = await _s3Client.GetObjectAsync(getRequest))
+                using (var responseStream = response.ResponseStream)
+                using (var fileStream = File.Create(zipPath))
+                {
+                    await responseStream.CopyToAsync(fileStream);
+                }
+
+                // Extract zip file
+                if (Directory.Exists(_indexPath))
+                {
+                    Directory.Delete(_indexPath, true);
+                }
+                Directory.CreateDirectory(_indexPath);
+                ZipFile.ExtractToDirectory(zipPath, _indexPath);
+                Console.WriteLine("[DEBUG] Successfully downloaded and extracted index from S3");
+
+                // Clean up
+                File.Delete(zipPath);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to download index from S3: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task InitializeIndex()
         {
             lock (_lock)
             {
@@ -52,34 +157,40 @@ namespace NoteManagementFunction.Services
                     Console.WriteLine("[DEBUG] Index already initialized");
                     return;
                 }
+            }
 
-                try
+            try
+            {
+                Console.WriteLine("[DEBUG] Starting index initialization");
+                
+                // Check if index exists in S3
+                var existsInS3 = await IndexExistsInS3();
+                
+                if (existsInS3)
                 {
-                    Console.WriteLine("[DEBUG] Starting index initialization");
+                    Console.WriteLine("[DEBUG] Index exists in S3, downloading...");
+                    await DownloadIndexFromS3();
+                }
+                else
+                {
+                    Console.WriteLine("[DEBUG] Index does not exist in S3, creating new index");
                     using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                     using var directory = FSDirectory.Open(_indexPath);
-                    
-                    // Check if index exists
-                    if (!DirectoryReader.IndexExists(directory))
-                    {
-                        Console.WriteLine("[DEBUG] Index does not exist, creating new index");
-                        using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
-                        writer.Commit();
-                        Console.WriteLine("[DEBUG] New index created successfully");
-                    }
-                    else
-                    {
-                        Console.WriteLine("[DEBUG] Existing index found");
-                    }
+                    using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
+                    writer.Commit();
+                    Console.WriteLine("[DEBUG] New index created successfully");
+                }
 
+                lock (_lock)
+                {
                     _isInitialized = true;
                 }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[ERROR] Failed to initialize index: {ex.Message}");
-                    Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-                    throw;
-                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to initialize index: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                throw;
             }
         }
 
@@ -88,6 +199,8 @@ namespace NoteManagementFunction.Services
             try
             {
                 Console.WriteLine($"[DEBUG] Indexing note: {note.NoteId}");
+                await InitializeIndex();
+                
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
@@ -115,6 +228,9 @@ namespace NoteManagementFunction.Services
                 writer.UpdateDocument(new Term("id", note.NoteId), doc);
                 writer.Commit();
                 Console.WriteLine($"[DEBUG] Successfully indexed note: {note.NoteId}");
+
+                // Upload updated index to S3
+                await UploadIndexToS3();
             }
             catch (Exception ex)
             {
@@ -131,7 +247,7 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[DEBUG] Starting search with query: {query}, userId: {userId}");
                 
                 // Ensure index is initialized
-                InitializeIndex();
+                await InitializeIndex();
                 
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
@@ -219,6 +335,8 @@ namespace NoteManagementFunction.Services
             try
             {
                 Console.WriteLine($"[DEBUG] Deleting note from index: {noteId}");
+                await InitializeIndex();
+                
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
@@ -226,6 +344,9 @@ namespace NoteManagementFunction.Services
                 writer.DeleteDocuments(new Term("id", noteId));
                 writer.Commit();
                 Console.WriteLine($"[DEBUG] Successfully deleted note from index: {noteId}");
+
+                // Upload updated index to S3
+                await UploadIndexToS3();
             }
             catch (Exception ex)
             {
