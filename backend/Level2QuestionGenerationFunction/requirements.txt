@@ -1,0 +1,2 @@
+# No external dependencies required for basic Level 2 question generation
+# All functionality uses Python standard library

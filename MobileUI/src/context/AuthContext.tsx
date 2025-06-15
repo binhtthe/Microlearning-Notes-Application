@@ -54,14 +54,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const checkAuth = async () => {
       try {
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
-        const isLoggedIn = !!token;
+        const refreshTokenValue = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+        
+        console.log('🔍 [AUTH] Initial auth check:', {
+          hasToken: !!token,
+          hasRefreshToken: !!refreshTokenValue,
+          tokenLength: token?.length || 0,
+          refreshTokenLength: refreshTokenValue?.length || 0
+        });
 
-        setIsAuthenticated(isLoggedIn);
-
-        if (isLoggedIn && token) {
+        if (token) {
           // Re-decode JWT token to ensure we have the latest user data structure
           const decoded = decodeJWT(token);
           console.log('🔍 Decoded JWT on startup:', decoded);
+          
+          // Check if token is expired
+          if (decoded && decoded.exp) {
+            const currentTime = Math.floor(Date.now() / 1000);
+            const isExpired = decoded.exp < currentTime;
+            
+            console.log('🕐 [AUTH] Token expiration check:', {
+              currentTime,
+              expiresAt: decoded.exp,
+              isExpired,
+              timeUntilExpiry: decoded.exp - currentTime
+            });
+            
+            if (isExpired) {
+              console.log('⏰ [AUTH] Token is expired, attempting refresh...');
+              
+              if (refreshTokenValue) {
+                // Try to refresh the token silently
+                const refreshSuccess = await refreshTokenSilently();
+                if (!refreshSuccess) {
+                  console.log('🧹 [AUTH] Cleaning up expired tokens on startup');
+                  await clearAuthData();
+                  return;
+                }
+                // If refresh succeeded, continue with the new token
+                return;
+              } else {
+                console.log('🧹 [AUTH] Cleaning up expired tokens - no refresh token available');
+                await clearAuthData();
+                return;
+              }
+            }
+          }
           
           if (decoded) {
             // Debug: Log all available claims in the JWT
@@ -95,19 +133,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Update stored user data with latest structure
             await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
             setUser(userData);
+            setIsAuthenticated(true);
+            
+            console.log('✅ [AUTH] Successfully authenticated on startup');
           } else {
             console.error('❌ Failed to decode JWT token on startup');
             // Clear invalid token
-            await SecureStore.deleteItemAsync(TOKEN_KEY);
-            await SecureStore.deleteItemAsync(USER_DATA_KEY);
-            setIsAuthenticated(false);
-            router.replace('/auth/login');
+            await logout();
             return;
           }
-        }
-
-        // Force redirect to login when not authenticated
-        if (!isLoggedIn) {
+        } else {
+          console.log('ℹ️ [AUTH] No token found on startup - user not authenticated');
+          setIsAuthenticated(false);
+          setUser(null);
           router.replace('/auth/login');
         }
       } catch (error) {
@@ -261,6 +299,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!token) {
         console.error('❌ [AUTH] No token found in SecureStore');
         console.error('❌ [AUTH] Current auth state:', { isAuthenticated, isLoading, hasUser: !!user });
+        
+        // If we're marked as authenticated but have no token, force logout
+        if (isAuthenticated) {
+          console.log('🚨 [AUTH] Auth state inconsistency detected - forcing logout');
+          await logout();
+        }
+        
+        return null;
       }
       
       return token;
@@ -288,6 +334,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const currentRefreshToken = await getRefreshToken();
       if (!currentRefreshToken) {
         console.error('❌ No refresh token available');
+        // Force logout if no refresh token
+        if (isAuthenticated) {
+          console.log('🚨 [AUTH] No refresh token but user marked as authenticated - forcing logout');
+          await logout();
+        }
         return false;
       }
 
@@ -296,6 +347,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       if (response.error) {
         console.error('❌ Refresh token failed:', response.error);
+        console.log('🚨 [AUTH] Refresh token expired - forcing logout');
         // If refresh fails, logout user
         await logout();
         return false;
@@ -336,6 +388,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // If refresh fails, logout user
       await logout();
       return false;
+    }
+  };
+
+  // Refresh token silently without showing error messages for startup cleanup
+  const refreshTokenSilently = async (): Promise<boolean> => {
+    try {
+      const currentRefreshToken = await getRefreshToken();
+      if (!currentRefreshToken) {
+        return false;
+      }
+
+      const response = await authService.refreshToken(currentRefreshToken);
+      
+      if (response.error) {
+        return false;
+      }
+
+      if (response.data?.token) {
+        const decoded = decodeJWT(response.data.token);
+        
+        if (decoded) {
+          const userData: UserData = {
+            userid: decoded?.userid || decoded?.sub || decoded?.nameid || decoded?.id || decoded?.user_id || '',
+            email: decoded?.email || '',
+            firstname: decoded?.firstname || decoded?.given_name || '',
+            lastname: decoded?.lastname || decoded?.family_name || '',
+            role: decoded?.role || 'user'
+          };
+
+          if (!userData.userid) {
+            return false;
+          }
+
+          await SecureStore.setItemAsync(TOKEN_KEY, response.data.token);
+          await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
+          setUser(userData);
+          setIsAuthenticated(true);
+          
+          return true;
+        }
+      }
+      return false;
+    } catch (error) {
+      return false;
+    }
+  };
+
+  // Clear auth data without logout redirect (for startup cleanup)
+  const clearAuthData = async () => {
+    try {
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(USER_DATA_KEY);
+      
+      setIsAuthenticated(false);
+      setUser(null);
+    } catch (error) {
+      console.error('Error clearing auth data:', error);
     }
   };
 

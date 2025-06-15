@@ -274,7 +274,10 @@ export const notesService = {
    * Get atoms for a specific note
    */
   getAtomsByNoteId: async (noteId: string) => {
-    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}/note/${noteId}`);
+    const queryParams = new URLSearchParams({
+      noteId: noteId
+    });
+    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
     return response;
   },
 
@@ -347,10 +350,127 @@ export const notesService = {
 
   /**
    * Update an existing note
+   * 
+   * This method integrates with the UpdateNoteHandler.cs backend functionality.
+   * It sends a PUT request to /notes/{noteId} and handles the response
+   * according to the backend handler's response format.
    */
   updateNote: async (noteData: UpdateNoteRequest) => {
-    const response = await api.put<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteData.noteId}`, noteData);
-    return response;
+    try {
+      console.log('[API] Updating note:', noteData.noteId);
+      console.log('[API] Update data:', {
+        noteId: noteData.noteId,
+        titleLength: noteData.title?.length || 0,
+        contentLength: noteData.content?.length || 0,
+        tagsCount: noteData.tags?.length || 0,
+        format: noteData.format
+      });
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for note update');
+        
+        // Generate a mock updated note
+        const mockNote: Note = {
+          noteId: noteData.noteId,
+          title: noteData.title || "Updated Note Title",
+          content: noteData.content || "Updated note content",
+          format: noteData.format || "markdown",
+          tags: noteData.tags || [],
+          createdAt: new Date(Date.now() - 86400000).toISOString(), // Yesterday
+          updatedAt: new Date().toISOString(),
+          isArchived: false,
+          qualityScore: 0.8,
+          knowledgeDensity: 0.7,
+          wordCount: (noteData.content || "").split(/\s+/).length,
+          atomCount: 0
+        };
+        
+        // Return a successful mock response
+        return {
+          data: {
+            success: true,
+            data: mockNote,
+            message: "Note updated successfully (mock)",
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      const response = await api.put<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteData.noteId}`, noteData);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Update note response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message
+      });
+      
+      // Handle specific error cases based on UpdateNoteHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error updating note:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages from the backend handler
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Invalid note data or note ID is required'),
+            status: 400
+          };
+        } else if (response.status === 404) {
+          return {
+            data: null,
+            error: new Error('Note not found'),
+            status: 404
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 403) {
+          return {
+            data: null,
+            error: new Error('You do not have permission to update this note'),
+            status: 403
+          };
+        } else if (response.status >= 500) {
+          return {
+            data: null,
+            error: new Error('Server error. Please try again later.'),
+            status: response.status
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for note update');
+        return {
+          data: null,
+          error: new Error(response.data?.message || 'Failed to update note'),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Note updated successfully');
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in updateNote:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while updating note'),
+        status: 500
+      };
+    }
   },
 
   /**

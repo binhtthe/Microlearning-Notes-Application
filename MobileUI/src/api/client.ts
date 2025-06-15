@@ -80,7 +80,10 @@ async function attemptTokenRefresh(): Promise<boolean> {
     });
 
     if (!refreshResponse.ok) {
-      console.error('❌ Refresh token request failed:', refreshResponse.status);
+      // Only log as error if it's not a typical 400/401 (expired token)
+      if (refreshResponse.status !== 400 && refreshResponse.status !== 401) {
+        console.error('❌ Refresh token request failed:', refreshResponse.status);
+      }
       return false;
     }
 
@@ -233,11 +236,11 @@ export async function apiRequest<T>(
             };
           }
         } else {
-          console.error('❌ Token refresh failed, clearing auth data');
+          console.log('🧹 Token refresh failed, clearing auth data');
           await clearAuthData();
         }
       } catch (refreshError) {
-        console.error('❌ Token refresh failed:', refreshError);
+        console.log('🧹 Token refresh error, clearing auth data');
         await clearAuthData();
       }
     }

@@ -99,7 +99,6 @@ const ArchiveNoteModal = ({
   visible, 
   noteId, 
   noteTitle,
-  atoms,
   onConfirm, 
   onCancel, 
   isLoading 
@@ -107,50 +106,76 @@ const ArchiveNoteModal = ({
   visible: boolean; 
   noteId: string;
   noteTitle: string;
-  atoms: Atom[];
   onConfirm: (selectedAtomIds: string[]) => void; 
   onCancel: () => void; 
   isLoading: boolean; 
 }) => {
   const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
   const [loadingAtoms, setLoadingAtoms] = useState(false);
+  const [atoms, setAtoms] = useState<Atom[]>([]);
 
-  // Load atoms when modal opens
+  // Load atoms when modal opens, reset when closed
   useEffect(() => {
     if (visible && noteId) {
       loadAtoms();
+    } else if (!visible) {
+      // Reset state when modal closes
+      setAtoms([]);
+      setSelectedAtoms([]);
+      setLoadingAtoms(false);
     }
   }, [visible, noteId]);
 
   const loadAtoms = async () => {
     try {
       setLoadingAtoms(true);
+      console.log('🔄 [ARCHIVE MODAL] Loading atoms for noteId:', noteId);
+
       const response = await notesService.getAtomsByNoteId(noteId);
-      
+
       if (response.error) {
-        console.error('Failed to load atoms:', response.error);
+        console.error('❌ [ARCHIVE MODAL] Failed to load atoms:', response.error);
+        setAtoms([]);
         return;
       }
-      
-      if (response.data?.success && response.data.data) {
+
+      // Parse the backend response format (now returns camelCase JSON)
+      let fetchedAtoms: Atom[] = [];
+
+      if (response.data) {
+        const responseData = response.data as any;
+
+        // Backend returns: { data: { atoms: [], totalCount: n } }
+        if (responseData.data && responseData.data.atoms && Array.isArray(responseData.data.atoms)) {
+          fetchedAtoms = responseData.data.atoms;
+          console.log('✅ [ARCHIVE MODAL] Found atoms in camelCase format:', fetchedAtoms.length, 'atoms');
+        } else {
+          console.log('⚠️ [ARCHIVE MODAL] Unexpected response structure:', responseData);
+          setAtoms([]);
+          return;
+        }
+
+        setAtoms(fetchedAtoms);
         // Initialize selected atoms to all non-archived atoms
-        const nonArchivedAtoms = response.data.data.filter(atom => !atom.isArchived);
-        setSelectedAtoms(nonArchivedAtoms.map(atom => atom.atomId));
+        const nonArchivedAtoms = fetchedAtoms.filter(atom => atom && !atom.isArchived);
+        const atomIds = nonArchivedAtoms.map(atom => atom.atomId).filter(id => id);
+        setSelectedAtoms(atomIds);
+
+        console.log('🎯 [ARCHIVE MODAL] Loaded', fetchedAtoms.length, 'atoms, selected', atomIds.length, 'non-archived atoms');
+
+      } else {
+        console.log('⚠️ [ARCHIVE MODAL] No data in response');
+        setAtoms([]);
       }
     } catch (error) {
-      console.error('Error loading atoms:', error);
+      console.error('💥 [ARCHIVE MODAL] Error loading atoms:', error);
+      setAtoms([]);
     } finally {
       setLoadingAtoms(false);
     }
   };
 
-  const handleSelectAll = () => {
-    if (selectedAtoms.length === atoms.length) {
-      setSelectedAtoms([]);
-    } else {
-      setSelectedAtoms(atoms.map(atom => atom.atomId));
-    }
-  };
+
 
   const handleAtomSelect = (atomId: string) => {
     setSelectedAtoms(prev => 
@@ -184,7 +209,7 @@ const ArchiveNoteModal = ({
           {/* Content */}
           <View style={styles.modalContent}>
             <ThemedText style={styles.modalDescription}>
-              Archive note "{noteTitle}" and select atoms to archive:
+              Choose which atoms to archive along with note "{noteTitle}"
             </ThemedText>
             
             {loadingAtoms ? (
@@ -192,47 +217,79 @@ const ArchiveNoteModal = ({
                 <ActivityIndicator size="small" color={currentColors.primary} />
                 <ThemedText style={styles.loadingText}>Loading atoms...</ThemedText>
               </View>
+            ) : atoms.length === 0 ? (
+              <View style={styles.noAtomsContainer}>
+                <Ionicons name="library-outline" size={24} color={currentColors.muted} />
+                <ThemedText style={styles.noAtomsText}>No atoms in this note</ThemedText>
+              </View>
             ) : (
               <>
-                {/* Select All */}
-                <TouchableOpacity 
-                  style={styles.selectAllContainer}
-                  onPress={handleSelectAll}
-                >
-                  <Ionicons 
-                    name={selectedAtoms.length === atoms.length ? "checkbox" : "square-outline"} 
-                    size={20} 
-                    color={currentColors.primary} 
-                  />
-                  <ThemedText style={styles.selectAllText}>Select All Atoms</ThemedText>
-                </TouchableOpacity>
+                <ThemedText style={styles.atomsFoundText}>
+                  Found {atoms.length} atom{atoms.length !== 1 ? 's' : ''} in this note:
+                </ThemedText>
+                
+                {/* Atom Selection Action Buttons */}
+                <View style={styles.atomSelectionActions}>
+                  <ThemedText style={styles.selectionInstructionText}>
+                    Choose what to do with the atoms in this note:
+                  </ThemedText>
+
+                  <TouchableOpacity
+                    style={[styles.selectionActionButton, selectedAtoms.length === atoms.length && styles.selectionActionButtonActive]}
+                    onPress={() => {
+                      const validAtomIds = atoms.filter(atom => atom?.atomId).map(atom => atom.atomId);
+                      setSelectedAtoms(validAtomIds);
+                    }}
+                  >
+                    <Ionicons name="archive" size={16} color={selectedAtoms.length === atoms.length ? currentColors.card : currentColors.primary} />
+                    <ThemedText style={[styles.selectionActionText, selectedAtoms.length === atoms.length && styles.selectionActionTextActive]}>
+                      Archive All Atoms
+                    </ThemedText>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.selectionActionButton, selectedAtoms.length === 0 && styles.selectionActionButtonActive]}
+                    onPress={() => setSelectedAtoms([])}
+                  >
+                    <Ionicons name="shield-checkmark" size={16} color={selectedAtoms.length === 0 ? currentColors.card : currentColors.primary} />
+                    <ThemedText style={[styles.selectionActionText, selectedAtoms.length === 0 && styles.selectionActionTextActive]}>
+                      Keep All Atoms
+                    </ThemedText>
+                  </TouchableOpacity>
+
+                  <View style={styles.customSelectionIndicator}>
+                    <Ionicons name="checkmark-circle" size={16} color={selectedAtoms.length > 0 && selectedAtoms.length < atoms.length ? currentColors.primary : currentColors.muted} />
+                    <ThemedText style={[styles.selectionActionText, { color: selectedAtoms.length > 0 && selectedAtoms.length < atoms.length ? currentColors.primary : currentColors.muted }]}>
+                      Archive Selected Atoms ({selectedAtoms.length} selected)
+                    </ThemedText>
+                  </View>
+                </View>
 
                 {/* Atoms List */}
                 <ScrollView style={styles.atomsList} showsVerticalScrollIndicator={false}>
-                  {atoms.map((atom) => (
+                  {atoms.filter(atom => atom && atom.atomId).map((atom) => (
                     <TouchableOpacity
                       key={atom.atomId}
-                      style={styles.atomItem}
+                      style={[
+                        styles.atomItem,
+                        selectedAtoms.includes(atom.atomId) && styles.atomItemSelected
+                      ]}
                       onPress={() => handleAtomSelect(atom.atomId)}
                     >
                       <Ionicons 
                         name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"} 
-                        size={18} 
-                        color={currentColors.primary} 
+                        size={16} 
+                        color={selectedAtoms.includes(atom.atomId) ? currentColors.primary : currentColors.muted} 
                       />
                       <View style={styles.atomContent}>
-                        <ThemedText style={styles.atomTitle}>{atom.title}</ThemedText>
-                        <ThemedText style={styles.atomPreview} numberOfLines={2}>
-                          {atom.content.substring(0, 60)}...
+                        <ThemedText style={styles.atomTitle}>{atom.title || 'Untitled Atom'}</ThemedText>
+                        <ThemedText style={styles.atomPreview} numberOfLines={1}>
+                          {atom.content ? `${atom.content.substring(0, 40)}...` : 'No content available'}
                         </ThemedText>
                       </View>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
-
-                <ThemedText style={styles.selectionInfo}>
-                  {selectedAtoms.length} of {atoms.length} atoms selected
-                </ThemedText>
               </>
             )}
           </View>
@@ -247,8 +304,8 @@ const ArchiveNoteModal = ({
               <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
             </TouchableOpacity>
             
-            <TouchableOpacity 
-              style={[styles.modalButton, styles.archiveButton, isLoading && styles.disabledButton]} 
+            <TouchableOpacity
+              style={[styles.modalButton, styles.archiveButton, isLoading && styles.disabledButton]}
               onPress={handleConfirm}
               disabled={isLoading}
             >
@@ -257,7 +314,7 @@ const ArchiveNoteModal = ({
               ) : (
                 <>
                   <Ionicons name="archive" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
-                  <ThemedText style={styles.archiveButtonText}>Archive</ThemedText>
+                  <ThemedText style={styles.archiveButtonText}>Archive Selected Atoms</ThemedText>
                 </>
               )}
             </TouchableOpacity>
@@ -362,7 +419,7 @@ export default function NotesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
   const [deleteConfirmationModalVisible, setDeleteConfirmationModalVisible] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedNoteTitle, setSelectedNoteTitle] = useState<string>("");
@@ -373,14 +430,8 @@ export default function NotesScreen() {
   const [archiveNoteId, setArchiveNoteId] = useState<string | null>(null);
   const [archiveNoteTitle, setArchiveNoteTitle] = useState<string>("");
   const [isArchiving, setIsArchiving] = useState(false);
-  const [atoms, setAtoms] = useState<Atom[]>([]);
 
-  // Get color based on weight value
-  const getWeightColor = (weight: number) => {
-    if (weight >= 4) return currentColors.primary; // High quality
-    if (weight >= 2) return currentColors.warning; // Medium quality
-    return currentColors.error; // Low quality
-  };
+
 
   // Format date to relative time
   const formatDate = (dateString: string) => {
@@ -436,7 +487,7 @@ export default function NotesScreen() {
         return;
       }
       
-      setCurrentUserId(userId);
+
       
       // Get and decode the JWT token
       const token = await getToken();
@@ -454,7 +505,8 @@ export default function NotesScreen() {
           setTimeout(() => fetchNotes(), 100);
           return;
         } else {
-          setError('Authentication failed. Please log in again.');
+          console.log('🚨 [NOTES PAGE] Token refresh failed - user will be logged out by AuthContext');
+          setError('Session expired. Please log in again.');
           setNotes([]);
           return;
         }
@@ -895,7 +947,7 @@ export default function NotesScreen() {
                         handleEditNote(note.noteId);
                       }}
                     >
-                      <Ionicons name="pencil" size={16} color={currentColors.muted} />
+                      <Ionicons name="pencil" size={16} color={currentColors.primary} />
                     </TouchableOpacity>
                     
                     {/* Archive/Unarchive button */}
@@ -965,7 +1017,6 @@ export default function NotesScreen() {
         visible={archiveModalVisible}
         noteId={archiveNoteId || ""}
         noteTitle={archiveNoteTitle}
-        atoms={atoms}
         onConfirm={handleArchiveModalConfirm}
         onCancel={handleArchiveModalCancel}
         isLoading={isArchiving}
@@ -1347,10 +1398,12 @@ const styles = StyleSheet.create({
   },
   atomItem: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 12,
+    alignItems: 'center',
+    padding: 10,
     borderBottomWidth: 1,
     borderBottomColor: currentColors.border,
+    borderRadius: 6,
+    marginBottom: 2,
   },
   atomContent: {
     flex: 1,
@@ -1380,4 +1433,116 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 16,
   },
-}); 
+  atomsFoundText: {
+    fontSize: 14,
+    marginBottom: 12,
+    fontWeight: '500',
+    color: currentColors.text,
+  },
+  simpleSelectionContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+    gap: 12,
+  },
+  simpleSelectButton: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: currentColors.primary,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+  },
+  simpleSelectButtonActive: {
+    backgroundColor: currentColors.primary,
+  },
+  simpleSelectText: {
+    fontSize: 14,
+    color: currentColors.primary,
+    fontWeight: '600',
+  },
+  simpleSelectTextActive: {
+    color: currentColors.card,
+  },
+  noAtomsContainer: {
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: `${currentColors.muted}10`,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  noAtomsText: {
+    fontSize: 14,
+    marginTop: 8,
+    color: currentColors.muted,
+    textAlign: 'center',
+  },
+  atomItemSelected: {
+    backgroundColor: `${currentColors.primary}10`,
+    borderColor: currentColors.primary,
+    borderWidth: 1,
+  },
+  atomArchivedBadge: {
+    backgroundColor: `${currentColors.secondary}20`,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginTop: 4,
+    alignSelf: 'flex-start',
+  },
+  atomArchivedText: {
+    fontSize: 10,
+    color: currentColors.secondary,
+    fontWeight: '600',
+  },
+  // New styles for enhanced atom selection interface
+  atomSelectionActions: {
+    marginBottom: 16,
+    padding: 16,
+    backgroundColor: `${currentColors.primary}05`,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: `${currentColors.primary}20`,
+  },
+  selectionInstructionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 12,
+    color: currentColors.text,
+    textAlign: 'center',
+  },
+  selectionActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: currentColors.primary,
+    backgroundColor: 'transparent',
+    marginBottom: 8,
+  },
+  selectionActionButtonActive: {
+    backgroundColor: currentColors.primary,
+  },
+  selectionActionText: {
+    fontSize: 14,
+    color: currentColors.primary,
+    fontWeight: '600',
+    marginLeft: 8,
+    flex: 1,
+  },
+  selectionActionTextActive: {
+    color: currentColors.card,
+  },
+  customSelectionIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: `${currentColors.muted}10`,
+  },
+});
