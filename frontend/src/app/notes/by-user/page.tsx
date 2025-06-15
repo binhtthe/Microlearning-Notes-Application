@@ -24,7 +24,6 @@ interface ApiNote {
   tags?: string[];
 }
 
-
 interface Note {
   id: string;
   title: string;
@@ -33,7 +32,6 @@ interface Note {
   createdAt: string;
   tags?: string[];
 }
-//test
 
 export default function NotesListPage() {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -65,15 +63,15 @@ export default function NotesListPage() {
         return;
       }
   
-      const res = await axios.get(`${API_URL}/notes/by-user`, {
+      const res = await axios.get(`${API_URL}/notes`, {
         headers: {
           Authorization: `Bearer ${token}`,
           'x-user-id': userId
         }
       });
   
-      const notes = res.data?.data;
-
+      const notes = res.data?.Data?.Notes;
+  
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
         return;
@@ -85,7 +83,7 @@ export default function NotesListPage() {
         preview: note.content,
         isArchived: note.isArchived,
         createdAt: note.createdAt,
-        tags: note.tags ?? []
+        tags: note.tags
       }));
   
       const sorted = mapped.sort((a, b) =>
@@ -101,7 +99,6 @@ export default function NotesListPage() {
       setLoading(false);
     }
   }, []);
-
 
   useEffect(() => {
     fetchNotes();
@@ -127,94 +124,18 @@ export default function NotesListPage() {
   const confirmDeleteNote = (noteId: string) => {
     setSelectedNoteIdToDelete(noteId);
   };
-//   const handleUpdate = async (noteId: string, updatedNoteData: UpdateNoteRequest) => {
-//   try {
-//     const token = localStorage.getItem("token");
-//     if (!token) {
-//       console.warn("No token found");
-//       return;
-//     }
 
-//     const decoded = decodeJWT(token);
-//     const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
-//     if (!userId) {
-//       console.warn("No userId found in token");
-//       return;
-//     }
-
-//     await axios.put(`${API_URL}/notes/${noteId}`, updatedNoteData, {
-//       headers: {
-//         Authorization: `Bearer ${token}`,
-//         'x-user-id': userId
-//       }
-//     });
-
-//     setNotes(prevNotes =>
-//       prevNotes.map(note =>
-//         note.id === noteId
-//           ? { ...note, ...updatedNoteData }
-//           : note
-//       )
-//     );
-
-//     setFilteredNotes(prevNotes =>
-//       prevNotes.map(note =>
-//         note.id === noteId
-//           ? { ...note, ...updatedNoteData }
-//           : note
-//       )
-//     );
-
-//     toast.success("Note updated successfully!");
-//   } catch (error) {
-//     console.error("Error updating note", error);
-//     toast.error("Failed to update note");
-//   }
-// };
-
-
-  const handleDelete = async (noteId: string) => {
-  console.log("Attempting to delete note:", noteId);
-  try {
-    // Optimistic update local state trước
-    setNotes(prevNotes => prevNotes.filter(note => note.id !== noteId));
-    setFilteredNotes(prevNotes => prevNotes.filter(note => note.id !== noteId));
-
-    const token = localStorage.getItem("token");
-    if (!token) {
-      console.warn("No token found");
-      return;
+  const handleDelete = async () => {
+    if (!selectedNoteIdToDelete) return;
+    try {
+      await axios.delete(`${API_URL}/notes/${selectedNoteIdToDelete}`);
+      toast.success('Note deleted successfully!');
+      setSelectedNoteIdToDelete(null);
+      location.reload();
+    } catch (error) {
+      console.error('Error deleting note', error);
     }
-
-    const decoded = decodeJWT(token);
-    const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
-    if (!userId) {
-      console.warn("No userId found in token");
-      return;
-    }
-
-    await axios.delete(`${API_URL}/notes/${noteId}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'x-user-id': userId
-      }
-    });
-
-    // toast.success("Note deleted successfully!");
-    setNotification({
-      title: 'Note Deleted 🗑️',
-      message: 'The note has been successfully removed from your collection.',
-      type: 'success'
-    });
-    setSelectedNoteIdToDelete(null);
-  } catch (error) {
-    console.error("Error deleting note", error);
-    toast.error("Failed to delete note");
-    // Optional: rollback state nếu cần
-    fetchNotes(); 
-  }
-};
-
+  };
 
   const handleSearch = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
@@ -249,12 +170,12 @@ export default function NotesListPage() {
 
       const searchResults = response.data?.Data?.Notes || [];
       const mapped = searchResults.map((note: ApiNote) => ({
-        id: note.NoteId,
-        title: note.Title,
-        preview: note.Content,
-        isArchived: note.IsArchived,
-        createdAt: note.CreatedAt,
-        tags: note.Tags
+        id: note.noteId,
+        title: note.title,
+        preview: note.content,
+        isArchived: note.isArchived,
+        createdAt: note.createdAt,
+        tags: note.tags
       }));
 
       setFilteredNotes(mapped);
@@ -378,6 +299,7 @@ export default function NotesListPage() {
             setNotification={setNotification}
           />
         )}
+
         {notification && (
           <Notification
             title={notification.title}
