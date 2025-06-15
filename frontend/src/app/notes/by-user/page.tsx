@@ -24,6 +24,7 @@ interface ApiNote {
   tags?: string[];
 }
 
+
 interface Note {
   id: string;
   title: string;
@@ -32,6 +33,7 @@ interface Note {
   createdAt: string;
   tags?: string[];
 }
+//test
 
 export default function NotesListPage() {
   const [notes, setNotes] = useState<Note[]>([]);
