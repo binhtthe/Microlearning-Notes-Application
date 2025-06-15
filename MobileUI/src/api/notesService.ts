@@ -199,10 +199,13 @@ export const notesService = {
         
         // Generate mock notes with atoms
         const mockNotes = generateMockNotes(5);
-        const notesWithAtoms: NoteWithAtoms[] = mockNotes.map(note => ({
-          ...note,
-          atoms: generateMockAtoms(note.noteId, 3)
-        }));
+        const notesWithAtoms: NoteWithAtoms[] = mockNotes.map(note => {
+          const atoms = generateMockAtoms(note.noteId, note.atomCount);
+          return {
+            ...note,
+            atoms
+          };
+        });
         
         // Return a successful mock response
         return {
@@ -221,7 +224,7 @@ export const notesService = {
         headers
       });
       
-      // Enhanced logging
+      // Enhanced logging and data processing
       if (response.error) {
         console.error('[API] Error in getNotesByUserWithAtoms:', response.error.message);
         console.error('[API] Status code:', response.status);
@@ -231,6 +234,19 @@ export const notesService = {
         console.error('[API] API returned unsuccessful response:', response.data.message);
       } else {
         console.log(`[API] Successfully retrieved ${response.data.data?.length || 0} notes with atoms`);
+        
+        // Ensure atomCount matches actual atoms array length for consistency
+        if (response.data.data && Array.isArray(response.data.data)) {
+          response.data.data.forEach((note: NoteWithAtoms) => {
+            if (note.atoms && Array.isArray(note.atoms)) {
+              const actualAtomCount = note.atoms.length;
+              if (note.atomCount !== actualAtomCount) {
+                console.warn(`[API] Note "${note.title}" atomCount mismatch: stored=${note.atomCount}, actual=${actualAtomCount}. Using actual count.`);
+                note.atomCount = actualAtomCount;
+              }
+            }
+          });
+        }
       }
       
       return response;

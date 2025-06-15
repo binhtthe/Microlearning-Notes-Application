@@ -113,6 +113,7 @@ const ArchiveNoteModal = ({
   const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
   const [loadingAtoms, setLoadingAtoms] = useState(false);
   const [atoms, setAtoms] = useState<Atom[]>([]);
+  const [selectionMode, setSelectionMode] = useState<'all' | 'none' | 'custom'>('all');
 
   // Load atoms when modal opens, reset when closed
   useEffect(() => {
@@ -123,6 +124,7 @@ const ArchiveNoteModal = ({
       setAtoms([]);
       setSelectedAtoms([]);
       setLoadingAtoms(false);
+      setSelectionMode('all');
     }
   }, [visible, noteId]);
 
@@ -160,6 +162,7 @@ const ArchiveNoteModal = ({
         const nonArchivedAtoms = fetchedAtoms.filter(atom => atom && !atom.isArchived);
         const atomIds = nonArchivedAtoms.map(atom => atom.atomId).filter(id => id);
         setSelectedAtoms(atomIds);
+        setSelectionMode('all');
 
         console.log('🎯 [ARCHIVE MODAL] Loaded', fetchedAtoms.length, 'atoms, selected', atomIds.length, 'non-archived atoms');
 
@@ -175,14 +178,34 @@ const ArchiveNoteModal = ({
     }
   };
 
-
+  const handleSelectionModeChange = (mode: 'all' | 'none' | 'custom') => {
+    setSelectionMode(mode);
+    if (mode === 'all') {
+      const validAtomIds = atoms.filter(atom => atom?.atomId).map(atom => atom.atomId);
+      setSelectedAtoms(validAtomIds);
+    } else if (mode === 'none') {
+      setSelectedAtoms([]);
+    }
+    // For 'custom', keep current selection
+  };
 
   const handleAtomSelect = (atomId: string) => {
-    setSelectedAtoms(prev => 
-      prev.includes(atomId)
+    setSelectedAtoms(prev => {
+      const newSelected = prev.includes(atomId)
         ? prev.filter(id => id !== atomId)
-        : [...prev, atomId]
-    );
+        : [...prev, atomId];
+      
+      // Update selection mode based on selection
+      if (newSelected.length === 0) {
+        setSelectionMode('none');
+      } else if (newSelected.length === atoms.length) {
+        setSelectionMode('all');
+      } else {
+        setSelectionMode('custom');
+      }
+      
+      return newSelected;
+    });
   };
 
   const handleConfirm = () => {
@@ -196,125 +219,172 @@ const ArchiveNoteModal = ({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContainer}>
-          {/* Header */}
-          <View style={styles.modalHeader}>
-            <View style={styles.modalIconContainer}>
-              <Ionicons name="archive" size={32} color={currentColors.warning} />
+      <View style={styles.newArchiveModalOverlay}>
+        <View style={styles.newArchiveModalContainer}>
+          {/* Header with Icon */}
+          <View style={styles.newArchiveModalHeader}>
+            <View style={styles.archiveIconContainer}>
+              <Ionicons name="archive" size={24} color="#FF8C00" />
             </View>
-            <ThemedText style={styles.modalTitle}>Archive Note</ThemedText>
+            <ThemedText style={styles.newArchiveModalTitle}>Archive Note</ThemedText>
+            <TouchableOpacity onPress={onCancel} style={styles.newCloseButton}>
+              <Ionicons name="close" size={24} color={currentColors.text} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Description */}
+          <View style={styles.archiveDescriptionContainer}>
+            <ThemedText style={styles.archiveDescriptionText}>
+              Archiving note "{noteTitle}". Choose which atoms to archive with this note:
+            </ThemedText>
+          </View>
+
+          {/* Info Banner */}
+          <View style={styles.infoBanner}>
+            <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+            <ThemedText style={styles.infoBannerText}>
+              You can select all atoms, none, or choose individually
+            </ThemedText>
+          </View>
+
+          {/* Selection Mode Buttons */}
+          <View style={styles.selectionModeContainer}>
+            <TouchableOpacity
+              style={[
+                styles.selectionModeButton,
+                selectionMode === 'all' && styles.selectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('all')}
+            >
+              <Ionicons 
+                name="checkmark-done" 
+                size={16} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#8B5CF6'} 
+              />
+              <ThemedText style={[
+                styles.selectionModeText,
+                selectionMode === 'all' && styles.selectionModeTextActive
+              ]}>All</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={[
+                styles.selectionModeButton,
+                selectionMode === 'none' && styles.selectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('none')}
+            >
+              <Ionicons 
+                name="close" 
+                size={16} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#8B5CF6'} 
+              />
+              <ThemedText style={[
+                styles.selectionModeText,
+                selectionMode === 'none' && styles.selectionModeTextActive
+              ]}>None</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={[
+                styles.selectionModeButton,
+                selectionMode === 'custom' && styles.selectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('custom')}
+            >
+              <Ionicons 
+                name="options" 
+                size={16} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#8B5CF6'} 
+              />
+              <ThemedText style={[
+                styles.selectionModeText,
+                selectionMode === 'custom' && styles.selectionModeTextActive
+              ]}>Toggle</ThemedText>
+            </TouchableOpacity>
           </View>
 
           {/* Content */}
-          <View style={styles.modalContent}>
-            <ThemedText style={styles.modalDescription}>
-              Choose which atoms to archive along with note "{noteTitle}"
-            </ThemedText>
-            
+          <View style={styles.newArchiveModalContent}>
             {loadingAtoms ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color={currentColors.primary} />
+                <ActivityIndicator size="small" color="#FF8C00" />
                 <ThemedText style={styles.loadingText}>Loading atoms...</ThemedText>
               </View>
             ) : atoms.length === 0 ? (
-              <View style={styles.noAtomsContainer}>
-                <Ionicons name="library-outline" size={24} color={currentColors.muted} />
-                <ThemedText style={styles.noAtomsText}>No atoms in this note</ThemedText>
+              <View style={styles.noAtomsFoundContainer}>
+                <Ionicons name="library-outline" size={48} color="#9CA3AF" />
+                <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
+                <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be archived</ThemedText>
               </View>
             ) : (
               <>
-                <ThemedText style={styles.atomsFoundText}>
-                  Found {atoms.length} atom{atoms.length !== 1 ? 's' : ''} in this note:
-                </ThemedText>
-                
-                {/* Atom Selection Action Buttons */}
-                <View style={styles.atomSelectionActions}>
-                  <ThemedText style={styles.selectionInstructionText}>
-                    Choose what to do with the atoms in this note:
-                  </ThemedText>
-
-                  <TouchableOpacity
-                    style={[styles.selectionActionButton, selectedAtoms.length === atoms.length && styles.selectionActionButtonActive]}
-                    onPress={() => {
-                      const validAtomIds = atoms.filter(atom => atom?.atomId).map(atom => atom.atomId);
-                      setSelectedAtoms(validAtomIds);
-                    }}
-                  >
-                    <Ionicons name="archive" size={16} color={selectedAtoms.length === atoms.length ? currentColors.card : currentColors.primary} />
-                    <ThemedText style={[styles.selectionActionText, selectedAtoms.length === atoms.length && styles.selectionActionTextActive]}>
-                      Archive All Atoms
-                    </ThemedText>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.selectionActionButton, selectedAtoms.length === 0 && styles.selectionActionButtonActive]}
-                    onPress={() => setSelectedAtoms([])}
-                  >
-                    <Ionicons name="shield-checkmark" size={16} color={selectedAtoms.length === 0 ? currentColors.card : currentColors.primary} />
-                    <ThemedText style={[styles.selectionActionText, selectedAtoms.length === 0 && styles.selectionActionTextActive]}>
-                      Keep All Atoms
-                    </ThemedText>
-                  </TouchableOpacity>
-
-                  <View style={styles.customSelectionIndicator}>
-                    <Ionicons name="checkmark-circle" size={16} color={selectedAtoms.length > 0 && selectedAtoms.length < atoms.length ? currentColors.primary : currentColors.muted} />
-                    <ThemedText style={[styles.selectionActionText, { color: selectedAtoms.length > 0 && selectedAtoms.length < atoms.length ? currentColors.primary : currentColors.muted }]}>
-                      Archive Selected Atoms ({selectedAtoms.length} selected)
-                    </ThemedText>
-                  </View>
-                </View>
-
                 {/* Atoms List */}
-                <ScrollView style={styles.atomsList} showsVerticalScrollIndicator={false}>
-                  {atoms.filter(atom => atom && atom.atomId).map((atom) => (
+                <ScrollView 
+                  style={styles.newAtomsScrollContainer} 
+                  showsVerticalScrollIndicator={true}
+                  contentContainerStyle={styles.atomsScrollContent}
+                >
+                  {atoms.map((atom, index) => (
                     <TouchableOpacity
-                      key={atom.atomId}
+                      key={atom.atomId || index}
                       style={[
-                        styles.atomItem,
-                        selectedAtoms.includes(atom.atomId) && styles.atomItemSelected
+                        styles.newAtomOptionRow,
+                        selectedAtoms.includes(atom.atomId) && styles.newAtomOptionRowSelected
                       ]}
                       onPress={() => handleAtomSelect(atom.atomId)}
+                      activeOpacity={0.7}
                     >
-                      <Ionicons 
-                        name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"} 
-                        size={16} 
-                        color={selectedAtoms.includes(atom.atomId) ? currentColors.primary : currentColors.muted} 
-                      />
-                      <View style={styles.atomContent}>
-                        <ThemedText style={styles.atomTitle}>{atom.title || 'Untitled Atom'}</ThemedText>
-                        <ThemedText style={styles.atomPreview} numberOfLines={1}>
-                          {atom.content ? `${atom.content.substring(0, 40)}...` : 'No content available'}
-                        </ThemedText>
+                      <View style={styles.newCheckboxContainer}>
+                        <Ionicons
+                          name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"}
+                          size={20}
+                          color={selectedAtoms.includes(atom.atomId) ? '#8B5CF6' : '#9CA3AF'}
+                        />
                       </View>
+                      <ThemedText style={[
+                        styles.newAtomOptionTitle,
+                        selectedAtoms.includes(atom.atomId) && styles.newAtomOptionTitleSelected
+                      ]}>
+                        {atom.title || `Atom ${index + 1}`}
+                      </ThemedText>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
               </>
             )}
           </View>
+          
+          {/* Selection Summary - Moved outside content */}
+          {!loadingAtoms && atoms.length > 0 && (
+            <View style={styles.selectionSummaryContainer}>
+              <ThemedText style={styles.selectionSummaryText}>
+                {selectedAtoms.length} of {atoms.length} atoms selected
+              </ThemedText>
+            </View>
+          )}
 
           {/* Action Buttons */}
-          <View style={styles.modalActions}>
+          <View style={styles.newArchiveModalActions}>
             <TouchableOpacity 
-              style={[styles.modalButton, styles.cancelButton, isLoading && styles.disabledButton]} 
+              style={styles.newCancelButton} 
               onPress={onCancel}
               disabled={isLoading}
             >
-              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+              <ThemedText style={styles.newCancelButtonText}>Cancel</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
-              style={[styles.modalButton, styles.archiveButton, isLoading && styles.disabledButton]}
+              style={[styles.newArchiveButton, isLoading && styles.disabledButton]}
               onPress={handleConfirm}
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color={currentColors.card} />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <Ionicons name="archive" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
-                  <ThemedText style={styles.archiveButtonText}>Archive Selected Atoms</ThemedText>
+                  <Ionicons name="archive" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <ThemedText style={styles.newArchiveButtonText}>Archive</ThemedText>
                 </>
               )}
             </TouchableOpacity>
@@ -630,7 +700,7 @@ export default function NotesScreen() {
 
   // Handle add note
   const handleAddNote = () => {
-    router.push('/modals/add-note');
+    router.push('/notes/create');
   };
 
   // Handle note press
@@ -871,6 +941,13 @@ export default function NotesScreen() {
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
+        <TouchableOpacity style={styles.backButton}>
+          <Ionicons name="chevron-back" size={24} color={currentColors.text} />
+        </TouchableOpacity>
+        <ThemedText type="title" style={styles.headerTitle}>My Notes</ThemedText>
+        <TouchableOpacity style={styles.searchButton}>
+          <Ionicons name="search" size={24} color={currentColors.text} />
+        </TouchableOpacity>
       </View>
 
       {loading ? (
@@ -985,7 +1062,7 @@ export default function NotesScreen() {
                     <ThemedText style={styles.statText}>{note.wordCount} words</ThemedText>
                   </View>
                   <View style={styles.statItem}>
-                    <Ionicons name="library-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                    <Ionicons name="grid-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
                     <ThemedText style={styles.statText}>{note.atomCount} atoms</ThemedText>
                   </View>
                 </View>
@@ -1035,6 +1112,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
     paddingHorizontal: 20,
+  },
+  backButton: {
+    padding: 8,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    flex: 1,
+    textAlign: 'center',
+  },
+  searchButton: {
+    padding: 8,
   },
   loadingContainer: {
     flex: 1,
@@ -1393,31 +1482,37 @@ const styles = StyleSheet.create({
     color: currentColors.primary,
   },
   atomsList: {
-    maxHeight: 200,
-    marginBottom: 12,
+    maxHeight: 400,
+    marginBottom: 16,
   },
   atomItem: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: currentColors.border,
-    borderRadius: 6,
-    marginBottom: 2,
+    alignItems: 'flex-start',
+    padding: 16,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    borderRadius: 12,
+    marginBottom: 10,
+    backgroundColor: currentColors.card,
+    minHeight: 100,
+    shadowColor: currentColors.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   atomContent: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 16,
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
   atomTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
-    marginBottom: 4,
-  },
-  atomPreview: {
-    fontSize: 12,
-    opacity: 0.7,
-    lineHeight: 16,
+    lineHeight: 22,
+    color: currentColors.text,
+    flexWrap: 'wrap',
   },
   selectionInfo: {
     fontSize: 12,
@@ -1433,12 +1528,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 16,
   },
-  atomsFoundText: {
-    fontSize: 14,
-    marginBottom: 12,
-    fontWeight: '500',
-    color: currentColors.text,
-  },
+
   simpleSelectionContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1480,9 +1570,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   atomItemSelected: {
-    backgroundColor: `${currentColors.primary}10`,
+    backgroundColor: `${currentColors.primary}18`,
     borderColor: currentColors.primary,
-    borderWidth: 1,
+    borderWidth: 2,
+    shadowColor: currentColors.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3,
+    transform: [{ scale: 1.02 }],
   },
   atomArchivedBadge: {
     backgroundColor: `${currentColors.secondary}20`,
@@ -1544,5 +1640,460 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 8,
     backgroundColor: `${currentColors.muted}10`,
+  },
+  // New redesigned popup styles
+  selectionSummary: {
+    backgroundColor: `${currentColors.primary}08`,
+    padding: 16,
+    borderRadius: 10,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: `${currentColors.primary}20`,
+  },
+  atomsFoundText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: currentColors.text,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  selectionStatusText: {
+    fontSize: 14,
+    color: currentColors.primary,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  quickSelectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+    gap: 12,
+  },
+  quickSelectButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 6,
+  },
+  selectAllButton: {
+    backgroundColor: currentColors.primary,
+  },
+  selectNoneButton: {
+    backgroundColor: currentColors.muted,
+  },
+  quickSelectText: {
+    color: currentColors.card,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  atomsListContainer: {
+    flex: 1,
+  },
+  atomsListHeader: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.text,
+    marginBottom: 12,
+  },
+  simpleAtomItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+    backgroundColor: currentColors.card,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    shadowColor: currentColors.text,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  simpleAtomItemSelected: {
+    backgroundColor: `${currentColors.primary}12`,
+    borderColor: currentColors.primary,
+    borderWidth: 2,
+  },
+  atomCheckbox: {
+    marginRight: 12,
+    width: 32,
+    alignItems: 'center',
+  },
+  simpleAtomContent: {
+    flex: 1,
+  },
+  simpleAtomTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: currentColors.text,
+    marginBottom: 2,
+  },
+  atomIndex: {
+    fontSize: 12,
+    color: currentColors.muted,
+    fontWeight: '500',
+  },
+  selectedAtomTitle: {
+    color: currentColors.primary,
+  },
+  // Simple list styles matching the image
+  simpleAtomsList: {
+    maxHeight: 300,
+    marginTop: 8,
+  },
+  atomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: `${currentColors.border}40`,
+  },
+  checkboxIcon: {
+    marginRight: 16,
+  },
+  atomRowTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: currentColors.text,
+    flex: 1,
+  },
+  
+  // New Archive Modal Styles
+  archiveModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    padding: 20,
+  },
+  archiveModalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 400,
+    height: '70%', // Fixed height thay vì maxHeight
+    padding: 24,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    ...Shadows.lg,
+  },
+  archiveModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: currentColors.border,
+  },
+  archiveModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: currentColors.text,
+  },
+  closeButton: {
+    padding: 4,
+    borderRadius: 20,
+    backgroundColor: `${currentColors.muted}15`,
+  },
+  archiveModalContent: {
+    flex: 1,
+    marginBottom: 24,
+  },
+  selectAllRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: currentColors.border,
+  },
+  checkboxContainer: {
+    width: 32,
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  atomOptionTitle: {
+    fontSize: 16,
+    color: currentColors.text,
+    flex: 1,
+  },
+  atomsScrollContainer: {
+    maxHeight: 200, // Fixed height thay vì flex
+    minHeight: 100,
+  },
+  atomOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: `${currentColors.border}30`,
+  },
+  archiveModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
+  },
+  archiveModalButton: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  archiveCancelButton: {
+    backgroundColor: currentColors.border,
+  },
+  archiveConfirmButton: {
+    backgroundColor: currentColors.primary,
+  },
+  archiveCancelButtonText: {
+    color: currentColors.text,
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  archiveConfirmButtonText: {
+    color: currentColors.card,
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  
+  // New Beautiful Archive Modal Styles
+  newArchiveModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    padding: 20,
+  },
+  newArchiveModalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 20,
+    width: '100%',
+    maxWidth: 450, // Tăng width
+    height: '80%', // Tăng height
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 25,
+  },
+  newArchiveModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingTop: 20, // Giảm từ 24
+    paddingBottom: 12, // Giảm từ 16
+  },
+  archiveIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFF4E6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  newArchiveModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#FF8C00',
+    flex: 1,
+  },
+  newCloseButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: `${currentColors.muted}15`,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  archiveDescriptionContainer: {
+    paddingHorizontal: 20, // Giảm từ 24
+    marginBottom: 12, // Giảm từ 16
+  },
+  archiveDescriptionText: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: currentColors.text,
+    textAlign: 'center',
+  },
+  infoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3F4F6',
+    marginHorizontal: 20,
+    marginBottom: 12, // Giảm từ 16
+    padding: 8, // Giảm từ 10
+    borderRadius: 8,
+    borderLeftWidth: 3, // Giảm từ 4
+    borderLeftColor: '#8B5CF6',
+  },
+  infoBannerText: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginLeft: 8,
+    flex: 1,
+  },
+  selectionModeContainer: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 12, // Giảm từ 16
+    gap: 6, // Giảm từ 8
+  },
+  selectionModeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10, // Giảm từ 12
+    paddingHorizontal: 12, // Giảm từ 16
+    borderRadius: 10, // Giảm từ 12
+    borderWidth: 2,
+    borderColor: '#8B5CF6',
+    backgroundColor: 'transparent',
+    gap: 4, // Giảm từ 6
+  },
+  selectionModeButtonActive: {
+    backgroundColor: '#8B5CF6',
+    borderColor: '#8B5CF6',
+  },
+  selectionModeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#8B5CF6',
+  },
+  selectionModeTextActive: {
+    color: '#FFFFFF',
+  },
+  newArchiveModalContent: {
+    flex: 1,
+    marginHorizontal: 20, // Giảm margin
+    marginBottom: 16, // Giảm margin bottom
+  },
+  noAtomsFoundContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  noAtomsFoundTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#374151',
+    marginTop: 16,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  noAtomsFoundSubtitle: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  atomsListContainer: {
+    flex: 1,
+  },
+  newAtomsScrollContainer: {
+    flex: 1,
+    minHeight: 250, // Tăng chiều cao tối thiểu
+  },
+  atomsScrollContent: {
+    paddingBottom: 8,
+  },
+  newAtomOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12, // Giảm từ 14
+    paddingHorizontal: 14, // Giảm từ 16
+    marginBottom: 6, // Giảm từ 10
+    borderRadius: 10, // Giảm từ 12
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  newAtomOptionRowSelected: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#8B5CF6',
+    borderWidth: 2,
+  },
+  newCheckboxContainer: {
+    marginRight: 12,
+  },
+  newAtomOptionTitle: {
+    fontSize: 15,
+    color: '#374151',
+    flex: 1,
+    fontWeight: '500',
+  },
+  newAtomOptionTitleSelected: {
+    color: '#1F2937',
+    fontWeight: '600',
+  },
+  selectionSummaryContainer: {
+    paddingVertical: 8, // Giảm từ 12
+    paddingHorizontal: 12, // Giảm từ 16
+    backgroundColor: '#F3F4F6',
+    borderRadius: 6, // Giảm từ 8
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginHorizontal: 20,
+    marginBottom: 12, // Giảm từ 16
+  },
+  selectionSummaryText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  newArchiveModalActions: {
+    flexDirection: 'row',
+    gap: 10, // Giảm từ 12
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingBottom: 20, // Giảm từ 24
+    // Loại bỏ paddingTop vì đã có margin từ summary
+  },
+  newCancelButton: {
+    flex: 1,
+    paddingVertical: 14, // Giảm từ 16
+    borderRadius: 10, // Giảm từ 12
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  newCancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  newArchiveButton: {
+    flex: 1,
+    paddingVertical: 14, // Giảm từ 16
+    borderRadius: 10, // Giảm từ 12
+    backgroundColor: '#FF8C00',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    shadowColor: '#FF8C00',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  newArchiveButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });
