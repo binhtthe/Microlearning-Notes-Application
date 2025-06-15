@@ -9,40 +9,57 @@ using Newtonsoft.Json;
 namespace NoteManagementFunction.Handlers
 {
     /// <summary>
-    /// Basic search handler that performs simple text matching without Lucene full-text search.
-    /// This is a temporary implementation while full-text search is being separated.
+    /// Search handler that supports both basic text matching and full-text search using Lucene.
     /// </summary>
     public class SearchNotesHandler
     {
         private readonly NoteService _noteService;
+        private readonly LuceneSearchService _luceneSearchService;
 
-        public SearchNotesHandler(NoteService noteService)
+        public SearchNotesHandler(NoteService noteService, LuceneSearchService luceneSearchService)
         {
             _noteService = noteService;
+            _luceneSearchService = luceneSearchService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
             var searchRequest = new SearchNotesRequest();
 
-            // Parse query parameters
+            // Try to parse from request body first
+            if (!string.IsNullOrEmpty(request.Body))
+            {
+                try
+                {
+                    var bodyRequest = JsonConvert.DeserializeObject<SearchNotesRequest>(request.Body);
+                    if (bodyRequest != null)
+                    {
+                        searchRequest = bodyRequest;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Failed to parse request body: {ex.Message}");
+                }
+            }
+
+            // Parse query parameters if body parsing failed or parameters are missing
             if (request.QueryStringParameters != null)
             {
-                if (request.QueryStringParameters.ContainsKey("query"))
+                if (string.IsNullOrEmpty(searchRequest.Query) && request.QueryStringParameters.ContainsKey("query"))
                     searchRequest.Query = request.QueryStringParameters["query"];
 
                 if (request.QueryStringParameters.ContainsKey("includeArchived"))
+                {
                     bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                    searchRequest.IncludeArchived = includeArchived;
+                }
 
                 if (request.QueryStringParameters.ContainsKey("page"))
                 {
                     if (int.TryParse(request.QueryStringParameters["page"], out var page))
                     {
                         searchRequest.Page = page;
-                    }
-                    else
-                    {
-                        searchRequest.Page = 1; // Default page if parsing fails
                     }
                 }
 
@@ -52,62 +69,81 @@ namespace NoteManagementFunction.Handlers
                     {
                         searchRequest.PageSize = pageSize;
                     }
-                    else
-                    {
-                        searchRequest.PageSize = 20; // Default page size if parsing fails
-                    }
                 }
 
-                if (string.IsNullOrWhiteSpace(searchRequest.Query))
+                if (string.IsNullOrEmpty(searchRequest.SearchType) && request.QueryStringParameters.ContainsKey("searchType"))
                 {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new { message = "Search query is required" }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                    };
+                    searchRequest.SearchType = request.QueryStringParameters["searchType"].ToLowerInvariant();
                 }
             }
 
-            // Perform basic search using NoteService instead of Lucene
-            var allUserNotes = await _noteService.GetNotesByUserIdAsync(userId, searchRequest.IncludeArchived);
-
-            // Simple text matching - search in title and content
-            var query = searchRequest.Query.ToLowerInvariant();
-            var filteredNotes = allUserNotes.Where(note =>
-                (note.Title.ToLowerInvariant().Contains(query) ||
-                 note.Content.ToLowerInvariant().Contains(query) ||
-                 note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
-            ).ToList();
-
-            // Apply pagination
-            var totalCount = filteredNotes.Count;
-            var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
-            var noteResponses = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            // Validate required fields
+            if (string.IsNullOrWhiteSpace(searchRequest.Query))
             {
-                StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<object>
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    Success = true,
-                    Data = new
-                    {
-                        Notes = noteResponses,
-                        TotalCount = totalCount,
-                        Page = searchRequest.Page,
-                        PageSize = searchRequest.PageSize,
-                        TotalPages = (int)Math.Ceiling((double)totalCount / searchRequest.PageSize)
-                    },
-                    Message = $"Basic search completed successfully. Found {totalCount} results."
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
-        }
+                    StatusCode = 400,
+                    Body = JsonHelper.Serialize(new { message = "Search query is required" }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
 
-        private NoteResponse MapToResponse(Note note)
-        {
-            return new NoteResponse
+            // Set default values if not provided
+            if (searchRequest.Page <= 0) searchRequest.Page = 1;
+            if (searchRequest.PageSize <= 0) searchRequest.PageSize = 20;
+            if (string.IsNullOrEmpty(searchRequest.SearchType)) searchRequest.SearchType = "basic";
+
+            List<Note> searchResults = new List<Note>();
+            string searchMethod = string.Empty;
+
+            if (searchRequest.SearchType == "fulltext")
+            {
+                // Reindex all notes before performing full text search
+                var allNotes = await _noteService.GetAllNotesAsync(userId);
+                if (!searchRequest.IncludeArchived)
+                {
+                    allNotes = allNotes.Where(n => !n.IsArchived).ToList();
+                }
+                foreach (var note in allNotes)
+                {
+                    await _luceneSearchService.IndexNoteAsync(note);
+                }
+
+                // Perform full text search
+                searchResults = await _luceneSearchService.SearchAsync(
+                    searchRequest.Query,
+                    userId,
+                    searchRequest.IncludeArchived,
+                    searchRequest.Page,
+                    searchRequest.PageSize
+                );
+                searchMethod = "Full text";
+            }
+            else
+            {
+                // Perform basic search using NoteService
+                var allUserNotes = await _noteService.GetAllNotesAsync(userId);
+                if (!searchRequest.IncludeArchived)
+                {
+                    allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
+                }
+
+                // Simple text matching - search in title and content
+                var query = searchRequest.Query.ToLowerInvariant();
+                var filteredNotes = allUserNotes.Where(note =>
+                    (note.Title.ToLowerInvariant().Contains(query) ||
+                     note.Content.ToLowerInvariant().Contains(query) ||
+                     note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
+                ).ToList();
+
+                // Apply pagination
+                var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
+                searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
+                searchMethod = "Basic";
+            }
+
+            // Map results to response only here
+            var noteResponses = searchResults.Select(note => new NoteResponse
             {
                 NoteId = note.NoteId,
                 Title = note.Title,
@@ -123,6 +159,26 @@ namespace NoteManagementFunction.Handlers
                 KnowledgeDensity = note.KnowledgeDensity,
                 WordCount = note.WordCount,
                 AtomCount = note.AtomCount
+            }).ToList();
+
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = 200,
+                Body = JsonHelper.Serialize(new ApiResponse<object>
+                {
+                    Success = true,
+                    Data = new
+                    {
+                        Notes = noteResponses,
+                        TotalCount = noteResponses.Count,
+                        Page = searchRequest.Page,
+                        PageSize = searchRequest.PageSize,
+                        TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize),
+                        SearchType = searchRequest.SearchType
+                    },
+                    Message = $"{searchMethod} search completed successfully. Found {noteResponses.Count} results."
+                }),
+                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
     }

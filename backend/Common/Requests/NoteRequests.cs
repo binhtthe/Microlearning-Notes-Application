@@ -53,6 +53,7 @@ namespace Common.Requests
         public List<string> Tags { get; set; } = new List<string>();
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 20;
+        public string SearchType { get; set; } = "basic";
     }
 
     public class ArchiveNoteRequest

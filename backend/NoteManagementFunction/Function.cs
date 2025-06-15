@@ -78,6 +78,8 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
+                // For all other endpoints, require JWT authentication
+                var userId = GetUserIdFromClaims(request);
 
                 // Handle audio processing endpoints
                 if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
@@ -88,9 +90,6 @@ namespace NoteManagementFunction
                 {
                     return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
-
-                // For all other endpoints, require JWT authentication
-                var userId = GetUserIdFromClaims(request);
 
                 // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
@@ -120,9 +119,8 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "GET" when path.EndsWith("/notes/fulltext-search") => await new FullTextSearchNotesHandler(_luceneSearchService, _noteService).HandleAsync(request, userId),
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, userId),

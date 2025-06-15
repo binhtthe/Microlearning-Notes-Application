@@ -207,26 +207,26 @@ namespace NoteManagementFunction.Services
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
 
                 var doc = new Document
-        {
-            // Use StringField for id and userId for exact match
-            new StringField("id", note.NoteId, Field.Store.YES),
-            new StringField("userId", note.UserId, Field.Store.YES),
+                {
+                    // Use StringField for id and userId for exact match
+                    new StringField("id", note.NoteId, Field.Store.YES),
+                    new StringField("userId", note.UserId, Field.Store.YES),
 
-            // Use TextField for fields you want full-text search
-            new TextField("title", (note.Title ?? "").ToLowerInvariant(), Field.Store.YES),
-            new TextField("content", (note.Content ?? "").ToLowerInvariant(), Field.Store.YES),
+                    // Use TextField for fields you want full-text search - preserve case
+                    new TextField("title", note.Title ?? "", Field.Store.YES),
+                    new TextField("content", note.Content ?? "", Field.Store.YES),
 
-            // Store metadata
-            new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
-            new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
-            new StringField("isArchived", note.IsArchived.ToString().ToLowerInvariant(), Field.Store.YES)
-        };
+                    // Store metadata
+                    new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
+                    new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
+                    new StringField("isArchived", note.IsArchived.ToString().ToLowerInvariant(), Field.Store.YES)
+                };
 
                 if (note.Tags != null && note.Tags.Any())
                 {
                     foreach (var tag in note.Tags)
                     {
-                        doc.Add(new TextField("tags", tag.ToLowerInvariant(), Field.Store.YES));
+                        doc.Add(new TextField("tags", tag, Field.Store.YES));
                     }
                 }
 

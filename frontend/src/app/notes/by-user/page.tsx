@@ -214,10 +214,54 @@ export default function NotesListPage() {
 };
 
 
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSearch = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
     setSearchTerm(term);
-    filterNotes(term, selectedTag);
+    
+    if (!term) {
+      // If search term is empty, fetch all notes
+      fetchNotes();
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.warn('No token found');
+        return;
+      }
+
+      const response = await axios.get(`${API_URL}/notes/search`, {
+        params: {
+          query: term,
+          searchType: 'fulltext',
+          page: currentPage,
+          pageSize: notesPerPage,
+          includeArchived: false
+        },
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      const searchResults = response.data?.Data?.Notes || [];
+      const mapped = searchResults.map((note: ApiNote) => ({
+        id: note.NoteId,
+        title: note.Title,
+        preview: note.Content,
+        isArchived: note.IsArchived,
+        createdAt: note.CreatedAt,
+        tags: note.Tags
+      }));
+
+      setFilteredNotes(mapped);
+    } catch (error) {
+      console.error('Failed to search notes', error);
+      toast.error('Failed to search notes');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleTagFilter = (tag: string) => {
