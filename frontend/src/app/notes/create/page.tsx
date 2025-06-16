@@ -321,7 +321,7 @@ export default function CreateNotePage() {
 
       // Get user ID and log authentication info
       const userId = getCurrentUserId();
-      console.log('ðŸ” Authentication Info:');
+      console.log("🔍 Authentication Info:");
       console.log('  - User ID:', userId);
       console.log('  - Token exists:', !!localStorage.getItem('token'));
 
@@ -568,7 +568,7 @@ export default function CreateNotePage() {
               {/* Brain Icon */}
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-                  <span className="text-lg">ðŸ§ </span>
+                  <span className="text-lg">🧠</span>
                 </div>
                 <button
                   onClick={toggleMenu}
@@ -653,7 +653,7 @@ export default function CreateNotePage() {
               {/* Extract Atoms Button */}
               <button
                 onClick={(e) => {
-                  console.log('ðŸ”¥ BUTTON CLICKED - Event:', e);
+                  console.log("🔥 BUTTON CLICKED - Event:", e);
                   handleExtractAtoms();
                 }}
                 className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
@@ -1017,20 +1017,13 @@ export default function CreateNotePage() {
                   <button
                     onClick={handleSaveAllAtoms}
                     disabled={isSaving || isAllSaved}
-                    // className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center ${
-                    //   isAllSaved 
-                    //     ? 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
-                    //     : isSaving
-                    //     ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
-                    //     : 'bg-purple-500 text-white hover:bg-purple-600 hover:shadow-lg'
                     className={`text-sm px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 min-w-[120px] justify-center text-white ${
                       isSaving || isAllSaved
-                        ? 'cursor-not-allowed'
+                        ? 'cursor-not-allowed opacity-40'
                         : 'hover:opacity-90'
                     }`}
                     style={{
-                      backgroundColor: isAllSaved ? 'var(--primary)' : 'var(--secondary)',
-                      opacity: isSaving ? 0.4 : isAllSaved ? 1 : 1,
+                      backgroundColor: isAllSaved ? 'var(--secondary)' : 'var(--secondary)',
                       transition: 'all 0.2s ease'
                     }}
                     onMouseEnter={(e) => {
