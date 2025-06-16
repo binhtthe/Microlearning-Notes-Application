@@ -82,10 +82,10 @@ export default function ReviewIntroPage() {
   const handleStartReview = async () => {
     setLoading(true)
     try {
-      router.push('/review')
+      router.push('/review/atomDueReview')
     } catch (error) {
       console.error('Error navigating to review:', error)
-      router.push('/review')
+      router.push('/review/atomDueReview')
     } finally {
       setLoading(false)
     }
@@ -747,7 +747,7 @@ export default function ReviewIntroPage() {
                 <button
                   onClick={handleStartReview}
                   disabled={loading || atomsCount === 0}
-                  className="px-4 py-2 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white font-semibold rounded-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center space-x-2 relative overflow-hidden group text-sm"
+                  className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-semibold rounded-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center space-x-2 relative overflow-hidden group text-sm"
                 >
                   {loading ? (
                     <>

@@ -378,7 +378,7 @@ useEffect(() => {
                         </div>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <Link href="/review">
+                        <Link href="/review/atomDueReview">
                           <button className="px-4 py-2 text-indigo-600 hover:text-indigo-700 font-medium text-sm bg-white rounded-lg border border-indigo-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all duration-200 shadow-sm">
                             View All
                           </button>

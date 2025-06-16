@@ -8,6 +8,7 @@ namespace Common.Repositories
     {
         Task<Note> CreateAsync(Note note);
         Task<Note> GetByIdAsync(string noteId, string userId);
+        Task<Note> GetByIdAsync(string noteId);
         Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false);
         Task<Note> UpdateAsync(Note note);
         Task<bool> DeleteAsync(string noteId, string userId);

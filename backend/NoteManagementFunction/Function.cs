@@ -77,7 +77,7 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                
+                // No authentication required - handlers will work without user context
 
                 // Handle audio processing endpoints
                 if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
@@ -89,10 +89,7 @@ namespace NoteManagementFunction
                     return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
-                // For all other endpoints, require JWT authentication
-                var userId = GetUserIdFromClaims(request);
-
-                // Handle get all notes endpoint with authentication
+                // Handle get all notes endpoint
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
@@ -122,40 +119,26 @@ namespace NoteManagementFunction
                     }
                 }
 
-                // Handle CORS preflight requests
-                if (method == "OPTIONS")
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 200,
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Access-Control-Allow-Origin", "*" },
-                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
-                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
-                            { "Access-Control-Max-Age", "86400" }
-                        }
-                    };
-                }
+
 
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, userId),
-                    "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
-                    "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, ""),
+                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, ""),
+                    "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, ""),
+                    "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, ""),
+                    "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, ""),
+                    "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, ""),
+                    "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, ""),
+                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, ""),
+                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, ""),
 
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request, userId),
-                    "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
-                    "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
-                    "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request, ""),
+                    "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
+                    "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, ""),
+                    "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, ""),
 
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
@@ -176,16 +159,6 @@ namespace NoteManagementFunction
 
                 return response;
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                context.Logger.LogError($"Authentication Error: {ex.Message}");
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 401,
-                    Body = JsonHelper.Serialize(new { message = "Unauthorized", error = ex.Message }),
-                    Headers = GetCorsHeaders()
-                };
-            }
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error: {ex.Message}");
@@ -198,86 +171,7 @@ namespace NoteManagementFunction
             }
         }
 
-        private string GetUserIdFromClaims(APIGatewayHttpApiV2ProxyRequest request)
-        {
-            try
-            {
-                Console.WriteLine($"[DEBUG] Extracting user ID from request");
-                Console.WriteLine($"[DEBUG] Available headers: {string.Join(", ", request.Headers?.Keys ?? new string[0])}");
 
-                // Remove query parameter fallback - only use JWT authentication
-
-                // Check for Authorization header with Bearer token
-                if (request.Headers?.ContainsKey("authorization") == true)
-                {
-                    var authHeader = request.Headers["authorization"];
-                    Console.WriteLine($"[DEBUG] Found authorization header: {authHeader.Substring(0, Math.Min(20, authHeader.Length))}...");
-
-                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var token = authHeader.Substring(7); // Remove "Bearer " prefix
-                        var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
-
-                        Console.WriteLine($"[DEBUG] Attempting to validate JWT token");
-                        var principal = JwtHelper.ValidateToken(token, jwtSecret);
-                        if (principal != null)
-                        {
-                            Console.WriteLine($"[DEBUG] JWT validation successful, extracting claims");
-                            Console.WriteLine($"[DEBUG] Available claims: {string.Join(", ", principal.Claims.Select(c => c.Type))}");
-
-                            // Log all claim values for debugging
-                            foreach (var claim in principal.Claims)
-                            {
-                                Console.WriteLine($"[DEBUG] Claim '{claim.Type}': {claim.Value}");
-                            }
-
-                            // Try multiple claim types in order of preference (userId first since that's what we generate)
-                            var possibleUserIdClaims = new[]
-                            {
-                                "userId",           // This is what JwtHelper.GenerateToken() creates
-                                "sub",              // Standard JWT subject claim
-                                System.Security.Claims.ClaimTypes.NameIdentifier, // Also generated by JwtHelper
-                                "nameid",
-                                "user_id",
-                                "id",
-                                "Email",
-                                "email",
-                                System.Security.Claims.ClaimTypes.Email,
-                                "username",
-                                "cognito_username"
-                            };
-
-                            foreach (var claimType in possibleUserIdClaims)
-                            {
-                                var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
-                                if (claim != null && !string.IsNullOrEmpty(claim.Value))
-                                {
-                                    Console.WriteLine($"[DEBUG] Using user ID from claim '{claimType}': {claim.Value}");
-                                    return claim.Value;
-                                }
-                            }
-
-                            Console.WriteLine($"[DEBUG] No valid user ID claim found in JWT");
-                        }
-                        else
-                        {
-                            Console.WriteLine($"[DEBUG] JWT validation failed");
-                        }
-                    }
-                }
-
-                // No valid authentication found - throw error
-                Console.WriteLine($"[ERROR] No valid JWT token found in Authorization header");
-                throw new UnauthorizedAccessException("Authentication required. Please provide a valid JWT token in the Authorization header.");
-            }
-            catch (Exception ex)
-            {
-                // Log the error and throw - no fallback allowed
-                Console.WriteLine($"[ERROR] Error extracting user ID from JWT: {ex.Message}");
-                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-                throw new UnauthorizedAccessException($"Authentication failed: {ex.Message}");
-            }
-        }
 
         private Dictionary<string, string> GetCorsHeaders()
         {

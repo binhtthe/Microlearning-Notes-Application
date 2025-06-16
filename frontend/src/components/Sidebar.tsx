@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react'
 import { jwtDecode } from 'jwt-decode'
 import Link from 'next/link'
 import {
-  Search,
   Plus,
   Target,
   TrendingUp,
@@ -38,7 +37,6 @@ export default function Sidebar({
 }: SidebarProps) {
   const [userName, setUserName] = useState('')
   const [userEmail, setUserEmail] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false)
 
   // Use external state if provided, otherwise use internal state
@@ -102,21 +100,6 @@ export default function Sidebar({
         )}
       </div>
 
-      {/* Search Bar - Notion-style */}
-      {!sidebarCollapsed && (
-        <div className="p-3 border-b border-[var(--border)]">
-          <div className="relative group">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-[var(--muted)] group-focus-within:text-[var(--primary)] transition-colors" />
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-3 py-2.5 bg-[var(--accent)] border border-[var(--border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)] transition-all duration-200 text-sm placeholder:text-[var(--muted)] hover:bg-[var(--background)]"
-            />
-          </div>
-        </div>
-      )}
 
       {/* Toggle Button - positioned on the border */}
       <button
@@ -213,7 +196,7 @@ export default function Sidebar({
           {/* Private Section */}
           <div className="space-y-1 mt-4">
             <Link
-              href="/review"
+              href="/review/atomDueReview"
               className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
               title={sidebarCollapsed ? `Review Queue (${todayReviewCount})` : ""}
             >

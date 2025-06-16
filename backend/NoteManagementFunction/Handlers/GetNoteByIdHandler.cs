@@ -16,7 +16,7 @@ namespace NoteManagementFunction.Handlers
             _noteService = noteService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
             
@@ -30,7 +30,7 @@ namespace NoteManagementFunction.Handlers
                 };
             }
 
-            var note = await _noteService.GetNoteByIdAsync(noteId, userId);
+            var note = await _noteService.GetNoteByIdAsync(noteId);
 
             if (note == null)
             {
@@ -79,7 +79,7 @@ namespace NoteManagementFunction.Handlers
             {
                 { "Access-Control-Allow-Origin", "*" },
                 { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
-                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token" },
                 { "Access-Control-Max-Age", "86400" },
                 { "Content-Type", "application/json" }
             };

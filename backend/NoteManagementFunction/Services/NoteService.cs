@@ -48,6 +48,12 @@ namespace NoteManagementFunction.Services
             return note != null ? MapToResponse(note) : null;
         }
 
+        public async Task<NoteResponse?> GetNoteByIdAsync(string noteId)
+        {
+            var note = await _noteRepository.GetByIdAsync(noteId);
+            return note != null ? MapToResponse(note) : null;
+        }
+
         public async Task<NoteListResponse> GetNotesAsync(GetNotesRequest request, string userId)
         {
             Console.WriteLine($"[DEBUG] NoteService.GetNotesAsync called with userId: {userId}");
