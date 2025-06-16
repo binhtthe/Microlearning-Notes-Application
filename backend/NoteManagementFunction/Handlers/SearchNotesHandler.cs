@@ -30,7 +30,7 @@ namespace NoteManagementFunction.Handlers
             {
                 try
                 {
-                    var bodyRequest = JsonConvert.DeserializeObject<SearchNotesRequest>(request.Body);
+                    var bodyRequest = JsonHelper.Deserialize<SearchNotesRequest>(request.Body);
                     if (bodyRequest != null)
                     {
                         searchRequest = bodyRequest;
