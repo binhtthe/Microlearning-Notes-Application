@@ -998,14 +998,6 @@ export default function NotesScreen() {
                   {note.content.substring(0, 100)}...
                 </ThemedText>
                 
-                <View style={styles.noteFooter}>
-                  <View style={styles.footerLeft}>
-                    <ThemedText style={styles.noteDate}>
-                      {formatDate(note.updatedAt)}
-                    </ThemedText>
-                  </View>
-                </View>
-                
                 {/* Tags section */}
                 {note.tags && note.tags.length > 0 && (
                   <View style={styles.tagsContainer}>
@@ -1024,6 +1016,13 @@ export default function NotesScreen() {
                     )}
                   </View>
                 )}
+                
+                <View style={styles.noteFooter}>
+                  <View style={styles.footerLeft}>
+                    <ThemedText style={styles.noteDate}>
+                      {formatDate(note.updatedAt)}
+                    </ThemedText>
+                  </View>
                   
                   <View style={styles.actionButtons}>
                     {/* Edit button */}
