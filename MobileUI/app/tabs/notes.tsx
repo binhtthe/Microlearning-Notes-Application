@@ -1003,19 +1003,27 @@ export default function NotesScreen() {
                     <ThemedText style={styles.noteDate}>
                       {formatDate(note.updatedAt)}
                     </ThemedText>
-                    <View style={styles.tagContainer}>
-                      {note.tags.slice(0, 2).map((tag, index) => (
-                        <View key={index} style={styles.tag}>
-                          <ThemedText style={styles.tagText}>{tag}</ThemedText>
-                        </View>
-                      ))}
-                      {note.tags.length > 2 && (
-                        <ThemedText style={styles.moreTagsText}>
-                          +{note.tags.length - 2}
-                        </ThemedText>
-                      )}
-                    </View>
                   </View>
+                </View>
+                
+                {/* Tags section */}
+                {note.tags && note.tags.length > 0 && (
+                  <View style={styles.tagsContainer}>
+                    {note.tags.slice(0, 2).map((tag, index) => (
+                      <View 
+                        key={index}
+                        style={[styles.tag, { backgroundColor: `${currentColors.muted}15` }]}
+                      >
+                        <ThemedText style={[styles.tagText, { color: currentColors.muted }]}>{tag.toUpperCase()}</ThemedText>
+                      </View>
+                    ))}
+                    {note.tags.length > 2 && (
+                      <ThemedText style={[styles.moreTagsText, { color: currentColors.muted }]}>
+                        +{note.tags.length - 2}
+                      </ThemedText>
+                    )}
+                  </View>
+                )}
                   
                   <View style={styles.actionButtons}>
                     {/* Edit button */}
@@ -1228,22 +1236,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  tagsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
   tag: {
-    backgroundColor: `${currentColors.primary}15`,
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginLeft: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginRight: 6,
+    marginBottom: 2,
   },
   tagText: {
     fontSize: 10,
-    color: currentColors.primary,
+    fontWeight: '600',
   },
   moreTagsText: {
     fontSize: 10,
-    color: currentColors.primary,
-    marginLeft: 8,
-    opacity: 0.7,
+    fontWeight: '500',
   },
   statsFooter: {
     flexDirection: 'row',

@@ -854,9 +854,9 @@ export const notesService = {
       
       // Use PUT method as specified in the backend handler routing
       const response = await api.put<ApiResponse<{
-        Success: boolean;
-        Message: string;
-        ArchivedCount: number;
+        updatedAtoms: Atom[];
+        errors: string[];
+        success: boolean;
       }>>(`${ATOMS_ENDPOINT}/batch-archive`, requestBody);
       
       // Enhanced logging for debugging
@@ -898,12 +898,15 @@ export const notesService = {
       }
       
       // Validate successful response format
-      // Backend returns { success: true, data: {...}, message: "..." }
-      if (!response.data || !response.data.success) {
+      // Backend returns { data: { success: true, updatedAtoms: [...], errors: [] } }
+      if (!response.data || !response.data.data || !response.data.data.success) {
         console.error('[API] API returned unsuccessful response for batch archive atoms operation');
+        const errorMessage = (response.data?.data?.errors?.length ?? 0) > 0
+          ? response.data!.data!.errors.join(', ')
+          : response.data?.message || 'Failed to batch archive atoms';
         return {
           data: null,
-          error: new Error(response.data?.message || 'Failed to batch archive atoms'),
+          error: new Error(errorMessage),
           status: response.status
         };
       }
