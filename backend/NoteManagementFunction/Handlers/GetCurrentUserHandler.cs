@@ -8,7 +8,7 @@ namespace NoteManagementFunction.Handlers
     {
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
-            Console.WriteLine($"[DEBUG] GetCurrentUserHandler received userId: {userId}");
+            Console.WriteLine($"[DEBUG] GetCurrentUserHandler - authentication disabled");
 
             return new APIGatewayHttpApiV2ProxyResponse
             {
@@ -17,12 +17,12 @@ namespace NoteManagementFunction.Handlers
                 {
                     Success = true,
                     Data = new {
-                        UserId = userId,
+                        Message = "Authentication disabled - open access mode",
                         Timestamp = DateTime.UtcNow,
                         Headers = request.Headers?.Keys.ToList() ?? new List<string>(),
-                        Message = "Authentication disabled - using default user"
+                        AuthenticationStatus = "Disabled"
                     },
-                    Message = "Current user information retrieved successfully"
+                    Message = "System running in open access mode"
                 }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
