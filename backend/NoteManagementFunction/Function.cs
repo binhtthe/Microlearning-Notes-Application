@@ -136,7 +136,7 @@ namespace NoteManagementFunction
 
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request, ""),
-                    "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, ""),
+                    "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, ""),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, ""),
 

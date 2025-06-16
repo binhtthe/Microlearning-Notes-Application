@@ -84,6 +84,27 @@ namespace Common.Repositories
             return MapFromDynamoDb(response.Item);
         }
 
+        public async Task<Note> GetByIdAsync(string noteId)
+        {
+            var request = new ScanRequest
+            {
+                TableName = _tableName,
+                FilterExpression = "NoteId = :noteId",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":noteId"] = new AttributeValue { S = noteId }
+                },
+                Limit = 1
+            };
+
+            var response = await _dynamoDb.ScanAsync(request);
+
+            if (response.Items.Count == 0)
+                return null;
+
+            return MapFromDynamoDb(response.Items[0]);
+        }
+
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
         {
             Console.WriteLine($"[DEBUG] GetByUserIdAsync called with userId: {userId}, includeArchived: {includeArchived}");
