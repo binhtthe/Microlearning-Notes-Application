@@ -12,7 +12,7 @@ import { userService, UserProfile, UserPreference } from '@/src/api/userService'
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { getToken, logout } = useAuth();
+  const { getToken, logout, user } = useAuth();
   
   // State for user data
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -22,23 +22,6 @@ export default function ProfileScreen() {
   const [showDetailedStats, setShowDetailedStats] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // Function to decode JWT token (basic decode, not verification)
-  const decodeJWT = (token: string) => {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      return JSON.parse(jsonPayload);
-    } catch (error) {
-      console.error('Error decoding JWT:', error);
-      return null;
-    }
-  };
 
   // Fetch user data
   useEffect(() => {
@@ -47,21 +30,15 @@ export default function ProfileScreen() {
         setIsLoading(true);
         setError(null);
 
-        const token = await getToken();
-        if (!token) {
-          setError('No authentication token found');
+        // Get user data from AuthContext
+        if (!user) {
+          setError('User data not available');
           return;
         }
 
-        const decoded = decodeJWT(token);
-        if (!decoded) {
-          setError('Invalid authentication token');
-          return;
-        }
-
-        const userId = decoded.sub || decoded.userId || decoded.id;
+        const userId = user.userid;
         if (!userId) {
-          setError('User ID not found in token');
+          setError('User ID not found');
           return;
         }
 

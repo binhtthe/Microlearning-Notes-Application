@@ -8,30 +8,26 @@ export default function NotesLayout() {
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
-          headerShown: true,
-          headerBackTitleVisible: false,
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
+          headerShown: false,
         }}
       >
         <Stack.Screen 
           name="create" 
           options={{
-            title: 'Create Note',
+            headerShown: false,
             presentation: 'modal',
           }}
         />
         <Stack.Screen 
           name="[noteId]" 
           options={{
-            title: 'Note Details',
+            headerShown: false,
           }}
         />
         <Stack.Screen 
-          name="edit/[noteId]" 
+          name="[noteId]/edit" 
           options={{
-            title: 'Edit Note',
+            headerShown: false,
             presentation: 'modal',
           }}
         />

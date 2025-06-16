@@ -2,6 +2,7 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
 using Common.Requests;
+using Common.Helpers;
 using System.Text.Json;
 using System.Linq;
 using static Common.Requests.AtomRequests;
@@ -28,10 +29,7 @@ namespace AtomManagementFunction.Handlers
 
                 try
                 {
-                    batchRequest = JsonSerializer.Deserialize<BatchArchiveAtomsRequest>(request.Body, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
+                    batchRequest = JsonHelper.Deserialize<BatchArchiveAtomsRequest>(request.Body);
                 }
                 catch (Exception jsonEx)
                 {
@@ -39,7 +37,7 @@ namespace AtomManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonSerializer.Serialize(new { Message = "Invalid JSON format", Error = jsonEx.Message })
+                        Body = JsonHelper.Serialize(new { Message = "Invalid JSON format", Error = jsonEx.Message })
                     };
                 }
 
@@ -49,7 +47,7 @@ namespace AtomManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonSerializer.Serialize(new { Message = "Invalid request body. AtomIds array is required." })
+                        Body = JsonHelper.Serialize(new { Message = "Invalid request body. AtomIds array is required." })
                     };
                 }
 
@@ -64,7 +62,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = response.Success ? 200 : 400,
-                    Body = JsonSerializer.Serialize(new { Data = response })
+                    Body = JsonHelper.Serialize(new { Data = response })
                 };
             }
             catch (Exception ex)
@@ -73,7 +71,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(new { Message = "Internal server error", Error = ex.Message })
+                    Body = JsonHelper.Serialize(new { Message = "Internal server error", Error = ex.Message })
                 };
             }
         }

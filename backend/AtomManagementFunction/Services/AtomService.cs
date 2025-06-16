@@ -478,26 +478,44 @@ namespace AtomManagementFunction.Services
             var results = new List<AtomResponse>();
             var errors = new List<string>();
             //Log Test
-            Console.WriteLine($"[DEBUG] BatchArchiveAtomsAsync called with atomIds: {string.Join(", ", atomIds)}");
+            Console.WriteLine($"[DEBUG] BatchArchiveAtomsAsync called with {atomIds.Count} atomIds: {string.Join(", ", atomIds)}");
+            Console.WriteLine($"[DEBUG] Archive operation: {(archive ? "ARCHIVE" : "UNARCHIVE")}");
+            
             foreach (var atomId in atomIds)
             {
                 try
                 {
                     //Log Test
-                    Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: {atomId}");
+                    Console.WriteLine($"[DEBUG] Processing atom {atomIds.IndexOf(atomId) + 1}/{atomIds.Count}: {atomId}");
+                    Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: '{atomId}' (length: {atomId?.Length})");
+                    
                     var atom = await _atomRepository.GetByIdAsync(atomId);
                     if (atom == null)
                     {
                         //Log Test
-                        Console.WriteLine($"[ERROR] Atom not found for ID: {atomId}");
+                        Console.WriteLine($"[ERROR] Atom not found for ID: '{atomId}'");
+                        Console.WriteLine($"[ERROR] AtomId details - Length: {atomId?.Length}, IsNullOrEmpty: {string.IsNullOrEmpty(atomId)}");
                         errors.Add($"Atom not found: {atomId}");
                         continue;
                     }
 
-                    atom.IsArchived = archive;
-                    atom.UpdatedAt = DateTime.UtcNow;
+                    Console.WriteLine($"[DEBUG] Found atom: ID='{atom.AtomId}', Current IsArchived={atom.IsArchived}, Target IsArchived={archive}");
+                    
+                    // Only update if the archive status is actually changing
+                    if (atom.IsArchived != archive)
+                    {
+                        atom.IsArchived = archive;
+                        atom.UpdatedAt = DateTime.UtcNow;
+                        Console.WriteLine($"[DEBUG] Updating atom archive status from {!archive} to {archive}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[WARNING] Atom {atomId} is already in the target archive state ({archive})");
+                    }
 
                     var updatedAtom = await _atomRepository.UpdateAsync(atom);
+                    Console.WriteLine($"[DEBUG] Repository update completed for atom {atomId}, new IsArchived={updatedAtom.IsArchived}");
+                    
                     results.Add(new AtomResponse
                     {
                         AtomId = updatedAtom.AtomId,
@@ -519,10 +537,12 @@ namespace AtomManagementFunction.Services
                         IsArchived = updatedAtom.IsArchived
                     });
                     //Log Test
-                    Console.WriteLine($"[SUCCESS] Archived Atom ID: {atomId}");
+                    Console.WriteLine($"[SUCCESS] Successfully processed Atom ID: {atomId}, Final IsArchived: {updatedAtom.IsArchived}");
                 }
                 catch (Exception ex)
                 {
+                    Console.WriteLine($"[ERROR] Exception processing atom {atomId}: {ex.Message}");
+                    Console.WriteLine($"[ERROR] Exception stack trace: {ex.StackTrace}");
                     errors.Add($"Error processing atom {atomId}: {ex.Message}");
                 }
             }

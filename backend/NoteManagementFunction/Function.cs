@@ -9,7 +9,6 @@ using Common.Repositories;
 using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
-using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -33,7 +32,7 @@ namespace NoteManagementFunction
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
-            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index");
+            _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
         }
 
@@ -49,22 +48,37 @@ namespace NoteManagementFunction
                 // Initialize AudioProcessingHandler with context
                 _audioProcessingHandler = new AudioProcessingHandler(context);
 
+                // Handle CORS preflight requests
+                if (method == "OPTIONS")
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                            { "Access-Control-Max-Age", "86400" }
+                        }
+                    };
+                }
+
                 // Handle test endpoints without authentication
                 if (method == "GET" && path.EndsWith("/notes/generate-test-token"))
                 {
                     var tokenResponse = await new GenerateJwtTokenTestHandler(_userRepository).HandleAsync(request);
-
-                    // Add CORS headers
                     if (tokenResponse.Headers == null)
                         tokenResponse.Headers = new Dictionary<string, string>();
-
                     foreach (var header in GetCorsHeaders())
                     {
                         tokenResponse.Headers[header.Key] = header.Value;
                     }
-
                     return tokenResponse;
                 }
+
+                // For all other endpoints, require JWT authentication
+                var userId = GetUserIdFromClaims(request);
 
                 // Handle audio processing endpoints
                 if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
@@ -76,22 +90,16 @@ namespace NoteManagementFunction
                     return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
-                var userId = GetUserIdFromClaims(request);
-
                 // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
-
-                    // Add CORS headers
                     if (allNotesResponse.Headers == null)
                         allNotesResponse.Headers = new Dictionary<string, string>();
-
                     foreach (var header in GetCorsHeaders())
                     {
                         allNotesResponse.Headers[header.Key] = header.Value;
                     }
-
                     return allNotesResponse;
                 }
 
@@ -104,6 +112,11 @@ namespace NoteManagementFunction
                     {
                         noteId = pathParts[2];
                         context.Logger.LogInformation($"Extracted noteId: {noteId}");
+                        
+                        // Set the noteId as a path parameter so handlers can access it
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["noteId"] = noteId;
                     }
                 }
 
@@ -126,18 +139,18 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
+                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, userId),
                     "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, userId),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, userId),
                     "GET" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request, userId),
-                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, userId),
 
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService).HandleAsync(request, userId),
+                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request, userId),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, userId),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, userId),
@@ -145,7 +158,7 @@ namespace NoteManagementFunction
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
-                        Body = JsonConvert.SerializeObject(new { message = "Endpoint not found" }),
+                        Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
                         Headers = GetCorsHeaders()
                     }
                 };
@@ -167,7 +180,7 @@ namespace NoteManagementFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 401,
-                    Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Unauthorized", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -177,7 +190,7 @@ namespace NoteManagementFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new { message = "Internal server error", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }

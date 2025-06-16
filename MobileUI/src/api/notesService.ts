@@ -86,7 +86,7 @@ export interface UserLearningStatistics {
 }
 
 // Configuration for mock data
-const USE_MOCK_DATA = true; // Set to true to use mock data instead of real API calls
+const USE_MOCK_DATA = false; // Set to true to use mock data instead of real API calls
 
 // Mock data generator for testing when API fails
 const generateMockNotes = (count: number = 3): Note[] => {
@@ -141,25 +141,8 @@ const generateMockAtoms = (noteId: string, count: number = 2): Atom[] => {
 const NOTES_ENDPOINT = '/notes';
 const ATOMS_ENDPOINT = '/atoms';
 
-/**
- * Decode JWT token (basic decode, not verification)
- */
-const decodeJWT = (token: string) => {
-  try {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch (error) {
-    console.error('Error decoding JWT:', error);
-    return null;
-  }
-};
+// Note: JWT decoding is now handled by AuthContext
+// Use useAuth() hook to access user data instead of manual token decoding
 
 /**
  * Notes API Service with methods for CRUD operations
@@ -216,10 +199,13 @@ export const notesService = {
         
         // Generate mock notes with atoms
         const mockNotes = generateMockNotes(5);
-        const notesWithAtoms: NoteWithAtoms[] = mockNotes.map(note => ({
-          ...note,
-          atoms: generateMockAtoms(note.noteId, 3)
-        }));
+        const notesWithAtoms: NoteWithAtoms[] = mockNotes.map(note => {
+          const atoms = generateMockAtoms(note.noteId, note.atomCount);
+          return {
+            ...note,
+            atoms
+          };
+        });
         
         // Return a successful mock response
         return {
@@ -238,7 +224,7 @@ export const notesService = {
         headers
       });
       
-      // Enhanced logging
+      // Enhanced logging and data processing
       if (response.error) {
         console.error('[API] Error in getNotesByUserWithAtoms:', response.error.message);
         console.error('[API] Status code:', response.status);
@@ -248,6 +234,19 @@ export const notesService = {
         console.error('[API] API returned unsuccessful response:', response.data.message);
       } else {
         console.log(`[API] Successfully retrieved ${response.data.data?.length || 0} notes with atoms`);
+        
+        // Ensure atomCount matches actual atoms array length for consistency
+        if (response.data.data && Array.isArray(response.data.data)) {
+          response.data.data.forEach((note: NoteWithAtoms) => {
+            if (note.atoms && Array.isArray(note.atoms)) {
+              const actualAtomCount = note.atoms.length;
+              if (note.atomCount !== actualAtomCount) {
+                console.warn(`[API] Note "${note.title}" atomCount mismatch: stored=${note.atomCount}, actual=${actualAtomCount}. Using actual count.`);
+                note.atomCount = actualAtomCount;
+              }
+            }
+          });
+        }
       }
       
       return response;
@@ -291,7 +290,10 @@ export const notesService = {
    * Get atoms for a specific note
    */
   getAtomsByNoteId: async (noteId: string) => {
-    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}/note/${noteId}`);
+    const queryParams = new URLSearchParams({
+      noteId: noteId
+    });
+    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
     return response;
   },
 
@@ -364,26 +366,341 @@ export const notesService = {
 
   /**
    * Update an existing note
+   * 
+   * This method integrates with the UpdateNoteHandler.cs backend functionality.
+   * It sends a PUT request to /notes/{noteId} and handles the response
+   * according to the backend handler's response format.
    */
   updateNote: async (noteData: UpdateNoteRequest) => {
-    const response = await api.put<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteData.noteId}`, noteData);
-    return response;
+    try {
+      console.log('[API] Updating note:', noteData.noteId);
+      console.log('[API] Update data:', {
+        noteId: noteData.noteId,
+        titleLength: noteData.title?.length || 0,
+        contentLength: noteData.content?.length || 0,
+        tagsCount: noteData.tags?.length || 0,
+        format: noteData.format
+      });
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for note update');
+        
+        // Generate a mock updated note
+        const mockNote: Note = {
+          noteId: noteData.noteId,
+          title: noteData.title || "Updated Note Title",
+          content: noteData.content || "Updated note content",
+          format: noteData.format || "markdown",
+          tags: noteData.tags || [],
+          createdAt: new Date(Date.now() - 86400000).toISOString(), // Yesterday
+          updatedAt: new Date().toISOString(),
+          isArchived: false,
+          qualityScore: 0.8,
+          knowledgeDensity: 0.7,
+          wordCount: (noteData.content || "").split(/\s+/).length,
+          atomCount: 0
+        };
+        
+        // Return a successful mock response
+        return {
+          data: {
+            success: true,
+            data: mockNote,
+            message: "Note updated successfully (mock)",
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      const response = await api.put<ApiResponse<Note>>(`${NOTES_ENDPOINT}/${noteData.noteId}`, noteData);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Update note response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message
+      });
+      
+      // Handle specific error cases based on UpdateNoteHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error updating note:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages from the backend handler
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Invalid note data or note ID is required'),
+            status: 400
+          };
+        } else if (response.status === 404) {
+          return {
+            data: null,
+            error: new Error('Note not found'),
+            status: 404
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 403) {
+          return {
+            data: null,
+            error: new Error('You do not have permission to update this note'),
+            status: 403
+          };
+        } else if (response.status >= 500) {
+          return {
+            data: null,
+            error: new Error('Server error. Please try again later.'),
+            status: response.status
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for note update');
+        return {
+          data: null,
+          error: new Error(response.data?.message || 'Failed to update note'),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Note updated successfully');
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in updateNote:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while updating note'),
+        status: 500
+      };
+    }
   },
 
   /**
    * Delete a note
+   * 
+   * This method integrates with the DeleteNoteHandler.cs backend functionality.
+   * It sends a DELETE request to /notes/{noteId} and handles the response
+   * according to the backend handler's response format.
    */
   deleteNote: async (noteId: string) => {
-    const response = await api.delete<ApiResponse<void>>(`${NOTES_ENDPOINT}/${noteId}`);
-    return response;
+    try {
+      console.log('[API] Deleting note:', noteId);
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for note deletion');
+        
+        // Simulate successful deletion
+        return {
+          data: {
+            success: true,
+            data: null,
+            message: "Note deleted successfully (mock)",
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      const response = await api.delete<ApiResponse<void>>(`${NOTES_ENDPOINT}/${noteId}`);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Delete note response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message
+      });
+      
+      // Handle specific error cases based on DeleteNoteHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error deleting note:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Note ID is required'),
+            status: 400
+          };
+        } else if (response.status === 404) {
+          return {
+            data: null,
+            error: new Error('Note not found'),
+            status: 404
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 403) {
+          return {
+            data: null,
+            error: new Error('You do not have permission to delete this note'),
+            status: 403
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for note deletion');
+        return {
+          data: null,
+          error: new Error(response.data?.message || 'Failed to delete note'),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Note deleted successfully');
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in deleteNote:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while deleting note'),
+        status: 500
+      };
+    }
   },
 
   /**
    * Archive/Unarchive a note
+   * 
+   * This method integrates with the ArchiveNoteHandler.cs backend implementation.
+   * It sends a PUT request with the proper request body format and handles all
+   * the specific error cases and responses from the backend handler.
    */
   archiveNote: async (noteId: string, archive: boolean = true) => {
-    const response = await api.post<ApiResponse<void>>(`${NOTES_ENDPOINT}/${noteId}/${archive ? 'archive' : 'restore'}`, {});
-    return response;
+    try {
+      console.log(`[API] ${archive ? 'Archiving' : 'Unarchiving'} note:`, noteId);
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for note archive operation');
+        
+        // Simulate successful archive operation
+        return {
+          data: {
+            success: true,
+            data: {
+              NoteId: noteId,
+              IsArchived: archive,
+              Message: `Note ${archive ? 'archived' : 'restored'} successfully (mock)`
+            },
+            message: `Note ${archive ? 'archived' : 'restored'} successfully (mock)`,
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      // Prepare request body matching ArchiveNoteRequest.cs structure
+      const requestBody = {
+        archive: archive
+      };
+      
+      console.log('[API] Archive note request body:', requestBody);
+      
+      // Use PUT method as specified in the backend handler routing
+      const response = await api.put<ApiResponse<{
+        NoteId: string;
+        IsArchived: boolean;
+        Message: string;
+      }>>(`${NOTES_ENDPOINT}/${noteId}/archive`, requestBody);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Archive note response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message,
+        data: response.data?.data
+      });
+      
+      // Handle specific error cases based on ArchiveNoteHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error archiving note:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages from the backend handler
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Invalid note ID or request format'),
+            status: 400
+          };
+        } else if (response.status === 404) {
+          return {
+            data: null,
+            error: new Error('Note not found or you don\'t have permission to access it'),
+            status: 404
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 500) {
+          return {
+            data: null,
+            error: new Error('Failed to update note archive status'),
+            status: 500
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for note archive operation');
+        return {
+          data: null,
+          error: new Error(response.data?.message || 'Failed to update note archive status'),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Note archive operation completed successfully');
+      console.log('[API] Archive response data:', response.data.data);
+      
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in archiveNote:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while archiving note'),
+        status: 500
+      };
+    }
   },
 
   /**
@@ -488,5 +805,124 @@ export const notesService = {
   debugUserNotes: async () => {
     const response = await api.get<ApiResponse<any>>(`${NOTES_ENDPOINT}/debug-user`);
     return response;
+  },
+
+  /**
+   * Batch archive/unarchive atoms
+   * 
+   * This method integrates with the BatchArchiveAtomsHandler.cs backend implementation.
+   * It sends a PUT request to archive/unarchive multiple atoms at once.
+   */
+  batchArchiveAtoms: async (atomIds: string[], archive: boolean = true) => {
+    try {
+      console.log(`[API] ${archive ? 'Archiving' : 'Unarchiving'} ${atomIds.length} atoms:`, atomIds);
+      
+      // Enhanced debug logging
+      console.log('[API] Detailed atom information:');
+      atomIds.forEach((id, index) => {
+        console.log(`[API]   ${index + 1}. AtomId: "${id}" (type: ${typeof id}, length: ${id?.length})`);
+      });
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for batch atoms archive operation');
+        
+        // Simulate successful batch archive operation
+        return {
+          data: {
+            success: true,
+            data: {
+              Success: true,
+              Message: `${atomIds.length} atoms ${archive ? 'archived' : 'unarchived'} successfully (mock)`,
+              ArchivedCount: atomIds.length
+            },
+            message: `${atomIds.length} atoms ${archive ? 'archived' : 'unarchived'} successfully (mock)`,
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      // Prepare request body matching BatchArchiveAtomsRequest format
+      const requestBody = {
+        atomIds: atomIds,
+        archive: archive
+      };
+      
+      console.log('[API] Batch archive atoms request body:', requestBody);
+      
+      // Use PUT method as specified in the backend handler routing
+      const response = await api.put<ApiResponse<{
+        updatedAtoms: Atom[];
+        errors: string[];
+        success: boolean;
+      }>>(`${ATOMS_ENDPOINT}/batch-archive`, requestBody);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Batch archive atoms response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message,
+        data: response.data?.data
+      });
+      
+      // Handle specific error cases based on BatchArchiveAtomsHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error batch archiving atoms:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Invalid atom IDs or request format'),
+            status: 400
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 500) {
+          return {
+            data: null,
+            error: new Error('Failed to batch archive atoms'),
+            status: 500
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      // Backend returns { data: { success: true, updatedAtoms: [...], errors: [] } }
+      if (!response.data || !response.data.data || !response.data.data.success) {
+        console.error('[API] API returned unsuccessful response for batch archive atoms operation');
+        const errorMessage = (response.data?.data?.errors?.length ?? 0) > 0
+          ? response.data!.data!.errors.join(', ')
+          : response.data?.message || 'Failed to batch archive atoms';
+        return {
+          data: null,
+          error: new Error(errorMessage),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Batch archive atoms operation completed successfully');
+      console.log('[API] Batch archive response data:', response.data.data);
+      
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in batchArchiveAtoms:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while batch archiving atoms'),
+        status: 500
+      };
+    }
   },
 };

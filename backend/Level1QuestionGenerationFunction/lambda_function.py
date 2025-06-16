@@ -1,8 +1,9 @@
 """
-AWS Lambda Function for Question Generation
+AWS Lambda Function for Level 1 Question Generation
 
-This function generates Level 1, 2, and 3 questions for the atom learning app.
+This function generates Level 1 (Recognition) questions for the atom learning app.
 It's designed to be called via API Gateway from the main review system.
+Level 1 questions focus on recognition and recall of key concepts.
 """
 
 import json
@@ -13,6 +14,8 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 import random
 import re
+# test
+# test
 
 # Configure logging
 logger = logging.getLogger()
@@ -398,14 +401,15 @@ def lambda_handler(event, context):
         if level == 1:
             question = generator.generate_level1_question(atom_id, content, last_question_type)
         else:
-            # For now, only Level 1 is implemented
+            # This function only handles Level 1 questions
+            # Use Level2QuestionGenerationFunction for Level 2 questions
             return {
                 'statusCode': 400,
                 'headers': {
                     'Content-Type': 'application/json'
                 },
                 'body': json.dumps({
-                    'error': f'Level {level} not yet implemented'
+                    'error': f'This function only handles Level 1 questions. Use Level2QuestionGenerationFunction for Level {level} questions.'
                 })
             }
         
