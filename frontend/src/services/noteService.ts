@@ -19,26 +19,26 @@ export interface Note {
 }
 
 export interface ApiResponse<T> {
-  Success: boolean
-  Data: T
-  Message: string
+  success: boolean
+  data: T
+  message: string
 }
 
 export interface NoteResponse {
-  NoteId: string
-  Title: string
-  Content: string
-  Format: string
-  Tags: string[]
-  CreatedAt: string
-  UpdatedAt: string
-  IsArchived: boolean
-  SourceType: string
-  SourceUrl: string
-  QualityScore: number
-  KnowledgeDensity: number
-  WordCount: number
-  AtomCount: number
+  noteId: string
+  title: string
+  content: string
+  format: string
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+  isArchived: boolean
+  sourceType: string
+  sourceUrl: string
+  qualityScore: number
+  knowledgeDensity: number
+  wordCount: number
+  atomCount: number
 }
 
 export interface CreateNoteRequest {
@@ -57,12 +57,12 @@ export const noteService = {
   async createNote(noteData: CreateNoteRequest): Promise<Note | null> {
     try {
       const requestBody = {
-        Title: noteData.title,
-        Content: noteData.content,
-        Format: noteData.format || 'plain',
-        Tags: noteData.tags || [],
-        SourceType: noteData.sourceType || 'manual',
-        SourceUrl: noteData.sourceUrl || null
+        title: noteData.title,
+        content: noteData.content,
+        format: noteData.format || 'plain',
+        tags: noteData.tags || [],
+        sourceType: noteData.sourceType || 'manual',
+        sourceUrl: noteData.sourceUrl || null
       }
 
       const response = await fetch(`${API_URL}/notes`, {
@@ -80,28 +80,28 @@ export const noteService = {
 
       const apiResponse: ApiResponse<NoteResponse> = await response.json()
 
-      if (!apiResponse.Success || !apiResponse.Data) {
-        console.warn('API returned unsuccessful response:', apiResponse.Message)
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
         return null
       }
 
       // Convert API response to frontend Note interface
-      const noteResponseData = apiResponse.Data
+      const noteResponseData = apiResponse.data
       return {
-        id: noteResponseData.NoteId,
-        title: noteResponseData.Title,
-        content: noteResponseData.Content,
-        format: noteResponseData.Format,
-        tags: noteResponseData.Tags || [],
-        createdAt: noteResponseData.CreatedAt,
-        updatedAt: noteResponseData.UpdatedAt,
-        isArchived: noteResponseData.IsArchived,
-        sourceType: noteResponseData.SourceType,
-        sourceUrl: noteResponseData.SourceUrl,
-        qualityScore: noteResponseData.QualityScore,
-        knowledgeDensity: noteResponseData.KnowledgeDensity,
-        wordCount: noteResponseData.WordCount,
-        atomCount: noteResponseData.AtomCount
+        id: noteResponseData.noteId,
+        title: noteResponseData.title,
+        content: noteResponseData.content,
+        format: noteResponseData.format,
+        tags: noteResponseData.tags || [],
+        createdAt: noteResponseData.createdAt,
+        updatedAt: noteResponseData.updatedAt,
+        isArchived: noteResponseData.isArchived,
+        sourceType: noteResponseData.sourceType,
+        sourceUrl: noteResponseData.sourceUrl,
+        qualityScore: noteResponseData.qualityScore,
+        knowledgeDensity: noteResponseData.knowledgeDensity,
+        wordCount: noteResponseData.wordCount,
+        atomCount: noteResponseData.atomCount
       }
     } catch (error) {
       console.error('Error creating note:', error)
@@ -128,28 +128,28 @@ export const noteService = {
 
       const apiResponse: ApiResponse<NoteResponse> = await response.json()
 
-      if (!apiResponse.Success || !apiResponse.Data) {
-        console.warn('API returned unsuccessful response:', apiResponse.Message)
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
         return null
       }
 
       // Convert API response to frontend Note interface
-      const noteData = apiResponse.Data
+      const noteData = apiResponse.data
       return {
-        id: noteData.NoteId,
-        title: noteData.Title,
-        content: noteData.Content,
-        format: noteData.Format,
-        tags: noteData.Tags || [],
-        createdAt: noteData.CreatedAt,
-        updatedAt: noteData.UpdatedAt,
-        isArchived: noteData.IsArchived,
-        sourceType: noteData.SourceType,
-        sourceUrl: noteData.SourceUrl,
-        qualityScore: noteData.QualityScore,
-        knowledgeDensity: noteData.KnowledgeDensity,
-        wordCount: noteData.WordCount,
-        atomCount: noteData.AtomCount
+        id: noteData.noteId,
+        title: noteData.title,
+        content: noteData.content,
+        format: noteData.format,
+        tags: noteData.tags || [],
+        createdAt: noteData.createdAt,
+        updatedAt: noteData.updatedAt,
+        isArchived: noteData.isArchived,
+        sourceType: noteData.sourceType,
+        sourceUrl: noteData.sourceUrl,
+        qualityScore: noteData.qualityScore,
+        knowledgeDensity: noteData.knowledgeDensity,
+        wordCount: noteData.wordCount,
+        atomCount: noteData.atomCount
       }
     } catch (error) {
       console.error('Error fetching note:', error)
@@ -173,27 +173,27 @@ export const noteService = {
 
       const apiResponse = await response.json()
 
-      if (!apiResponse.Success || !apiResponse.Data?.Notes) {
-        console.warn('API returned unsuccessful response:', apiResponse.Message)
+      if (!apiResponse.success || !apiResponse.data?.notes) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
         return []
       }
 
       // Convert API response to frontend Note interface
-      return apiResponse.Data.Notes.map((noteData: NoteResponse) => ({
-        id: noteData.NoteId,
-        title: noteData.Title,
-        content: noteData.Content,
-        format: noteData.Format,
-        tags: noteData.Tags || [],
-        createdAt: noteData.CreatedAt,
-        updatedAt: noteData.UpdatedAt,
-        isArchived: noteData.IsArchived,
-        sourceType: noteData.SourceType,
-        sourceUrl: noteData.SourceUrl,
-        qualityScore: noteData.QualityScore,
-        knowledgeDensity: noteData.KnowledgeDensity,
-        wordCount: noteData.WordCount,
-        atomCount: noteData.AtomCount
+      return apiResponse.data.notes.map((noteData: NoteResponse) => ({
+        id: noteData.noteId,
+        title: noteData.title,
+        content: noteData.content,
+        format: noteData.format,
+        tags: noteData.tags || [],
+        createdAt: noteData.createdAt,
+        updatedAt: noteData.updatedAt,
+        isArchived: noteData.isArchived,
+        sourceType: noteData.sourceType,
+        sourceUrl: noteData.sourceUrl,
+        qualityScore: noteData.qualityScore,
+        knowledgeDensity: noteData.knowledgeDensity,
+        wordCount: noteData.wordCount,
+        atomCount: noteData.atomCount
       }))
     } catch (error) {
       console.error('Error fetching notes:', error)
