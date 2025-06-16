@@ -467,6 +467,7 @@ export const notesService = {
       }
       
       // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
       if (!response.data || !response.data.success) {
         console.error('[API] API returned unsuccessful response for note update');
         return {
@@ -563,6 +564,7 @@ export const notesService = {
       }
       
       // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
       if (!response.data || !response.data.success) {
         console.error('[API] API returned unsuccessful response for note deletion');
         return {
@@ -676,6 +678,7 @@ export const notesService = {
       }
       
       // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
       if (!response.data || !response.data.success) {
         console.error('[API] API returned unsuccessful response for note archive operation');
         return {
@@ -814,6 +817,12 @@ export const notesService = {
     try {
       console.log(`[API] ${archive ? 'Archiving' : 'Unarchiving'} ${atomIds.length} atoms:`, atomIds);
       
+      // Enhanced debug logging
+      console.log('[API] Detailed atom information:');
+      atomIds.forEach((id, index) => {
+        console.log(`[API]   ${index + 1}. AtomId: "${id}" (type: ${typeof id}, length: ${id?.length})`);
+      });
+      
       // Check if we should use mock data (for testing or when API is down)
       if (USE_MOCK_DATA) {
         console.log('[API] Using mock data for batch atoms archive operation');
@@ -889,6 +898,7 @@ export const notesService = {
       }
       
       // Validate successful response format
+      // Backend returns { success: true, data: {...}, message: "..." }
       if (!response.data || !response.data.success) {
         console.error('[API] API returned unsuccessful response for batch archive atoms operation');
         return {

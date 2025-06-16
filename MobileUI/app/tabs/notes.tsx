@@ -771,10 +771,12 @@ export default function NotesScreen() {
         console.log(`✅ [NOTES PAGE] Successfully archived ${selectedAtomIds.length} atoms`);
       }
       
-      // Validate successful response format
-      if (!noteResponse.data || !noteResponse.data.success) {
+      // Validate successful response format  
+      // Backend returns { Success: true, Data: {...}, Message: "..." }
+      const isSuccess = noteResponse.data?.success || noteResponse.data?.Success;
+      if (!noteResponse.data || !isSuccess) {
         console.error('❌ [NOTES PAGE] API returned unsuccessful response for note archive operation');
-        Alert.alert("Error", noteResponse.data?.message || `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`);
+        Alert.alert("Error", noteResponse.data?.message || noteResponse.data?.Message || `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`);
         return;
       }
       

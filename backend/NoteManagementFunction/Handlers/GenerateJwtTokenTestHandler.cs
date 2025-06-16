@@ -18,24 +18,22 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
-                // Fetch a real user from the database
-                var users = await _userRepository.GetAllAsync();
+                // Fetch specific user by ID
+                var specificUserId = "07ffc575-70f4-4eba-8ac9-8480f9d1bff6";
+                var realUser = await _userRepository.GetByIdAsync(specificUserId);
 
-                if (users == null || users.Count == 0)
+                if (realUser == null)
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
                         Body = JsonConvert.SerializeObject(new {
-                            error = "No users found in database",
-                            message = "Please create a user first before generating test tokens"
+                            error = $"User with ID {specificUserId} not found",
+                            message = "The specified user does not exist in the database"
                         }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
                 }
-
-                // Use the first user from the database
-                var realUser = users.First();
 
                 var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
 

@@ -155,8 +155,8 @@ export const atomService = {
         console.error('[API] Status code:', response.status);
       } else if (!response.data) {
         console.error('[API] No data returned from extractAtoms');
-      } else if (!response.data.success) {
-        console.error('[API] API returned unsuccessful response:', response.data.message);
+      } else if (!response.data.success && !response.data.Success) {
+        console.error('[API] API returned unsuccessful response:', response.data.message || response.data.Message);
       } else {
         console.log('[API] Atoms extracted successfully:', response.data.totalConcepts);
       }
@@ -256,7 +256,7 @@ export const atomService = {
       if (response.error) {
         console.error('[API] Error updating atom:', response.error.message);
         return false;
-      } else if (!response.data || !response.data.success) {
+      } else if (!response.data || (!response.data.success && !response.data.Success)) {
         console.error('[API] API returned unsuccessful response for atom update');
         return false;
       }
