@@ -86,11 +86,58 @@ namespace Common.Repositories
 
         public async Task<Note> GetByIdAsync(string noteId)
         {
+            Console.WriteLine($"[DEBUG] GetByIdAsync called with noteId: {noteId}");
+            
+            try
+            {
+                // Since NoteId is the Partition Key, we can query directly
+                var request = new QueryRequest
+                {
+                    TableName = _tableName,
+                    KeyConditionExpression = "NoteId = :noteId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":noteId"] = new AttributeValue { S = noteId }
+                    },
+                    Limit = 1 // We only need one result
+                };
+
+                Console.WriteLine($"[DEBUG] Executing query on main table with NoteId: {noteId}");
+                var response = await _dynamoDb.QueryAsync(request);
+                Console.WriteLine($"[DEBUG] Query returned {response.Items.Count} items");
+                
+                if (response.Items.Count == 0)
+                {
+                    Console.WriteLine($"[WARNING] Note not found with NoteId: {noteId}");
+                    return null;
+                }
+
+                var note = MapFromDynamoDb(response.Items[0]);
+                Console.WriteLine($"[DEBUG] Successfully mapped note: {note.Title}");
+                return note;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Error querying note: {ex.Message}");
+                // Fallback to scan if needed
+                return await GetByIdAsyncUsingScn(noteId);
+            }
+        }
+
+        private async Task<Note> GetByIdAsyncUsingScn(string noteId)
+        {
+            Console.WriteLine($"[DEBUG] GetByIdAsyncUsingScn called with noteId: {noteId}");
+            
             var allItems = new List<Dictionary<string, AttributeValue>>();
             Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+            int scanCount = 0;
+            int totalScannedItems = 0;
 
             do
             {
+                scanCount++;
+                Console.WriteLine($"[DEBUG] Scan iteration #{scanCount}");
+                
                 var request = new ScanRequest
                 {
                     TableName = _tableName,
@@ -98,7 +145,8 @@ namespace Common.Repositories
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":noteId"] = new AttributeValue { S = noteId }
-                    }
+                    },
+                    Limit = 500 // Increase scan limit for better performance
                 };
 
                 // Handle pagination
@@ -107,20 +155,34 @@ namespace Common.Repositories
                     request.ExclusiveStartKey = lastEvaluatedKey;
                 }
 
+                Console.WriteLine($"[DEBUG] Executing scan with filter: {request.FilterExpression}");
                 var response = await _dynamoDb.ScanAsync(request);
+                Console.WriteLine($"[DEBUG] Scan returned {response.Items.Count} items from {response.ScannedCount} scanned items");
+                
+                totalScannedItems += response.ScannedCount ?? 0;
                 allItems.AddRange(response.Items);
                 lastEvaluatedKey = response.LastEvaluatedKey;
 
                 // If we found a match, we can stop scanning
                 if (allItems.Count > 0)
+                {
+                    Console.WriteLine($"[DEBUG] Found matching note, stopping scan");
                     break;
+                }
 
-            } while (lastEvaluatedKey != null);
+            } while (lastEvaluatedKey != null && scanCount < 20); // Increase max iterations
 
+            Console.WriteLine($"[DEBUG] Total items found: {allItems.Count}, Total scanned: {totalScannedItems}");
+            
             if (allItems.Count == 0)
+            {
+                Console.WriteLine($"[WARNING] Note not found with NoteId: {noteId}");
                 return null;
+            }
 
-            return MapFromDynamoDb(allItems[0]);
+            var note = MapFromDynamoDb(allItems[0]);
+            Console.WriteLine($"[DEBUG] Successfully mapped note: {note.Title}");
+            return note;
         }
 
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
