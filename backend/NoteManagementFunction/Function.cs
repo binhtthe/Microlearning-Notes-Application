@@ -90,7 +90,7 @@ namespace NoteManagementFunction
                     return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
-                // Handle get all notes endpoint with authentication
+                // Handle get all notes endpoint
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
@@ -120,21 +120,7 @@ namespace NoteManagementFunction
                     }
                 }
 
-                // Handle CORS preflight requests
-                if (method == "OPTIONS")
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 200,
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Access-Control-Allow-Origin", "*" },
-                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
-                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
-                            { "Access-Control-Max-Age", "86400" }
-                        }
-                    };
-                }
+
 
                 var response = method switch
                 {
