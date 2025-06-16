@@ -296,22 +296,25 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     {
         var atom = new ReviewAtom
         {
-            AtomId = item.GetValueOrDefault("AtomId")?.S,
-            UserId = item.GetValueOrDefault("UserId")?.S,
+            // Required properties with fallback values
+            AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
+            UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
+            Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
+            NextReviewDate = item.GetValueOrDefault("NextReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            CreatedAt = item.GetValueOrDefault("CreatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            UpdatedAt = item.GetValueOrDefault("UpdatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            NoteId = item.GetValueOrDefault("NoteId")?.S ?? string.Empty,
+
+            // Optional properties
             Title = item.GetValueOrDefault("Title")?.S,
-            Content = item.GetValueOrDefault("Content")?.S,
             Type = item.GetValueOrDefault("Type")?.S ?? "concept",
             ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
             DifficultyScore = ParseDecimal(item.GetValueOrDefault("DifficultyScore")),
             CurrentInterval = ParseInt(item.GetValueOrDefault("CurrentInterval")),
             EaseFactor = ParseDecimal(item.GetValueOrDefault("EaseFactor")) ?? 2.5m,
             ReviewCount = ParseInt(item.GetValueOrDefault("ReviewCount")),
-            NextReviewDate = item.GetValueOrDefault("NextReviewDate")?.S,
-            LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S,
             Tags = item.GetValueOrDefault("Tags")?.SS?.ToList() ?? new List<string>(),
-            CreatedAt = item.GetValueOrDefault("CreatedAt")?.S,
-            UpdatedAt = item.GetValueOrDefault("UpdatedAt")?.S,
-            NoteId = item.GetValueOrDefault("NoteId")?.S,
             
             // Level-specific fields
             Level1Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level1Status")?.S),
@@ -716,11 +719,20 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             // Map the essential fields needed for date calculation
             var atom = new ReviewAtom
             {
+                // Required properties with fallback values
                 AtomId = atomId,
+                UserId = response.Item.GetValueOrDefault("UserId")?.S ?? string.Empty,
+                Content = response.Item.GetValueOrDefault("Content")?.S ?? string.Empty,
+                NextReviewDate = response.Item.GetValueOrDefault("NextReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                LastReviewDate = response.Item.GetValueOrDefault("LastReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                CreatedAt = response.Item.GetValueOrDefault("CreatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                UpdatedAt = response.Item.GetValueOrDefault("UpdatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                NoteId = response.Item.GetValueOrDefault("NoteId")?.S ?? string.Empty,
+
+                // Level-specific review dates
                 NextLevel1ReviewDate = response.Item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
                 NextLevel2ReviewDate = response.Item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
-                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
-                NextReviewDate = response.Item.GetValueOrDefault("NextReviewDate")?.S
+                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S
             };
 
             context.Logger.LogInformation($"[Method4Fix] Retrieved atom {atomId} with review dates: L1={atom.NextLevel1ReviewDate}, L2={atom.NextLevel2ReviewDate}, L3={atom.NextLevel3ReviewDate}");
