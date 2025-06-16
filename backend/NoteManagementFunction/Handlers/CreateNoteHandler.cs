@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
+using Common.Helpers;
 using Common.Requests;
 using Common.Responses;
 using NoteManagementFunction.Services;
@@ -19,14 +19,14 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
         {
-            var createRequest = JsonConvert.DeserializeObject<CreateNoteRequest>(request.Body);
-            
+            var createRequest = JsonHelper.Deserialize<CreateNoteRequest>(request.Body);
+
             if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
             {
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Title and Content are required" }),
+                    Body = JsonHelper.Serialize(new { message = "Title and Content are required" }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -39,7 +39,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 201,
-                Body = JsonConvert.SerializeObject(new ApiResponse<NoteResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<NoteResponse>
                 {
                     Success = true,
                     Data = note,

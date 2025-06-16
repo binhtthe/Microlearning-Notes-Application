@@ -48,13 +48,25 @@ export const Colors = {
     warningLight: '#fffbeb',
     error: '#dc2626',
     errorLight: '#fef2f2',
-    
+
+    // Pink theme colors for special buttons (matching web)
+    pink: '#ec4899',
+    pinkHover: '#db2777',
+    pinkLight: '#fdf2f8',
+
     // Social colors
     google: '#DB4437',
     apple: '#000000',
-    
+
     // Special colors
     brainEmoji: '#e879f9', // Pink-purple for brain emoji
+
+    // Gradient colors for enhanced visual appeal
+    gradientPurple: ['#7c3aed', '#8b5cf6'],
+    gradientPink: ['#8b5cf6', '#ec4899'],
+    gradientSuccess: ['#059669', '#10b981'],
+    gradientWarning: ['#d97706', '#f59e0b'],
+    gradientError: ['#dc2626', '#ef4444'],
   },
   
   // Dark theme colors (for future implementation)

@@ -27,44 +27,6 @@ export default function ForgotPasswordScreen() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState('');
   
-  // Test API endpoint directly
-  const testResetDirectly = async () => {
-    console.log('Testing Password Reset API directly...');
-    
-    try {
-      const testData = {
-        email: email || 'test@example.com'
-      };
-      
-      console.log('Sending reset request:', testData);
-      
-      const response = await fetch('https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/password-reset', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(testData)
-      });
-      
-      console.log('Response status:', response.status);
-      
-      const responseText = await response.text();
-      console.log('Response body:', responseText);
-      
-      try {
-        const responseJson = JSON.parse(responseText);
-        console.log('Parsed response:', responseJson);
-        Alert.alert('API Test Result', JSON.stringify(responseJson, null, 2));
-      } catch (e) {
-        console.log('Failed to parse JSON:', e);
-        Alert.alert('API Test Result', responseText);
-      }
-    } catch (error) {
-      console.error('Direct API test error:', error);
-      Alert.alert('API Test Error', error.message);
-    }
-  };
   
   // Validate email
   const validateEmail = () => {
@@ -133,7 +95,7 @@ export default function ForgotPasswordScreen() {
         </TouchableOpacity>
         
         <View style={styles.logoContainer}>
-          <Text style={styles.logoEmoji}>🧠</Text>
+          <Text style={styles.logoEmoji}>💫</Text>
           <Text style={[styles.appName, { color: currentColors.primary }]}>
             MicroNotes
           </Text>
@@ -167,14 +129,6 @@ export default function ForgotPasswordScreen() {
                 fullWidth
                 size="large"
                 style={styles.resetButton}
-              />
-              
-              <Button
-                title="Test Reset API"
-                onPress={testResetDirectly}
-                variant="outline"
-                fullWidth
-                style={[styles.resetButton, { marginTop: 12 }]}
               />
             </View>
           </>

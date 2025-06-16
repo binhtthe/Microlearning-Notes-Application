@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
-using Newtonsoft.Json;
+using Common.Helpers;
 using Common.Requests;
 using Common.Responses;
 using NoteManagementFunction.Services;
@@ -30,20 +30,20 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Note ID is required" }),
+                    Body = JsonHelper.Serialize(new { message = "Note ID is required" }),
                     Headers = GetCorsHeaders()
                 };
             }
 
-            var updateRequest = JsonConvert.DeserializeObject<UpdateNoteRequest>(request.Body);
+            var updateRequest = JsonHelper.Deserialize<UpdateNoteRequest>(request.Body);
             updateRequest.NoteId = noteId; // Ensure noteId matches path parameter
-            
+
             if (string.IsNullOrWhiteSpace(updateRequest.Title) && string.IsNullOrWhiteSpace(updateRequest.Content))
             {
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Title or Content is required" }),
+                    Body = JsonHelper.Serialize(new { message = "Title or Content is required" }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -55,7 +55,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Note not found" }),
+                    Body = JsonHelper.Serialize(new { message = "Note not found" }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -63,7 +63,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<NoteResponse>
+                Body = JsonHelper.Serialize(new ApiResponse<NoteResponse>
                 {
                     Success = true,
                     Data = note,

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
-using Newtonsoft.Json;
+using Common.Helpers;
 using Common.Requests;
 using Common.Responses;
 using NoteManagementFunction.Services;
@@ -46,7 +46,7 @@ namespace NoteManagementFunction.Handlers
             ArchiveNoteRequest requestBody;
             try
             {
-                requestBody = JsonConvert.DeserializeObject<ArchiveNoteRequest>(request.Body);
+                requestBody = JsonHelper.Deserialize<ArchiveNoteRequest>(request.Body);
             }
             catch (Exception ex)
             {
@@ -70,7 +70,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Data = null,
@@ -92,7 +92,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = true,
                         Data = new
@@ -115,7 +115,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Data = null,
@@ -134,7 +134,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = true,
                     Data = new
@@ -154,7 +154,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 400,
-                Body = JsonConvert.SerializeObject(new { message }),
+                Body = JsonHelper.Serialize(new { message }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }

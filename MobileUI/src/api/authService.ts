@@ -14,6 +14,18 @@ export interface LoginResponse {
   message: string;
 }
 
+// JWT Payload interface - represents decoded JWT token structure
+export interface JWTPayload {
+  sub: string;          // User ID (standard JWT subject)
+  userid: string;       // User ID (custom claim)
+  email: string;        // User email
+  firstname: string;    // User first name
+  lastname: string;     // User last name
+  role: string;         // User role
+  iat?: number;         // Issued at
+  exp?: number;         // Expires at
+}
+
 export interface RegisterResponse {
   message: string;
   // Backend register returns verification message, not immediate token
@@ -30,6 +42,15 @@ export interface RegisterRequest {
   firstName: string;
   lastName: string;
   password: string;
+}
+
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export interface RefreshTokenResponse {
+  token: string;
+  message: string;
 }
 
 /**
@@ -78,4 +99,13 @@ export const authService = {
    */
   checkEmailExists: (email: string) => 
     api.post<{ exists: boolean; message: string }>('/auth/check-email', { email }),
+
+  /**
+   * Refresh the authentication token using a refresh token
+   * 
+   * @param refreshToken - The refresh token
+   * @returns Promise with new token
+   */
+  refreshToken: (refreshToken: string) => 
+    api.post<RefreshTokenResponse>('/auth/refresh', { refreshToken }),
 };

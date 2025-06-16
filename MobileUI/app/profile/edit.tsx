@@ -14,7 +14,7 @@ import { userService, UserProfile, UserPreference, UserUpdateRequest, UserPrefer
 export default function ProfileEditScreen() {
   const insets = useSafeAreaInsets();
   const { userId } = useLocalSearchParams<{ userId: string }>();
-  const { getToken } = useAuth();
+  const { getToken, user } = useAuth();
   
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
@@ -34,23 +34,6 @@ export default function ProfileEditScreen() {
   const [reviewMode, setReviewMode] = useState('spaced');
   const [autoExtractAtoms, setAutoExtractAtoms] = useState(true);
 
-  // Function to decode JWT token
-  const decodeJWT = (token: string) => {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      return JSON.parse(jsonPayload);
-    } catch (error) {
-      console.error('Error decoding JWT:', error);
-      return null;
-    }
-  };
 
   // Fetch user data
   useEffect(() => {
@@ -59,14 +42,10 @@ export default function ProfileEditScreen() {
         setIsLoading(true);
         setError(null);
 
-        // Get user ID from params or token
+        // Get user ID from params or AuthContext
         let targetUserId = userId;
-        if (!targetUserId) {
-          const token = await getToken();
-          if (token) {
-            const decoded = decodeJWT(token);
-            targetUserId = decoded?.sub || decoded?.userId || decoded?.id;
-          }
+        if (!targetUserId && user) {
+          targetUserId = user.userid;
         }
 
         if (!targetUserId) {

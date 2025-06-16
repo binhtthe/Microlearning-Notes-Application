@@ -9,7 +9,6 @@ using Common.Repositories;
 using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
-using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -113,7 +112,28 @@ namespace NoteManagementFunction
                     {
                         noteId = pathParts[2];
                         context.Logger.LogInformation($"Extracted noteId: {noteId}");
+                        
+                        // Set the noteId as a path parameter so handlers can access it
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["noteId"] = noteId;
                     }
+                }
+
+                // Handle CORS preflight requests
+                if (method == "OPTIONS")
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                            { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                            { "Access-Control-Max-Age", "86400" }
+                        }
+                    };
                 }
 
                 var response = method switch
@@ -138,7 +158,7 @@ namespace NoteManagementFunction
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
-                        Body = JsonConvert.SerializeObject(new { message = "Endpoint not found" }),
+                        Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
                         Headers = GetCorsHeaders()
                     }
                 };
@@ -154,13 +174,23 @@ namespace NoteManagementFunction
 
                 return response;
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                context.Logger.LogError($"Authentication Error: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 401,
+                    Body = JsonHelper.Serialize(new { message = "Unauthorized", error = ex.Message }),
+                    Headers = GetCorsHeaders()
+                };
+            }
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new { message = "Internal server error", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }

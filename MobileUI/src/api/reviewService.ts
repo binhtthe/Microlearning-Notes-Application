@@ -63,6 +63,7 @@ export interface ReviewAtom {
   nextLevel3ReviewDate?: string;
   
   masteryStatus: AtomMasteryStatus;
+  reviewLevel?: number; // Current review level (1, 2, or 3) this atom is due for
 }
 
 // Backend response format with camelCase (EXACTLY as backend returns after JsonHelper conversion)
@@ -84,6 +85,7 @@ export interface BackendReviewAtom {
   createdAt?: string;
   updatedAt?: string;
   noteId?: string;
+  reviewLevel?: number; // Review level (1, 2, or 3) that this atom needs to be reviewed at
 }
 
 // Backend response format (camelCase)
@@ -118,6 +120,7 @@ export interface UIReviewAtom {
   tags: string[];
   reviewCount: number;
   nextReview: string;
+  reviewLevel: number; // Review level (1, 2, or 3) that this atom needs to be reviewed at
 }
 
 /**
@@ -203,7 +206,8 @@ export class ReviewService {
       level1AttemptCount: 0,
       level2AttemptCount: 0,
       level3AttemptCount: 0,
-      masteryStatus: AtomMasteryStatus.NotStarted
+      masteryStatus: AtomMasteryStatus.NotStarted,
+      reviewLevel: backendAtom.reviewLevel
     };
   }
 
@@ -230,7 +234,7 @@ export class ReviewService {
     // Extract category from Type
     const category = atom.type || 'General';
 
-    console.log(`🔄 Converting atom: ${uniqueId} - ${atom.title || 'No title'}`);
+    console.log(`🔄 Converting atom: ${uniqueId} - ${atom.title || 'No title'} - Level: ${atom.reviewLevel || 'undefined'}`);
 
     return {
       id: uniqueId,
@@ -242,7 +246,8 @@ export class ReviewService {
       category,
       tags: atom.tags || [],
       reviewCount: atom.reviewCount || 0,
-      nextReview: isOverdue ? 'Overdue' : 'Today'
+      nextReview: isOverdue ? 'Overdue' : 'Today',
+      reviewLevel: atom.reviewLevel || 1 // Default to Level 1 if not specified
     };
   }
 

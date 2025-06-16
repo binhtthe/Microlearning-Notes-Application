@@ -86,27 +86,57 @@ namespace Common.Repositories
 
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
         {
+            Console.WriteLine($"[DEBUG] GetByUserIdAsync called with userId: {userId}, includeArchived: {includeArchived}");
 
-            // Use the Global Secondary Index for querying by UserId
-            var request = new QueryRequest
+            var allItems = new List<Dictionary<string, AttributeValue>>();
+            Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+
+            do
             {
-                TableName = _tableName,
-                IndexName = "UserNotesIndex", // Use GSI instead of main table
-                KeyConditionExpression = "UserId = :userId",
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                // Use the Global Secondary Index for querying by UserId
+                var request = new QueryRequest
                 {
-                    [":userId"] = new AttributeValue { S = userId }
+                    TableName = _tableName,
+                    IndexName = "UserNotesIndex", // Use GSI instead of main table
+                    KeyConditionExpression = "UserId = :userId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId }
+                    }
+                };
+
+                if (!includeArchived)
+                {
+                    request.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :archived";
+                    request.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
                 }
-            };
 
-            if (!includeArchived)
-            {
-                request.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :archived";
-                request.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
-            }
+                // Handle pagination
+                if (lastEvaluatedKey != null)
+                {
+                    request.ExclusiveStartKey = lastEvaluatedKey;
+                }
 
-            var response = await _dynamoDb.QueryAsync(request);
-            return response.Items.Select(MapFromDynamoDb).ToList();
+                Console.WriteLine($"[DEBUG] Executing DynamoDB query with IndexName: {request.IndexName}");
+                Console.WriteLine($"[DEBUG] KeyConditionExpression: {request.KeyConditionExpression}");
+                Console.WriteLine($"[DEBUG] FilterExpression: {request.FilterExpression}");
+
+                var response = await _dynamoDb.QueryAsync(request);
+                
+                Console.WriteLine($"[DEBUG] DynamoDB query returned {response.Items.Count} items");
+                Console.WriteLine($"[DEBUG] Has more pages: {response.LastEvaluatedKey != null}");
+
+                allItems.AddRange(response.Items);
+                lastEvaluatedKey = response.LastEvaluatedKey;
+
+            } while (lastEvaluatedKey != null);
+
+            Console.WriteLine($"[DEBUG] Total items retrieved from DynamoDB: {allItems.Count}");
+            
+            var notes = allItems.Select(MapFromDynamoDb).ToList();
+            Console.WriteLine($"[DEBUG] Successfully mapped {notes.Count} notes");
+            
+            return notes;
         }
 
         public async Task<Note> UpdateAsync(Note note)

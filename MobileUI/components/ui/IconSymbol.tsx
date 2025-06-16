@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleProp, ViewStyle } from 'react-native';
+import { StyleProp, ViewStyle, TextStyle } from 'react-native';
 
 // Import iOS-specific component when available
 let IconSymbolIOS: any = null;
@@ -16,9 +16,12 @@ if (Platform.OS === 'ios') {
 const symbolToIonicon: Record<string, keyof typeof Ionicons.glyphMap> = {
   'house.fill': 'home',
   'note.text': 'document-text',
-  'brain.head.profile': 'head',
+  'doc.text.fill': 'document-text',
+  'square.and.pencil': 'create',
+  'brain.head.profile': 'school',
   'network': 'git-network',
   'person.fill': 'person',
+  'person.circle.fill': 'person-circle',
   'plus': 'add',
   'magnifyingglass': 'search',
   'bell': 'notifications',
@@ -39,7 +42,7 @@ export function IconSymbol({
   name: string;
   size?: number;
   color: string;
-  style?: StyleProp<ViewStyle>;
+  style?: any;
   weight?: string;
 }) {
   // Use iOS-specific IconSymbol on iOS if available
