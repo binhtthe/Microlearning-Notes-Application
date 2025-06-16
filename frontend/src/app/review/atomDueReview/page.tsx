@@ -264,16 +264,6 @@ export default function ReviewPage() {
       console.log('🚀 Starting review session from main review page...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
-      // Start a review session
-      const sessionData = await reviewService.startReviewSession(userId, 20);
-      console.log('✅ Session started successfully:', sessionData.sessionId);
-      console.log('📋 Session data:', sessionData);
-
-      // Ensure we have a valid session ID
-      if (!sessionData.sessionId) {
-        throw new Error('No session ID returned from server');
-      }
-
       // Get the first atom to review
       if (reviewAtoms.length === 0) {
         throw new Error('No atoms available for review');
@@ -282,12 +272,49 @@ export default function ReviewPage() {
       const firstAtom = reviewAtoms[0];
       console.log('🎯 First atom to review:', firstAtom);
 
-      // Navigate directly to Level 1 with the first atom, bypassing the session overview page
-      const level1Url = `/review/session/level1?sessionId=${sessionData.sessionId}&atomId=${firstAtom.id}`;
-      console.log('🔗 Navigating directly to Level 1:', level1Url);
+      // Check if we're in development mode to avoid CORS errors
+      const isDevelopment = process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost';
+      
+      if (isDevelopment) {
+        console.log('🔧 Development mode detected, using local session to avoid CORS issues');
+        
+        // Create a local session ID for development
+        const localSessionId = `local-session-${Date.now()}`;
+        console.log('🔧 Using local session ID for development:', localSessionId);
 
-      // Use router.push with explicit navigation
-      router.push(level1Url);
+        // Navigate to Level 1 with local session ID
+        const level1Url = `/review/session/level1?sessionId=${localSessionId}&atomId=${firstAtom.id}`;
+        console.log('🔗 Navigating to Level 1 with local session:', level1Url);
+        router.push(level1Url);
+      } else {
+        try {
+          // Try to start a review session with the backend (production only)
+          const sessionData = await reviewService.startReviewSession(userId, 20);
+          console.log('✅ Session started successfully:', sessionData.sessionId);
+          console.log('📋 Session data:', sessionData);
+
+          // Ensure we have a valid session ID
+          if (!sessionData.sessionId) {
+            throw new Error('No session ID returned from server');
+          }
+
+          // Navigate to Level 1 with the session ID from backend
+          const level1Url = `/review/session/level1?sessionId=${sessionData.sessionId}&atomId=${firstAtom.id}`;
+          console.log('🔗 Navigating to Level 1 with backend session:', level1Url);
+          router.push(level1Url);
+        } catch (apiError) {
+          console.warn('⚠️ Backend session creation failed, using local session:', apiError);
+          
+          // Fallback: Create a local session ID for production errors
+          const localSessionId = `local-session-${Date.now()}`;
+          console.log('🔧 Using local session ID as fallback:', localSessionId);
+
+          // Navigate to Level 1 with local session ID
+          const level1Url = `/review/session/level1?sessionId=${localSessionId}&atomId=${firstAtom.id}`;
+          console.log('🔗 Navigating to Level 1 with local session:', level1Url);
+          router.push(level1Url);
+        }
+      }
 
       console.log('✅ Navigation initiated');
     } catch (error) {

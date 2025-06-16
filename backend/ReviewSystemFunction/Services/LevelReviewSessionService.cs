@@ -565,12 +565,18 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         ReviewScheduleResult scheduleResult,
         ILambdaContext context)
     {
+        context.Logger.LogInformation($"[Method4Fix] Updating atom {atomId} level {level} status with hybrid NextReviewDate approach");
+
+        // First, get current atom to calculate earliest review date (Method 4: Hybrid approach)
+        var currentAtom = await GetAtomForReviewAsync(atomId, context);
+        var earliestReviewDate = await CalculateEarliestReviewDateAsync(currentAtom, level, scheduleResult.NextReviewDate, context);
+
         // Use ADD for numeric increments to handle missing attributes gracefully
         var updateExpression = level switch
         {
-            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level1CorrectCount :inc, Level1AttemptCount :attemptInc",
-            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level2CorrectCount :inc, Level2AttemptCount :attemptInc",
-            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, UpdatedAt = :updatedAt ADD Level3CorrectCount :inc, Level3AttemptCount :attemptInc",
+            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level1CorrectCount :inc, Level1AttemptCount :attemptInc",
+            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level2CorrectCount :inc, Level2AttemptCount :attemptInc",
+            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level3CorrectCount :inc, Level3AttemptCount :attemptInc",
             _ => throw new ArgumentException($"Invalid level: {level}")
         };
 
@@ -584,6 +590,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             [":inc"] = new AttributeValue { N = correctIncrement.ToString() },
             [":attemptInc"] = new AttributeValue { N = "1" },
             [":masteryStatus"] = new AttributeValue { S = scheduleResult.NewMasteryStatus.ToString() },
+            [":earliestDate"] = new AttributeValue { S = earliestReviewDate }, // Method 4: Set NextReviewDate to earliest among all levels
             [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
         };
 
@@ -616,6 +623,114 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         };
 
         await _dynamoDbClient.UpdateItemAsync(updateRequest);
+
+        context.Logger.LogInformation($"[Method4Fix] Updated atom {atomId}: NextReviewDate = {earliestReviewDate}, Level{level}ReviewDate = {scheduleResult.NextReviewDate}");
+    }
+
+    /// <summary>
+    /// Method 4: Hybrid approach - Calculate earliest review date among all levels
+    /// This ensures NextReviewDate is always set to the earliest date for proper querying
+    /// </summary>
+    private async Task<string> CalculateEarliestReviewDateAsync(ReviewAtom atom, int completedLevel, string newLevelReviewDate, ILambdaContext context)
+    {
+        try
+        {
+            context.Logger.LogInformation($"[Method4Fix] Calculating earliest review date for atom {atom?.AtomId}, completed level {completedLevel}");
+
+            var reviewDates = new List<string>();
+
+            // Add dates from all existing levels (excluding the one we just updated)
+            if (atom != null)
+            {
+                if (completedLevel != 1 && !string.IsNullOrEmpty(atom.NextLevel1ReviewDate))
+                    reviewDates.Add(atom.NextLevel1ReviewDate);
+                if (completedLevel != 2 && !string.IsNullOrEmpty(atom.NextLevel2ReviewDate))
+                    reviewDates.Add(atom.NextLevel2ReviewDate);
+                if (completedLevel != 3 && !string.IsNullOrEmpty(atom.NextLevel3ReviewDate))
+                    reviewDates.Add(atom.NextLevel3ReviewDate);
+            }
+
+            // Add the new review date for the completed level
+            if (!string.IsNullOrEmpty(newLevelReviewDate))
+            {
+                reviewDates.Add(newLevelReviewDate);
+            }
+
+            // Filter valid dates and find the earliest
+            var validDates = reviewDates
+                .Where(d => !string.IsNullOrEmpty(d) && DateTime.TryParse(d, out _))
+                .Select(d => DateTime.Parse(d))
+                .OrderBy(d => d)
+                .ToList();
+
+            if (validDates.Any())
+            {
+                var earliestDate = validDates.First().ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+                context.Logger.LogInformation($"[Method4Fix] Earliest review date calculated: {earliestDate} from {validDates.Count} valid dates");
+                return earliestDate;
+            }
+
+            // Fallback: use the new level review date or current date + 1 day
+            var fallbackDate = !string.IsNullOrEmpty(newLevelReviewDate)
+                ? newLevelReviewDate
+                : DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+
+            context.Logger.LogInformation($"[Method4Fix] Using fallback date: {fallbackDate}");
+            return fallbackDate;
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError($"[Method4Fix] Error calculating earliest review date: {ex.Message}");
+            // Fallback to new level review date or tomorrow
+            return !string.IsNullOrEmpty(newLevelReviewDate)
+                ? newLevelReviewDate
+                : DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        }
+    }
+
+    /// <summary>
+    /// Get atom for review to access current level review dates
+    /// </summary>
+    private async Task<ReviewAtom> GetAtomForReviewAsync(string atomId, ILambdaContext context)
+    {
+        try
+        {
+            context.Logger.LogInformation($"[Method4Fix] Getting atom {atomId} for review date calculation");
+
+            var request = new GetItemRequest
+            {
+                TableName = _atomsTableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["AtomId"] = new AttributeValue { S = atomId }
+                }
+            };
+
+            var response = await _dynamoDbClient.GetItemAsync(request);
+            if (!response.IsItemSet)
+            {
+                context.Logger.LogWarning($"[Method4Fix] Atom {atomId} not found, returning null");
+                return null;
+            }
+
+            // Map the essential fields needed for date calculation
+            var atom = new ReviewAtom
+            {
+                AtomId = atomId,
+                NextLevel1ReviewDate = response.Item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
+                NextLevel2ReviewDate = response.Item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
+                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+                NextReviewDate = response.Item.GetValueOrDefault("NextReviewDate")?.S
+            };
+
+            context.Logger.LogInformation($"[Method4Fix] Retrieved atom {atomId} with review dates: L1={atom.NextLevel1ReviewDate}, L2={atom.NextLevel2ReviewDate}, L3={atom.NextLevel3ReviewDate}");
+            return atom;
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError($"[Method4Fix] Error getting atom {atomId}: {ex.Message}");
+            return null;
+        }
     }
 
     public async Task<AtomForLevelReview[]> GetAtomsForLevelReviewAsync(

@@ -143,7 +143,7 @@ export default function DashboardLayout({ children }: Props) {
               <Network className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
               {!sidebarCollapsed && <span>Knowledge Graph</span>}
             </Link>
-            <Link href="/review" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)]`}>
+            <Link href="/review/atomDueReview" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)]`}>
               <RotateCcw className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
               {!sidebarCollapsed && <span>Review</span>}
             </Link>
