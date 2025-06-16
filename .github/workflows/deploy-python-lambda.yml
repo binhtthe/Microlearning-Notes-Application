@@ -53,6 +53,8 @@ jobs:
           pwd
           echo "Current directory contents:"
           ls -la
+          echo "Backend directory contents:"
+          ls -la backend/ 2>/dev/null || echo "Backend directory not found"
 
           # Get changed files from the previous step
           CHANGED_FILES="${{ steps.changed-lambda-projects.outputs.all_changed_files }}"
@@ -63,6 +65,10 @@ jobs:
           fi
 
           echo "Changed files to process: $CHANGED_FILES"
+
+          # Store the initial working directory
+          INITIAL_DIR=$(pwd)
+          echo "Initial working directory: $INITIAL_DIR"
 
           # Extract unique Lambda function project directories
           LAMBDA_DIRS=()
@@ -187,9 +193,15 @@ jobs:
             fi
             
             echo "Successfully deployed $function_name"
-            
-            # Return to root directory for next iteration
-            cd - > /dev/null
+
+            # Return to initial directory for next iteration
+            echo "Returning to initial directory: $INITIAL_DIR"
+            cd "$INITIAL_DIR" || {
+              echo "Failed to return to initial directory $INITIAL_DIR"
+              pwd
+              exit 1
+            }
+            echo "Current directory after return: $(pwd)"
           done
 
           echo "Deployment process finished for changed Python Lambda projects."
