@@ -86,23 +86,41 @@ namespace Common.Repositories
 
         public async Task<Note> GetByIdAsync(string noteId)
         {
-            var request = new ScanRequest
+            var allItems = new List<Dictionary<string, AttributeValue>>();
+            Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+
+            do
             {
-                TableName = _tableName,
-                FilterExpression = "NoteId = :noteId",
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                var request = new ScanRequest
                 {
-                    [":noteId"] = new AttributeValue { S = noteId }
-                },
-                Limit = 1
-            };
+                    TableName = _tableName,
+                    FilterExpression = "NoteId = :noteId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":noteId"] = new AttributeValue { S = noteId }
+                    }
+                };
 
-            var response = await _dynamoDb.ScanAsync(request);
+                // Handle pagination
+                if (lastEvaluatedKey != null)
+                {
+                    request.ExclusiveStartKey = lastEvaluatedKey;
+                }
 
-            if (response.Items.Count == 0)
+                var response = await _dynamoDb.ScanAsync(request);
+                allItems.AddRange(response.Items);
+                lastEvaluatedKey = response.LastEvaluatedKey;
+
+                // If we found a match, we can stop scanning
+                if (allItems.Count > 0)
+                    break;
+
+            } while (lastEvaluatedKey != null);
+
+            if (allItems.Count == 0)
                 return null;
 
-            return MapFromDynamoDb(response.Items[0]);
+            return MapFromDynamoDb(allItems[0]);
         }
 
         public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
