@@ -9,7 +9,6 @@ using Common.Repositories;
 using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
-using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -150,7 +149,7 @@ namespace NoteManagementFunction
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
-                        Body = JsonConvert.SerializeObject(new { message = "Endpoint not found" }),
+                        Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
                         Headers = GetCorsHeaders()
                     }
                 };
@@ -172,7 +171,7 @@ namespace NoteManagementFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 401,
-                    Body = JsonConvert.SerializeObject(new { message = "Unauthorized", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Unauthorized", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -182,7 +181,7 @@ namespace NoteManagementFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new { message = "Internal server error", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }

@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
-using Newtonsoft.Json;
+using Common.Helpers;
 using Common.Responses;
 using NoteManagementFunction.Services;
 
@@ -25,7 +25,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 400,
-                    Body = JsonConvert.SerializeObject(new { message = "Note ID is required" }),
+                    Body = JsonHelper.Serialize(new { message = "Note ID is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -37,7 +37,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonConvert.SerializeObject(new { message = "Note not found" }),
+                    Body = JsonHelper.Serialize(new { message = "Note not found" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -45,7 +45,7 @@ namespace NoteManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = true,
                     Data = null,

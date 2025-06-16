@@ -6,7 +6,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Common.Models;
 using Common.Enums;
-using Newtonsoft.Json;
+using Common.Helpers;
 
 namespace Common.Repositories;
 
@@ -269,7 +269,7 @@ public class AtomRepository : IAtomRepository
             item["NextLevel3ReviewDate"] = new AttributeValue { S = atom.NextLevel3ReviewDate };
 
         if (atom.LevelContent != null)
-            item["LevelContent"] = new AttributeValue { S = JsonConvert.SerializeObject(atom.LevelContent) };
+            item["LevelContent"] = new AttributeValue { S = JsonHelper.Serialize(atom.LevelContent) };
 
         return item;
     }
@@ -313,7 +313,7 @@ public class AtomRepository : IAtomRepository
 
         try
         {
-            return JsonConvert.DeserializeObject<AtomLevelContent>(json) ?? new AtomLevelContent();
+            return JsonHelper.Deserialize<AtomLevelContent>(json) ?? new AtomLevelContent();
         }
         catch
         {

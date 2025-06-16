@@ -1,7 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Common.Helpers;
 using Common.Repositories;
-using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -27,7 +29,7 @@ namespace NoteManagementFunction.Handlers
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
-                        Body = JsonConvert.SerializeObject(new {
+                        Body = JsonHelper.Serialize(new {
                             error = $"User with ID {specificUserId} not found",
                             message = "The specified user does not exist in the database"
                         }),
@@ -51,7 +53,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new
+                    Body = JsonHelper.Serialize(new
                     {
                         token = token,
                         userid = realUser.UserId,
@@ -71,7 +73,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new { error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }

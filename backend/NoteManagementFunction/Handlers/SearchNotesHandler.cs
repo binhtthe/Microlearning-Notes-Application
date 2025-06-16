@@ -4,7 +4,6 @@ using Common.Requests;
 using Common.Models;
 using Common.Helpers;
 using NoteManagementFunction.Services;
-using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Handlers
 {

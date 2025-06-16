@@ -23,7 +23,6 @@ public class Atom
     public HashSet<string> Tags { get; set; } = new HashSet<string>();
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
-    [JsonPropertyName("isArchived")]
     public bool IsArchived { get; set; }
 
     // Level-specific tracking for 3-level review system
