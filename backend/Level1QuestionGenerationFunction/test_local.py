@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local test script for the Question Generation Lambda function.
+Local test script for the Level 1 Question Generation Lambda function.
 """
 
 import json
@@ -67,7 +67,7 @@ def test_question_generation():
         }
     ]
     
-    print("Testing Question Generation Lambda Function")
+    print("Testing Level 1 Question Generation Lambda Function")
     print("=" * 60)
     
     for i, test_case in enumerate(test_cases, 1):
@@ -111,8 +111,8 @@ def test_http_api_format():
 
     http_api_event = {
         "version": "2.0",
-        "routeKey": "POST /generate-question",
-        "rawPath": "/generate-question",
+        "routeKey": "POST /generate-level1-question",
+        "rawPath": "/generate-level1-question",
         "rawQueryString": "",
         "headers": {
             "content-type": "application/json"
@@ -120,7 +120,7 @@ def test_http_api_format():
         "requestContext": {
             "http": {
                 "method": "POST",
-                "path": "/generate-question"
+                "path": "/generate-level1-question"
             }
         },
         "body": json.dumps({

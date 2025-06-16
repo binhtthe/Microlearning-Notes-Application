@@ -6,5 +6,5 @@
   "function-memory-size": 256,
   "function-timeout": 30,
   "function-handler": "ReviewSystemFunction::ReviewSystemFunction.Function::FunctionHandler",
-  "environment-variables": "QUESTION_GENERATION_API_URL=https://ildztsk4f6.execute-api.ap-southeast-1.amazonaws.com/prod/generate-question"
+  "environment-variables": "LEVEL1_QUESTION_GENERATION_API_URL=https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level1/generate-question"
 }

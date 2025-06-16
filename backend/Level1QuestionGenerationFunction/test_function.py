@@ -2,8 +2,8 @@
 import json
 import lambda_function
 
-# Test the QuestionGenerationFunction
-print("Testing QuestionGenerationFunction...")
+# Test the Level1QuestionGenerationFunction
+print("Testing Level1QuestionGenerationFunction...")
 
 test_event = {
     'body': json.dumps({
@@ -27,7 +27,7 @@ try:
         body = json.loads(result.get('body', '{}'))
         print(f"[OK] Question Type: {body.get('question_type')}")
         print(f"[OK] Question Text: {body.get('text', '')[:100]}...")
-        print("[SUCCESS] QuestionGenerationFunction works correctly!")
+        print("[SUCCESS] Level1QuestionGenerationFunction works correctly!")
     else:
         print(f"[ERROR] FAILED: Got status code {result.get('statusCode')}")
         print(f"[ERROR] Body: {result.get('body')}")

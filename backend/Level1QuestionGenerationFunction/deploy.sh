@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# Deployment script for Question Generation Lambda Function
+# Deployment script for Level 1 Question Generation Lambda Function
 
-echo "Deploying Question Generation Function..."
+echo "Deploying Level 1 Question Generation Function..."
 
 # Check if SAM CLI is installed
 if ! command -v sam &> /dev/null; then

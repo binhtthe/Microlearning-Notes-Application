@@ -18,8 +18,8 @@ namespace ReviewSystemFunction.Services
             _httpClient.Timeout = TimeSpan.FromSeconds(30);
 
             // Get the Python Lambda HTTP API URL from environment variable
-            _questionGenerationApiUrl = Environment.GetEnvironmentVariable("QUESTION_GENERATION_API_URL")
-                ?? "https://your-http-api-url.execute-api.region.amazonaws.com/generate-question";
+            _questionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_GENERATION_API_URL")
+                ?? "https://your-level1-http-api-url.execute-api.region.amazonaws.com/generate-level1-question";
         }
 
         public async Task<GeneratedQuestionData> GenerateLevel1QuestionAsync(
