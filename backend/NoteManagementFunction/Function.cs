@@ -24,7 +24,7 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
-        private AudioProcessingHandler _audioProcessingHandler;
+        
 
         public Function()
         {
@@ -46,8 +46,7 @@ namespace NoteManagementFunction
                 context.Logger.LogInformation($"Processing request: {method} {path}");
                 context.Logger.LogInformation($"Request body: {request.Body}");
 
-                // Initialize AudioProcessingHandler with context
-                _audioProcessingHandler = new AudioProcessingHandler(context);
+               
 
                 // Handle CORS preflight requests
                 if (method == "OPTIONS")
@@ -78,19 +77,8 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                // No authentication required - handlers will work without user context
 
-                // Handle audio processing endpoints
-                if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandlePresignedUrlRequest(request);
-                }
-                else if (path.EndsWith("/notes/audio/convert") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandleConvertRequest(request);
-                }
-
-                // Handle get all notes endpoint
+                // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
                 {
                     var allNotesResponse = await new GetAllNotesHandler(_noteService).HandleAsync(request);
