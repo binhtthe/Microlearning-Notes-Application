@@ -4,7 +4,7 @@ import {
     StartStreamTranscriptionCommandOutput,
   } from '@aws-sdk/client-transcribe-streaming';
   import { PassThrough } from 'stream';
-  import { defaultProvider } from '@aws-sdk/credential-provider-node';
+  //import { defaultProvider } from '@aws-sdk/credential-provider-node';
   
   export function createTranscribeStream(): {
     audioStream: PassThrough;
@@ -14,7 +14,7 @@ import {
   
     const client = new TranscribeStreamingClient({
       region: 'ap-southeast-1',
-      credentials: defaultProvider(),
+      //credentials: defaultProvider(),
     });
   
     const command = new StartStreamTranscriptionCommand({

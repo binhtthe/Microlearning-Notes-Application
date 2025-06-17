@@ -12,7 +12,7 @@ RUN npm install
 COPY . .
 
 # Expose the port App Runner expects
-EXPOSE 8080
+EXPOSE 5000
 
 # Run the server using ts-node
 CMD ["npx", "ts-node", "src/server.ts"]
