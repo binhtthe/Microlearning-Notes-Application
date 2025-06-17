@@ -299,9 +299,74 @@ namespace Common.Repositories
             return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
         }
 
+        public async Task<bool> DeleteAsync(string noteId)
+        {
+            // First, get the note by noteId to find which userId it belongs to
+            var existingNote = await GetByIdAsync(noteId);
+            if (existingNote == null)
+                return false;
+
+            var request = new DeleteItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = existingNote.UserId }
+                }
+            };
+
+            var response = await _dynamoDb.DeleteItemAsync(request);
+            return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+        }
+
         public async Task<List<Note>> SearchAsync(string userId, string query, bool includeContent = true, bool includeArchived = false)
         {
             var notes = await GetByUserIdAsync(userId, includeArchived);
+
+            var searchResults = notes.Where(note =>
+                note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (includeContent && note.Content.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                note.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+
+            return searchResults;
+        }
+
+        public async Task<List<Note>> SearchAsync(string query, bool includeContent = true, bool includeArchived = false)
+        {
+            // Scan all notes across all users
+            var scanRequest = new ScanRequest
+            {
+                TableName = _tableName
+            };
+
+            if (!includeArchived)
+            {
+                scanRequest.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :false";
+                scanRequest.ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":false"] = new AttributeValue { BOOL = false }
+                };
+            }
+
+            var allItems = new List<Dictionary<string, AttributeValue>>();
+            Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+
+            do
+            {
+                if (lastEvaluatedKey != null)
+                {
+                    scanRequest.ExclusiveStartKey = lastEvaluatedKey;
+                }
+
+                var response = await _dynamoDb.ScanAsync(scanRequest);
+                allItems.AddRange(response.Items);
+                lastEvaluatedKey = response.LastEvaluatedKey;
+            }
+            while (lastEvaluatedKey != null && lastEvaluatedKey.Count > 0);
+
+            var notes = allItems.Select(MapFromDynamoDb).ToList();
 
             var searchResults = notes.Where(note =>
                 note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -399,6 +464,64 @@ namespace Common.Repositories
             }
         }
 
+        public async Task<bool> ArchiveAsync(string noteId, bool archive = true)
+        {
+            Console.WriteLine($"[DEBUG] ArchiveAsync called - NoteId: {noteId}, Archive: {archive}");
+
+            // First, get the note by noteId to find which userId it belongs to
+            var existingNote = await GetByIdAsync(noteId);
+            if (existingNote == null)
+            {
+                Console.WriteLine($"[ERROR] Note not found: {noteId}");
+                return false;
+            }
+
+            var request = new UpdateItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = existingNote.UserId }
+                },
+                UpdateExpression = "SET IsArchived = :archive, UpdatedAt = :updatedAt",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":archive"] = new AttributeValue { BOOL = archive },
+                    [":updatedAt"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() }
+                },
+                ReturnValues = ReturnValue.ALL_NEW
+            };
+
+            Console.WriteLine($"[DEBUG] DynamoDB UpdateItem request - Table: {_tableName}");
+            Console.WriteLine($"[DEBUG] Key - NoteId: {noteId}, UserId: {existingNote.UserId}");
+            Console.WriteLine($"[DEBUG] UpdateExpression: {request.UpdateExpression}");
+
+            try
+            {
+                var response = await _dynamoDb.UpdateItemAsync(request);
+                Console.WriteLine($"[DEBUG] DynamoDB response - StatusCode: {response.HttpStatusCode}");
+
+                if (response.Attributes != null && response.Attributes.ContainsKey("IsArchived"))
+                {
+                    var updatedValue = response.Attributes["IsArchived"].BOOL;
+                    Console.WriteLine($"[DEBUG] Updated IsArchived value: {updatedValue}");
+                }
+
+                return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] ArchiveAsync failed - {ex.Message}");
+                Console.WriteLine($"[ERROR] Exception type: {ex.GetType().Name}");
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"[ERROR] Inner exception: {ex.InnerException.Message}");
+                }
+                return false;
+            }
+        }
+
         public async Task<int> GetCountAsync(string userId, bool includeArchived = false)
         {
             var notes = await GetByUserIdAsync(userId, includeArchived);
@@ -408,6 +531,22 @@ namespace Common.Repositories
         public async Task<List<string>> GetAllTagsAsync(string userId)
         {
             var notes = await GetByUserIdAsync(userId, true);
+            var allTags = new HashSet<string>();
+
+            foreach (var note in notes)
+            {
+                foreach (var tag in note.Tags)
+                {
+                    allTags.Add(tag);
+                }
+            }
+
+            return allTags.ToList();
+        }
+
+        public async Task<List<string>> GetAllTagsAsync()
+        {
+            var notes = await SearchAsync("", true, true); // Get all notes
             var allTags = new HashSet<string>();
 
             foreach (var note in notes)

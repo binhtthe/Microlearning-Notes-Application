@@ -126,20 +126,20 @@ namespace NoteManagementFunction
                 {
                     // Specific endpoint patterns first (most specific to least specific)
                     "POST" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request),
-                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, ""),
-                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request, ""),
-                    "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request, ""),
-                    "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request, ""),
-                    "GET" when path.EndsWith("/tags") && path.Contains("/notes/") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request, ""),
-                    "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request, ""),
-                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request, ""),
-                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request, ""),
+                    "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
+                    "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
+                    "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request),
+                    "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request),
+                    "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request),
+                    "GET" when path.EndsWith("/tags") && path.Contains("/notes/") && !path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request),
+                    "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request),
+                    "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request),
 
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request, ""),
+                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
-                    "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request, ""),
-                    "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request, ""),
+                    "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request),
+                    "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request),
 
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {

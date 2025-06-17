@@ -4,23 +4,31 @@ using Amazon.Lambda.APIGatewayEvents;
 using Common.Responses;
 using Common.Helpers;
 using NoteManagementFunction.Services;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using System;
+using System.Linq;
 
 namespace NoteManagementFunction.Handlers
 {
     public class GetNoteTagsHandler
     {
         private readonly NoteService _noteService;
+        private readonly IAmazonDynamoDB _dynamoDb;
+        private readonly string _tableName;
 
         public GetNoteTagsHandler(NoteService noteService)
         {
             _noteService = noteService;
+            _dynamoDb = new AmazonDynamoDBClient();
+            _tableName = Environment.GetEnvironmentVariable("NOTES_TABLE_NAME") ?? "Notes";
         }
 
         /// <summary>
         /// Get tags for a specific note by noteId from the URL path
         /// Expected URL format: /notes/{noteId}/tags
         /// </summary>
-        public async Task<APIGatewayHttpApiV2ProxyResponse> GetTagByNoteId(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetTagByNoteId(APIGatewayHttpApiV2ProxyRequest request)
         {
             // Extract noteId from the URL path
             var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
@@ -41,8 +49,8 @@ namespace NoteManagementFunction.Handlers
                 };
             }
 
-            // Get the note by ID
-            var note = await _noteService.GetNoteByIdAsync(noteId, userId);
+            // Get the note by ID (without userId since authentication is removed)
+            var note = await _noteService.GetNoteByIdAsync(noteId);
 
             if (note == null)
             {
@@ -81,23 +89,82 @@ namespace NoteManagementFunction.Handlers
         }
 
         /// <summary>
-        /// Get all tags for the user (original functionality)
+        /// Get all tags for all notes (updated functionality without user context)
         /// </summary>
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            var tags = await _noteService.GetAllTagsAsync(userId);
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            try
             {
-                StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<List<string>>
+                Console.WriteLine($"[DEBUG] GetNoteTagsHandler - Scanning entire Notes table for tags");
+
+                // Scan the entire Notes table to get ALL notes from ALL users
+                var scanRequest = new ScanRequest
                 {
-                    Success = true,
-                    Data = tags,
-                    Message = "All user tags retrieved successfully"
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+                    TableName = _tableName,
+                    ProjectionExpression = "Tags" // Only get the Tags attribute to optimize performance
+                };
+
+                var allTags = new HashSet<string>();
+
+                // Handle pagination for large tables
+                Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+                do
+                {
+                    if (lastEvaluatedKey != null)
+                    {
+                        scanRequest.ExclusiveStartKey = lastEvaluatedKey;
+                    }
+
+                    var scanResponse = await _dynamoDb.ScanAsync(scanRequest);
+
+                    // Extract tags from each item
+                    foreach (var item in scanResponse.Items)
+                    {
+                        if (item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0)
+                        {
+                            foreach (var tag in item["Tags"].SS)
+                            {
+                                allTags.Add(tag);
+                            }
+                        }
+                    }
+
+                    lastEvaluatedKey = scanResponse.LastEvaluatedKey;
+
+                    Console.WriteLine($"[DEBUG] Scanned {scanResponse.Items.Count} items, total unique tags so far: {allTags.Count}");
+
+                } while (lastEvaluatedKey != null && lastEvaluatedKey.Count > 0);
+
+                Console.WriteLine($"[DEBUG] Total unique tags found: {allTags.Count}");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<List<string>>
+                    {
+                        Success = true,
+                        Data = allTags.OrderBy(tag => tag).ToList(), // Sort tags alphabetically
+                        Message = $"All tags retrieved successfully (found {allTags.Count} unique tags)"
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetNoteTagsHandler error: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Data = null,
+                        Message = "Internal server error",
+                        Error = ex.Message
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
         }
 
         /// <summary>

@@ -17,15 +17,15 @@ namespace NoteManagementFunction.Handlers
             _luceneSearchService = luceneSearchService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             try
             {
-                Console.WriteLine($"Starting reindex for user: {userId}");
+                Console.WriteLine($"Starting reindex for all notes");
 
-                // Get all notes for the user
-                var notes = await _noteService.GetAllNotesAsync(userId);
-                Console.WriteLine($"Found {notes.Count} notes for user {userId}");
+                // Get all notes
+                var notes = await _noteService.GetAllNotesAsync();
+                Console.WriteLine($"Found {notes.Count} notes total");
 
                 if (notes.Count == 0)
                 {
@@ -35,7 +35,7 @@ namespace NoteManagementFunction.Handlers
                         Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = true,
-                            Message = $"No notes found for user {userId}"
+                            Message = $"No notes found in the system"
                         }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
@@ -54,7 +54,7 @@ namespace NoteManagementFunction.Handlers
                     Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = true,
-                        Message = $"Successfully reindexed {notes.Count} notes for user {userId}"
+                        Message = $"Successfully reindexed {notes.Count} notes"
                     }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };

@@ -6,7 +6,7 @@ namespace NoteManagementFunction.Handlers
 {
     public class GetCurrentUserHandler
     {
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             Console.WriteLine($"[DEBUG] GetCurrentUserHandler - authentication disabled");
 

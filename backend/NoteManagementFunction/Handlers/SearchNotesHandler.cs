@@ -21,7 +21,7 @@ namespace NoteManagementFunction.Handlers
             _luceneSearchService = luceneSearchService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             var searchRequest = new SearchNotesRequest();
 
@@ -98,7 +98,7 @@ namespace NoteManagementFunction.Handlers
             if (searchRequest.SearchType == "fulltext")
             {
                 // Reindex all notes before performing full text search
-                var allNotes = await _noteService.GetAllNotesAsync(userId);
+                var allNotes = await _noteService.GetAllNotesAsync();
                 if (!searchRequest.IncludeArchived)
                 {
                     allNotes = allNotes.Where(n => !n.IsArchived).ToList();
@@ -111,7 +111,7 @@ namespace NoteManagementFunction.Handlers
                 // Perform full text search
                 searchResults = await _luceneSearchService.SearchAsync(
                     searchRequest.Query,
-                    userId,
+                    "",  // Empty userId for open access mode
                     searchRequest.IncludeArchived,
                     searchRequest.Page,
                     searchRequest.PageSize
@@ -121,7 +121,7 @@ namespace NoteManagementFunction.Handlers
             else
             {
                 // Perform basic search using NoteService
-                var allUserNotes = await _noteService.GetAllNotesAsync(userId);
+                var allUserNotes = await _noteService.GetAllNotesAsync();
                 if (!searchRequest.IncludeArchived)
                 {
                     allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();

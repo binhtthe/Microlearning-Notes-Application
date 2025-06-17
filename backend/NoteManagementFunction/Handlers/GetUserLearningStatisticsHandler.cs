@@ -14,11 +14,11 @@ namespace NoteManagementFunction.Handlers
             _noteService = noteService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            Console.WriteLine($"[DEBUG] GetUserLearningStatisticsHandler received userId: {userId}");
+            Console.WriteLine($"[DEBUG] GetUserLearningStatisticsHandler - getting stats for all notes");
 
-            var userLearningStatistics = await _noteService.GetStatsAsync(userId);
+            var userLearningStatistics = await _noteService.GetStatsAsync();
 
             return new APIGatewayHttpApiV2ProxyResponse
             {

@@ -21,7 +21,7 @@ namespace NoteManagementFunction.Handlers
             _logger = context.Logger;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
@@ -52,7 +52,7 @@ namespace NoteManagementFunction.Handlers
 
             var noteId = requestBody.NoteId;
 
-            var restored = await _noteService.ArchiveNoteAsync(noteId, userId, false);
+            var restored = await _noteService.ArchiveNoteAsync(noteId, false);
 
             if (!restored)
             {

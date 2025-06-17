@@ -21,11 +21,10 @@ namespace NoteManagementFunction.Handlers
             _logger = context.Logger;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
-            _logger.LogInformation($"UserId from JWT: {userId}");
 
             // Extract noteId from path parameters
             if (!request.PathParameters.TryGetValue("noteId", out string noteId) || string.IsNullOrEmpty(noteId))
@@ -62,11 +61,11 @@ namespace NoteManagementFunction.Handlers
 
             _logger.LogInformation($"Archive flag from request: {requestBody.Archive}");
 
-            // First, verify the note exists and belongs to the user
-            var existingNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            // First, verify the note exists
+            var existingNote = await _noteService.GetNoteByIdAsync(noteId);
             if (existingNote == null)
             {
-                _logger.LogError($"Note not found - NoteId: {noteId}, UserId: {userId}");
+                _logger.LogError($"Note not found - NoteId: {noteId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
@@ -75,7 +74,7 @@ namespace NoteManagementFunction.Handlers
                         Success = false,
                         Data = null,
                         Message = "Note not found or you don't have permission to access it",
-                        Error = $"No note found with ID: {noteId} for user: {userId}"
+                        Error = $"No note found with ID: {noteId}"
                     }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
@@ -107,11 +106,11 @@ namespace NoteManagementFunction.Handlers
                 };
             }
 
-            var archived = await _noteService.ArchiveNoteAsync(noteId, userId, requestBody.Archive);
+            var archived = await _noteService.ArchiveNoteAsync(noteId, requestBody.Archive);
 
             if (!archived)
             {
-                _logger.LogError($"Failed to archive note - NoteId: {noteId}, UserId: {userId}");
+                _logger.LogError($"Failed to archive note - NoteId: {noteId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
@@ -127,7 +126,7 @@ namespace NoteManagementFunction.Handlers
             }
 
             // Verify the update was successful
-            var updatedNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            var updatedNote = await _noteService.GetNoteByIdAsync(noteId);
             _logger.LogInformation($"After update - IsArchived: {updatedNote?.IsArchived}");
 
             _logger.LogInformation($"Note archived successfully - NoteId: {noteId}");
