@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useCallback } from "react"
 import Sidebar from '@/components/Sidebar'
-import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft } from 'lucide-react'
 import { jwtDecode } from 'jwt-decode'
 import axios from 'axios'
 
@@ -34,11 +34,11 @@ interface LangGraphToolResults {
   research_result?: string;    // Research tool
   summary_result?: string;     // Summarize tool  
   examples_result?: string;    // Examples tool
-  search_result?: any[];       // Search tool
+  search_result?: unknown[];       // Search tool
   external_answer?: string;    // Fallback external answer
   chitchat_result?: string;    // Chitchat tool
   error_message?: string;      // Error từ LangGraph
-  full_messages?: any[];       // Full message history
+  full_messages?: unknown[];       // Full message history
 }
 
 interface LangGraphResponse {
@@ -90,14 +90,14 @@ Tôi có thể giúp bạn:
   })
 
   // ✅ Start new chat session
-  const startNewChat = () => {
+  const startNewChat = useCallback(() => {
     const newChatId = generateChatId()
     setCurrentChatId(newChatId)
     setMessages([getGreetingMessage()])
-  }
+  }, [])
 
   // ✅ Load chat sessions từ API
-  const loadChatSessions = async () => {
+  const loadChatSessions = useCallback(async () => {
     if (!userId) return
     
     try {
@@ -106,7 +106,7 @@ Tôi có thể giúp bạn:
     } catch (error) {
       console.error('Error loading chat sessions:', error)
     }
-  }
+  }, [userId])
 
   // ✅ Load specific chat history
   const loadChatHistory = async (chatId: string) => {
@@ -182,11 +182,14 @@ Tôi có thể giúp bạn:
   // ✅ Load chat sessions when userId is available
   useEffect(() => {
     if (userId) {
-      loadChatSessions()
-      // Start new chat by default
-      startNewChat()
+      const loadInitialData = async () => {
+        await loadChatSessions()
+        // Start new chat by default
+        startNewChat()
+      }
+      loadInitialData()
     }
-  }, [userId])
+  }, [userId, loadChatSessions, startNewChat])
 
   // ✅ Auto scroll
   useEffect(() => {
@@ -216,7 +219,10 @@ Tôi có thể giúp bạn:
     if (toolResults.search_result && toolResults.search_result.length > 0) {
       const results = toolResults.search_result
         .slice(0, 3) // Hiển thị tối đa 3 kết quả
-        .map((item, idx) => `**${idx + 1}.** ${item.snippet || item.content || 'No content'}`)
+        .map((item: unknown, idx: number) => {
+          const searchItem = item as { snippet?: string; content?: string }
+          return `**${idx + 1}.** ${searchItem.snippet || searchItem.content || 'No content'}`
+        })
         .join('\n\n')
       return `🔍 **Kết quả tìm kiếm:**\n\n${results}`
     }
@@ -293,21 +299,26 @@ Tôi có thể giúp bạn:
       // Save to backend
       await saveMessageToBackend(userMessageContent, replyContent)
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error calling LangGraph Agent:', error)
       
       let errorMessage = '❌ **Lỗi kết nối:** '
       
-      if (error.response?.status === 500) {
-        errorMessage += 'Lỗi server. Vui lòng thử lại sau.'
-      } else if (error.response?.status === 422) {
-        errorMessage += 'Dữ liệu không hợp lệ. Kiểm tra định dạng yêu cầu.'
-      } else if (error.code === 'ECONNREFUSED') {
-        errorMessage += 'Không thể kết nối đến server. Kiểm tra server có đang chạy không.'
-      } else if (error.code === 'ECONNABORTED') {
-        errorMessage += 'Yêu cầu quá thời gian. Thử lại với câu hỏi ngắn hơn.'
+      if (error && typeof error === 'object' && 'response' in error) {
+        const axiosError = error as { response?: { status?: number }; code?: string; message?: string }
+        if (axiosError.response?.status === 500) {
+          errorMessage += 'Lỗi server. Vui lòng thử lại sau.'
+        } else if (axiosError.response?.status === 422) {
+          errorMessage += 'Dữ liệu không hợp lệ. Kiểm tra định dạng yêu cầu.'
+        } else if (axiosError.code === 'ECONNREFUSED') {
+          errorMessage += 'Không thể kết nối đến server. Kiểm tra server có đang chạy không.'
+        } else if (axiosError.code === 'ECONNABORTED') {
+          errorMessage += 'Yêu cầu quá thời gian. Thử lại với câu hỏi ngắn hơn.'
+        } else {
+          errorMessage += axiosError.message || 'Lỗi không xác định.'
+        }
       } else {
-        errorMessage += error.message || 'Lỗi không xác định.'
+        errorMessage += 'Lỗi không xác định.'
       }
 
       const errorAgentMessage: ChatMessage = { 
