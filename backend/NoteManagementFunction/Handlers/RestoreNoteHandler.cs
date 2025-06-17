@@ -26,44 +26,89 @@ namespace NoteManagementFunction.Handlers
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
 
-            // Parse request body
-            ArchiveNoteRequest requestBody;
-            try
+            // Extract noteId from path
+            var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
+            
+            if (string.IsNullOrEmpty(noteId))
             {
-                requestBody = JsonHelper.Deserialize<ArchiveNoteRequest>(request.Body);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Invalid JSON: {ex.Message}");
-                return BadRequest("Invalid JSON body");
+                _logger.LogError("Missing noteId in path");
+                return BadRequest("Note ID is required in path");
             }
 
-            if (requestBody == null || string.IsNullOrWhiteSpace(requestBody.NoteId))
-            {
-                _logger.LogError("Missing noteId in request body");
-                return BadRequest("Missing noteId in request body");
-            }
+            _logger.LogInformation($"Extracted noteId from path: {noteId}");
 
-            if (!Guid.TryParse(requestBody.NoteId, out _))
+            if (!Guid.TryParse(noteId, out _))
             {
                 _logger.LogError("Invalid noteId format");
                 return BadRequest("Invalid noteId format");
             }
 
-            var noteId = requestBody.NoteId;
+            // First, verify the note exists
+            var existingNote = await _noteService.GetNoteByIdAsync(noteId);
+            if (existingNote == null)
+            {
+                _logger.LogError($"Note not found - NoteId: {noteId}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 404,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Data = null,
+                        Message = "Note not found or you don't have permission to access it",
+                        Error = $"No note found with ID: {noteId}"
+                    }),
+                    Headers = GetCorsHeaders()
+                };
+            }
+
+            _logger.LogInformation($"Found note: {existingNote.Title}, Current IsArchived: {existingNote.IsArchived}");
+
+            // Check if the note is already restored (not archived)
+            if (!existingNote.IsArchived)
+            {
+                _logger.LogInformation("Note is already restored - no update needed");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = true,
+                        Data = new
+                        {
+                            NoteId = noteId,
+                            IsArchived = existingNote.IsArchived,
+                            Message = "Note is already restored"
+                        },
+                        Message = "Note is already restored"
+                    }),
+                    Headers = GetCorsHeaders()
+                };
+            }
 
             var restored = await _noteService.ArchiveNoteAsync(noteId, false);
 
             if (!restored)
             {
-                _logger.LogError($"Note not found or could not be restored - NoteId: {noteId}");
+                _logger.LogError($"Failed to restore note - NoteId: {noteId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    StatusCode = 404,
-                    Body = JsonHelper.Serialize(new { message = "Note not found or could not be restored" }),
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Data = null,
+                        Message = "Failed to restore note",
+                        Error = "Database update operation failed"
+                    }),
                     Headers = GetCorsHeaders()
                 };
             }
+
+            // Verify the update was successful
+            var updatedNote = await _noteService.GetNoteByIdAsync(noteId);
+            _logger.LogInformation($"After update - IsArchived: {updatedNote?.IsArchived}");
 
             _logger.LogInformation($"Note restored successfully - NoteId: {noteId}");
             return new APIGatewayHttpApiV2ProxyResponse
@@ -72,7 +117,12 @@ namespace NoteManagementFunction.Handlers
                 Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = true,
-                    Data = null,
+                    Data = new
+                    {
+                        NoteId = noteId,
+                        IsArchived = updatedNote?.IsArchived,
+                        Message = "Note restored successfully"
+                    },
                     Message = "Note restored successfully"
                 }),
                 Headers = GetCorsHeaders()
@@ -89,15 +139,33 @@ namespace NoteManagementFunction.Handlers
             };
         }
 
+        private string ExtractNoteIdFromPath(string path)
+        {
+            // Extract noteId from path like "/notes/{noteId}/restore"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var noteIndex = -1;
+
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == "notes" && i + 1 < segments.Length)
+                {
+                    noteIndex = i + 1;
+                    break;
+                }
+            }
+
+            return noteIndex >= 0 && noteIndex < segments.Length ? segments[noteIndex] : null;
+        }
+
         private static Dictionary<string, string> GetCorsHeaders()
         {
             return new Dictionary<string, string>
             {
-                { "Content-Type", "application/json" },
                 { "Access-Control-Allow-Origin", "*" },
-                { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
-                { "Access-Control-Allow-Methods", "GET,HEAD,OPTIONS,POST,PUT,DELETE" },
-                { "Access-Control-Max-Age", "86400" }
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
             };
         }
     }

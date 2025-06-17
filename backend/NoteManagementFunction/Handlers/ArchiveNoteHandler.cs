@@ -26,11 +26,13 @@ namespace NoteManagementFunction.Handlers
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
 
-            // Extract noteId from path parameters
-            if (!request.PathParameters.TryGetValue("noteId", out string noteId) || string.IsNullOrEmpty(noteId))
+            // Extract noteId from path
+            var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
+            
+            if (string.IsNullOrEmpty(noteId))
             {
-                _logger.LogError("Missing noteId in path parameters");
-                return BadRequest("Missing noteId in path");
+                _logger.LogError("Missing noteId in path");
+                return BadRequest("Note ID is required in path");
             }
 
             _logger.LogInformation($"Extracted noteId from path: {noteId}");
@@ -76,7 +78,7 @@ namespace NoteManagementFunction.Handlers
                         Message = "Note not found or you don't have permission to access it",
                         Error = $"No note found with ID: {noteId}"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -102,7 +104,7 @@ namespace NoteManagementFunction.Handlers
                         },
                         Message = $"Note is {statusMessage}"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -121,7 +123,7 @@ namespace NoteManagementFunction.Handlers
                         Message = "Failed to update note archive status",
                         Error = "Database update operation failed"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -144,7 +146,7 @@ namespace NoteManagementFunction.Handlers
                     },
                     Message = requestBody.Archive ? "Note archived successfully" : "Note restored successfully"
                 }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
             };
         }
 
@@ -154,7 +156,37 @@ namespace NoteManagementFunction.Handlers
             {
                 StatusCode = 400,
                 Body = JsonHelper.Serialize(new { message }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
+            };
+        }
+
+        private string ExtractNoteIdFromPath(string path)
+        {
+            // Extract noteId from path like "/notes/{noteId}/archive"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var noteIndex = -1;
+
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == "notes" && i + 1 < segments.Length)
+                {
+                    noteIndex = i + 1;
+                    break;
+                }
+            }
+
+            return noteIndex >= 0 && noteIndex < segments.Length ? segments[noteIndex] : null;
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
             };
         }
     }
