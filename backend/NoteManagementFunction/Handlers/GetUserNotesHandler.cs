@@ -6,9 +6,19 @@ using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using Common.Repositories;
+using System.Linq;
+using System.Text.Json;
 
 namespace NoteManagementFunction.Handlers
 {
+    public class GetUserNotesRequest
+    {
+        public string UserId { get; set; }
+        public bool SortByTime { get; set; } = false;
+        public bool IncludeAtoms { get; set; } = true;
+        public bool IncludeArchived { get; set; } = false;
+    }
+
     public class GetUserNotesHandler
     {
         private readonly NoteService _noteService;
@@ -20,37 +30,52 @@ namespace NoteManagementFunction.Handlers
             _atomRepository = atomRepository;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            Console.WriteLine($"[DEBUG] GetUserNotesHandler received userId: {userId}");
-            
-            bool sortByTime = false;
-            bool includeAtoms = true; // Default to include atoms
-            bool includeArchived = false; // Default to not include archived notes
-            
-            // Check query parameters
-            if (request.QueryStringParameters != null)
-            {
-                if (request.QueryStringParameters.ContainsKey("sortByTime"))
-                {
-                    bool.TryParse(request.QueryStringParameters["sortByTime"], out sortByTime);
-                }
-                
-                if (request.QueryStringParameters.ContainsKey("includeAtoms"))
-                {
-                    bool.TryParse(request.QueryStringParameters["includeAtoms"], out includeAtoms);
-                }
-                
-                if (request.QueryStringParameters.ContainsKey("includeArchived"))
-                {
-                    bool.TryParse(request.QueryStringParameters["includeArchived"], out includeArchived);
-                }
-            }
-            
-            Console.WriteLine($"[DEBUG] Query parameters: sortByTime={sortByTime}, includeAtoms={includeAtoms}, includeArchived={includeArchived}");
-            
             try
             {
+                // Parse request body
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
+                        {
+                            Success = false,
+                            Message = "Request body is required"
+                        }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                var getUserNotesRequest = JsonSerializer.Deserialize<GetUserNotesRequest>(request.Body, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+
+                if (string.IsNullOrEmpty(getUserNotesRequest?.UserId))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
+                        {
+                            Success = false,
+                            Message = "UserId is required"
+                        }),
+                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    };
+                }
+
+                string userId = getUserNotesRequest.UserId;
+                bool sortByTime = getUserNotesRequest.SortByTime;
+                bool includeAtoms = getUserNotesRequest.IncludeAtoms;
+                bool includeArchived = getUserNotesRequest.IncludeArchived;
+                
+                Console.WriteLine($"[DEBUG] GetUserNotesHandler received userId: {userId}");
+                Console.WriteLine($"[DEBUG] Request parameters: sortByTime={sortByTime}, includeAtoms={includeAtoms}, includeArchived={includeArchived}");
+
                 List<NoteResponse> notes;
                 
                 if (includeAtoms)
@@ -100,9 +125,24 @@ namespace NoteManagementFunction.Handlers
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
+            catch (JsonException ex)
+            {
+                Console.WriteLine($"[ERROR] Invalid JSON in request body: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 400,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Message = "Invalid JSON in request body",
+                        Error = ex.Message
+                    }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Failed to get notes for user {userId}: {ex.Message}");
+                Console.WriteLine($"[ERROR] Failed to get notes: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
