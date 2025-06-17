@@ -158,32 +158,49 @@ class QuestionGenerator:
             all_distractors = unique_distractors + generic_distractors
             return random.sample(all_distractors, min(count, len(all_distractors)))
 
-    def generate_level1_question(self, atom_id: str, content: str, last_question_type: Optional[str] = None) -> GeneratedQuestion:
+    def generate_level1_question(self, atom_id: str, content: str, last_question_type: Optional[str] = None, preferred_question_types: Optional[List[str]] = None) -> GeneratedQuestion:
         """Generate a Level 1 (Recognition) question."""
         keywords = self.extract_keywords(content)
-        
+
         # Available question types for Level 1
         available_types = [
             QuestionType.MULTIPLE_CHOICE,
             QuestionType.TRUE_FALSE,
             QuestionType.FILL_IN_BLANK,
-            QuestionType.FLASHCARD
+            QuestionType.FLASHCARD,
+            QuestionType.MATCHING
         ]
-        
-        # Remove the last question type to ensure variety
-        if last_question_type:
+
+        # If user has preferred types, use them first
+        if preferred_question_types:
+            # Convert string preferences to QuestionType enums
+            preferred_enums = []
+            for pref in preferred_question_types:
+                try:
+                    preferred_enums.append(QuestionType(pref.lower()))
+                except ValueError:
+                    # Skip invalid question types
+                    continue
+
+            # Filter available types to only include preferred ones
+            if preferred_enums:
+                available_types = [qt for qt in available_types if qt in preferred_enums]
+
+        # Remove the last question type to ensure variety (only if we have multiple options)
+        if last_question_type and len(available_types) > 1:
             available_types = [qt for qt in available_types if qt.value != last_question_type]
-        
+
         # If no types left, use all types
         if not available_types:
             available_types = [
                 QuestionType.MULTIPLE_CHOICE,
                 QuestionType.TRUE_FALSE,
                 QuestionType.FILL_IN_BLANK,
-                QuestionType.FLASHCARD
+                QuestionType.FLASHCARD,
+                QuestionType.MATCHING
             ]
-        
-        # Randomly select a question type
+
+        # Select a question type (prefer user's choice if available)
         question_type = random.choice(available_types)
         
         # Generate question based on type
@@ -195,6 +212,8 @@ class QuestionGenerator:
             return self._generate_fill_in_blank(atom_id, content, keywords)
         elif question_type == QuestionType.FLASHCARD:
             return self._generate_flashcard(atom_id, content, keywords)
+        elif question_type == QuestionType.MATCHING:
+            return self._generate_matching(atom_id, content, keywords)
         else:
             # Fallback to multiple choice
             return self._generate_multiple_choice(atom_id, content, keywords)
@@ -360,6 +379,58 @@ class QuestionGenerator:
             guidance="Review the question, then check your understanding with the answer."
         )
 
+    def _generate_matching(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
+        """Generate a matching question for any profession."""
+        pairs = []
+
+        if keywords and len(keywords) >= 2:
+            # Create pairs from keywords and content analysis
+            for i, keyword in enumerate(keywords[:4]):  # Use up to 4 keywords
+                # Create descriptions based on content context
+                descriptions = [
+                    f"A {self.get_synonym('method')} or {self.get_synonym('approach')} involving {keyword}",
+                    f"The {self.get_synonym('process')} that {self.get_synonym('involves')} {keyword}",
+                    f"A {self.get_synonym('concept')} related to {keyword}",
+                    f"The {self.get_synonym('principle')} behind {keyword}",
+                    f"An {self.get_synonym('important')} aspect of {keyword}"
+                ]
+
+                # Select a description that makes sense
+                description = descriptions[i % len(descriptions)]
+                pairs.append({"term": keyword, "description": description})
+        else:
+            # Fallback pairs for generic content
+            pairs = [
+                {"term": "Primary Concept", "description": "The main idea presented in the content"},
+                {"term": "Key Method", "description": "The approach or technique described"},
+                {"term": "Important Process", "description": "The procedure or steps involved"},
+                {"term": "Core Principle", "description": "The fundamental rule or guideline"}
+            ]
+
+        # Ensure we have at least 3 pairs for a good matching question
+        while len(pairs) < 3:
+            generic_pairs = [
+                {"term": "Supporting Concept", "description": "Additional information that supports the main idea"},
+                {"term": "Related Practice", "description": "A practice or application mentioned in the content"},
+                {"term": "Key Factor", "description": "An important element or consideration"}
+            ]
+            pairs.extend(generic_pairs)
+            break
+
+        # Limit to 4 pairs maximum for usability
+        pairs = pairs[:4]
+
+        return GeneratedQuestion(
+            atom_id=atom_id,
+            level=1,
+            question_type=QuestionType.MATCHING.value,
+            text="Match each term with its correct description:",
+            correct_answer="All pairs matched correctly",
+            pairs=pairs,
+            hint="Look for relationships between terms and their meanings in the content.",
+            guidance="Drag and drop or select to match each term with its corresponding description."
+        )
+
 def lambda_handler(event, context):
     """AWS Lambda handler function for HTTP API."""
     try:
@@ -382,7 +453,8 @@ def lambda_handler(event, context):
         content = body.get('content')
         level = body.get('level', 1)
         last_question_type = body.get('lastQuestionType')
-        
+        preferred_question_types = body.get('preferredQuestionTypes', [])
+
         # Validate required parameters
         if not atom_id or not content:
             return {
@@ -394,12 +466,12 @@ def lambda_handler(event, context):
                     'error': 'Missing required parameters: atomId and content'
                 })
             }
-        
+
         # Generate question
         generator = QuestionGenerator()
-        
+
         if level == 1:
-            question = generator.generate_level1_question(atom_id, content, last_question_type)
+            question = generator.generate_level1_question(atom_id, content, last_question_type, preferred_question_types)
         else:
             # This function only handles Level 1 questions
             # Use Level2QuestionGenerationFunction for Level 2 questions

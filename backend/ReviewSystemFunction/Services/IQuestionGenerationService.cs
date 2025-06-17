@@ -14,12 +14,14 @@ namespace ReviewSystemFunction.Services
         /// <param name="atomId">The atom ID</param>
         /// <param name="atomContent">The atom content to generate question from</param>
         /// <param name="lastQuestionType">The last question type used (to ensure variety)</param>
+        /// <param name="preferredQuestionTypes">User's preferred question types</param>
         /// <param name="context">Lambda context for logging</param>
         /// <returns>Generated Level 1 question data</returns>
         Task<GeneratedQuestionData> GenerateLevel1QuestionAsync(
-            string atomId, 
-            string atomContent, 
+            string atomId,
+            string atomContent,
             string lastQuestionType,
+            List<string> preferredQuestionTypes,
             ILambdaContext context);
 
         /// <summary>

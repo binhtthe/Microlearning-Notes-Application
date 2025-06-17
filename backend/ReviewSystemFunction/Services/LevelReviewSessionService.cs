@@ -944,6 +944,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 atom.AtomId,
                 atom.Content,
                 lastQuestionType,
+                new List<string>(), // No preferred question types for now
                 context);
 
             // Update the last question type used

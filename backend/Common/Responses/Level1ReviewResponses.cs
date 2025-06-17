@@ -36,6 +36,10 @@ namespace Common.Responses
         public bool HasNextQuestion { get; set; }
         public string NextAtomId { get; set; }
 
+        // Retry question for incorrect answers with remaining attempts
+        public Level1QuestionResponse RetryQuestion { get; set; }
+        public bool HasRetryQuestion { get; set; }
+
         // Performance metrics
         public Level1PerformanceMetrics Performance { get; set; } = new();
 
