@@ -77,8 +77,6 @@ namespace NoteManagementFunction
                     return tokenResponse;
                 }
 
-                // For all other endpoints, require JWT authentication
-                var userId = GetUserIdFromClaims(request);
 
                 // Handle get all notes endpoint with authentication
                 if (method == "GET" && path.EndsWith("/notes") && !path.Contains("/notes/"))
