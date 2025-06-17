@@ -9,5 +9,6 @@ namespace Common.Repositories
         Task SaveMessage(ChatMessage message);
         Task<List<ChatMessage>> GetChatHistory(string chatId);
         Task<List<ChatMessage>> GetChatSessionsByUserIdAsync(string userId);
+        Task<List<string>> GetChatIdsByUserIdAsync(string userId);
     }
 }

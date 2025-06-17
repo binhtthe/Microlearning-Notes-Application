@@ -21,6 +21,24 @@ namespace Common.Repositories
 
         public async Task SaveMessage(ChatMessage message)
         {
+            // Ensure we have a valid GUID for ChatId
+            if (string.IsNullOrEmpty(message.ChatId))
+            {
+                message.ChatId = Guid.NewGuid().ToString();
+            }
+
+            // Set timestamp if not provided
+            if (string.IsNullOrEmpty(message.Timestamp))
+            {
+                message.Timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            }
+
+            // Set CreatedAt if not provided
+            if (message.CreatedAt == default(DateTime))
+            {
+                message.CreatedAt = DateTime.UtcNow;
+            }
+
             await _context.SaveAsync(message);
         }
 
@@ -33,14 +51,39 @@ namespace Common.Repositories
 
         public async Task<List<ChatMessage>> GetChatSessionsByUserIdAsync(string userId)
         {
-            // Giả định bạn đã tạo GSI: UserId-index
+            // Use scan to find all messages for a user
             var conditions = new List<ScanCondition>
             {
                 new ScanCondition("UserId", ScanOperator.Equal, userId)
             };
 
             var result = await _context.ScanAsync<ChatMessage>(conditions).GetRemainingAsync();
-            return result;
+
+            // Group by ChatId and return the most recent message from each chat
+            var groupedSessions = result
+                .GroupBy(m => m.ChatId)
+                .Select(group => group.OrderByDescending(m => m.CreatedAt).First())
+                .OrderByDescending(m => m.CreatedAt)
+                .ToList();
+
+            return groupedSessions;
+        }
+
+        public async Task<List<string>> GetChatIdsByUserIdAsync(string userId)
+        {
+            var conditions = new List<ScanCondition>
+            {
+                new ScanCondition("UserId", ScanOperator.Equal, userId)
+            };
+
+            var result = await _context.ScanAsync<ChatMessage>(conditions).GetRemainingAsync();
+
+            return result
+                .GroupBy(m => m.ChatId)
+                .Select(group => group.Key)
+                .OrderByDescending(chatId =>
+                    result.Where(m => m.ChatId == chatId).Max(m => m.CreatedAt))
+                .ToList();
         }
     }
 }

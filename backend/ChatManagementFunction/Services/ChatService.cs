@@ -28,5 +28,10 @@ namespace ChatManagementFunction.Services
         {
             return _repository.GetChatSessionsByUserIdAsync(userId);
         }
+
+        public Task<List<string>> GetChatIdsByUserId(string userId)
+        {
+            return _repository.GetChatIdsByUserIdAsync(userId);
+        }
     }
 }

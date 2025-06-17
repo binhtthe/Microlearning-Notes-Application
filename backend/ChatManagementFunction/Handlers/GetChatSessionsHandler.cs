@@ -1,6 +1,7 @@
 ﻿using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ChatManagementFunction.Services;
+using Common.Helpers;
 using Common.Repositories;
 using System.Text.Json;
 
@@ -27,14 +28,26 @@ namespace ChatManagementFunction.Handlers
                 };
             }
 
-            var sessions = await _chatService.GetChatSessionsByUserId(userId);
-
-            return new APIGatewayHttpApiV2ProxyResponse
+            try
             {
-                StatusCode = 200,
-                Body = JsonSerializer.Serialize(sessions),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+                var sessions = await _chatService.GetChatSessionsByUserId(userId);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(sessions),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting chat sessions: {ex}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = "{\"message\": \"Internal server error\"}"
+                };
+            }
         }
     }
 }
