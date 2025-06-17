@@ -1,18 +1,18 @@
-# 1. Base image with Node.js
-FROM node:20
+# Use Node.js base image
+FROM node:20-alpine
 
-# 2. Set working directory
+# Create app directory
 WORKDIR /app
 
-# 3. Copy package files and install dependencies
+# Install dependencies
 COPY package*.json ./
 RUN npm install
 
-# 4. Copy the rest of the code
+# Copy source code
 COPY . .
 
-# 5. Expose WebSocket server port
-EXPOSE 5000
+# Expose the port App Runner expects
+EXPOSE 8080
 
-# 6. Start server using ts-node
+# Run the server using ts-node
 CMD ["npx", "ts-node", "src/server.ts"]

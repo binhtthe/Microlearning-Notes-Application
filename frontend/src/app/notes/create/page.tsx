@@ -1,10 +1,12 @@
 ﻿"use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Star, Menu, Bold, Italic, Underline, Link, List, ListOrdered, Type,
   X, Home, Plus, Upload, Download, Printer, Clock, Undo, Redo, Scissors, Copy,
-  ClipboardPaste, MousePointer, Settings, FileText, Save, Database
+  ClipboardPaste, MousePointer, Settings, FileText, Save, Database,
+  MicOff,
+  Mic
 } from 'lucide-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -19,7 +21,7 @@ import { atomService } from '@/services/atomService';
 import { UIAtom } from '@/types/atom';
 import { getCurrentUserId } from '@/utils/auth';
 import { noteService } from '@/services/noteService';
-import { AudioRecorder } from '@/components/AudioRecorder';
+
 
 
 const md = new MarkdownIt();
@@ -54,6 +56,11 @@ export default function CreateNotePage() {
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
   const [isSavingNote, setIsSavingNote] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   // Custom notification state
   const [notifications, setNotifications] = useState<Array<{
     id: string;
@@ -85,6 +92,66 @@ export default function CreateNotePage() {
   // Remove notification manually
   const removeNotification = (id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
+  };
+
+  const startRecording = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const audioContext = new AudioContext({ sampleRate: 16000 });
+    audioContextRef.current = audioContext;
+  
+    await audioContext.audioWorklet.addModule('/audio-processor.js');
+    const source = audioContext.createMediaStreamSource(stream);
+    const workletNode = new AudioWorkletNode(audioContext, 'pcm-processor');
+    workletNodeRef.current = workletNode;
+  
+    const ws = new WebSocket('wss://wadutcw6kc.ap-southeast-1.awsapprunner.com/ws/transcribe');
+    ws.binaryType = 'arraybuffer';
+    wsRef.current = ws;
+  
+    ws.onopen = () => {
+      console.log('WebSocket connected');
+  
+      // Khi ws đã mở, bắt đầu truyền data
+      workletNode.port.onmessage = (event) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(event.data);
+        }
+      };
+  
+      source.connect(workletNode).connect(audioContext.destination);
+      setIsRecording(true);
+    };
+  
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      console.log('[Transcript]', message);
+      if (editor && message.transcript) {
+        const updated = transcript + message.transcript + ' ';
+        setTranscript(updated);
+        editor.commands.insertContent(message.transcript + ' ');
+      }
+    };
+  
+    ws.onerror = (err) => {
+      console.error('WebSocket error:', err);
+    };
+  
+    ws.onclose = () => {
+      console.warn('WebSocket closed');
+    };
+  };
+  
+
+  const stopRecording = () => {
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setIsRecording(false);
   };
 
   const [isNoteSaved, setIsNoteSaved] = useState(false);
@@ -487,12 +554,7 @@ export default function CreateNotePage() {
     // Implementation would reject and possibly learn from the rejection
   };
 
-  const handleAudioTextReceived = (text: string) => {
-    if (editor && text) {
-      // Insert the transcribed text at the current cursor position
-      editor.commands.insertContent(text + ' ');
-    }
-  };
+
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
@@ -937,9 +999,22 @@ export default function CreateNotePage() {
                     <ListOrdered className={`w-4 h-4 ${isActive('orderedList') ? 'text-[var(--primary)]' : 'text-[var(--foreground-secondary)]'}`} />
                   </button>
 
+
                   {/* Separator */}
                   <div className="w-px h-6 bg-[var(--border)] mx-2"></div>
 
+                  <div className="flex items-center space-x-1">
+      {/* Existing buttons here */}
+      <button
+        onClick={isRecording ? stopRecording : startRecording}
+        className={`p-2 hover:bg-[var(--accent)] rounded-md transition-colors ${
+          isRecording ? 'bg-red-100 text-red-600' : 'text-[var(--foreground-secondary)]'
+        }`}
+        title={isRecording ? 'Stop Recording' : 'Start Recording'}
+      >
+        {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+      </button>
+    </div>
                   {/* Text Style */}
                   <button
                     onClick={() => handleFormatting('textStyle')}
@@ -949,13 +1024,7 @@ export default function CreateNotePage() {
                     <Type className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   </button>
 
-                  {/* Audio Recorder */}
-                  <div className="relative">
-                    <AudioRecorder
-                      onTextReceived={handleAudioTextReceived}
-                      onLoadingChange={() => {}}
-                    />
-                  </div>
+
                 </div>
 
                 {/* Word Count */}

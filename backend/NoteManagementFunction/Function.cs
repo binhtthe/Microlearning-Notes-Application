@@ -24,7 +24,7 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
-        private AudioProcessingHandler _audioProcessingHandler;
+        
 
         public Function()
         {
@@ -45,8 +45,7 @@ namespace NoteManagementFunction
 
                 context.Logger.LogInformation($"Processing request: {method} {path}");
 
-                // Initialize AudioProcessingHandler with context
-                _audioProcessingHandler = new AudioProcessingHandler(context);
+               
 
                 // Handle CORS preflight requests
                 if (method == "OPTIONS")
@@ -75,18 +74,6 @@ namespace NoteManagementFunction
                         tokenResponse.Headers[header.Key] = header.Value;
                     }
                     return tokenResponse;
-                }
-
-                
-
-                // Handle audio processing endpoints
-                if (path.EndsWith("/notes/audio/presigned-url") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandlePresignedUrlRequest(request);
-                }
-                else if (path.EndsWith("/notes/audio/convert") && method == "POST")
-                {
-                    return await _audioProcessingHandler.HandleConvertRequest(request);
                 }
 
                 // For all other endpoints, require JWT authentication
