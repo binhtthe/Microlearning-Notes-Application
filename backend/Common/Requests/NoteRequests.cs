@@ -54,6 +54,7 @@ namespace Common.Requests
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 20;
         public string SearchType { get; set; } = "basic";
+        public string UserId { get; set; } // Added for search functionality
     }
 
     public class ArchiveNoteRequest
