@@ -105,7 +105,7 @@ export default function CreateNotePage() {
     const workletNode = new AudioWorkletNode(audioContext, 'pcm-processor');
     workletNodeRef.current = workletNode;
   
-    const ws = new WebSocket('wss://wadutcw6kc.ap-southeast-1.awsapprunner.com/ws/transcribe');
+    const ws = new WebSocket('wss://api.micro-notes.xyz/ws/transcribe');
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
   
