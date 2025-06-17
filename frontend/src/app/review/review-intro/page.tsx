@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Play,
@@ -75,11 +75,11 @@ export default function ReviewIntroPage() {
 
   useEffect(() => {
     // Hide interaction hints after some time
-    const timer = setTimeout(() => setShowInteractionHints(false), 5000)
+    const timer = setTimeout(() => setShowInteractionHints(false), 3000)
     return () => clearTimeout(timer)
-  }, [currentSlide])
+  }, [])
 
-  const handleStartReview = async () => {
+  const handleStartReview = useCallback(async () => {
     setLoading(true)
     try {
       router.push('/review/atomDueReview')
@@ -89,7 +89,7 @@ export default function ReviewIntroPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [router])
 
   const slides = [
     {
@@ -149,19 +149,6 @@ export default function ReviewIntroPage() {
               </div>
             </div>
           </div>
-
-          {/* Interaction Hint */}
-          {showInteractionHints && (
-            <div className="absolute bottom-8 left-1/2 transform -translate-x-1/2 animate-bounce">
-              <div className="bg-white/90 backdrop-blur-sm border border-gray-200 rounded-lg px-4 py-2 shadow-lg">
-                <div className="flex items-center space-x-2 text-sm text-gray-600">
-                  <span>Click</span>
-                  <ArrowRight className="w-4 h-4" />
-                  <span>or use keyboard arrows to navigate</span>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       )
     },
@@ -639,23 +626,23 @@ export default function ReviewIntroPage() {
     }
   ]
 
-  const nextSlide = () => {
+  const nextSlide = useCallback(() => {
     if (currentSlide < slides.length - 1) {
       setCurrentSlide(currentSlide + 1)
       setShowInteractionHints(true)
       setShowTypingDemo(false)
       setTypedText('')
     }
-  }
+  }, [currentSlide, slides.length])
 
-  const prevSlide = () => {
+  const prevSlide = useCallback(() => {
     if (currentSlide > 0) {
       setCurrentSlide(currentSlide - 1)
       setShowInteractionHints(true)
       setShowTypingDemo(false)
       setTypedText('')
     }
-  }
+  }, [currentSlide])
 
   // Keyboard navigation
   useEffect(() => {
@@ -809,6 +796,19 @@ export default function ReviewIntroPage() {
           </div>
         </div>
       </section>
+
+      {/* Interaction Hint - Fixed position outside slide content */}
+      {showInteractionHints && (
+        <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 animate-bounce z-50">
+          <div className="bg-white/90 backdrop-blur-sm border border-gray-200 rounded-lg px-4 py-2 shadow-lg">
+            <div className="flex items-center space-x-2 text-sm text-gray-600">
+              <span>Click</span>
+              <ArrowRight className="w-4 h-4" />
+              <span>or use keyboard arrows to navigate</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Custom Animations Styles */}
       <style jsx>{`

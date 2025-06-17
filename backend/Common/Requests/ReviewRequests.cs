@@ -14,6 +14,11 @@ public class StartLevel1ReviewSessionRequest
     public bool ShowHints { get; set; } = true;
     public List<string> PreferredQuestionTypes { get; set; } = new();
     public List<string> DisabledQuestionTypes { get; set; } = new();
+
+    /// <summary>
+    /// Specific question type for the first question (multiple_choice, true_false, fill_in_blank, flashcard, matching)
+    /// </summary>
+    public string QuestionType { get; set; }
 }
 
 /// <summary>

@@ -1,21 +1,17 @@
 "use client";
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Brain,
   CheckCircle,
   XCircle,
-  Lightbulb,
-  RotateCcw,
-  Eye,
   HelpCircle,
   ChevronRight,
   Target,
   MessageSquare,
-  Star,
-  Sparkles
+  Star
 } from 'lucide-react';
 
 // API imports
@@ -62,6 +58,7 @@ interface StartLevel1ReviewSessionRequest {
   showHints: boolean;
   preferredQuestionTypes: string[];
   disabledQuestionTypes: string[];
+  questionType?: string; // Specific question type for first question
 }
 
 interface StartLevel1ReviewSessionResponse {
@@ -96,6 +93,8 @@ interface SubmitLevel1ResponseResponse {
   nextAction: string;
   hasNextQuestion: boolean;
   nextAtomId?: string;
+  retryQuestion?: LevelQuestionData; // New question for retry attempts
+  hasRetryQuestion: boolean; // Whether a retry question is available
   performance: Level1PerformanceMetrics;
   nextReviewDate?: string;
   reviewInterval?: string;
@@ -129,6 +128,33 @@ interface Level1PerformanceMetrics {
   averageResponseTime: number;
 }
 
+interface RegenerateLevel1QuestionRequest {
+  sessionId: string;
+  atomId: string;
+  currentQuestionId?: string;
+  avoidQuestionType?: string;
+  preferredQuestionTypes?: string[];
+  reason?: string;
+}
+
+interface Level1QuestionResponse {
+  atomId: string;
+  questionType: string;
+  questionText: string;
+  correctAnswer: string;
+  options: string[];
+  hint: string;
+  guidance: string;
+  explanation: string;
+  front?: string;
+  back?: string;
+  pairs?: Array<{ term: string; description: string }>;
+  attemptNumber: number;
+  maxAttempts: number;
+  generatedAt: string;
+  generationSource: string;
+}
+
 interface ApiResponse<T> {
   success: boolean;
   data?: T;
@@ -151,48 +177,48 @@ interface QuestionTypeOption {
   color: string;
 }
 
-// Question type options using app's consistent color scheme
+// Question type options with simplified, consistent design
 const questionTypeOptions: QuestionTypeOption[] = [
   {
     id: 'multiple_choice',
     name: 'Multiple Choice',
-    description: 'Choose from 4 options (A, B, C, D)',
+    description: 'Select the best answer from four options',
     icon: 'CheckCircle',
-    color: 'from-purple-400 to-purple-500'
+    color: 'bg-[var(--primary)]'
   },
   {
     id: 'true_false',
     name: 'True/False',
-    description: 'Simple true or false questions',
+    description: 'Determine if the statement is correct',
     icon: 'Target',
-    color: 'from-purple-500 to-pink-500'
+    color: 'bg-[var(--primary)]'
   },
   {
     id: 'fill_in_blank',
     name: 'Fill in Blank',
-    description: 'Complete the missing word',
+    description: 'Complete the sentence with the right word',
     icon: 'MessageSquare',
-    color: 'from-pink-400 to-purple-500'
+    color: 'bg-[var(--primary)]'
   },
   {
     id: 'flashcard',
     name: 'Flashcard',
-    description: 'Front and back card review',
+    description: 'Test your memory with card review',
     icon: 'Brain',
-    color: 'from-purple-400 to-pink-400'
+    color: 'bg-[var(--primary)]'
   },
   {
     id: 'matching',
     name: 'Matching',
-    description: 'Match terms with definitions',
+    description: 'Connect related terms and definitions',
     icon: 'Star',
-    color: 'from-pink-500 to-purple-600'
+    color: 'bg-[var(--primary)]'
   }
 ];
 
 // API service functions
 const level1ApiService = {
-  async startSession(userId: string, preferences: { preferredQuestionTypes?: string[], disabledQuestionTypes?: string[] } = {}): Promise<StartLevel1ReviewSessionResponse> {
+  async startSession(userId: string, preferences: { preferredQuestionTypes?: string[], disabledQuestionTypes?: string[], questionType?: string } = {}): Promise<StartLevel1ReviewSessionResponse> {
     const requestBody: StartLevel1ReviewSessionRequest = {
       userId,
       sessionType: "level1_focused",
@@ -200,7 +226,8 @@ const level1ApiService = {
       shuffleOrder: false,
       showHints: true,
       preferredQuestionTypes: preferences.preferredQuestionTypes || [],
-      disabledQuestionTypes: preferences.disabledQuestionTypes || []
+      disabledQuestionTypes: preferences.disabledQuestionTypes || [],
+      questionType: preferences.questionType
     };
 
     const response = await fetch(`${API_URL}/reviews/level1/sessions`, {
@@ -250,35 +277,47 @@ const level1ApiService = {
     return apiResponse.data;
   },
 
-  async getNextQuestion(sessionId: string, preferredQuestionType?: string): Promise<LevelQuestionData> {
-    const requestBody = {
-      sessionId,
-      currentAtomId: "",
-      skipCurrent: false,
-      preferredQuestionType: preferredQuestionType || ""
-    };
-
-    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions/next`, {
+  async regenerateQuestion(sessionId: string, request: RegenerateLevel1QuestionRequest): Promise<LevelQuestionData> {
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions/regenerate`, {
       method: 'POST',
       headers: {
         ...getAuthHeaders(),
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(request)
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Failed to get next question: ${response.status} - ${errorText}`);
+      throw new Error(`Failed to regenerate question: ${response.status} - ${errorText}`);
     }
 
-    const apiResponse: ApiResponse<LevelQuestionData> = await response.json();
+    const apiResponse: ApiResponse<Level1QuestionResponse> = await response.json();
 
     if (!apiResponse.success || !apiResponse.data) {
-      throw new Error(apiResponse.error || 'Failed to get next question');
+      throw new Error(apiResponse.error || 'Failed to regenerate question');
     }
 
-    return apiResponse.data;
+    // Convert Level1QuestionResponse to LevelQuestionData
+    const level1Response = apiResponse.data;
+    const questionData: LevelQuestionData = {
+      level: 1,
+      atomId: level1Response.atomId,
+      question: level1Response.questionText,
+      questionType: level1Response.questionType,
+      options: level1Response.options || [],
+      correctAnswer: level1Response.correctAnswer,
+      guidance: level1Response.guidance || '',
+      hint: level1Response.hint || '',
+      showHint: false,
+      attemptNumber: level1Response.attemptNumber || 1,
+      maxAttempts: level1Response.maxAttempts || 3,
+      front: level1Response.front,
+      back: level1Response.back,
+      pairs: level1Response.pairs
+    };
+
+    return questionData;
   }
 };
 
@@ -306,14 +345,13 @@ function Level1SessionPageContent() {
   const [questionStartTime, setQuestionStartTime] = useState<number>(Date.now());
 
   // Progress state
-  const [currentLevel, setCurrentLevel] = useState(1);
+  const [currentAttempt, setCurrentAttempt] = useState<number>(1);
+  const [maxAttempts] = useState<number>(3);
 
-  // Initialize session on component mount
-  useEffect(() => {
-    initializeSession();
-  }, []);
+  // Sidebar state
+  const [sidebarWidth] = useState(350); // Fixed width in pixels
 
-  const initializeSession = async () => {
+  const initializeSession = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
@@ -337,6 +375,7 @@ function Level1SessionPageContent() {
       }
 
       console.log('Starting Level 1 session for user:', userId);
+      // Start session WITHOUT question type - user will choose first
       const sessionResponse = await level1ApiService.startSession(userId);
 
       setSessionId(sessionResponse.sessionId);
@@ -346,8 +385,11 @@ function Level1SessionPageContent() {
         setCurrentAtom(sessionResponse.atomsToReview[0]);
       }
 
+      // Note: currentQuestion will be null initially - user needs to choose question type
       if (sessionResponse.currentQuestion) {
         setCurrentQuestion(sessionResponse.currentQuestion);
+      } else {
+        console.log('No initial question - user will choose question type first');
       }
 
       console.log('Level 1 session initialized:', sessionResponse);
@@ -357,26 +399,40 @@ function Level1SessionPageContent() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [searchParams]);
 
-  // Generate question using API
-  const generateQuestion = async (questionType: QuestionType): Promise<void> => {
-    if (!sessionId) {
-      console.error('No session ID available for question generation');
+  // Initialize session on component mount
+  useEffect(() => {
+    initializeSession();
+  }, [initializeSession]);
+
+  // Strategy 3: Generate question with specific type selected by user
+  const generateQuestionWithType = async (questionType: QuestionType): Promise<void> => {
+    if (!sessionData || !currentAtom || !sessionId) {
+      console.error('No session data, current atom, or session ID available for question generation');
       return;
     }
 
     try {
       setIsLoading(true);
-      console.log('Generating question of type:', questionType);
+      console.log('Generating question for specific type:', questionType);
 
-      const question = await level1ApiService.getNextQuestion(sessionId, questionType);
-      setCurrentQuestion(question);
+      // Use regenerate endpoint to generate question with specific type
+      const regenerateRequest: RegenerateLevel1QuestionRequest = {
+        sessionId,
+        atomId: currentAtom.atomId,
+        preferredQuestionTypes: [questionType],
+        reason: 'prefer_different_type'
+      };
+
+      const newQuestion = await level1ApiService.regenerateQuestion(sessionId, regenerateRequest);
+
+      // newQuestion is already in LevelQuestionData format from the API service
+      setCurrentQuestion(newQuestion);
       setQuestionStartTime(Date.now());
-
-      console.log('Generated question:', question);
+      console.log('Generated new question for type:', questionType, newQuestion);
     } catch (err) {
-      console.error('Failed to generate question:', err);
+      console.error('Failed to generate question for type:', questionType, err);
       setError(err instanceof Error ? err.message : 'Failed to generate question');
     } finally {
       setIsLoading(false);
@@ -396,7 +452,8 @@ function Level1SessionPageContent() {
     setHasAnswered(false);
     setFeedback(null);
 
-    await generateQuestion(questionType);
+    // Strategy 3: Generate a new question with the specific question type selected by user
+    await generateQuestionWithType(questionType);
   };
 
   const handleSubmitAnswer = async () => {
@@ -430,6 +487,31 @@ function Level1SessionPageContent() {
       // Update session progress if available
       if (response.progress) {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
+      }
+
+      // Handle incorrect answers - return to question type selection for manual retry
+      if (!response.isCorrect && response.nextAction === 'retry') {
+        console.log(`Incorrect answer - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
+        // Increment attempt count
+        setCurrentAttempt(prev => prev + 1);
+        // Clear current question to show question type selection screen
+        setCurrentQuestion(null);
+        setSelectedQuestionType(null);
+        // Reset answer state
+        setSelectedAnswer('');
+        setShowFlashcardBack(false);
+        setShowHint(false);
+        setHasAnswered(false);
+        // Keep the feedback visible briefly, then clear it
+        setTimeout(() => {
+          setFeedback(null);
+        }, 3000);
+      }
+
+      // Handle correct answers or max attempts reached - move to next atom
+      if (response.isCorrect || response.nextAction === 'continue' || response.nextAction === 'complete') {
+        // Reset attempt count for next atom
+        setCurrentAttempt(1);
       }
 
       console.log('Level 1 response submitted:', response);
@@ -483,35 +565,193 @@ function Level1SessionPageContent() {
   };
 
   const handleNextLevel = () => {
-    if (currentLevel < 3) {
-      // Progress to next level
-      const nextLevel = currentLevel + 1;
-      setCurrentLevel(nextLevel);
-      setSelectedQuestionType(null);
-      setCurrentQuestion(null);
-      setSelectedAnswer('');
-      setShowFlashcardBack(false);
-      setShowHint(false);
-      setHasAnswered(false);
-      setFeedback(null);
-
-      // Level completed - progress tracking can be added here
-    } else {
-      // All levels completed, go to next atom or finish
-      router.push('/review');
-    }
+    // Navigate to Level 2 with session and atom context
+    router.push(`/review/session/level2?sessionId=${sessionId}&atomId=${currentAtom?.atomId}`);
   };
 
-  const handleTryAgain = () => {
-    setSelectedAnswer('');
-    setShowFlashcardBack(false);
-    setShowHint(false);
-    setHasAnswered(false);
-    setFeedback(null);
-  };
+
 
   const handleRequestHint = () => {
     setShowHint(true);
+  };
+
+  // Render question content based on type
+  const renderQuestionContent = () => {
+    if (!currentQuestion) return null;
+
+    switch (currentQuestion.questionType) {
+      case 'multiple_choice':
+        return (
+          <div className="space-y-4">
+            {currentQuestion.options.map((option, index) => (
+              <button
+                key={index}
+                onClick={() => setSelectedAnswer(option)}
+                disabled={hasAnswered}
+                className={`w-full p-4 text-left rounded-lg border-2 transition-all duration-200 ${
+                  selectedAnswer === option
+                    ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                    : 'border-[var(--border)] hover:border-[var(--primary)]/50'
+                } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <div className="flex items-center space-x-3">
+                  <div className={`w-4 h-4 rounded-full border-2 ${
+                    selectedAnswer === option
+                      ? 'border-[var(--primary)] bg-[var(--primary)]'
+                      : 'border-[var(--border)]'
+                  }`}>
+                    {selectedAnswer === option && (
+                      <div className="w-2 h-2 bg-white rounded-full m-0.5" />
+                    )}
+                  </div>
+                  <span className="text-[var(--foreground)]">{option}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        );
+
+      case 'true_false':
+        return (
+          <div className="space-y-4">
+            {['True', 'False'].map((option) => (
+              <button
+                key={option}
+                onClick={() => setSelectedAnswer(option.toLowerCase())}
+                disabled={hasAnswered}
+                className={`w-full p-4 text-center rounded-lg border-2 transition-all duration-200 ${
+                  selectedAnswer === option.toLowerCase()
+                    ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                    : 'border-[var(--border)] hover:border-[var(--primary)]/50'
+                } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <span className="text-lg font-medium text-[var(--foreground)]">{option}</span>
+              </button>
+            ))}
+          </div>
+        );
+
+      case 'fill_in_blank':
+        return (
+          <div className="space-y-4">
+            <input
+              type="text"
+              value={selectedAnswer}
+              onChange={(e) => setSelectedAnswer(e.target.value)}
+              disabled={hasAnswered}
+              placeholder="Type your answer here..."
+              className="w-full p-4 border-2 border-[var(--border)] rounded-lg focus:border-[var(--primary)] focus:outline-none text-[var(--foreground)] bg-[var(--background)]"
+            />
+          </div>
+        );
+
+      case 'flashcard':
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow-lg border-2 border-[var(--border)] p-8 min-h-[200px] flex items-center justify-center">
+              {!showFlashcardBack ? (
+                <div className="text-center">
+                  <h3 className="text-xl font-semibold text-[var(--foreground)] mb-4">
+                    {currentQuestion.front || currentQuestion.question}
+                  </h3>
+                  <button
+                    onClick={() => setShowFlashcardBack(true)}
+                    className="flex items-center space-x-2 mx-auto text-[var(--primary)] hover:text-[var(--primary)]/80 transition-colors"
+                  >
+                    <span>Show Answer</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <h3 className="text-xl font-semibold text-[var(--foreground)] mb-6">
+                    {currentQuestion.back || currentQuestion.correctAnswer}
+                  </h3>
+                  <div className="flex space-x-4 justify-center">
+                    <button
+                      onClick={() => handleFlashcardAnswer(false)}
+                      disabled={hasAnswered}
+                      className="px-6 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                    >
+                      Didn&apos;t Remember
+                    </button>
+                    <button
+                      onClick={() => handleFlashcardAnswer(true)}
+                      disabled={hasAnswered}
+                      className="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50"
+                    >
+                      Remembered
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
+      case 'matching':
+        return (
+          <div className="space-y-6">
+            <div className="text-center mb-6">
+              <p className="text-[var(--foreground)] font-medium">Match each term with its correct description:</p>
+            </div>
+
+            {currentQuestion.pairs && currentQuestion.pairs.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Terms Column */}
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-[var(--foreground)] text-center">Terms</h4>
+                  {currentQuestion.pairs.map((pair, index) => (
+                    <div
+                      key={`term-${index}`}
+                      className="p-3 bg-blue-50 border-2 border-blue-200 rounded-lg text-center cursor-pointer hover:bg-blue-100 transition-colors"
+                    >
+                      <span className="font-medium text-blue-800">{pair.term}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Descriptions Column */}
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-[var(--foreground)] text-center">Descriptions</h4>
+                  {currentQuestion.pairs.map((pair, index) => (
+                    <div
+                      key={`desc-${index}`}
+                      className="p-3 bg-green-50 border-2 border-green-200 rounded-lg text-center cursor-pointer hover:bg-green-100 transition-colors"
+                    >
+                      <span className="text-green-800">{pair.description}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center text-[var(--muted)]">
+                No matching pairs available for this question
+              </div>
+            )}
+
+            <div className="text-center mt-6">
+              <p className="text-sm text-[var(--muted)]">
+                Note: Interactive matching functionality will be implemented in a future update.
+                For now, review the correct pairs above.
+              </p>
+              <button
+                onClick={() => handleFlashcardAnswer(true)}
+                disabled={hasAnswered}
+                className="mt-4 px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50"
+              >
+                I understand the matches
+              </button>
+            </div>
+          </div>
+        );
+
+      default:
+        return (
+          <div className="text-center text-[var(--muted)]">
+            Question type not supported: {currentQuestion.questionType}
+          </div>
+        );
+    }
   };
 
   // Helper function to get icon component
@@ -580,491 +820,281 @@ function Level1SessionPageContent() {
     );
   }
 
-  // Main render - No scrolling design (100vh)
-  if (!selectedQuestionType) {
-    // Question type selection screen
-    return (
-      <div className="h-screen bg-[var(--background)] flex flex-col overflow-hidden">
-        {/* Compact Header */}
-        <div className="bg-[var(--card)] border-b border-[var(--border)] px-4 py-3 flex-shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <button
-                onClick={handleBackToReview}
-                className="p-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
-              </button>
-              <div>
-                <h1 className="text-lg font-bold text-[var(--foreground)]">Level {currentLevel}: Recognition</h1>
-                <p className="text-xs text-[var(--muted)]">{currentAtom.title}</p>
-              </div>
-            </div>
-
-            {/* Session Progress */}
-            <div className="flex items-center space-x-2">
-              <div className="text-xs text-[var(--muted)]">
-                {sessionData.progress.completedAtoms}/{sessionData.progress.totalAtoms} atoms
-              </div>
-              <div className="flex items-center space-x-1">
-                {[1, 2, 3].map((level) => (
-                  <div
-                    key={level}
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${
-                      level === currentLevel
-                        ? 'bg-[var(--primary)] text-white'
-                        : level < currentLevel
-                        ? 'bg-[var(--success)] text-white'
-                        : 'bg-[var(--muted-light)] text-[var(--muted)]'
-                    }`}
-                  >
-                    {level}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Content - Optimized for no scrolling */}
-        <div className="flex-1 flex items-center justify-center p-4 min-h-0">
-          <div className="max-w-4xl w-full">
-            {/* Compact Header Section */}
-            <div className="text-center mb-6">
-              <div className="relative mx-auto w-16 h-16 mb-3">
-                <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin-slow opacity-20"></div>
-                <div className="absolute inset-1 bg-[var(--card)] rounded-full flex items-center justify-center shadow-lg">
-                  <Brain className="w-8 h-8 text-[var(--primary)]" />
-                </div>
-                <div className="absolute -top-1 -right-1 w-4 h-4 bg-[var(--pink)] rounded-full flex items-center justify-center">
-                  <Sparkles className="w-2 h-2 text-white" />
-                </div>
-              </div>
-              <h2 className="text-xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-2">
-                Choose Your Question Type
-              </h2>
-              <p className="text-sm text-[var(--foreground-secondary)]">Select the format that works best for your learning style</p>
-            </div>
-
-            {/* Compact Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-              {questionTypeOptions.map((option) => {
-                const IconComponent = getIconComponent(option.icon);
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => handleQuestionTypeSelect(option.id)}
-                    className="group p-4 rounded-xl border-2 border-transparent bg-[var(--card)] hover:border-[var(--primary)] hover:shadow-md transition-all duration-200"
-                  >
-                    <div className={`w-10 h-10 rounded-lg bg-gradient-to-r ${option.color} flex items-center justify-center text-white mb-3 mx-auto group-hover:scale-110 transition-transform`}>
-                      <IconComponent className="w-5 h-5" />
-                    </div>
-                    <h3 className="font-semibold text-[var(--foreground)] text-sm mb-1">{option.name}</h3>
-                    <p className="text-xs text-[var(--muted)] leading-tight">{option.description}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Question display screen
+  // Main render - New clean design with sidebar
   return (
-    <div className="h-screen bg-[var(--background)] flex flex-col overflow-hidden">
-      {/* Compact Header */}
-      <div className="bg-[var(--card)] border-b border-[var(--border)] px-4 py-3 flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setSelectedQuestionType(null)}
-              className="p-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
-            </button>
-            <div>
-              <h1 className="text-lg font-bold text-[var(--foreground)]">Level {currentLevel}: Recognition</h1>
-              <p className="text-xs text-[var(--muted)]">{currentAtom.title}</p>
-            </div>
-          </div>
+    <div className="h-screen bg-[var(--background)] flex overflow-hidden">
+      {/* Main Layout */}
+      <div className="flex w-full">
 
-          {/* Session Progress */}
-          <div className="flex items-center space-x-2">
-            <div className="text-xs text-[var(--muted)]">
-              {sessionData.progress.completedAtoms}/{sessionData.progress.totalAtoms} atoms
-            </div>
-            <div className="flex items-center space-x-1">
-              {[1, 2, 3].map((level) => (
-                <div
-                  key={level}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${
-                    level === currentLevel
-                      ? 'bg-[var(--primary)] text-white'
-                      : level < currentLevel
-                      ? 'bg-[var(--success)] text-white'
-                      : 'bg-[var(--muted-light)] text-[var(--muted)]'
-                  }`}
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col h-screen overflow-hidden">
+          {/* Top Section - Aligned Elements */}
+          <div className="bg-[var(--background)] py-4 px-6">
+            <div className="flex items-center justify-between">
+              {/* Left: Header Section (no padding) */}
+              <div className="flex items-center space-x-3">
+                <button
+                  onClick={handleBackToReview}
+                  className="p-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
                 >
-                  {level}
+                  <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                </button>
+                <div className="flex items-center space-x-2">
+                  <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
+                    <Brain className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h1 className="text-lg font-bold text-[var(--foreground)]">Level 1: Recognition</h1>
+                    <p className="text-xs text-[var(--muted)]">{currentAtom?.title || 'Loading...'}</p>
+                  </div>
                 </div>
-              ))}
+              </div>
+
+              {/* Right: Progress Section (same size as header) */}
+              <div className="flex flex-col items-end space-y-0">
+                {/* Level Indicators */}
+                <div className="flex items-center space-x-1">
+                  {[1, 2, 3].map((level) => (
+                    <div
+                      key={level}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
+                        level === 1
+                          ? 'bg-[var(--primary)] text-white'
+                          : level < 1
+                          ? 'bg-[var(--success)] text-white'
+                          : 'bg-[var(--muted-light)] text-[var(--muted)]'
+                      }`}
+                    >
+                      {level}
+                    </div>
+                  ))}
+                </div>
+                {/* Atom Count - same style as "Machine Learning Algorithms" */}
+                <div className="text-xs text-[var(--muted)]">
+                  {sessionData?.progress.completedAtoms || 0}/{sessionData?.progress.totalAtoms || 0} atom completed
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Question Type Badge - Compact */}
-      <div className="bg-[var(--primary-light)] border-b border-[var(--border)] px-4 py-2 flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className={`w-8 h-8 rounded-lg bg-gradient-to-r ${questionTypeOptions.find(q => q.id === selectedQuestionType)?.color} flex items-center justify-center text-white`}>
-              {(() => {
-                const IconComponent = getIconComponent(questionTypeOptions.find(q => q.id === selectedQuestionType)?.icon || 'CheckCircle');
-                return <IconComponent className="w-4 h-4" />;
-              })()}
+          {!selectedQuestionType ? (
+            // No question type selected - show welcome message
+            <div className="flex-1 flex items-center justify-center p-8">
+              <div className="text-center max-w-md">
+                <div className="relative mx-auto w-20 h-20 mb-6">
+                  <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-30"></div>
+                  <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-xl">
+                    <Brain className="w-10 h-10 text-[var(--primary)]" />
+                  </div>
+                </div>
+                <h2 className="text-2xl font-bold text-[var(--foreground)] mb-3">Ready to Learn?</h2>
+                <p className="text-[var(--foreground-secondary)] mb-6">
+                  Choose a question type from the sidebar to get started with your review session.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="font-semibold text-[var(--primary)] text-sm">
-                {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name}
-              </h3>
-              <p className="text-xs text-[var(--primary)]">
-                {questionTypeOptions.find(q => q.id === selectedQuestionType)?.description}
-              </p>
+          ) : isLoading && !currentQuestion ? (
+            // Loading question
+            <div className="flex-1 flex items-center justify-center">
+              <div className="text-center">
+                <div className="relative mx-auto w-16 h-16 mb-4">
+                  <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-30"></div>
+                  <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-xl">
+                    <Brain className="w-8 h-8 text-[var(--primary)] animate-pulse" />
+                  </div>
+                </div>
+                <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Generating Question...</h3>
+                <p className="text-[var(--foreground-secondary)]">
+                  Creating your {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name.toLowerCase()} question
+                </p>
+              </div>
             </div>
-          </div>
-
-          <button
-            onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
-            disabled={isLoading}
-            className="px-3 py-1 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] transition-colors text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isLoading ? 'Generating...' : 'New Question'}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content Area - Optimized for no scrolling */}
-      <div className="flex-1 flex items-center justify-center p-4 min-h-0">
-        <div className="max-w-4xl w-full h-full flex items-center justify-center">
-          {currentQuestion && (
-            <div className="bg-[var(--card)] rounded-xl shadow-lg border border-[var(--border)] p-6 w-full max-h-full overflow-hidden">
-              {/* Question Content */}
-              {currentQuestion.questionType === 'multiple_choice' && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3">
-                      {currentQuestion.question}
-                    </h2>
-                    <p className="text-sm text-[var(--foreground-secondary)]">{currentQuestion.guidance}</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    {currentQuestion.options.map((option, index) => {
-                      const labels = ['A', 'B', 'C', 'D'];
-                      return (
-                        <button
-                          key={index}
-                          onClick={() => setSelectedAnswer(option)}
-                          disabled={hasAnswered}
-                          className={`w-full p-3 text-left rounded-lg border-2 transition-all duration-200 ${
-                            selectedAnswer === option
-                              ? 'border-[var(--primary)] bg-[var(--primary-light)]'
-                              : 'border-[var(--border)] hover:border-[var(--primary)]'
-                          } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                        >
-                          <div className="flex items-center space-x-3">
-                            <div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center font-bold text-sm ${
-                              selectedAnswer === option
-                                ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
-                                : 'border-[var(--border)] text-[var(--muted)]'
-                            }`}>
-                              {labels[index]}
-                            </div>
-                            <span className="text-[var(--foreground)] font-medium text-sm">{option}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedAnswer && !hasAnswered && (
-                    <button
-                      onClick={handleSubmitAnswer}
-                      disabled={isLoading}
-                      className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-3 px-6 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isLoading ? 'Submitting...' : 'Submit Answer'}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {currentQuestion.questionType === 'true_false' && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3">
-                      {currentQuestion.question}
-                    </h2>
-                    <p className="text-sm text-[var(--foreground-secondary)]">{currentQuestion.guidance}</p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => setSelectedAnswer('true')}
-                      disabled={hasAnswered}
-                      className={`p-6 rounded-lg border-2 transition-all duration-200 ${
-                        selectedAnswer === 'true'
-                          ? 'border-[var(--success)] bg-[var(--success-light)]'
-                          : 'border-[var(--border)] hover:border-[var(--success)]'
-                      } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                    >
-                      <div className="text-center">
-                        <CheckCircle className="w-10 h-10 mx-auto mb-2 text-[var(--success)]" />
-                        <span className="text-lg font-bold text-[var(--foreground)]">True</span>
+          ) : currentQuestion ? (
+            // Show question content
+            <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
+              <div className="w-full max-w-4xl">
+                <div className="bg-[var(--card)] rounded-2xl shadow-xl border border-[var(--border)] p-8">
+                  {/* Question Type Badge */}
+                  <div className="flex items-center justify-between mb-6">
+                    <div className="flex items-center space-x-3">
+                      <div className={`w-10 h-10 rounded-lg ${questionTypeOptions.find(q => q.id === selectedQuestionType)?.color} flex items-center justify-center text-white`}>
+                        {(() => {
+                          const IconComponent = getIconComponent(questionTypeOptions.find(q => q.id === selectedQuestionType)?.icon || 'CheckCircle');
+                          return <IconComponent className="w-5 h-5" />;
+                        })()}
                       </div>
-                    </button>
-
-                    <button
-                      onClick={() => setSelectedAnswer('false')}
-                      disabled={hasAnswered}
-                      className={`p-6 rounded-lg border-2 transition-all duration-200 ${
-                        selectedAnswer === 'false'
-                          ? 'border-[var(--error)] bg-[var(--error-light)]'
-                          : 'border-[var(--border)] hover:border-[var(--error)]'
-                      } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                    >
-                      <div className="text-center">
-                        <XCircle className="w-10 h-10 mx-auto mb-2 text-[var(--error)]" />
-                        <span className="text-lg font-bold text-[var(--foreground)]">False</span>
-                      </div>
-                    </button>
-                  </div>
-
-                  {selectedAnswer && !hasAnswered && (
-                    <button
-                      onClick={handleSubmitAnswer}
-                      disabled={isLoading}
-                      className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-3 px-6 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isLoading ? 'Submitting...' : 'Submit Answer'}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {currentQuestion.questionType === 'fill_in_blank' && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3">
-                      {currentQuestion.question}
-                    </h2>
-                    <p className="text-sm text-[var(--foreground-secondary)]">{currentQuestion.guidance}</p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {currentQuestion.options.map((option, index) => (
-                      <button
-                        key={index}
-                        onClick={() => setSelectedAnswer(option)}
-                        disabled={hasAnswered}
-                        className={`p-3 text-center rounded-lg border-2 transition-all duration-200 ${
-                          selectedAnswer === option
-                            ? 'border-[var(--secondary)] bg-[var(--secondary-light)]'
-                            : 'border-[var(--border)] hover:border-[var(--secondary)]'
-                        } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                      >
-                        <span className="font-semibold text-[var(--foreground)]">{option}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {selectedAnswer && !hasAnswered && (
-                    <button
-                      onClick={handleSubmitAnswer}
-                      disabled={isLoading}
-                      className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-3 px-6 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isLoading ? 'Submitting...' : 'Submit Answer'}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {currentQuestion.questionType === 'flashcard' && (
-                <div className="space-y-4">
-                  <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl p-6 min-h-[250px] flex items-center justify-center border-2 border-[var(--primary-light)]">
-                    {!showFlashcardBack ? (
-                      <div className="text-center">
-                        <h2 className="text-xl font-bold text-[var(--foreground)] mb-6">
-                          {currentQuestion.front || currentQuestion.question}
-                        </h2>
-                        <button
-                          onClick={() => setShowFlashcardBack(true)}
-                          className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-3 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold flex items-center space-x-2 mx-auto"
-                        >
-                          <Eye className="w-4 h-4" />
-                          <span>Show Answer</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="text-center">
-                        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-6">
-                          {currentQuestion.back || currentQuestion.correctAnswer}
+                      <div>
+                        <h3 className="font-semibold text-[var(--primary)] text-sm">
+                          {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name}
                         </h3>
-
-                        {!hasAnswered && (
-                          <div className="grid grid-cols-2 gap-3">
-                            <button
-                              onClick={() => handleFlashcardAnswer(false)}
-                              className="bg-gradient-to-r from-red-500 to-red-600 text-white py-2 px-4 rounded-lg hover:from-red-600 hover:to-red-700 transition-all duration-200 font-semibold text-sm"
-                            >
-                              Didn&apos;t Remember
-                            </button>
-                            <button
-                              onClick={() => handleFlashcardAnswer(true)}
-                              className="bg-gradient-to-r from-green-500 to-green-600 text-white py-2 px-4 rounded-lg hover:from-green-600 hover:to-green-700 transition-all duration-200 font-semibold text-sm"
-                            >
-                              Remembered!
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {currentQuestion.questionType === 'matching' && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3">
-                      {currentQuestion.question}
-                    </h2>
-                    <p className="text-sm text-[var(--foreground-secondary)]">Click on matching pairs</p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <h3 className="font-semibold text-[var(--foreground)] text-center text-sm">Terms</h3>
-                      {currentQuestion.pairs?.map((pair, index) => (
-                        <button
-                          key={`term-${index}`}
-                          className="w-full p-3 bg-[var(--pink-light)] border-2 border-[var(--pink)] rounded-lg hover:border-[var(--pink-hover)] transition-colors"
-                        >
-                          <span className="font-medium text-[var(--foreground)] text-sm">{pair.term}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="space-y-2">
-                      <h3 className="font-semibold text-[var(--foreground)] text-center text-sm">Descriptions</h3>
-                      {currentQuestion.pairs?.map((pair, index) => (
-                        <button
-                          key={`desc-${index}`}
-                          className="w-full p-3 bg-[var(--secondary-light)] border-2 border-[var(--secondary)] rounded-lg hover:border-[var(--secondary-hover)] transition-colors"
-                        >
-                          <span className="font-medium text-[var(--foreground)] text-sm">{pair.description}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleSubmitAnswer}
-                    disabled={isLoading}
-                    className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-3 px-6 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? 'Checking...' : 'Check Matches'}
-                  </button>
-                </div>
-              )}
-
-              {/* Compact Feedback Section */}
-              {feedback && (
-                <div className={`mt-4 p-4 rounded-lg border-2 ${
-                  feedback.isCorrect
-                    ? 'bg-[var(--success-light)] border-[var(--success)]'
-                    : 'bg-[var(--error-light)] border-[var(--error)]'
-                }`}>
-                  <div className="flex items-start space-x-2">
-                    {feedback.isCorrect ? (
-                      <CheckCircle className="w-5 h-5 text-[var(--success)] mt-0.5" />
-                    ) : (
-                      <XCircle className="w-5 h-5 text-[var(--error)] mt-0.5" />
-                    )}
-                    <div>
-                      <p className={`font-semibold text-sm mb-1 ${
-                        feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
-                      }`}>
-                        {feedback.message}
-                      </p>
-                      {feedback.explanation && (
-                        <p className={`text-xs ${
-                          feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
-                        }`}>
-                          {feedback.explanation}
+                        <p className="text-xs text-[var(--muted)]">
+                          {questionTypeOptions.find(q => q.id === selectedQuestionType)?.description}
                         </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
+                      disabled={isLoading}
+                      className="px-4 py-2 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isLoading ? 'Loading...' : 'Refresh'}
+                    </button>
+                  </div>
+
+                  {/* Question Content - Simplified for now */}
+                  <div className="space-y-6">
+                    <div className="text-center">
+                      <h2 className="text-xl font-bold text-[var(--foreground)] mb-4 leading-relaxed">
+                        {currentQuestion.question}
+                      </h2>
+                      <p className="text-base text-[var(--foreground-secondary)]">{currentQuestion.guidance}</p>
+                    </div>
+
+                    {/* Question content rendered based on type */}
+                    {renderQuestionContent()}
+                  </div>
+
+                  {/* Feedback Section */}
+                  {feedback && (
+                    <div className={`mt-6 p-4 rounded-xl border-2 ${
+                      feedback.isCorrect
+                        ? 'bg-gradient-to-r from-green-50 to-emerald-50 border-green-300'
+                        : 'bg-gradient-to-r from-red-50 to-pink-50 border-red-300'
+                    }`}>
+                      <div className="flex items-start space-x-3">
+                        {feedback.isCorrect ? (
+                          <CheckCircle className="w-6 h-6 text-green-600 mt-1" />
+                        ) : (
+                          <XCircle className="w-6 h-6 text-red-600 mt-1" />
+                        )}
+                        <div>
+                          <p className={`font-semibold mb-2 ${
+                            feedback.isCorrect ? 'text-green-700' : 'text-red-700'
+                          }`}>
+                            {feedback.message}
+                          </p>
+                          {feedback.explanation && (
+                            <p className={`text-sm ${
+                              feedback.isCorrect ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {feedback.explanation}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  <div className="flex justify-between items-center mt-6">
+                    <div className="flex space-x-2">
+                      {!showHint && currentQuestion.hint && !hasAnswered && (
+                        <button
+                          onClick={handleRequestHint}
+                          className="flex items-center space-x-2 px-3 py-2 text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] text-sm font-medium"
+                        >
+                          <HelpCircle className="w-4 h-4" />
+                          <span>Hint</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex space-x-3">
+                      {!hasAnswered && selectedAnswer && currentQuestion.questionType !== 'flashcard' && (
+                        <button
+                          onClick={handleSubmitAnswer}
+                          disabled={isLoading}
+                          className="bg-gradient-to-r from-blue-500 to-purple-500 text-white px-6 py-3 rounded-xl hover:from-blue-600 hover:to-purple-600 transition-all duration-200 font-semibold disabled:opacity-50"
+                        >
+                          {isLoading ? 'Submitting...' : 'Submit Answer'}
+                        </button>
+                      )}
+
+                      {hasAnswered && (
+                        <button
+                          onClick={handleNextLevel}
+                          className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-3 rounded-xl hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold flex items-center space-x-2"
+                        >
+                          <span>Continue to Level 2</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
                       )}
                     </div>
                   </div>
                 </div>
-              )}
-
-              {/* Compact Hint Section */}
-              {showHint && currentQuestion.hint && (
-                <div className="mt-4 p-3 bg-[var(--warning-light)] border-2 border-[var(--warning)] rounded-lg">
-                  <div className="flex items-start space-x-2">
-                    <Lightbulb className="w-4 h-4 text-[var(--warning)] mt-0.5" />
-                    <div>
-                      <p className="font-medium text-[var(--warning)] text-xs mb-1">Hint:</p>
-                      <p className="text-[var(--warning)] text-xs">{currentQuestion.hint}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Compact Action Buttons */}
-              <div className="flex justify-between items-center mt-4">
-                <div className="flex space-x-2">
-                  {!showHint && currentQuestion.hint && !hasAnswered && (
-                    <button
-                      onClick={handleRequestHint}
-                      className="flex items-center space-x-1 px-3 py-2 text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] text-xs"
-                    >
-                      <HelpCircle className="w-3 h-3" />
-                      <span>Hint</span>
-                    </button>
-                  )}
-
-                  {!hasAnswered && (
-                    <button
-                      onClick={handleTryAgain}
-                      className="flex items-center space-x-1 px-3 py-2 text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] text-xs"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-
-                {hasAnswered && (
-                  <button
-                    onClick={handleNextLevel}
-                    className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-2 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold flex items-center space-x-2 text-sm"
-                  >
-                    <span>{currentLevel < 3 ? `Continue to Level ${currentLevel + 1}` : 'Complete Atom'}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                )}
+              </div>
+            </div>
+          ) : (
+            // No question available
+            <div className="flex-1 flex items-center justify-center">
+              <div className="text-center">
+                <Brain className="w-16 h-16 text-[var(--muted)] mx-auto mb-4" />
+                <p className="text-[var(--foreground-secondary)]">No question available</p>
               </div>
             </div>
           )}
         </div>
+
+        {/* Sidebar - Question Types (Right Side) */}
+        <div
+          className="bg-[var(--card)] flex-shrink-0 h-screen overflow-hidden"
+          style={{ width: `${sidebarWidth}px` }}
+        >
+          {/* Sidebar Header */}
+          <div className="p-4 border-b border-[var(--border)]">
+            <h2 className="text-lg font-bold text-[var(--foreground)] mb-1">Question Types</h2>
+            <p className="text-xs text-[var(--muted)]">Choose your preferred learning format</p>
+          </div>
+
+          {/* Question Type Cards */}
+          <div className="p-3 space-y-2 overflow-y-auto h-full pb-3">
+            {questionTypeOptions.map((option) => {
+              const IconComponent = getIconComponent(option.icon);
+              const isSelected = selectedQuestionType === option.id;
+              return (
+                <button
+                  key={option.id}
+                  onClick={() => handleQuestionTypeSelect(option.id)}
+                  className={`w-full p-3 rounded-xl border-2 transition-all duration-200 text-left group ${
+                    isSelected
+                      ? 'border-[var(--primary)] bg-[var(--primary-light)] shadow-lg'
+                      : 'border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md hover:bg-[var(--accent)]'
+                  }`}
+                >
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-10 h-10 rounded-lg ${option.color} flex items-center justify-center text-white flex-shrink-0`}>
+                      <IconComponent className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-[var(--foreground)] text-sm mb-1">{option.name}</h3>
+                      <p className="text-xs text-[var(--muted)] leading-tight">{option.description}</p>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+
+            {/* Attempt indicator */}
+            {currentAttempt > 1 && (
+              <div className="mt-3 p-3 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl">
+                <div className="flex items-center space-x-2">
+                  <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center">
+                    <span className="text-white text-xs font-bold">{currentAttempt}</span>
+                  </div>
+                  <div>
+                    <p className="text-orange-700 font-semibold text-xs">Retry Attempt</p>
+                    <p className="text-orange-600 text-xs">Attempt {currentAttempt} of {maxAttempts}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
+
+
 }
 
 export default function Level1SessionPage() {

@@ -20,6 +20,7 @@ namespace Common.Repositories
         private readonly string _questionHistoryTableName;
         private readonly string _sessionProgressTableName;
         private readonly string _level1ResponsesTableName;
+        private readonly string _atomAttemptsTableName;
 
         public ReviewSessionRepository(IAmazonDynamoDB dynamoDbClient)
         {
@@ -27,6 +28,7 @@ namespace Common.Repositories
             _questionHistoryTableName = Environment.GetEnvironmentVariable("QUESTION_HISTORY_TABLE_NAME") ?? "QuestionHistory";
             _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
             _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
+            _atomAttemptsTableName = Environment.GetEnvironmentVariable("ATOM_ATTEMPTS_TABLE_NAME") ?? "AtomAttempts";
         }
 
         public async Task SaveQuestionHistoryAsync(QuestionHistory questionHistory, ILambdaContext context)
@@ -267,7 +269,7 @@ namespace Common.Repositories
             // This would implement comprehensive analytics
             // For now, return basic analytics
             context.Logger.LogInformation($"Getting Level 1 analytics for session {sessionId}");
-            
+
             return new Level1SessionAnalyticsResponse
             {
                 SessionId = sessionId,
@@ -280,6 +282,124 @@ namespace Common.Repositories
                 Recommendations = new List<string> { "Continue practicing" },
                 OverallAssessment = "Good progress in Level 1 review"
             };
+        }
+
+        // Strategy 3 Implementation Methods
+
+        public async Task<int> GetAtomAttemptCountAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Strategy3] Getting attempt count for session: {sessionId}, atom: {atomId}");
+
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _atomAttemptsTableName,
+                    KeyConditionExpression = "SessionId = :sessionId AND AtomId = :atomId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":sessionId"] = new AttributeValue { S = sessionId },
+                        [":atomId"] = new AttributeValue { S = atomId }
+                    },
+                    Select = "COUNT"
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                var count = response.Count ?? 0;
+
+                context.Logger.LogInformation($"[Strategy3] Found {count} attempts for atom {atomId} in session {sessionId}");
+                return count;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Strategy3] Error getting attempt count: {ex.Message}");
+                return 0; // Default to 0 attempts on error
+            }
+        }
+
+        public async Task SaveAtomAttemptAsync(AtomAttempt attempt, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Strategy3] Saving attempt for session: {attempt.SessionId}, atom: {attempt.AtomId}");
+
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["SessionId"] = new AttributeValue { S = attempt.SessionId },
+                    ["AtomId"] = new AttributeValue { S = attempt.AtomId },
+                    ["AttemptNumber"] = new AttributeValue { N = attempt.AttemptNumber.ToString() },
+                    ["UserAnswer"] = new AttributeValue { S = attempt.UserAnswer ?? "" },
+                    ["QuestionType"] = new AttributeValue { S = attempt.QuestionType ?? "" },
+                    ["IsCorrect"] = new AttributeValue { BOOL = attempt.IsCorrect },
+                    ["ResponseTimeMs"] = new AttributeValue { N = attempt.ResponseTimeMs.ToString() },
+                    ["RequestedHint"] = new AttributeValue { BOOL = attempt.RequestedHint },
+                    ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    ["Notes"] = new AttributeValue { S = attempt.Notes ?? "" },
+                    ["TTL"] = new AttributeValue { N = attempt.TTL.ToString() }
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _atomAttemptsTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"[Strategy3] Successfully saved attempt for atom {attempt.AtomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Strategy3] Error saving attempt: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<List<AtomAttempt>> GetAtomAttemptsAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Strategy3] Getting all attempts for session: {sessionId}, atom: {atomId}");
+
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _atomAttemptsTableName,
+                    KeyConditionExpression = "SessionId = :sessionId AND AtomId = :atomId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":sessionId"] = new AttributeValue { S = sessionId },
+                        [":atomId"] = new AttributeValue { S = atomId }
+                    },
+                    ScanIndexForward = true // Get attempts in chronological order
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                var attempts = new List<AtomAttempt>();
+
+                foreach (var item in response.Items)
+                {
+                    attempts.Add(new AtomAttempt
+                    {
+                        SessionId = item.GetValueOrDefault("SessionId")?.S ?? "",
+                        AtomId = item.GetValueOrDefault("AtomId")?.S ?? "",
+                        AttemptNumber = int.TryParse(item.GetValueOrDefault("AttemptNumber")?.N, out var attemptNum) ? attemptNum : 0,
+                        UserAnswer = item.GetValueOrDefault("UserAnswer")?.S ?? "",
+                        QuestionType = item.GetValueOrDefault("QuestionType")?.S ?? "",
+                        IsCorrect = item.GetValueOrDefault("IsCorrect")?.BOOL ?? false,
+                        ResponseTimeMs = int.TryParse(item.GetValueOrDefault("ResponseTimeMs")?.N, out var responseTime) ? responseTime : 0,
+                        RequestedHint = item.GetValueOrDefault("RequestedHint")?.BOOL ?? false,
+                        Timestamp = DateTime.TryParse(item.GetValueOrDefault("Timestamp")?.S, out var timestamp) ? timestamp : DateTime.UtcNow,
+                        Notes = item.GetValueOrDefault("Notes")?.S ?? "",
+                        TTL = long.TryParse(item.GetValueOrDefault("TTL")?.N, out var ttl) ? ttl : 0
+                    });
+                }
+
+                context.Logger.LogInformation($"[Strategy3] Retrieved {attempts.Count} attempts for atom {atomId}");
+                return attempts;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Strategy3] Error getting attempts: {ex.Message}");
+                return new List<AtomAttempt>();
+            }
         }
     }
 }

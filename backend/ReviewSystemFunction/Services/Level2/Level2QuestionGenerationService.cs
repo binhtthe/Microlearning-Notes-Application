@@ -20,7 +20,7 @@ namespace ReviewSystemFunction.Services.Level2
         private readonly string _level2QuestionGenerationApiUrl;
         private readonly IAtomRepository _atomRepository;
 
-        public Level2QuestionGenerationService(IAtomRepository atomRepository = null)
+        public Level2QuestionGenerationService(IAtomRepository? atomRepository = null)
         {
             _httpClient = new HttpClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(30);
