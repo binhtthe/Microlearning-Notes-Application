@@ -918,11 +918,27 @@ export default function CreateNotePage() {
               </button>
               <button
                 onClick={handleMindmapClick}
-                className="px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white hover:opacity-90"
+                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
+                  !hasContent
+                    ? "cursor-not-allowed opacity-40"
+                    : "hover:opacity-90"
+                }`}
                 style={{
                   boxShadow: "var(--shadow-md)",
-                  backgroundColor: "#4B5563",
+                  backgroundColor: "#97c7f4",
+                  transition: "all 0.2s ease",
                 }}
+                onMouseEnter={(e) => {
+                  if (hasContent) {
+                    e.currentTarget.style.backgroundColor = "#7db1e7"; // hover màu tối hơn
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (hasContent) {
+                    e.currentTarget.style.backgroundColor = "#97c7f4";
+                  }
+                }}
+                disabled={!hasContent}
               >
                 <span>🧠</span>
                 <span>Mindmap Notes</span>
