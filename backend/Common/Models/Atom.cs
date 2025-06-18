@@ -1,16 +1,16 @@
-using System;
-using System.Collections.Generic;
+using Amazon.DynamoDBv2.DataModel;
 using Common.Enums;
-using System.Text.Json.Serialization;
 
 namespace Common.Models;
 
+[DynamoDBTable("Atoms")]
 public class Atom
 {
+    [DynamoDBHashKey]
     public string AtomId { get; set; } = Guid.NewGuid().ToString();
     public string UserId { get; set; }
     public string NoteId { get; set; }
-    public string Title { get; set; } // Added title field
+    public string Title { get; set; }
     public string Content { get; set; }
     public string Type { get; set; } = "concept";
     public decimal? ImportanceScore { get; set; } = 0.5m;
@@ -25,8 +25,7 @@ public class Atom
     public DateTime? UpdatedAt { get; set; }
     public bool IsArchived { get; set; }
 
-    // Level-specific tracking for 3-level review system
-    public AtomLevelStatus Level1Status { get; set; } = AtomLevelStatus.Active; // Start with Level 1 active
+    public AtomLevelStatus Level1Status { get; set; } = AtomLevelStatus.Active;
     public AtomLevelStatus Level2Status { get; set; } = AtomLevelStatus.Locked;
     public AtomLevelStatus Level3Status { get; set; } = AtomLevelStatus.Locked;
 
@@ -46,9 +45,6 @@ public class Atom
     public string NextLevel2ReviewDate { get; set; }
     public string NextLevel3ReviewDate { get; set; }
 
-    // Overall mastery status
     public AtomMasteryStatus MasteryStatus { get; set; } = AtomMasteryStatus.NotStarted;
-
-    // Level-specific content and assessment data
     public AtomLevelContent LevelContent { get; set; } = new();
 }
