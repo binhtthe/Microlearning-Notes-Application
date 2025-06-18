@@ -192,9 +192,9 @@ namespace Common.Repositories
             var allItems = new List<Dictionary<string, AttributeValue>>();
             Dictionary<string, AttributeValue> lastEvaluatedKey = null;
 
+            // First try: Use GSI query for new notes with string CreatedAt
             do
             {
-                // Use the Global Secondary Index for querying by UserId
                 var request = new QueryRequest
                 {
                     TableName = _tableName,
@@ -212,32 +212,79 @@ namespace Common.Repositories
                     request.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
                 }
 
-                // Handle pagination
                 if (lastEvaluatedKey != null)
                 {
                     request.ExclusiveStartKey = lastEvaluatedKey;
                 }
 
-                Console.WriteLine($"[DEBUG] Executing DynamoDB query with IndexName: {request.IndexName}");
-                Console.WriteLine($"[DEBUG] KeyConditionExpression: {request.KeyConditionExpression}");
-                Console.WriteLine($"[DEBUG] FilterExpression: {request.FilterExpression}");
-
+                Console.WriteLine($"[DEBUG] Executing DynamoDB GSI query with IndexName: {request.IndexName}");
                 var response = await _dynamoDb.QueryAsync(request);
-                
-                Console.WriteLine($"[DEBUG] DynamoDB query returned {response.Items.Count} items");
-                Console.WriteLine($"[DEBUG] Has more pages: {response.LastEvaluatedKey != null}");
+                Console.WriteLine($"[DEBUG] GSI query returned {response.Items.Count} items");
 
                 allItems.AddRange(response.Items);
                 lastEvaluatedKey = response.LastEvaluatedKey;
 
             } while (lastEvaluatedKey != null);
 
-            Console.WriteLine($"[DEBUG] Total items retrieved from DynamoDB: {allItems.Count}");
+            // Second try: Fallback to scan for legacy notes with number CreatedAt
+            // This ensures we get ALL user notes regardless of CreatedAt format
+            var legacyItems = await GetLegacyNotesByUserIdAsync(userId, includeArchived);
+            Console.WriteLine($"[DEBUG] Legacy scan found {legacyItems.Count} additional items");
             
-            var notes = allItems.Select(MapFromDynamoDb).ToList();
+            // Merge results and remove duplicates by NoteId
+            allItems.AddRange(legacyItems);
+            var uniqueItems = allItems
+                .GroupBy(item => item["NoteId"].S)
+                .Select(group => group.First())
+                .ToList();
+
+            Console.WriteLine($"[DEBUG] Total unique items retrieved: {uniqueItems.Count}");
+            
+            var notes = uniqueItems.Select(MapFromDynamoDb).ToList();
             Console.WriteLine($"[DEBUG] Successfully mapped {notes.Count} notes");
             
             return notes;
+        }
+
+        private async Task<List<Dictionary<string, AttributeValue>>> GetLegacyNotesByUserIdAsync(string userId, bool includeArchived)
+        {
+            Console.WriteLine($"[DEBUG] GetLegacyNotesByUserIdAsync for userId: {userId}");
+            
+            var allItems = new List<Dictionary<string, AttributeValue>>();
+            Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+
+            do
+            {
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _tableName,
+                    FilterExpression = "UserId = :userId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId }
+                    }
+                };
+
+                if (!includeArchived)
+                {
+                    scanRequest.FilterExpression += " AND (attribute_not_exists(IsArchived) OR IsArchived = :archived)";
+                    scanRequest.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
+                }
+
+                if (lastEvaluatedKey != null)
+                {
+                    scanRequest.ExclusiveStartKey = lastEvaluatedKey;
+                }
+
+                var response = await _dynamoDb.ScanAsync(scanRequest);
+                Console.WriteLine($"[DEBUG] Legacy scan returned {response.Items.Count} items from {response.ScannedCount} scanned");
+                
+                allItems.AddRange(response.Items);
+                lastEvaluatedKey = response.LastEvaluatedKey;
+
+            } while (lastEvaluatedKey != null);
+
+            return allItems;
         }
 
         public async Task<Note> UpdateAsync(Note note)
