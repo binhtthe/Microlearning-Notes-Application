@@ -162,7 +162,7 @@ export default function NotesListPage() {
         // If token is JWT, decode it to get userId
         const tokenPayload = JSON.parse(atob(token.split('.')[1]));
         userId = tokenPayload.userId || tokenPayload.sub || '';
-      } catch (error) {
+      } catch {
         console.warn('Could not extract userId from token, using token as userId');
         userId = token;
       }
