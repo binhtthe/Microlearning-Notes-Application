@@ -504,7 +504,7 @@ namespace ReviewSystemFunction.Services
 
         public async Task<ReviewSession> UpdateSessionProgressAsync(string sessionId, string atomId, ILambdaContext context)
         {
-            var updateExpression = "ADD CompletedAtoms :inc SET UpdatedAt = :updated_at";
+            var updateExpression = "SET UpdatedAt = :updated_at ADD CompletedAtoms :inc";
 
             var expressionValues = new Dictionary<string, AttributeValue>
             {

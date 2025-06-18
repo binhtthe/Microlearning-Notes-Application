@@ -10,10 +10,13 @@ namespace Common.Models
     [DynamoDBTable("AtomAttempts")]
     public class AtomAttempt
     {
-        [DynamoDBHashKey("SessionId")]
+        [DynamoDBHashKey("AttemptId")]
+        public string AttemptId { get; set; }
+
+        [DynamoDBProperty("SessionId")]
         public string SessionId { get; set; }
 
-        [DynamoDBRangeKey("AtomId")]
+        [DynamoDBProperty("AtomId")]
         public string AtomId { get; set; }
 
         [DynamoDBProperty("AttemptNumber")]
@@ -42,6 +45,12 @@ namespace Common.Models
 
         // TTL for automatic cleanup (30 days)
         [DynamoDBProperty("TTL")]
-        public long TTL { get; set; } = ((DateTimeOffset)DateTime.UtcNow.AddDays(30)).ToUnixTimeSeconds();
+        public long TTL { get; set; }
+
+        // Constructor to set TTL properly
+        public AtomAttempt()
+        {
+            TTL = ((DateTimeOffset)DateTime.UtcNow.AddDays(30)).ToUnixTimeSeconds();
+        }
     }
 }

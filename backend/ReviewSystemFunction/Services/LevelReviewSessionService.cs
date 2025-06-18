@@ -574,24 +574,34 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         var currentAtom = await GetAtomForReviewAsync(atomId, context);
         var earliestReviewDate = await CalculateEarliestReviewDateAsync(currentAtom, level, scheduleResult.NextReviewDate, context);
 
-        // Use ADD for numeric increments to handle missing attributes gracefully
+        var correctIncrement = scheduleResult.NewLevelStatus == AtomLevelStatus.Completed ? 1 : 0;
+
+        // First, get the current atom to read existing count values safely
+        var atomForCounts = await GetAtomForReviewAsync(atomId, context);
+
+        // Calculate new count values safely
+        var currentCorrectCount = GetCurrentCountSafely(atomForCounts, level, "correct");
+        var currentAttemptCount = GetCurrentCountSafely(atomForCounts, level, "attempt");
+
+        var newCorrectCount = currentCorrectCount + correctIncrement;
+        var newAttemptCount = currentAttemptCount + 1;
+
+        // Use simple SET operations to avoid data type issues
         var updateExpression = level switch
         {
-            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level1CorrectCount :inc, Level1AttemptCount :attemptInc",
-            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level2CorrectCount :inc, Level2AttemptCount :attemptInc",
-            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt ADD Level3CorrectCount :inc, Level3AttemptCount :attemptInc",
+            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level1CorrectCount = :newCorrectCount, Level1AttemptCount = :newAttemptCount",
+            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level2CorrectCount = :newCorrectCount, Level2AttemptCount = :newAttemptCount",
+            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level3CorrectCount = :newCorrectCount, Level3AttemptCount = :newAttemptCount",
             _ => throw new ArgumentException($"Invalid level: {level}")
         };
-
-        var correctIncrement = scheduleResult.NewLevelStatus == AtomLevelStatus.Completed ? 1 : 0;
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
             [":status"] = new AttributeValue { S = scheduleResult.NewLevelStatus.ToString() },
             [":nextDate"] = new AttributeValue { S = scheduleResult.NextReviewDate },
             [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-            [":inc"] = new AttributeValue { N = correctIncrement.ToString() },
-            [":attemptInc"] = new AttributeValue { N = "1" },
+            [":newCorrectCount"] = new AttributeValue { N = newCorrectCount.ToString() },
+            [":newAttemptCount"] = new AttributeValue { N = newAttemptCount.ToString() },
             [":masteryStatus"] = new AttributeValue { S = scheduleResult.NewMasteryStatus.ToString() },
             [":earliestDate"] = new AttributeValue { S = earliestReviewDate }, // Method 4: Set NextReviewDate to earliest among all levels
             [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
@@ -716,7 +726,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 return null;
             }
 
-            // Map the essential fields needed for date calculation
+            // Map the essential fields needed for date calculation and count tracking
             var atom = new ReviewAtom
             {
                 // Required properties with fallback values
@@ -732,7 +742,15 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 // Level-specific review dates
                 NextLevel1ReviewDate = response.Item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
                 NextLevel2ReviewDate = response.Item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
-                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S
+                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+
+                // Level-specific counts (safely parse or default to 0)
+                Level1CorrectCount = SafeParseInt(response.Item.GetValueOrDefault("Level1CorrectCount")?.N),
+                Level1AttemptCount = SafeParseInt(response.Item.GetValueOrDefault("Level1AttemptCount")?.N),
+                Level2CorrectCount = SafeParseInt(response.Item.GetValueOrDefault("Level2CorrectCount")?.N),
+                Level2AttemptCount = SafeParseInt(response.Item.GetValueOrDefault("Level2AttemptCount")?.N),
+                Level3CorrectCount = SafeParseInt(response.Item.GetValueOrDefault("Level3CorrectCount")?.N),
+                Level3AttemptCount = SafeParseInt(response.Item.GetValueOrDefault("Level3AttemptCount")?.N)
             };
 
             context.Logger.LogInformation($"[Method4Fix] Retrieved atom {atomId} with review dates: L1={atom.NextLevel1ReviewDate}, L2={atom.NextLevel2ReviewDate}, L3={atom.NextLevel3ReviewDate}");
@@ -882,6 +900,35 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     #endregion
 
     #region Private Helper Methods
+
+    private int SafeParseInt(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return 0;
+        return int.TryParse(value, out var result) ? result : 0;
+    }
+
+    private int GetCurrentCountSafely(ReviewAtom atom, int level, string countType)
+    {
+        if (atom == null) return 0;
+
+        try
+        {
+            return (level, countType) switch
+            {
+                (1, "correct") => atom.Level1CorrectCount,
+                (1, "attempt") => atom.Level1AttemptCount,
+                (2, "correct") => atom.Level2CorrectCount,
+                (2, "attempt") => atom.Level2AttemptCount,
+                (3, "correct") => atom.Level3CorrectCount,
+                (3, "attempt") => atom.Level3AttemptCount,
+                _ => 0
+            };
+        }
+        catch
+        {
+            return 0; // Fallback to 0 if any error occurs
+        }
+    }
 
     private bool IsLevelDueForReview(string reviewDateString, DateTime now)
     {
