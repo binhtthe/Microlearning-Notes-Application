@@ -223,6 +223,7 @@ export default function NotesListPage() {
         }));
         
         console.log('[DEBUG] Mapped results:', mapped);
+        console.log('[DEBUG] First mapped note:', mapped[0]);
         setFilteredNotes(mapped);
       } catch (error: unknown) {
         console.error('Failed to search notes', error);
@@ -283,6 +284,7 @@ export default function NotesListPage() {
   console.log('[DEBUG] currentPage:', currentPage);
   console.log('[DEBUG] notesPerPage:', notesPerPage);
   console.log('[DEBUG] loading:', loading);
+  console.log('[DEBUG] currentNotes content:', currentNotes);
 
   return (
     <DashboardLayout>

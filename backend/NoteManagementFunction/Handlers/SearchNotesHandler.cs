@@ -131,16 +131,47 @@ namespace NoteManagementFunction.Handlers
 
                 if (searchRequest.SearchType == "fulltext")
                 {
-                    // Perform full text search without reindexing all notes
-                    // The index should be maintained separately and updated when notes are created/updated
-                    searchResults = await _luceneSearchService.SearchAsync(
-                        searchRequest.Query,
-                        searchRequest.UserId,  // Use userId from request
-                        searchRequest.IncludeArchived,
-                        searchRequest.Page,
-                        searchRequest.PageSize
-                    );
-                    searchMethod = "Full text";
+                    Console.WriteLine("[DEBUG] Attempting fulltext search");
+                    try
+                    {
+                        // Perform full text search without reindexing all notes
+                        // The index should be maintained separately and updated when notes are created/updated
+                        searchResults = await _luceneSearchService.SearchAsync(
+                            searchRequest.Query,
+                            searchRequest.UserId,  // Use userId from request
+                            searchRequest.IncludeArchived,
+                            searchRequest.Page,
+                            searchRequest.PageSize
+                        );
+                        searchMethod = "Full text";
+                        Console.WriteLine($"[DEBUG] Fulltext search completed successfully with {searchResults.Count} results");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] Fulltext search failed: {ex.Message}");
+                        Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                        Console.WriteLine("[DEBUG] Falling back to basic search");
+                        
+                        // Fallback to basic search
+                        var allUserNotes = await _noteService.GetAllNotesAsync();
+                        if (!searchRequest.IncludeArchived)
+                        {
+                            allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
+                        }
+
+                        // Simple text matching - search in title and content
+                        var query = searchRequest.Query.ToLowerInvariant();
+                        var filteredNotes = allUserNotes.Where(note =>
+                            (note.Title.ToLowerInvariant().Contains(query) ||
+                             note.Content.ToLowerInvariant().Contains(query) ||
+                             note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
+                        ).ToList();
+
+                        // Apply pagination
+                        var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
+                        searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
+                        searchMethod = "Basic (fallback)";
+                    }
                 }
                 else
                 {
