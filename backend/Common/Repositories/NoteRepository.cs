@@ -33,8 +33,8 @@ namespace Common.Repositories
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
-                ["CreatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.CreatedAt).ToUnixTimeSeconds().ToString() },
-                ["UpdatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
+                ["CreatedAt"] = new AttributeValue { S = note.CreatedAt.ToString("o") }, // ISO 8601 string
+                ["UpdatedAt"] = new AttributeValue { S = note.UpdatedAt.ToString("o") },
                 ["IsArchived"] = new AttributeValue { BOOL = note.IsArchived },
                 ["SourceType"] = new AttributeValue { S = note.SourceType ?? "manual" },
                 ["QualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },

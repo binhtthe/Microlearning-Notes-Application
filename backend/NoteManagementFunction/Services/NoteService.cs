@@ -6,6 +6,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
+using Microsoft.AspNetCore.Http.HttpResults;
 using static Common.Responses.AtomResponses;
 
 namespace NoteManagementFunction.Services
@@ -34,7 +35,9 @@ namespace NoteManagementFunction.Services
                 SourceUrl = request.SourceUrl,
                 WordCount = CountWords(request.Content),
                 QualityScore = CalculateQualityScore(request.Content),
-                KnowledgeDensity = CalculateKnowledgeDensity(request.Content)
+                KnowledgeDensity = CalculateKnowledgeDensity(request.Content),
+                CreatedAt = DateTime.UtcNow.AddHours(7)
+
             };
 
             var createdNote = await _noteRepository.CreateAsync(note);
