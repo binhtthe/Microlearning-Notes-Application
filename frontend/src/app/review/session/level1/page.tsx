@@ -14,9 +14,18 @@ import {
   Star
 } from 'lucide-react';
 
-// API imports
-import { API_URL } from '@/API/URIB';
+import { 
+  formatErrorMessage, 
+  formatSuccessMessage, 
+  formatFlashcardMessage,
+  AUTO_CLEAR_TIMEOUT,
+  FEEDBACK_DISPLAY_TIMEOUT,
+  questionTypeOptions,
+  QuestionTypeOption,
+  getNotificationStyle
+} from '@/utils/level1Utils';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
+import { API_URL } from '@/API/URIB';
 
 // Types matching the backend API response structure
 interface AtomForLevelReview {
@@ -166,55 +175,8 @@ interface ApiResponse<T> {
 
 
 
-// Question type definitions
+// Question type imports from utils
 type QuestionType = 'multiple_choice' | 'true_false' | 'fill_in_blank' | 'flashcard' | 'matching';
-
-interface QuestionTypeOption {
-  id: QuestionType;
-  name: string;
-  description: string;
-  icon: string;
-  color: string;
-}
-
-// Question type options with simplified, consistent design
-const questionTypeOptions: QuestionTypeOption[] = [
-  {
-    id: 'multiple_choice',
-    name: 'Multiple Choice',
-    description: 'Select the best answer from four options',
-    icon: 'CheckCircle',
-    color: 'bg-[var(--primary)]'
-  },
-  {
-    id: 'true_false',
-    name: 'True/False',
-    description: 'Determine if the statement is correct',
-    icon: 'Target',
-    color: 'bg-[var(--primary)]'
-  },
-  {
-    id: 'fill_in_blank',
-    name: 'Fill in Blank',
-    description: 'Complete the sentence with the right word',
-    icon: 'MessageSquare',
-    color: 'bg-[var(--primary)]'
-  },
-  {
-    id: 'flashcard',
-    name: 'Flashcard',
-    description: 'Test your memory with card review',
-    icon: 'Brain',
-    color: 'bg-[var(--primary)]'
-  },
-  {
-    id: 'matching',
-    name: 'Matching',
-    description: 'Connect related terms and definitions',
-    icon: 'Star',
-    color: 'bg-[var(--primary)]'
-  }
-];
 
 // API service functions
 const level1ApiService = {
@@ -343,6 +305,7 @@ function Level1SessionPageContent() {
   const [hasAnswered, setHasAnswered] = useState(false);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string; explanation?: string } | null>(null);
   const [questionStartTime, setQuestionStartTime] = useState<number>(Date.now());
+  const [questionTypesLocked, setQuestionTypesLocked] = useState(false);
 
   // Progress state
   const [currentAttempt, setCurrentAttempt] = useState<number>(1);
@@ -451,6 +414,7 @@ function Level1SessionPageContent() {
     setShowHint(false);
     setHasAnswered(false);
     setFeedback(null);
+    setQuestionTypesLocked(true); // Lock other question types
 
     // Strategy 3: Generate a new question with the specific question type selected by user
     await generateQuestionWithType(questionType);
@@ -461,6 +425,7 @@ function Level1SessionPageContent() {
 
     try {
       setIsLoading(true);
+      setError(null); // Clear any previous errors
 
       const responseTimeMs = Date.now() - questionStartTime;
 
@@ -492,32 +457,53 @@ function Level1SessionPageContent() {
       // Handle incorrect answers - return to question type selection for manual retry
       if (!response.isCorrect && response.nextAction === 'retry') {
         console.log(`Incorrect answer - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
+        // Show notification about retry using utility function
+        const retryMessage = formatSuccessMessage(false, currentAttempt, maxAttempts);
+        setError(retryMessage);
+        
         // Increment attempt count
         setCurrentAttempt(prev => prev + 1);
-        // Clear current question to show question type selection screen
-        setCurrentQuestion(null);
-        setSelectedQuestionType(null);
-        // Reset answer state
-        setSelectedAnswer('');
-        setShowFlashcardBack(false);
-        setShowHint(false);
-        setHasAnswered(false);
-        // Keep the feedback visible briefly, then clear it
+        
+        // Delay clearing question to show feedback, then return to question type selection
         setTimeout(() => {
+          setCurrentQuestion(null);
+          setSelectedQuestionType(null);
+          setSelectedAnswer('');
+          setShowFlashcardBack(false);
+          setShowHint(false);
+          setHasAnswered(false);
           setFeedback(null);
-        }, 3000);
+          setError(null);
+          setQuestionTypesLocked(false); // Unlock question types for retry
+        }, FEEDBACK_DISPLAY_TIMEOUT);
       }
 
       // Handle correct answers or max attempts reached - move to next atom
       if (response.isCorrect || response.nextAction === 'continue' || response.nextAction === 'complete') {
         // Reset attempt count for next atom
         setCurrentAttempt(1);
+        
+        if (response.isCorrect) {
+          // Show success message and option to continue
+          setTimeout(() => {
+            // Auto-redirect to next level or show completion screen
+            if (response.nextAction === 'complete') {
+              setError('🎉 Congratulations! You\'ve completed this review session!');
+            } else {
+              setError('✅ Correct! Moving to the next level...');
+            }
+          }, 2000);
+        }
       }
 
       console.log('Level 1 response submitted:', response);
     } catch (err) {
       console.error('Failed to submit answer:', err);
-      setError(err instanceof Error ? err.message : 'Failed to submit answer');
+      const errorMessage = formatErrorMessage(err);
+      setError(errorMessage);
+      
+      // Auto-clear error after timeout
+      setTimeout(() => setError(null), AUTO_CLEAR_TIMEOUT);
     } finally {
       setIsLoading(false);
     }
@@ -528,6 +514,7 @@ function Level1SessionPageContent() {
 
     try {
       setIsLoading(true);
+      setError(null); // Clear any previous errors
 
       const responseTimeMs = Date.now() - questionStartTime;
 
@@ -555,10 +542,40 @@ function Level1SessionPageContent() {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
       }
 
+      // Handle the response based on correctness
+      if (!response.isCorrect && response.nextAction === 'retry') {
+        console.log(`Flashcard not remembered - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
+        const flashcardMessage = formatFlashcardMessage(false, currentAttempt, maxAttempts);
+        setError(flashcardMessage);
+        
+        setCurrentAttempt(prev => prev + 1);
+        
+        setTimeout(() => {
+          setCurrentQuestion(null);
+          setSelectedQuestionType(null);
+          setSelectedAnswer('');
+          setShowFlashcardBack(false);
+          setShowHint(false);
+          setHasAnswered(false);
+          setFeedback(null);
+          setError(null);
+          setQuestionTypesLocked(false); // Unlock question types for retry
+        }, FEEDBACK_DISPLAY_TIMEOUT);
+      } else if (response.isCorrect) {
+        setTimeout(() => {
+          const successMessage = formatFlashcardMessage(true, currentAttempt, maxAttempts);
+          setError(successMessage);
+        }, 1000);
+      }
+
       console.log('Flashcard response submitted:', response);
     } catch (err) {
       console.error('Failed to submit flashcard answer:', err);
-      setError(err instanceof Error ? err.message : 'Failed to submit answer');
+      const errorMessage = formatErrorMessage(err);
+      setError(errorMessage);
+      
+      // Auto-clear error after timeout
+      setTimeout(() => setError(null), AUTO_CLEAR_TIMEOUT);
     } finally {
       setIsLoading(false);
     }
@@ -582,52 +599,83 @@ function Level1SessionPageContent() {
     switch (currentQuestion.questionType) {
       case 'multiple_choice':
         return (
-          <div className="space-y-4">
-            {currentQuestion.options.map((option, index) => (
-              <button
-                key={index}
-                onClick={() => setSelectedAnswer(option)}
-                disabled={hasAnswered}
-                className={`w-full p-4 text-left rounded-lg border-2 transition-all duration-200 ${
-                  selectedAnswer === option
-                    ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                    : 'border-[var(--border)] hover:border-[var(--primary)]/50'
-                } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-              >
-                <div className="flex items-center space-x-3">
-                  <div className={`w-4 h-4 rounded-full border-2 ${
+          <div className="space-y-3">
+            {currentQuestion.options.map((option, index) => {
+              // Cycle through colors for variety
+              const colorIndex = index % 4;
+              const colors = [
+                { border: 'border-violet-400', bg: 'bg-violet-50', hover: 'hover:border-violet-300', radio: 'border-violet-500 bg-violet-500', text: 'text-violet-600' },
+                { border: 'border-blue-400', bg: 'bg-blue-50', hover: 'hover:border-blue-300', radio: 'border-blue-500 bg-blue-500', text: 'text-blue-600' },
+                { border: 'border-indigo-400', bg: 'bg-indigo-50', hover: 'hover:border-indigo-300', radio: 'border-indigo-500 bg-indigo-500', text: 'text-indigo-600' },
+                { border: 'border-purple-400', bg: 'bg-purple-50', hover: 'hover:border-purple-300', radio: 'border-purple-500 bg-purple-500', text: 'text-purple-600' }
+              ];
+              const color = colors[colorIndex];
+              
+              return (
+                <button
+                  key={index}
+                  onClick={() => setSelectedAnswer(option)}
+                  disabled={hasAnswered}
+                  className={`w-full p-4 text-left rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
                     selectedAnswer === option
-                      ? 'border-[var(--primary)] bg-[var(--primary)]'
-                      : 'border-[var(--border)]'
-                  }`}>
-                    {selectedAnswer === option && (
-                      <div className="w-2 h-2 bg-white rounded-full m-0.5" />
-                    )}
+                      ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
+                      : `border-gray-300 ${color.hover} bg-white`
+                  } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                >
+                  <div className="flex items-center space-x-4">
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+                      selectedAnswer === option
+                        ? color.radio
+                        : 'border-gray-400'
+                    }`}>
+                      {selectedAnswer === option && (
+                        <div className="w-2.5 h-2.5 bg-white rounded-full" />
+                      )}
+                    </div>
+                    <span className={`text-[var(--foreground)] font-medium ${
+                      selectedAnswer === option ? color.text : ''
+                    }`}>
+                      {option}
+                    </span>
                   </div>
-                  <span className="text-[var(--foreground)]">{option}</span>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         );
 
       case 'true_false':
         return (
-          <div className="space-y-4">
-            {['True', 'False'].map((option) => (
-              <button
-                key={option}
-                onClick={() => setSelectedAnswer(option.toLowerCase())}
-                disabled={hasAnswered}
-                className={`w-full p-4 text-center rounded-lg border-2 transition-all duration-200 ${
-                  selectedAnswer === option.toLowerCase()
-                    ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                    : 'border-[var(--border)] hover:border-[var(--primary)]/50'
-                } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-              >
-                <span className="text-lg font-medium text-[var(--foreground)]">{option}</span>
-              </button>
-            ))}
+          <div className="space-y-3">
+            {['True', 'False'].map((option, index) => {
+              // Different colors for True (green-ish) and False (red-ish) for better UX
+              const colors = {
+                'True': { border: 'border-emerald-400', bg: 'bg-emerald-50', hover: 'hover:border-emerald-300', text: 'text-emerald-600' },
+                'False': { border: 'border-rose-400', bg: 'bg-rose-50', hover: 'hover:border-rose-300', text: 'text-rose-600' }
+              };
+              const color = colors[option as keyof typeof colors];
+              
+              return (
+                <button
+                  key={option}
+                  onClick={() => setSelectedAnswer(option.toLowerCase())}
+                  disabled={hasAnswered}
+                  className={`w-full p-4 text-center rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
+                    selectedAnswer === option.toLowerCase()
+                      ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
+                      : `border-gray-300 ${color.hover} bg-white`
+                  } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                >
+                  <span className={`text-lg font-medium ${
+                    selectedAnswer === option.toLowerCase() 
+                      ? color.text
+                      : 'text-[var(--foreground)]'
+                  }`}>
+                    {option}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         );
 
@@ -640,7 +688,7 @@ function Level1SessionPageContent() {
               onChange={(e) => setSelectedAnswer(e.target.value)}
               disabled={hasAnswered}
               placeholder="Type your answer here..."
-              className="w-full p-4 border-2 border-[var(--border)] rounded-lg focus:border-[var(--primary)] focus:outline-none text-[var(--foreground)] bg-[var(--background)]"
+              className="w-full p-4 border-2 border-gray-300 rounded-xl focus:border-cyan-400 focus:outline-none text-[var(--foreground)] bg-white shadow-sm transition-all duration-200 focus:shadow-md disabled:opacity-60 disabled:cursor-not-allowed focus:bg-cyan-25"
             />
           </div>
         );
@@ -656,7 +704,7 @@ function Level1SessionPageContent() {
                   </h3>
                   <button
                     onClick={() => setShowFlashcardBack(true)}
-                    className="flex items-center space-x-2 mx-auto text-[var(--primary)] hover:text-[var(--primary)]/80 transition-colors"
+                    className="flex items-center space-x-2 mx-auto text-amber-500 hover:text-amber-600 transition-colors font-medium px-4 py-2 rounded-lg border-2 border-amber-200 hover:border-amber-300 hover:bg-amber-50"
                   >
                     <span>Show Answer</span>
                   </button>
@@ -670,14 +718,14 @@ function Level1SessionPageContent() {
                     <button
                       onClick={() => handleFlashcardAnswer(false)}
                       disabled={hasAnswered}
-                      className="px-6 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                      className="px-6 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       Didn&apos;t Remember
                     </button>
                     <button
                       onClick={() => handleFlashcardAnswer(true)}
                       disabled={hasAnswered}
-                      className="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50"
+                      className="px-6 py-3 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       Remembered
                     </button>
@@ -737,7 +785,7 @@ function Level1SessionPageContent() {
               <button
                 onClick={() => handleFlashcardAnswer(true)}
                 disabled={hasAnswered}
-                className="mt-4 px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50"
+                className="mt-4 px-6 py-3 bg-teal-500 text-white rounded-xl hover:bg-teal-600 transition-colors disabled:opacity-50 shadow-sm"
               >
                 I understand the matches
               </button>
@@ -823,6 +871,22 @@ function Level1SessionPageContent() {
   // Main render - New clean design with sidebar
   return (
     <div className="h-screen bg-[var(--background)] flex overflow-hidden">
+      {/* Error Notification */}
+      {error && (
+        <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 max-w-md w-full mx-4">
+          <div className={`p-4 rounded-lg shadow-lg border-l-4 animate-slide-down ${getNotificationStyle(error)}`}>
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">{error}</p>
+              <button
+                onClick={() => setError(null)}
+                className="ml-3 text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Main Layout */}
       <div className="flex w-full">
 
@@ -911,9 +975,9 @@ function Level1SessionPageContent() {
             </div>
           ) : currentQuestion ? (
             // Show question content
-            <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
+            <div className="flex-1 flex items-start justify-center p-8 pt-4 overflow-y-auto">
               <div className="w-full max-w-4xl">
-                <div className="bg-[var(--card)] rounded-2xl shadow-xl border border-[var(--border)] p-8">
+                <div className="bg-yellow-50 rounded-2xl shadow-xl border border-yellow-200 p-8">
                   {/* Question Type Badge */}
                   <div className="flex items-center justify-between mb-6">
                     <div className="flex items-center space-x-3">
@@ -935,7 +999,7 @@ function Level1SessionPageContent() {
                     <button
                       onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
                       disabled={isLoading}
-                      className="px-4 py-2 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 py-2 bg-slate-500 text-white rounded-lg hover:bg-slate-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                     >
                       {isLoading ? 'Loading...' : 'Refresh'}
                     </button>
@@ -991,7 +1055,7 @@ function Level1SessionPageContent() {
                       {!showHint && currentQuestion.hint && !hasAnswered && (
                         <button
                           onClick={handleRequestHint}
-                          className="flex items-center space-x-2 px-3 py-2 text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] text-sm font-medium"
+                          className="flex items-center space-x-2 px-3 py-2 text-orange-600 hover:text-orange-700 transition-colors border border-orange-300 rounded-lg hover:bg-orange-50 text-sm font-medium"
                         >
                           <HelpCircle className="w-4 h-4" />
                           <span>Hint</span>
@@ -1004,7 +1068,7 @@ function Level1SessionPageContent() {
                         <button
                           onClick={handleSubmitAnswer}
                           disabled={isLoading}
-                          className="bg-gradient-to-r from-blue-500 to-purple-500 text-white px-6 py-3 rounded-xl hover:from-blue-600 hover:to-purple-600 transition-all duration-200 font-semibold disabled:opacity-50"
+                          className="bg-indigo-500 text-white px-6 py-3 rounded-xl hover:bg-indigo-600 transition-all duration-200 font-semibold disabled:opacity-50 shadow-sm"
                         >
                           {isLoading ? 'Submitting...' : 'Submit Answer'}
                         </button>
@@ -1013,7 +1077,7 @@ function Level1SessionPageContent() {
                       {hasAnswered && (
                         <button
                           onClick={handleNextLevel}
-                          className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-3 rounded-xl hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold flex items-center space-x-2"
+                          className="bg-gradient-to-r from-purple-500 to-violet-500 text-white px-6 py-3 rounded-xl hover:from-purple-600 hover:to-violet-600 transition-all duration-200 font-semibold flex items-center space-x-2 shadow-sm"
                         >
                           <span>Continue to Level 2</span>
                           <ChevronRight className="w-4 h-4" />
@@ -1051,23 +1115,35 @@ function Level1SessionPageContent() {
             {questionTypeOptions.map((option) => {
               const IconComponent = getIconComponent(option.icon);
               const isSelected = selectedQuestionType === option.id;
+              const isLocked = questionTypesLocked && !isSelected;
               return (
                 <button
                   key={option.id}
-                  onClick={() => handleQuestionTypeSelect(option.id)}
+                  onClick={() => !isLocked && handleQuestionTypeSelect(option.id)}
+                  disabled={isLocked}
                   className={`w-full p-3 rounded-xl border-2 transition-all duration-200 text-left group ${
                     isSelected
                       ? 'border-[var(--primary)] bg-[var(--primary-light)] shadow-lg'
+                      : isLocked
+                      ? 'border-gray-200 bg-gray-50 cursor-not-allowed'
                       : 'border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md hover:bg-[var(--accent)]'
-                  }`}
+                  } ${isLocked ? 'opacity-40' : ''}`}
                 >
                   <div className="flex items-center space-x-3">
-                    <div className={`w-10 h-10 rounded-lg ${option.color} flex items-center justify-center text-white flex-shrink-0`}>
+                    <div className={`w-10 h-10 rounded-lg ${isLocked ? 'bg-gray-400' : option.color} flex items-center justify-center text-white flex-shrink-0`}>
                       <IconComponent className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-[var(--foreground)] text-sm mb-1">{option.name}</h3>
-                      <p className="text-xs text-[var(--muted)] leading-tight">{option.description}</p>
+                      <h3 className={`font-semibold text-sm mb-1 ${
+                        isLocked ? 'text-gray-400' : 'text-[var(--foreground)]'
+                      }`}>
+                        {option.name}
+                      </h3>
+                      <p className={`text-xs leading-tight ${
+                        isLocked ? 'text-gray-400' : 'text-[var(--muted)]'
+                      }`}>
+                        {option.description}
+                      </p>
                     </div>
                   </div>
                 </button>
@@ -1091,6 +1167,18 @@ function Level1SessionPageContent() {
           </div>
         </div>
       </div>
+      
+      {/* Custom Animations Styles */}
+      <style jsx>{`
+        @keyframes slide-down {
+          from { opacity: 0; transform: translateY(-20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-slide-down { 
+          animation: slide-down 0.4s ease-out; 
+        }
+      `}</style>
     </div>
   );
 

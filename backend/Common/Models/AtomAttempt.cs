@@ -10,10 +10,13 @@ namespace Common.Models
     [DynamoDBTable("AtomAttempts")]
     public class AtomAttempt
     {
-        [DynamoDBHashKey("SessionId")]
+        [DynamoDBHashKey("AttemptId")]
+        public string AttemptId { get; set; }
+
+        [DynamoDBProperty("SessionId")]
         public string SessionId { get; set; }
 
-        [DynamoDBRangeKey("AtomId")]
+        [DynamoDBProperty("AtomId")]
         public string AtomId { get; set; }
 
         [DynamoDBProperty("AttemptNumber")]
