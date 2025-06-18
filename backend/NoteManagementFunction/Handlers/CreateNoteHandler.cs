@@ -21,13 +21,12 @@ namespace NoteManagementFunction.Handlers
             _logger = context.Logger;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             try
             {
                 _logger.LogInformation("Creating new note");
                 _logger.LogInformation($"Request body: {request.Body}");
-                _logger.LogInformation($"UserId from JWT: {userId}");
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
@@ -102,29 +101,12 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                // Use userId from request body if available, otherwise use from JWT/header
-                var effectiveUserId = !string.IsNullOrEmpty(createRequest.UserId) ? createRequest.UserId : userId;
-                _logger.LogInformation($"Using effective userId: {effectiveUserId}");
-
-                if (string.IsNullOrEmpty(effectiveUserId))
-                {
-                    _logger.LogError("No valid userId available");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Authentication required",
-                            Error = "No valid user ID found"
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
-                }
+                // Authentication disabled - proceeding with note creation
+                _logger.LogInformation("Creating note in open access mode");
+                _logger.LogInformation($"UserId from request: {createRequest.UserId ?? "null (will use 'anonymous')"}");
 
                 _logger.LogInformation($"Creating note with title: {createRequest.Title}, content length: {createRequest.Content.Length}");
-                var note = await _noteService.CreateNoteAsync(createRequest, effectiveUserId);
+                var note = await _noteService.CreateNoteAsync(createRequest);
 
                 if (note == null)
                 {

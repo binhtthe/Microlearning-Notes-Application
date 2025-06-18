@@ -58,5 +58,22 @@ namespace Common.Repositories
         /// Get Level 1 session analytics
         /// </summary>
         Task<Level1SessionAnalyticsResponse> GetLevel1SessionAnalyticsAsync(string sessionId, ILambdaContext context);
+
+        // Strategy 3 Implementation - Attempt Tracking
+
+        /// <summary>
+        /// Get the number of attempts made for an atom in a specific session (Strategy 3)
+        /// </summary>
+        Task<int> GetAtomAttemptCountAsync(string sessionId, string atomId, ILambdaContext context);
+
+        /// <summary>
+        /// Save an attempt record for an atom (Strategy 3)
+        /// </summary>
+        Task SaveAtomAttemptAsync(AtomAttempt attempt, ILambdaContext context);
+
+        /// <summary>
+        /// Get all attempts for an atom in a specific session (Strategy 3)
+        /// </summary>
+        Task<List<AtomAttempt>> GetAtomAttemptsAsync(string sessionId, string atomId, ILambdaContext context);
     }
 }

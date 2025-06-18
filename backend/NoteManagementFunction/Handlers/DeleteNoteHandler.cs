@@ -16,7 +16,7 @@ namespace NoteManagementFunction.Handlers
             _noteService = noteService;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
             
@@ -30,7 +30,7 @@ namespace NoteManagementFunction.Handlers
                 };
             }
 
-            var deleted = await _noteService.DeleteNoteAsync(noteId, userId);
+            var deleted = await _noteService.DeleteNoteAsync(noteId);
 
             if (!deleted)
             {

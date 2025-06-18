@@ -33,8 +33,8 @@ namespace Common.Repositories
                 ["Title"] = new AttributeValue { S = note.Title },
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
-                ["CreatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.CreatedAt).ToUnixTimeSeconds().ToString() },
-                ["UpdatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
+                ["CreatedAt"] = new AttributeValue { S = note.CreatedAt.ToString("o") }, // ISO 8601 string
+                ["UpdatedAt"] = new AttributeValue { S = note.UpdatedAt.ToString("o") },
                 ["IsArchived"] = new AttributeValue { BOOL = note.IsArchived },
                 ["SourceType"] = new AttributeValue { S = note.SourceType ?? "manual" },
                 ["QualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
@@ -299,9 +299,74 @@ namespace Common.Repositories
             return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
         }
 
+        public async Task<bool> DeleteAsync(string noteId)
+        {
+            // First, get the note by noteId to find which userId it belongs to
+            var existingNote = await GetByIdAsync(noteId);
+            if (existingNote == null)
+                return false;
+
+            var request = new DeleteItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = existingNote.UserId }
+                }
+            };
+
+            var response = await _dynamoDb.DeleteItemAsync(request);
+            return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+        }
+
         public async Task<List<Note>> SearchAsync(string userId, string query, bool includeContent = true, bool includeArchived = false)
         {
             var notes = await GetByUserIdAsync(userId, includeArchived);
+
+            var searchResults = notes.Where(note =>
+                note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (includeContent && note.Content.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                note.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+
+            return searchResults;
+        }
+
+        public async Task<List<Note>> SearchAsync(string query, bool includeContent = true, bool includeArchived = false)
+        {
+            // Scan all notes across all users
+            var scanRequest = new ScanRequest
+            {
+                TableName = _tableName
+            };
+
+            if (!includeArchived)
+            {
+                scanRequest.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :false";
+                scanRequest.ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":false"] = new AttributeValue { BOOL = false }
+                };
+            }
+
+            var allItems = new List<Dictionary<string, AttributeValue>>();
+            Dictionary<string, AttributeValue> lastEvaluatedKey = null;
+
+            do
+            {
+                if (lastEvaluatedKey != null)
+                {
+                    scanRequest.ExclusiveStartKey = lastEvaluatedKey;
+                }
+
+                var response = await _dynamoDb.ScanAsync(scanRequest);
+                allItems.AddRange(response.Items);
+                lastEvaluatedKey = response.LastEvaluatedKey;
+            }
+            while (lastEvaluatedKey != null && lastEvaluatedKey.Count > 0);
+
+            var notes = allItems.Select(MapFromDynamoDb).ToList();
 
             var searchResults = notes.Where(note =>
                 note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -399,6 +464,64 @@ namespace Common.Repositories
             }
         }
 
+        public async Task<bool> ArchiveAsync(string noteId, bool archive = true)
+        {
+            Console.WriteLine($"[DEBUG] ArchiveAsync called - NoteId: {noteId}, Archive: {archive}");
+
+            // First, get the note by noteId to find which userId it belongs to
+            var existingNote = await GetByIdAsync(noteId);
+            if (existingNote == null)
+            {
+                Console.WriteLine($"[ERROR] Note not found: {noteId}");
+                return false;
+            }
+
+            var request = new UpdateItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["NoteId"] = new AttributeValue { S = noteId },
+                    ["UserId"] = new AttributeValue { S = existingNote.UserId }
+                },
+                UpdateExpression = "SET IsArchived = :archive, UpdatedAt = :updatedAt",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":archive"] = new AttributeValue { BOOL = archive },
+                    [":updatedAt"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() }
+                },
+                ReturnValues = ReturnValue.ALL_NEW
+            };
+
+            Console.WriteLine($"[DEBUG] DynamoDB UpdateItem request - Table: {_tableName}");
+            Console.WriteLine($"[DEBUG] Key - NoteId: {noteId}, UserId: {existingNote.UserId}");
+            Console.WriteLine($"[DEBUG] UpdateExpression: {request.UpdateExpression}");
+
+            try
+            {
+                var response = await _dynamoDb.UpdateItemAsync(request);
+                Console.WriteLine($"[DEBUG] DynamoDB response - StatusCode: {response.HttpStatusCode}");
+
+                if (response.Attributes != null && response.Attributes.ContainsKey("IsArchived"))
+                {
+                    var updatedValue = response.Attributes["IsArchived"].BOOL;
+                    Console.WriteLine($"[DEBUG] Updated IsArchived value: {updatedValue}");
+                }
+
+                return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] ArchiveAsync failed - {ex.Message}");
+                Console.WriteLine($"[ERROR] Exception type: {ex.GetType().Name}");
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"[ERROR] Inner exception: {ex.InnerException.Message}");
+                }
+                return false;
+            }
+        }
+
         public async Task<int> GetCountAsync(string userId, bool includeArchived = false)
         {
             var notes = await GetByUserIdAsync(userId, includeArchived);
@@ -421,38 +544,115 @@ namespace Common.Repositories
             return allTags.ToList();
         }
 
+        public async Task<List<string>> GetAllTagsAsync()
+        {
+            var notes = await SearchAsync("", true, true); // Get all notes
+            var allTags = new HashSet<string>();
+
+            foreach (var note in notes)
+            {
+                foreach (var tag in note.Tags)
+                {
+                    allTags.Add(tag);
+                }
+            }
+
+            return allTags.ToList();
+        }
+
         private Note MapFromDynamoDb(Dictionary<string, AttributeValue> item)
         {
             try
             {
-                return new Note
+                Console.WriteLine($"[DEBUG] Mapping DynamoDB item with keys: {string.Join(", ", item.Keys)}");
+                
+                // Helper function to safely get string value
+                string GetStringValue(string key, string defaultValue = "")
                 {
-                    UserId = item.ContainsKey("UserId") ? item["UserId"].S : throw new KeyNotFoundException("UserId not found in note data"),
-                    NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : throw new KeyNotFoundException("NoteId not found in note data"),
-                    Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
-                    Content = item.ContainsKey("Content") ? item["Content"].S : "",
-                    Format = item.ContainsKey("Format") ? item["Format"].S : "text",
+                    if (item.ContainsKey(key) && item[key].S != null)
+                    {
+                        return item[key].S;
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get numeric value
+                double GetNumericValue(string key, double defaultValue = 0.0)
+                {
+                    if (item.ContainsKey(key) && item[key].N != null)
+                    {
+                        if (double.TryParse(item[key].N, out double result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get integer value
+                int GetIntValue(string key, int defaultValue = 0)
+                {
+                    if (item.ContainsKey(key) && item[key].N != null)
+                    {
+                        if (int.TryParse(item[key].N, out int result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get boolean value
+                bool GetBoolValue(string key, bool defaultValue = false)
+                {
+                    if (item.ContainsKey(key) && item[key].BOOL.HasValue)
+                    {
+                        return item[key].BOOL.Value;
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get DateTime value
+                DateTime GetDateTimeValue(string key, DateTime defaultValue)
+                {
+                    if (item.ContainsKey(key) && item[key].S != null)
+                    {
+                        if (DateTime.TryParse(item[key].S, out DateTime result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                var note = new Note
+                {
+                    UserId = GetStringValue("UserId") ?? throw new KeyNotFoundException("UserId not found in note data"),
+                    NoteId = GetStringValue("NoteId") ?? throw new KeyNotFoundException("NoteId not found in note data"),
+                    Title = GetStringValue("Title", "Untitled"),
+                    Content = GetStringValue("Content", ""),
+                    Format = GetStringValue("Format", "text"),
                     Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0 
                         ? new HashSet<string>(item["Tags"].SS) 
                         : new HashSet<string>(),
-                    CreatedAt = item.ContainsKey("CreatedAt") 
-                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime 
-                        : DateTime.UtcNow,
-                    UpdatedAt = item.ContainsKey("UpdatedAt") 
-                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime 
-                        : DateTime.UtcNow,
-                    IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
-                    SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
-                    SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
-                    QualityScore = item.ContainsKey("QualityScore") ? double.Parse(item["QualityScore"].N) : 0.0,
-                    KnowledgeDensity = item.ContainsKey("KnowledgeDensity") ? double.Parse(item["KnowledgeDensity"].N) : 0.0,
-                    WordCount = item.ContainsKey("WordCount") ? int.Parse(item["WordCount"].N) : 0,
-                    AtomCount = item.ContainsKey("AtomCount") ? int.Parse(item["AtomCount"].N) : 0
+                    CreatedAt = GetDateTimeValue("CreatedAt", DateTime.UtcNow),
+                    UpdatedAt = GetDateTimeValue("UpdatedAt", DateTime.UtcNow),
+                    IsArchived = GetBoolValue("IsArchived", false),
+                    SourceType = GetStringValue("SourceType", "manual"),
+                    SourceUrl = GetStringValue("SourceUrl", null),
+                    QualityScore = GetNumericValue("QualityScore", 0.0),
+                    KnowledgeDensity = GetNumericValue("KnowledgeDensity", 0.0),
+                    WordCount = GetIntValue("WordCount", 0),
+                    AtomCount = GetIntValue("AtomCount", 0)
                 };
+
+                Console.WriteLine($"[DEBUG] Successfully mapped note: {note.NoteId}");
+                return note;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Error mapping note from DynamoDB: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
         }

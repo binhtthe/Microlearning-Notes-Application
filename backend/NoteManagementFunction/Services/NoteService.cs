@@ -6,6 +6,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
+using Microsoft.AspNetCore.Http.HttpResults;
 using static Common.Responses.AtomResponses;
 
 namespace NoteManagementFunction.Services
@@ -26,6 +27,29 @@ namespace NoteManagementFunction.Services
             var note = new Note
             {
                 UserId = userId,
+                Title = request.Title,
+                Content = request.Content,
+                Format = request.Format,
+                Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
+                SourceType = request.SourceType,
+                SourceUrl = request.SourceUrl,
+                WordCount = CountWords(request.Content),
+                QualityScore = CalculateQualityScore(request.Content),
+                KnowledgeDensity = CalculateKnowledgeDensity(request.Content),
+                CreatedAt = DateTime.UtcNow.AddHours(7)
+
+            };
+
+            var createdNote = await _noteRepository.CreateAsync(note);
+            await _luceneSearchService.IndexNoteAsync(createdNote);
+            return MapToResponse(createdNote);
+        }
+
+        public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request)
+        {
+            var note = new Note
+            {
+                UserId = request.UserId ?? "anonymous", // Use userId from request or default to "anonymous"
                 Title = request.Title,
                 Content = request.Content,
                 Format = request.Format,
@@ -175,9 +199,38 @@ namespace NoteManagementFunction.Services
             return MapToResponse(updatedNote);
         }
 
+        public async Task<NoteResponse> UpdateNoteAsync(UpdateNoteRequest request)
+        {
+            var existingNote = await _noteRepository.GetByIdAsync(request.NoteId);
+            if (existingNote == null)
+                return null;
+
+            existingNote.Title = request.Title ?? existingNote.Title;
+            existingNote.Content = request.Content ?? existingNote.Content;
+            existingNote.Format = request.Format ?? existingNote.Format;
+            existingNote.Tags = request.Tags?.ToHashSet() ?? existingNote.Tags;
+            existingNote.WordCount = CountWords(existingNote.Content);
+            existingNote.QualityScore = CalculateQualityScore(existingNote.Content);
+            existingNote.KnowledgeDensity = CalculateKnowledgeDensity(existingNote.Content);
+
+            var updatedNote = await _noteRepository.UpdateAsync(existingNote);
+            await _luceneSearchService.IndexNoteAsync(updatedNote);
+            return MapToResponse(updatedNote);
+        }
+
         public async Task<bool> DeleteNoteAsync(string noteId, string userId)
         {
             var result = await _noteRepository.DeleteAsync(noteId, userId);
+            if (result)
+            {
+                await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
+            }
+            return result;
+        }
+
+        public async Task<bool> DeleteNoteAsync(string noteId)
+        {
+            var result = await _noteRepository.DeleteAsync(noteId);
             if (result)
             {
                 await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
@@ -216,9 +269,44 @@ namespace NoteManagementFunction.Services
             };
         }
 
+        public async Task<NoteListResponse> SearchNotesAsync(SearchNotesRequest request)
+        {
+            var notes = await _noteRepository.SearchAsync(
+                request.Query,
+                request.IncludeContent,
+                request.IncludeArchived
+            );
+
+            // Apply tag filter if specified
+            if (request.Tags?.Any() == true)
+            {
+                notes = notes.Where(n => request.Tags.Any(tag => n.Tags.Contains(tag))).ToList();
+            }
+
+            // Apply pagination
+            var paginatedNotes = notes
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .ToList();
+
+            return new NoteListResponse
+            {
+                Notes = paginatedNotes.Select(MapToResponse).ToList(),
+                TotalCount = notes.Count,
+                Page = request.Page,
+                PageSize = request.PageSize,
+                TotalPages = (int)Math.Ceiling((double)notes.Count / request.PageSize)
+            };
+        }
+
         public async Task<bool> ArchiveNoteAsync(string noteId, string userId, bool archive = true)
         {
             return await _noteRepository.ArchiveAsync(noteId, userId, archive);
+        }
+
+        public async Task<bool> ArchiveNoteAsync(string noteId, bool archive = true)
+        {
+            return await _noteRepository.ArchiveAsync(noteId, archive);
         }
 
         public async Task<List<string>> GetAllTagsAsync(string userId)
@@ -229,6 +317,12 @@ namespace NoteManagementFunction.Services
         public async Task<List<Note>> GetAllNotesAsync(string userId)
         {
             return await _noteRepository.GetByUserIdAsync(userId, true);
+        }
+
+        public async Task<List<Note>> GetAllNotesAsync()
+        {
+            // Use the repository's SearchAsync method with empty query to get all notes
+            return await _noteRepository.SearchAsync("", true, true);
         }
 
         public async Task<NoteStatsResponse> GetStatsAsync(string userId)
@@ -247,9 +341,32 @@ namespace NoteManagementFunction.Services
             };
         }
 
+        public async Task<NoteStatsResponse> GetStatsAsync()
+        {
+            var allNotes = await GetAllNotesAsync();
+            var activenotes = allNotes.Where(n => !n.IsArchived).ToList();
+
+            return new NoteStatsResponse
+            {
+                TotalNotes = activenotes.Count,
+                ArchivedNotes = allNotes.Count(n => n.IsArchived),
+                TotalWords = activenotes.Sum(n => n.WordCount),
+                TotalAtoms = activenotes.Sum(n => n.AtomCount),
+                AverageQualityScore = activenotes.Any() ? activenotes.Average(n => n.QualityScore) : 0,
+                TopTags = await GetTopTags(10)
+            };
+        }
+
         private async Task<List<string>> GetTopTags(string userId, int count)
         {
             var allTags = await _noteRepository.GetAllTagsAsync(userId);
+            // In a real implementation, you'd count tag usage and return the most used ones
+            return allTags.Take(count).ToList();
+        }
+
+        private async Task<List<string>> GetTopTags(int count)
+        {
+            var allTags = await _noteRepository.GetAllTagsAsync();
             // In a real implementation, you'd count tag usage and return the most used ones
             return allTags.Take(count).ToList();
         }

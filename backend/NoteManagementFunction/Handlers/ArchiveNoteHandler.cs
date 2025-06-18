@@ -21,17 +21,18 @@ namespace NoteManagementFunction.Handlers
             _logger = context.Logger;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, string userId)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             _logger.LogInformation($"Request path: {request.RequestContext.Http.Path}");
             _logger.LogInformation($"Request body: {request.Body}");
-            _logger.LogInformation($"UserId from JWT: {userId}");
 
-            // Extract noteId from path parameters
-            if (!request.PathParameters.TryGetValue("noteId", out string noteId) || string.IsNullOrEmpty(noteId))
+            // Extract noteId from path
+            var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
+            
+            if (string.IsNullOrEmpty(noteId))
             {
-                _logger.LogError("Missing noteId in path parameters");
-                return BadRequest("Missing noteId in path");
+                _logger.LogError("Missing noteId in path");
+                return BadRequest("Note ID is required in path");
             }
 
             _logger.LogInformation($"Extracted noteId from path: {noteId}");
@@ -62,11 +63,11 @@ namespace NoteManagementFunction.Handlers
 
             _logger.LogInformation($"Archive flag from request: {requestBody.Archive}");
 
-            // First, verify the note exists and belongs to the user
-            var existingNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            // First, verify the note exists
+            var existingNote = await _noteService.GetNoteByIdAsync(noteId);
             if (existingNote == null)
             {
-                _logger.LogError($"Note not found - NoteId: {noteId}, UserId: {userId}");
+                _logger.LogError($"Note not found - NoteId: {noteId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
@@ -75,9 +76,9 @@ namespace NoteManagementFunction.Handlers
                         Success = false,
                         Data = null,
                         Message = "Note not found or you don't have permission to access it",
-                        Error = $"No note found with ID: {noteId} for user: {userId}"
+                        Error = $"No note found with ID: {noteId}"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
@@ -103,15 +104,15 @@ namespace NoteManagementFunction.Handlers
                         },
                         Message = $"Note is {statusMessage}"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
-            var archived = await _noteService.ArchiveNoteAsync(noteId, userId, requestBody.Archive);
+            var archived = await _noteService.ArchiveNoteAsync(noteId, requestBody.Archive);
 
             if (!archived)
             {
-                _logger.LogError($"Failed to archive note - NoteId: {noteId}, UserId: {userId}");
+                _logger.LogError($"Failed to archive note - NoteId: {noteId}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
@@ -122,12 +123,12 @@ namespace NoteManagementFunction.Handlers
                         Message = "Failed to update note archive status",
                         Error = "Database update operation failed"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = GetCorsHeaders()
                 };
             }
 
             // Verify the update was successful
-            var updatedNote = await _noteService.GetNoteByIdAsync(noteId, userId);
+            var updatedNote = await _noteService.GetNoteByIdAsync(noteId);
             _logger.LogInformation($"After update - IsArchived: {updatedNote?.IsArchived}");
 
             _logger.LogInformation($"Note archived successfully - NoteId: {noteId}");
@@ -145,7 +146,7 @@ namespace NoteManagementFunction.Handlers
                     },
                     Message = requestBody.Archive ? "Note archived successfully" : "Note restored successfully"
                 }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
             };
         }
 
@@ -155,7 +156,37 @@ namespace NoteManagementFunction.Handlers
             {
                 StatusCode = 400,
                 Body = JsonHelper.Serialize(new { message }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Headers = GetCorsHeaders()
+            };
+        }
+
+        private string ExtractNoteIdFromPath(string path)
+        {
+            // Extract noteId from path like "/notes/{noteId}/archive"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var noteIndex = -1;
+
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == "notes" && i + 1 < segments.Length)
+                {
+                    noteIndex = i + 1;
+                    break;
+                }
+            }
+
+            return noteIndex >= 0 && noteIndex < segments.Length ? segments[noteIndex] : null;
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
             };
         }
     }

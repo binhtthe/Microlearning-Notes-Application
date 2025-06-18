@@ -1,5 +1,5 @@
 import { API_URL } from '@/API/URIB'
-import { getAuthHeaders } from '@/utils/auth'
+import { getAuthHeaders, getCurrentUserId } from '@/utils/auth'
 
 export interface Note {
   id: string
@@ -56,7 +56,11 @@ export const noteService = {
    */
   async createNote(noteData: CreateNoteRequest): Promise<Note | null> {
     try {
+      // Get the current user ID to include in the request
+      const userId = getCurrentUserId()
+
       const requestBody = {
+        userId: userId,
         title: noteData.title,
         content: noteData.content,
         format: noteData.format || 'plain',

@@ -82,7 +82,7 @@ namespace ReviewSystemFunction.Tests
                 .ReturnsAsync((string)null);
 
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, null, _mockContext.Object))
+                atomId, atomContent, null, It.IsAny<List<string>>(), _mockContext.Object))
                 .ReturnsAsync(generatedQuestion);
 
             // Act
@@ -98,7 +98,7 @@ namespace ReviewSystemFunction.Tests
 
             // Verify service was called
             _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, null, _mockContext.Object), Times.Once);
+                atomId, atomContent, null, It.IsAny<List<string>>(), _mockContext.Object), Times.Once);
         }
 
         [Fact]
@@ -138,7 +138,7 @@ namespace ReviewSystemFunction.Tests
                 .ReturnsAsync(lastQuestionType);
 
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, lastQuestionType, _mockContext.Object))
+                atomId, atomContent, lastQuestionType, It.IsAny<List<string>>(), _mockContext.Object))
                 .ReturnsAsync(generatedQuestion);
 
             // Act
@@ -155,7 +155,7 @@ namespace ReviewSystemFunction.Tests
 
             // Verify service was called with last question type
             _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, lastQuestionType, _mockContext.Object), Times.Once);
+                atomId, atomContent, lastQuestionType, It.IsAny<List<string>>(), _mockContext.Object), Times.Once);
         }
 
         [Fact]
@@ -185,7 +185,7 @@ namespace ReviewSystemFunction.Tests
 
             // Make the service throw an exception
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ILambdaContext>()))
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<string>>(), It.IsAny<ILambdaContext>()))
                 .ThrowsAsync(new Exception("Service unavailable"));
 
             // Act
@@ -199,7 +199,7 @@ namespace ReviewSystemFunction.Tests
 
             // Verify service was attempted
             _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ILambdaContext>()), Times.Once);
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<string>>(), It.IsAny<ILambdaContext>()), Times.Once);
         }
 
         [Fact]

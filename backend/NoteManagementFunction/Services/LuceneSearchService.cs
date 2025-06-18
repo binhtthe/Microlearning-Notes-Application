@@ -200,36 +200,80 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[DEBUG] Note content: {note.Content}");
                 Console.WriteLine($"[DEBUG] Note tags: {string.Join(", ", note.Tags ?? new HashSet<string>())}");
 
+                // Validate note properties
+                if (note == null)
+                {
+                    throw new ArgumentNullException(nameof(note), "Note cannot be null");
+                }
+
+                if (string.IsNullOrWhiteSpace(note.NoteId))
+                {
+                    throw new ArgumentException("NoteId cannot be null or empty", nameof(note));
+                }
+
+                if (string.IsNullOrWhiteSpace(note.UserId))
+                {
+                    throw new ArgumentException("UserId cannot be null or empty", nameof(note));
+                }
+
+                Console.WriteLine("[DEBUG] Note validation passed");
+
                 await InitializeIndex();
+                Console.WriteLine("[DEBUG] Index initialized for indexing");
 
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
 
-                var doc = new Document
-                {
-                    // Use StringField for id and userId for exact match
-                    new StringField("id", note.NoteId, Field.Store.YES),
-                    new StringField("userId", note.UserId, Field.Store.YES),
+                Console.WriteLine("[DEBUG] Creating Lucene document");
+                var doc = new Document();
 
-                    // Use TextField for fields you want full-text search - preserve case
-                    new TextField("title", note.Title ?? "", Field.Store.YES),
-                    new TextField("content", note.Content ?? "", Field.Store.YES),
+                // Use StringField for id and userId for exact match
+                Console.WriteLine($"[DEBUG] Adding id field: {note.NoteId}");
+                doc.Add(new StringField("id", note.NoteId, Field.Store.YES));
+                
+                Console.WriteLine($"[DEBUG] Adding userId field: {note.UserId}");
+                doc.Add(new StringField("userId", note.UserId, Field.Store.YES));
 
-                    // Store metadata
-                    new StringField("createdAt", note.CreatedAt.ToString("o"), Field.Store.YES),
-                    new StringField("updatedAt", note.UpdatedAt.ToString("o"), Field.Store.YES),
-                    new StringField("isArchived", note.IsArchived.ToString().ToLowerInvariant(), Field.Store.YES)
-                };
+                // Use TextField for fields you want full-text search - preserve case
+                Console.WriteLine($"[DEBUG] Adding title field: {note.Title ?? ""}");
+                doc.Add(new TextField("title", note.Title ?? "", Field.Store.YES));
+                
+                Console.WriteLine($"[DEBUG] Adding content field (length: {(note.Content ?? "").Length})");
+                doc.Add(new TextField("content", note.Content ?? "", Field.Store.YES));
+
+                // Store metadata
+                var createdAtStr = note.CreatedAt.ToString("o");
+                var updatedAtStr = note.UpdatedAt.ToString("o");
+                var isArchivedStr = note.IsArchived.ToString().ToLowerInvariant();
+                
+                Console.WriteLine($"[DEBUG] Adding createdAt field: {createdAtStr}");
+                doc.Add(new StringField("createdAt", createdAtStr, Field.Store.YES));
+                
+                Console.WriteLine($"[DEBUG] Adding updatedAt field: {updatedAtStr}");
+                doc.Add(new StringField("updatedAt", updatedAtStr, Field.Store.YES));
+                
+                Console.WriteLine($"[DEBUG] Adding isArchived field: {isArchivedStr}");
+                doc.Add(new StringField("isArchived", isArchivedStr, Field.Store.YES));
 
                 if (note.Tags != null && note.Tags.Any())
                 {
+                    Console.WriteLine($"[DEBUG] Adding {note.Tags.Count} tags");
                     foreach (var tag in note.Tags)
                     {
-                        doc.Add(new TextField("tags", tag, Field.Store.YES));
+                        if (!string.IsNullOrWhiteSpace(tag))
+                        {
+                            Console.WriteLine($"[DEBUG] Adding tag: {tag}");
+                            doc.Add(new TextField("tags", tag, Field.Store.YES));
+                        }
                     }
                 }
+                else
+                {
+                    Console.WriteLine("[DEBUG] No tags to add");
+                }
 
+                Console.WriteLine("[DEBUG] Updating document in index");
                 writer.UpdateDocument(new Term("id", note.NoteId), doc);
                 writer.Commit();
                 Console.WriteLine($"[DEBUG] Successfully indexed note: {note.NoteId}");
@@ -240,10 +284,11 @@ namespace NoteManagementFunction.Services
 
                 // Upload updated index to S3
                 await UploadIndexToS3();
+                Console.WriteLine("[DEBUG] Index uploaded to S3");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Failed to index note {note.NoteId}: {ex.Message}");
+                Console.WriteLine($"[ERROR] Failed to index note {note?.NoteId}: {ex.Message}");
                 Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
@@ -254,9 +299,19 @@ namespace NoteManagementFunction.Services
         {
             try
             {
-                Console.WriteLine($"[DEBUG] Starting search with query: {query}, userId: {userId}");
+                Console.WriteLine($"[DEBUG] Starting search with query: '{query}', userId: '{userId}', includeArchived: {includeArchived}, page: {page}, pageSize: {pageSize}");
+
+                // Validate input parameters
+                if (string.IsNullOrWhiteSpace(userId))
+                {
+                    Console.WriteLine("[ERROR] userId cannot be null or empty");
+                    throw new ArgumentException("userId cannot be null or empty", nameof(userId));
+                }
+
+                Console.WriteLine("[DEBUG] Input validation passed");
 
                 await InitializeIndex();
+                Console.WriteLine("[DEBUG] Index initialized");
 
                 using var analyzer = new StandardAnalyzer(AppLuceneVersion);
                 using var directory = FSDirectory.Open(_indexPath);
@@ -269,24 +324,40 @@ namespace NoteManagementFunction.Services
 
                 using var reader = DirectoryReader.Open(directory);
                 var searcher = new IndexSearcher(reader);
+                Console.WriteLine($"[DEBUG] Opened index with {reader.NumDocs} documents");
 
                 var queryBuilder = new BooleanQuery();
 
                 // Filter: userId
-                queryBuilder.Add(new TermQuery(new Term("userId", userId)), Occur.MUST);
+                Console.WriteLine($"[DEBUG] Adding userId filter: '{userId}'");
+                var userIdTerm = new Term("userId", userId);
+                var userIdQuery = new TermQuery(userIdTerm);
+                queryBuilder.Add(userIdQuery, Occur.MUST);
+                Console.WriteLine("[DEBUG] Added userId filter successfully");
 
                 // Filter: isArchived (convert to lowercase to match index)
-                queryBuilder.Add(new TermQuery(new Term("isArchived", includeArchived.ToString().ToLowerInvariant())), Occur.MUST);
+                var isArchivedValue = includeArchived.ToString().ToLowerInvariant();
+                Console.WriteLine($"[DEBUG] Adding isArchived filter: '{isArchivedValue}'");
+                var isArchivedTerm = new Term("isArchived", isArchivedValue);
+                var isArchivedQuery = new TermQuery(isArchivedTerm);
+                queryBuilder.Add(isArchivedQuery, Occur.MUST);
+                Console.WriteLine("[DEBUG] Added isArchived filter successfully");
 
                 // Parse user query across multiple fields
                 if (!string.IsNullOrWhiteSpace(query))
                 {
+                    Console.WriteLine($"[DEBUG] Parsing user query: '{query}'");
                     var parser = new MultiFieldQueryParser(AppLuceneVersion, new[] { "title", "content", "tags" }, analyzer);
                     var parsedQuery = parser.Parse(query);
                     queryBuilder.Add(parsedQuery, Occur.MUST);
+                    Console.WriteLine("[DEBUG] Added user query successfully");
+                }
+                else
+                {
+                    Console.WriteLine("[DEBUG] No user query provided, skipping query parsing");
                 }
 
-                Console.WriteLine($"[DEBUG] Executing search with query: {queryBuilder}");
+                Console.WriteLine($"[DEBUG] Final query: {queryBuilder}");
                 var hits = searcher.Search(queryBuilder, page * pageSize).ScoreDocs;
                 Console.WriteLine($"[DEBUG] Found {hits.Length} results");
 

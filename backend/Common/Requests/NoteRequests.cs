@@ -17,6 +17,8 @@ namespace Common.Requests
         public string SourceType { get; set; } = "manual";
         public string SourceUrl { get; set; }
         public string UserId { get; set; } // Optional - for development/testing
+
+       
     }
 
     public class UpdateNoteRequest
@@ -54,12 +56,11 @@ namespace Common.Requests
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 20;
         public string SearchType { get; set; } = "basic";
+        public string UserId { get; set; } // Added for search functionality
     }
 
     public class ArchiveNoteRequest
     {
-        [Required]
-        public string NoteId { get; set; }
         public bool Archive { get; set; } = true;
     }
 }

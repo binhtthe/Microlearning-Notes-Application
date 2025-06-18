@@ -1,6 +1,7 @@
 ﻿using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ChatManagementFunction.Services;
+using Common.Helpers;
 using Common.Repositories;
 using System.Text.Json;
 
@@ -32,7 +33,7 @@ namespace ChatManagementFunction.Handlers
             return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 200,
-                Body = JsonSerializer.Serialize(history),
+                Body = JsonHelper.Serialize(history),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }

@@ -26,6 +26,7 @@ namespace ReviewSystemFunction.Services
             string atomId,
             string atomContent,
             string lastQuestionType,
+            List<string> preferredQuestionTypes,
             ILambdaContext context)
         {
             context.Logger.LogInformation($"Generating Level 1 question for atom {atomId}");
@@ -37,6 +38,7 @@ namespace ReviewSystemFunction.Services
                     atomContent,
                     1, // Level 1
                     lastQuestionType,
+                    preferredQuestionTypes,
                     context
                 );
 
@@ -106,6 +108,7 @@ namespace ReviewSystemFunction.Services
             string atomContent,
             int level,
             string lastQuestionType,
+            List<string> preferredQuestionTypes,
             ILambdaContext context)
         {
             try
@@ -116,7 +119,8 @@ namespace ReviewSystemFunction.Services
                     atomId = atomId,
                     content = atomContent,
                     level = level,
-                    lastQuestionType = lastQuestionType
+                    lastQuestionType = lastQuestionType,
+                    preferredQuestionTypes = preferredQuestionTypes ?? new List<string>()
                 };
 
                 var jsonPayload = JsonSerializer.Serialize(requestPayload);
