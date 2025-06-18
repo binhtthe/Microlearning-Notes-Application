@@ -1,0 +1,166 @@
+﻿using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.DocumentModel;
+using Amazon.Lambda;
+using Amazon.Lambda.Model;
+using Microsoft.Extensions.Logging;
+using System.Text.Json;
+using Common.Repositories;
+using Common.Models;
+using System.Text;
+
+namespace MindmapOrchestrationFunction.Services
+{
+    public class MindmapOrchestrationService
+    {
+        private readonly IAmazonDynamoDB _dynamoDb;
+        private readonly AmazonLambdaClient _lambdaClient;
+        private readonly ILogger<MindmapOrchestrationService> _logger;
+        private readonly string _notesTable;
+        private readonly string _atomsTable;
+        private readonly NoteRepository _noteRepository;
+        private readonly AtomRepository _atomRepository;
+
+        private readonly string _mindmapWorkerFunctionName;
+        private readonly string _aiExtractionFunctionName;
+        public MindmapOrchestrationService(
+            IAmazonDynamoDB dynamoDb,
+            ILogger<MindmapOrchestrationService> logger,
+            NoteRepository noteRepository,
+            AtomRepository atomRepository,
+            string aiExtractionFunctionName,
+            string mindmapWorkerFunctionName)
+        {
+            _dynamoDb = dynamoDb;
+            _lambdaClient = new AmazonLambdaClient();
+            _logger = logger;
+            _noteRepository = noteRepository;
+            _atomRepository = atomRepository;
+            _aiExtractionFunctionName = aiExtractionFunctionName;
+            _mindmapWorkerFunctionName = mindmapWorkerFunctionName;
+        }
+        public async Task<string> FullOrchestrationAsync(Note note)
+        {
+            // Save Note to DynamoDB
+            await _noteRepository.CreateAsync(note);
+
+            // Call AI Extraction Lambda
+            var atoms = await ExtractAtomsFromAIAsync(note);
+
+            // Save extracted atoms to DynamoDB
+            foreach (var atom in atoms)
+            {
+                atom.NoteId = note.NoteId;
+                atom.UserId = note.UserId;
+                atom.CreatedAt = DateTime.UtcNow;
+                await _atomRepository.CreateAsync(atom);
+            }
+
+            // Generate Mindmap from atoms
+            var mindmapJson = await GenerateMindmapAsync(atoms);
+
+            // Save Mindmap JSON string back to Notes
+            await SaveMindmapToNoteAsync(note.NoteId, note.UserId, mindmapJson);
+
+            return mindmapJson;
+        }
+        public async Task<string> GenerateMindmapByNoteIdAsync(string noteId)
+        {
+            _logger.LogInformation("Loading atoms from repository for NoteId: {NoteId}", noteId);
+            var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+            if (atoms == null || atoms.Count == 0)
+            {
+                throw new Exception($"No atoms found for NoteId: {noteId}");
+            }
+
+            return await GenerateMindmapAsync(atoms);
+        }
+
+        private async Task<List<Atom>> ExtractAtomsFromAIAsync(Note note)
+        {
+            _logger.LogInformation($"Invoking Extraction Lambda for NoteId: {note.NoteId}");
+
+            var payloadJson = JsonSerializer.Serialize(new { content = note.Content });
+            var payloadStream = new MemoryStream(Encoding.UTF8.GetBytes(payloadJson));
+
+            var request = new InvokeRequest
+            {
+                FunctionName = _aiExtractionFunctionName,
+                PayloadStream = payloadStream
+            };
+
+            var response = await _lambdaClient.InvokeAsync(request);
+            using var reader = new StreamReader(response.Payload);
+            var rawResponse = await reader.ReadToEndAsync();
+
+            _logger.LogInformation("Extraction Lambda Response: \n{0}", rawResponse);
+
+            // Parse outer JSON (statusCode, body)
+            var outer = JsonSerializer.Deserialize<Dictionary<string, object>>(rawResponse);
+            var bodyString = outer["body"]?.ToString();
+
+            // Parse inner JSON (atoms)
+            var inner = JsonSerializer.Deserialize<Dictionary<string, object>>(bodyString);
+            if (!inner.TryGetValue("atoms", out var atomsToken))
+            {
+                var error = inner.ContainsKey("error") ? inner["error"]?.ToString() : "Unknown error from extraction";
+                throw new Exception($"[Atom Extraction Error] {error}");
+            }
+            var atomsJson = atomsToken.ToString();
+
+            var atoms = JsonSerializer.Deserialize<List<Atom>>(atomsJson, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            }) ?? new List<Atom>();
+
+            //Debug log for each atom to verify if the atoms list is get correctly
+            foreach (var atom in atoms)
+            {
+                _logger.LogInformation($"[DEBUG] Atom parsed: {atom.AtomId} → {atom.Content} / {atom.Type} / {string.Join(", ", atom.Tags ?? [])}");
+            }
+
+            return atoms;
+        }
+
+        public async Task<string> GenerateMindmapAsync(List<Atom> atoms)
+        {
+            _logger.LogInformation($"Invoking Mindmap Worker Lambda with {atoms.Count} atoms");
+
+            var inputAtoms = atoms.Select(a => new { id = a.AtomId, content = a.Content }).ToList();
+            var payloadJson = JsonSerializer.Serialize(new { atoms = inputAtoms });
+            var payloadStream = new MemoryStream(Encoding.UTF8.GetBytes(payloadJson));
+
+            var request = new InvokeRequest
+            {
+                FunctionName = _mindmapWorkerFunctionName,
+                PayloadStream = payloadStream // AWS SDK v4
+            };
+
+            var response = await _lambdaClient.InvokeAsync(request);
+            using var reader = new StreamReader(response.Payload);
+            var responseBody = await reader.ReadToEndAsync();
+
+            _logger.LogInformation("Mindmap Worker Response: {Response}", responseBody);
+
+            var outer = JsonSerializer.Deserialize<Dictionary<string, object>>(responseBody);
+            var bodyString = outer["body"].ToString();
+            return bodyString;
+        }
+
+        private async Task SaveMindmapToNoteAsync(string noteId, string userId, string mindmapJson)
+        {
+            var table = Table.LoadTable(_dynamoDb, "Notes");
+            var document = await table.GetItemAsync(noteId, userId);
+            if (document == null)
+            {
+                throw new Exception($"Note not found for NoteId: {noteId}, UserId: {userId}");
+            }
+            document["Mindmap"] = mindmapJson;
+            await table.PutItemAsync(document);
+        }
+
+        private class ExtractionResponse
+        {
+            public List<Atom> Atoms { get; set; } = new();
+        }
+    }
+}

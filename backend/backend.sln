@@ -29,6 +29,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ChatManagementFunction", "C
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ChatManagementFunction.Tests", "ChatManagementFunction.Tests\ChatManagementFunction.Tests.csproj", "{20FC0AE6-4600-450F-9CB7-BC74AAC1F5EB}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MindmapOrchestrationFunction", "MindmapOrchestrationFunction\MindmapOrchestrationFunction.csproj", "{EDCF9317-41DB-4BC9-8B77-BE7CD9381DDE}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MindmapOrchestrationFunction.Tests", "MindmapOrchestrationFunction.Tests\MindmapOrchestrationFunction.Tests.csproj", "{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +91,14 @@ Global
 		{20FC0AE6-4600-450F-9CB7-BC74AAC1F5EB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{20FC0AE6-4600-450F-9CB7-BC74AAC1F5EB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{20FC0AE6-4600-450F-9CB7-BC74AAC1F5EB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EDCF9317-41DB-4BC9-8B77-BE7CD9381DDE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EDCF9317-41DB-4BC9-8B77-BE7CD9381DDE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EDCF9317-41DB-4BC9-8B77-BE7CD9381DDE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EDCF9317-41DB-4BC9-8B77-BE7CD9381DDE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
