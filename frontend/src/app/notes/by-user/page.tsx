@@ -12,7 +12,6 @@ import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal'
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
 import DashboardLayout from '@/components/DashboardLayout';
-import { decodeJWT } from '@/utils/auth';
 import { NotificationData } from '@/types/notification';
 
 interface ApiNote {
@@ -54,19 +53,28 @@ export default function NotesListPage() {
         console.warn('No token found');
         return;
       }
-  
-      const decoded = decodeJWT(token);
-      const userId = decoded?.sub || decoded?.userId || decoded?.user_id;
+
+      // Extract userId from token
+      let userId = '';
+      try {
+        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || '';
+      } catch {
+        console.warn('Could not extract userId from token, using token as userId');
+        userId = token;
+      }
   
       if (!userId) {
         console.warn('No userId found in token');
         return;
       }
   
-      const res = await axios.get(`${API_URL}/notes`, {
+      const res = await axios.post(`${API_URL}/notes/by-user`, {
+        userId: userId,
+        includeArchived: false
+      }, {
         headers: {
-          Authorization: `Bearer ${token}`,
-          'x-user-id': userId
+          Authorization: `Bearer ${token}`
         }
       });
   
