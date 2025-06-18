@@ -79,8 +79,8 @@ export default function NotesListPage() {
         }
       });
   
-      // Handle both Data and data properties for backward compatibility
-      const notes = res.data?.Data?.Notes || res.data?.data?.Notes;
+      // The backend returns data directly as an array, not nested in a Notes property
+      const notes = res.data?.data || [];
   
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
@@ -208,8 +208,8 @@ export default function NotesListPage() {
           }
         });
 
-        // Handle both Data and data properties for backward compatibility
-        const searchResults = response.data?.Data?.Notes || response.data?.data?.Notes || [];
+        // The search response has Notes nested in data.Notes
+        const searchResults = response.data?.data?.Notes || [];
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
           title: note.title,
