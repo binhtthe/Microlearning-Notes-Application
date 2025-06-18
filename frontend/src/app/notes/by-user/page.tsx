@@ -155,9 +155,22 @@ export default function NotesListPage() {
         return;
       }
 
+      // Extract userId from token (assuming token contains userId)
+      // You might need to adjust this based on how your token is structured
+      let userId = '';
+      try {
+        // If token is JWT, decode it to get userId
+        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || '';
+      } catch (error) {
+        console.warn('Could not extract userId from token, using token as userId');
+        userId = token;
+      }
+
       const response = await axios.get(`${API_URL}/notes/search`, {
         params: {
           query: term,
+          userId: userId,
           searchType: 'fulltext',
           page: currentPage,
           pageSize: notesPerPage,
