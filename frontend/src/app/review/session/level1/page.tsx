@@ -16,10 +16,8 @@ import {
 
 import {
   formatErrorMessage,
-  formatSuccessMessage,
   formatFlashcardMessage,
   AUTO_CLEAR_TIMEOUT,
-  FEEDBACK_DISPLAY_TIMEOUT,
   questionTypeOptions,
   getNotificationStyle
 } from '@/utils/level1Utils';
@@ -350,12 +348,17 @@ function Level1SessionPageContent() {
   // Progress state
   const [currentAttempt, setCurrentAttempt] = useState<number>(1);
   const [maxAttempts] = useState<number>(3);
-  const [isRetryMode, setIsRetryMode] = useState<boolean>(false);
+  const [, setAttemptedQuestionTypes] = useState<Set<QuestionType>>(new Set());
+  const [hasCorrectAnswer, setHasCorrectAnswer] = useState<boolean>(false);
 
   // Continue choice state (for Strategy 3)
   const [showContinueChoice, setShowContinueChoice] = useState(false);
   const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
   const [currentAtomForChoice, setCurrentAtomForChoice] = useState<string | null>(null);
+
+  // Refresh button state
+  const [showRefreshButton, setShowRefreshButton] = useState(false);
+  const [showMaxAttemptsChoice, setShowMaxAttemptsChoice] = useState(false);
 
   // Sidebar state
   const [sidebarWidth] = useState(350); // Fixed width in pixels
@@ -392,6 +395,10 @@ function Level1SessionPageContent() {
 
       if (sessionResponse.atomsToReview.length > 0) {
         setCurrentAtom(sessionResponse.atomsToReview[0]);
+        // Reset state for new atom
+        setCurrentAttempt(1);
+        setAttemptedQuestionTypes(new Set());
+        setHasCorrectAnswer(false);
       }
 
       // Note: currentQuestion will be null initially - user needs to choose question type
@@ -469,18 +476,17 @@ function Level1SessionPageContent() {
     setHasAnswered(false);
     setFeedback(null);
     setQuestionTypesLocked(true); // Lock other question types
+    setShowRefreshButton(false); // Clear refresh button when user selects a question type
 
-    // If this is a retry (not first attempt), we're now in retry mode
-    if (currentAttempt > 1) {
-      setIsRetryMode(true);
-    }
+    // Track that this question type has been attempted
+    setAttemptedQuestionTypes(prev => new Set(prev).add(questionType));
 
     // Strategy 3: Generate a new question with the specific question type selected by user
     await generateQuestionWithType(questionType);
   };
 
   const handleSubmitAnswer = async () => {
-    if (hasAnswered || !selectedAnswer || !currentQuestion || !sessionId || !currentAtom) return;
+    if (hasAnswered || !selectedAnswer || !currentQuestion || !sessionId || !currentAtom || currentAttempt > maxAttempts) return;
 
     try {
       setIsLoading(true);
@@ -513,47 +519,60 @@ function Level1SessionPageContent() {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
       }
 
-      // For incorrect answers with remaining attempts, track them for potential exit choice
-      if (!response.isCorrect && response.remainingAttempts) {
-        setRemainingAttempts(response.remainingAttempts);
-        setCurrentAtomForChoice(currentAtom.atomId);
-      } else if (response.isCorrect) {
+      // Track if user got a correct answer (needed for Level 2 access)
+      if (response.isCorrect) {
+        setHasCorrectAnswer(true);
         // Clear remaining attempts tracking when answer is correct
         setRemainingAttempts(null);
         setCurrentAtomForChoice(null);
+      } else if (response.remainingAttempts) {
+        // For incorrect answers with remaining attempts, track them for potential exit choice
+        setRemainingAttempts(response.remainingAttempts);
+        setCurrentAtomForChoice(currentAtom.atomId);
       }
 
-      // Handle incorrect answers - return to question type selection for manual retry
+      // Handle incorrect answers - check if max attempts reached
       if (!response.isCorrect && response.nextAction === 'retry') {
         console.log(`Incorrect answer - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
-        // Show notification about retry using utility function
-        const retryMessage = formatSuccessMessage(false, currentAttempt, maxAttempts);
-        setError(retryMessage);
+
+        // Check if this was the last attempt
+        if (currentAttempt >= maxAttempts) {
+          // Max attempts reached - lock everything and show choice modal
+          setQuestionTypesLocked(true);
+          setShowRefreshButton(false);
+          setFeedback(prevFeedback => prevFeedback ? {
+            ...prevFeedback,
+            message: `Maximum attempts reached. You've used all ${maxAttempts} attempts without getting a correct answer.`
+          } : prevFeedback);
+
+          setTimeout(() => {
+            setShowMaxAttemptsChoice(true);
+          }, 1000);
+          return;
+        }
 
         // Increment attempt count
-        setCurrentAttempt(prev => prev + 1);
+        setCurrentAttempt(prev => {
+          const newAttempt = prev + 1;
+          // Update feedback message with correct remaining attempts
+          const remainingAttempts = maxAttempts - newAttempt;
+          setFeedback(prevFeedback => prevFeedback ? {
+            ...prevFeedback,
+            message: `Not quite right. You have ${remainingAttempts} attempt(s) left. Try again or choose a different question type!`
+          } : prevFeedback);
+          return newAttempt;
+        });
 
-        // Delay clearing question to show feedback, then return to question type selection
-        setTimeout(() => {
-          setCurrentQuestion(null);
-          setSelectedQuestionType(null);
-          setSelectedAnswer('');
-          setShowFlashcardBack(false);
-          setShowHint(false);
-          setHasAnswered(false);
-          setFeedback(null);
-          setError(null);
-          setQuestionTypesLocked(false); // Unlock question types for retry
-          setIsRetryMode(false); // Reset retry mode when returning to question type selection
-        }, FEEDBACK_DISPLAY_TIMEOUT);
+        // Show refresh button after incorrect answer
+        setShowRefreshButton(true);
+
+        // Don't auto-clear - keep question and feedback visible until user takes action
+        // User must click Refresh or select a new question type to proceed
+        setQuestionTypesLocked(false); // Unlock question types for retry
       }
 
-      // Handle correct answers or max attempts reached - move to next atom
-      if (response.isCorrect || response.nextAction === 'continue' || response.nextAction === 'complete') {
-        // Reset attempt count and retry mode for next atom
-        setCurrentAttempt(1);
-        setIsRetryMode(false);
-
+      // Handle correct answers or max attempts reached
+      if (response.isCorrect || response.nextAction === 'continue' || response.nextAction === 'skip' || response.nextAction === 'complete') {
         if (response.isCorrect) {
           // Show success message and option to continue
           setTimeout(() => {
@@ -564,7 +583,19 @@ function Level1SessionPageContent() {
               setError('✅ Correct! Moving to the next level...');
             }
           }, 2000);
+        } else if ((response.nextAction === 'continue' || response.nextAction === 'skip') && !hasCorrectAnswer) {
+          // Max attempts reached without any correct answer - show choice modal
+          setTimeout(() => {
+            setShowMaxAttemptsChoice(true);
+          }, 1000);
+
+          // Don't proceed further - user will choose what to do next
+          return;
         }
+
+        // Reset for next atom only if moving forward
+        setCurrentAttempt(1);
+        setAttemptedQuestionTypes(new Set());
       }
 
       console.log('Level 1 response submitted:', response);
@@ -581,7 +612,7 @@ function Level1SessionPageContent() {
   };
 
   const handleFlashcardAnswer = async (remembered: boolean) => {
-    if (hasAnswered || !sessionId || !currentAtom) return;
+    if (hasAnswered || !sessionId || !currentAtom || currentAttempt > maxAttempts) return;
 
     try {
       setIsLoading(true);
@@ -613,36 +644,55 @@ function Level1SessionPageContent() {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
       }
 
-      // For incorrect answers with remaining attempts, track them for potential exit choice
-      if (!response.isCorrect && response.remainingAttempts) {
-        setRemainingAttempts(response.remainingAttempts);
-        setCurrentAtomForChoice(currentAtom.atomId);
-      } else if (response.isCorrect) {
+      // Track if user got a correct answer (needed for Level 2 access)
+      if (response.isCorrect) {
+        setHasCorrectAnswer(true);
         // Clear remaining attempts tracking when answer is correct
         setRemainingAttempts(null);
         setCurrentAtomForChoice(null);
+      } else if (response.remainingAttempts) {
+        // For incorrect answers with remaining attempts, track them for potential exit choice
+        setRemainingAttempts(response.remainingAttempts);
+        setCurrentAtomForChoice(currentAtom.atomId);
       }
 
       // Handle the response based on correctness
       if (!response.isCorrect && response.nextAction === 'retry') {
         console.log(`Flashcard not remembered - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
-        const flashcardMessage = formatFlashcardMessage(false, currentAttempt, maxAttempts);
-        setError(flashcardMessage);
-        
-        setCurrentAttempt(prev => prev + 1);
-        
-        setTimeout(() => {
-          setCurrentQuestion(null);
-          setSelectedQuestionType(null);
-          setSelectedAnswer('');
-          setShowFlashcardBack(false);
-          setShowHint(false);
-          setHasAnswered(false);
-          setFeedback(null);
-          setError(null);
-          setQuestionTypesLocked(false); // Unlock question types for retry
-          setIsRetryMode(false); // Reset retry mode when returning to question type selection
-        }, FEEDBACK_DISPLAY_TIMEOUT);
+
+        // Check if this was the last attempt
+        if (currentAttempt >= maxAttempts) {
+          // Max attempts reached - lock everything and show choice modal
+          setQuestionTypesLocked(true);
+          setShowRefreshButton(false);
+          setFeedback(prevFeedback => prevFeedback ? {
+            ...prevFeedback,
+            message: `Maximum attempts reached. You've used all ${maxAttempts} attempts without getting a correct answer.`
+          } : prevFeedback);
+
+          setTimeout(() => {
+            setShowMaxAttemptsChoice(true);
+          }, 1000);
+          return;
+        }
+
+        setCurrentAttempt(prev => {
+          const newAttempt = prev + 1;
+          // Update feedback message with correct remaining attempts
+          const remainingAttempts = maxAttempts - newAttempt;
+          setFeedback(prevFeedback => prevFeedback ? {
+            ...prevFeedback,
+            message: `Not quite right. You have ${remainingAttempts} attempt(s) left. Try again or choose a different question type!`
+          } : prevFeedback);
+          return newAttempt;
+        });
+
+        // Show refresh button after incorrect answer
+        setShowRefreshButton(true);
+
+        // Don't auto-clear - keep question and feedback visible until user takes action
+        // User must click Refresh or select a new question type to proceed
+        setQuestionTypesLocked(false); // Unlock question types for retry
       } else if (response.isCorrect) {
         setTimeout(() => {
           const successMessage = formatFlashcardMessage(true, currentAttempt, maxAttempts);
@@ -723,6 +773,22 @@ function Level1SessionPageContent() {
     setShowHint(true);
   };
 
+  const handleMaxAttemptsChoice = (choice: 'continue' | 'back_to_review') => {
+    setShowMaxAttemptsChoice(false);
+
+    if (choice === 'continue') {
+      // Continue to next atom (if available) or complete session
+      // For now, just show a message and go back to review
+      setError('Moving to next atom...');
+      setTimeout(() => {
+        router.push('/review');
+      }, 1500);
+    } else {
+      // Go back to atom due review page
+      router.push('/review/atomDueReview');
+    }
+  };
+
   // Render question content based on type
   const renderQuestionContent = () => {
     if (!currentQuestion) return null;
@@ -746,12 +812,12 @@ function Level1SessionPageContent() {
                 <button
                   key={index}
                   onClick={() => setSelectedAnswer(option)}
-                  disabled={hasAnswered}
+                  disabled={hasAnswered || currentAttempt > maxAttempts}
                   className={`w-full p-4 text-left rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
                     selectedAnswer === option
                       ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
                       : `border-gray-300 ${color.hover} bg-white`
-                  } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                  } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
                 >
                   <div className="flex items-center space-x-4">
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
@@ -790,12 +856,12 @@ function Level1SessionPageContent() {
                 <button
                   key={option}
                   onClick={() => setSelectedAnswer(option.toLowerCase())}
-                  disabled={hasAnswered}
+                  disabled={hasAnswered || currentAttempt > maxAttempts}
                   className={`w-full p-4 text-center rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
                     selectedAnswer === option.toLowerCase()
                       ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
                       : `border-gray-300 ${color.hover} bg-white`
-                  } ${hasAnswered ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                  } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
                 >
                   <span className={`text-lg font-medium ${
                     selectedAnswer === option.toLowerCase() 
@@ -817,7 +883,7 @@ function Level1SessionPageContent() {
               type="text"
               value={selectedAnswer}
               onChange={(e) => setSelectedAnswer(e.target.value)}
-              disabled={hasAnswered}
+              disabled={hasAnswered || currentAttempt > maxAttempts}
               placeholder="Type your answer here..."
               className="w-full p-4 border-2 border-gray-300 rounded-xl focus:border-cyan-400 focus:outline-none text-[var(--foreground)] bg-white shadow-sm transition-all duration-200 focus:shadow-md disabled:opacity-60 disabled:cursor-not-allowed focus:bg-cyan-25"
             />
@@ -848,14 +914,14 @@ function Level1SessionPageContent() {
                   <div className="flex space-x-4 justify-center">
                     <button
                       onClick={() => handleFlashcardAnswer(false)}
-                      disabled={hasAnswered}
+                      disabled={hasAnswered || currentAttempt > maxAttempts}
                       className="px-6 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       Didn&apos;t Remember
                     </button>
                     <button
                       onClick={() => handleFlashcardAnswer(true)}
-                      disabled={hasAnswered}
+                      disabled={hasAnswered || currentAttempt > maxAttempts}
                       className="px-6 py-3 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       Remembered
@@ -915,7 +981,7 @@ function Level1SessionPageContent() {
               </p>
               <button
                 onClick={() => handleFlashcardAnswer(true)}
-                disabled={hasAnswered}
+                disabled={hasAnswered || currentAttempt > maxAttempts}
                 className="mt-4 px-6 py-3 bg-teal-500 text-white rounded-xl hover:bg-teal-600 transition-colors disabled:opacity-50 shadow-sm"
               >
                 I understand the matches
@@ -1073,9 +1139,10 @@ function Level1SessionPageContent() {
           </div>
 
           {!selectedQuestionType ? (
-            // No question type selected - show welcome message
+            // No question type selected - show welcome message or notification
             <div className="flex-1 flex items-center justify-center p-8">
               <div className="text-center max-w-md">
+                {/* Show welcome message */}
                 <div className="relative mx-auto w-20 h-20 mb-6">
                   <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-30"></div>
                   <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-xl">
@@ -1106,9 +1173,9 @@ function Level1SessionPageContent() {
             </div>
           ) : currentQuestion ? (
             // Show question content
-            <div className="flex-1 flex items-start justify-center p-8 pt-4 overflow-y-auto">
-              <div className="w-full max-w-4xl">
-                <div className="bg-yellow-50 rounded-2xl shadow-xl border border-yellow-200 p-8">
+            <div className="flex-1 flex items-center justify-center p-4 relative">
+              <div className="w-full max-w-4xl max-h-full overflow-hidden">
+                <div className="bg-yellow-50 rounded-2xl shadow-xl border border-yellow-200 p-6 relative max-h-full overflow-hidden">
                   {/* Question Type Badge */}
                   <div className="flex items-center justify-between mb-6">
                     <div className="flex items-center space-x-3">
@@ -1127,14 +1194,14 @@ function Level1SessionPageContent() {
                         </p>
                       </div>
                     </div>
-                    {/* Only show Refresh button in retry mode (after incorrect answer) */}
-                    {isRetryMode && (
+                    {/* Refresh Button - appears when user answers incorrectly */}
+                    {showRefreshButton && (
                       <button
                         onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
                         disabled={isLoading}
-                        className="px-4 py-2 bg-slate-500 text-white rounded-lg hover:bg-slate-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                        className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:bg-orange-600 transition-colors"
                       >
-                        {isLoading ? 'Loading...' : 'Refresh'}
+                        Refresh
                       </button>
                     )}
                   </div>
@@ -1152,7 +1219,7 @@ function Level1SessionPageContent() {
                     {renderQuestionContent()}
                   </div>
 
-                  {/* Feedback Section */}
+                  {/* Feedback Section - Always show feedback when available to preserve user's answer context */}
                   {feedback && (
                     <div className={`mt-6 p-4 rounded-xl border-2 ${
                       feedback.isCorrect
@@ -1208,13 +1275,22 @@ function Level1SessionPageContent() {
                         </button>
                       )}
 
-                      {hasAnswered && (
+                      {hasAnswered && hasCorrectAnswer && (
                         <button
                           onClick={handleNextLevel}
                           className="bg-gradient-to-r from-purple-500 to-violet-500 text-white px-6 py-3 rounded-xl hover:from-purple-600 hover:to-violet-600 transition-all duration-200 font-semibold flex items-center space-x-2 shadow-sm"
                         >
                           <span>Continue to Level 2</span>
                           <ChevronRight className="w-4 h-4" />
+                        </button>
+                      )}
+                      {hasAnswered && !hasCorrectAnswer && currentAttempt > maxAttempts && (
+                        <button
+                          onClick={() => router.push('/review')}
+                          className="bg-gray-500 text-white px-6 py-3 rounded-xl hover:bg-gray-600 transition-all duration-200 font-semibold flex items-center space-x-2 shadow-sm"
+                        >
+                          <span>Back to Review</span>
+                          <ArrowLeft className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -1241,7 +1317,9 @@ function Level1SessionPageContent() {
           {/* Sidebar Header */}
           <div className="p-4 border-b border-[var(--border)]">
             <h2 className="text-lg font-bold text-[var(--foreground)] mb-1">Question Types</h2>
-            {currentAttempt > 1 ? (
+            {currentAttempt > maxAttempts ? (
+              <p className="text-xs text-red-600 font-medium">Maximum attempts reached. Please choose an option below.</p>
+            ) : currentAttempt > 1 ? (
               <p className="text-xs text-orange-600 font-medium">Choose a question type to retry, or use Refresh for the same type</p>
             ) : (
               <p className="text-xs text-[var(--muted)]">Choose your preferred learning format</p>
@@ -1290,14 +1368,31 @@ function Level1SessionPageContent() {
 
             {/* Attempt indicator */}
             {currentAttempt > 1 && (
-              <div className="mt-3 p-3 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl">
+              <div className={`mt-3 p-3 rounded-xl ${
+                currentAttempt > maxAttempts
+                  ? 'bg-gradient-to-r from-red-50 to-pink-50 border border-red-200'
+                  : 'bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200'
+              }`}>
                 <div className="flex items-center space-x-2">
-                  <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center">
-                    <span className="text-white text-xs font-bold">{currentAttempt}</span>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                    currentAttempt > maxAttempts ? 'bg-red-500' : 'bg-orange-500'
+                  }`}>
+                    <span className="text-white text-xs font-bold">{Math.min(currentAttempt, maxAttempts)}</span>
                   </div>
                   <div>
-                    <p className="text-orange-700 font-semibold text-xs">Retry Attempt</p>
-                    <p className="text-orange-600 text-xs">Attempt {currentAttempt} of {maxAttempts}</p>
+                    <p className={`font-semibold text-xs ${
+                      currentAttempt > maxAttempts ? 'text-red-700' : 'text-orange-700'
+                    }`}>
+                      {currentAttempt > maxAttempts ? 'Max Attempts Reached' : 'Retry Attempt'}
+                    </p>
+                    <p className={`text-xs ${
+                      currentAttempt > maxAttempts ? 'text-red-600' : 'text-orange-600'
+                    }`}>
+                      {currentAttempt > maxAttempts
+                        ? `Used all ${maxAttempts} attempts`
+                        : `Attempt ${currentAttempt} of ${maxAttempts}`
+                      }
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1308,7 +1403,7 @@ function Level1SessionPageContent() {
 
       {/* Continue Choice Modal */}
       {showContinueChoice && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-30 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
             <div className="text-center mb-6">
               <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -1344,6 +1439,49 @@ function Level1SessionPageContent() {
             <p className="text-xs text-gray-500 text-center mt-4">
               <strong>Save Attempts:</strong> Keep your remaining attempts for next time you review this atom.<br/>
               <strong>Schedule Review:</strong> Schedule this atom for review in 12 hours and lose remaining attempts.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Max Attempts Reached Choice Modal */}
+      {showMaxAttemptsChoice && (
+        <div className="fixed inset-0 bg-black bg-opacity-30 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <XCircle className="w-8 h-8 text-red-500" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Maximum Attempts Reached</h3>
+              <p className="text-gray-600 mb-4">
+                You&apos;ve used all 3 attempts for this atom without getting a correct answer.
+              </p>
+              <p className="text-sm text-gray-500 mb-4">
+                This atom has been scheduled for review in 12 hours. What would you like to do next?
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                onClick={() => handleMaxAttemptsChoice('continue')}
+                disabled={isLoading}
+                className="w-full p-4 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 font-medium"
+              >
+                Continue Reviewing Other Atoms
+              </button>
+
+              <button
+                onClick={() => handleMaxAttemptsChoice('back_to_review')}
+                disabled={isLoading}
+                className="w-full p-4 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 font-medium"
+              >
+                Back to Atom Due Review
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-500 text-center mt-4">
+              <strong>Continue:</strong> Move on to review other atoms in your session.<br/>
+              <strong>Back to Review:</strong> Return to the atom due review page to see all pending atoms.
             </p>
           </div>
         </div>

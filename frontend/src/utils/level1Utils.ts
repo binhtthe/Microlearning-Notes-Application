@@ -110,11 +110,13 @@ export const validateQuestionType = (questionType: string): boolean => {
   return validTypes.includes(questionType as QuestionType);
 };
 
-export const validateSessionData = (sessionData: any): boolean => {
-  return sessionData && 
-         sessionData.sessionId && 
-         sessionData.atomsToReview && 
-         Array.isArray(sessionData.atomsToReview);
+export const validateSessionData = (sessionData: unknown): boolean => {
+  return !!(sessionData &&
+         typeof sessionData === 'object' &&
+         sessionData !== null &&
+         'sessionId' in sessionData &&
+         'atomsToReview' in sessionData &&
+         Array.isArray((sessionData as Record<string, unknown>).atomsToReview));
 };
 
 // Progress calculation utilities
@@ -129,7 +131,10 @@ export const getProgressColor = (accuracy: number): string => {
 };
 
 // Session analytics utilities
-export const calculateSessionStats = (responses: any[]): {
+export const calculateSessionStats = (responses: Array<{
+  isCorrect: boolean;
+  responseTime?: number;
+}>): {
   totalQuestions: number;
   correctAnswers: number;
   averageTime: number;
@@ -176,7 +181,7 @@ export const formatResponseTime = (timeMs: number): string => {
 };
 
 // Local storage utilities for session persistence
-export const saveSessionState = (sessionId: string, state: any): void => {
+export const saveSessionState = (sessionId: string, state: Record<string, unknown>): void => {
   try {
     localStorage.setItem(`level1-session-${sessionId}`, JSON.stringify(state));
   } catch (error) {
@@ -184,7 +189,7 @@ export const saveSessionState = (sessionId: string, state: any): void => {
   }
 };
 
-export const loadSessionState = (sessionId: string): any => {
+export const loadSessionState = (sessionId: string): Record<string, unknown> | null => {
   try {
     const saved = localStorage.getItem(`level1-session-${sessionId}`);
     return saved ? JSON.parse(saved) : null;
@@ -203,7 +208,7 @@ export const clearSessionState = (sessionId: string): void => {
 };
 
 // Debug utilities for development
-export const logSessionEvent = (event: string, data?: any): void => {
+export const logSessionEvent = (event: string, data?: Record<string, unknown>): void => {
   if (process.env.NODE_ENV === 'development') {
     console.log(`[Level1Session] ${event}:`, data);
   }
@@ -213,7 +218,11 @@ export const logQuestionGeneration = (questionType: QuestionType, atomId: string
   logSessionEvent('Question Generated', { questionType, atomId, timestamp: new Date().toISOString() });
 };
 
-export const logUserResponse = (response: any): void => {
+export const logUserResponse = (response: {
+  isCorrect: boolean;
+  responseTime?: number;
+  questionType?: string;
+}): void => {
   logSessionEvent('User Response', {
     isCorrect: response.isCorrect,
     responseTime: response.responseTime,
