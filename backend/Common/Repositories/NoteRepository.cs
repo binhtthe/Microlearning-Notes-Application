@@ -564,34 +564,95 @@ namespace Common.Repositories
         {
             try
             {
-                return new Note
+                Console.WriteLine($"[DEBUG] Mapping DynamoDB item with keys: {string.Join(", ", item.Keys)}");
+                
+                // Helper function to safely get string value
+                string GetStringValue(string key, string defaultValue = "")
                 {
-                    UserId = item.ContainsKey("UserId") ? item["UserId"].S : throw new KeyNotFoundException("UserId not found in note data"),
-                    NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : throw new KeyNotFoundException("NoteId not found in note data"),
-                    Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
-                    Content = item.ContainsKey("Content") ? item["Content"].S : "",
-                    Format = item.ContainsKey("Format") ? item["Format"].S : "text",
+                    if (item.ContainsKey(key) && item[key].S != null)
+                    {
+                        return item[key].S;
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get numeric value
+                double GetNumericValue(string key, double defaultValue = 0.0)
+                {
+                    if (item.ContainsKey(key) && item[key].N != null)
+                    {
+                        if (double.TryParse(item[key].N, out double result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get integer value
+                int GetIntValue(string key, int defaultValue = 0)
+                {
+                    if (item.ContainsKey(key) && item[key].N != null)
+                    {
+                        if (int.TryParse(item[key].N, out int result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get boolean value
+                bool GetBoolValue(string key, bool defaultValue = false)
+                {
+                    if (item.ContainsKey(key) && item[key].BOOL.HasValue)
+                    {
+                        return item[key].BOOL.Value;
+                    }
+                    return defaultValue;
+                }
+
+                // Helper function to safely get DateTime value
+                DateTime GetDateTimeValue(string key, DateTime defaultValue)
+                {
+                    if (item.ContainsKey(key) && item[key].S != null)
+                    {
+                        if (DateTime.TryParse(item[key].S, out DateTime result))
+                        {
+                            return result;
+                        }
+                    }
+                    return defaultValue;
+                }
+
+                var note = new Note
+                {
+                    UserId = GetStringValue("UserId") ?? throw new KeyNotFoundException("UserId not found in note data"),
+                    NoteId = GetStringValue("NoteId") ?? throw new KeyNotFoundException("NoteId not found in note data"),
+                    Title = GetStringValue("Title", "Untitled"),
+                    Content = GetStringValue("Content", ""),
+                    Format = GetStringValue("Format", "text"),
                     Tags = item.ContainsKey("Tags") && item["Tags"].SS?.Count > 0 
                         ? new HashSet<string>(item["Tags"].SS) 
                         : new HashSet<string>(),
-                    CreatedAt = item.ContainsKey("CreatedAt") 
-                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).UtcDateTime 
-                        : DateTime.UtcNow,
-                    UpdatedAt = item.ContainsKey("UpdatedAt") 
-                        ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).UtcDateTime 
-                        : DateTime.UtcNow,
-                    IsArchived = item.ContainsKey("IsArchived") ? item["IsArchived"].BOOL ?? false : false,
-                    SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",
-                    SourceUrl = item.ContainsKey("SourceUrl") ? item["SourceUrl"].S : null,
-                    QualityScore = item.ContainsKey("QualityScore") ? double.Parse(item["QualityScore"].N) : 0.0,
-                    KnowledgeDensity = item.ContainsKey("KnowledgeDensity") ? double.Parse(item["KnowledgeDensity"].N) : 0.0,
-                    WordCount = item.ContainsKey("WordCount") ? int.Parse(item["WordCount"].N) : 0,
-                    AtomCount = item.ContainsKey("AtomCount") ? int.Parse(item["AtomCount"].N) : 0
+                    CreatedAt = GetDateTimeValue("CreatedAt", DateTime.UtcNow),
+                    UpdatedAt = GetDateTimeValue("UpdatedAt", DateTime.UtcNow),
+                    IsArchived = GetBoolValue("IsArchived", false),
+                    SourceType = GetStringValue("SourceType", "manual"),
+                    SourceUrl = GetStringValue("SourceUrl", null),
+                    QualityScore = GetNumericValue("QualityScore", 0.0),
+                    KnowledgeDensity = GetNumericValue("KnowledgeDensity", 0.0),
+                    WordCount = GetIntValue("WordCount", 0),
+                    AtomCount = GetIntValue("AtomCount", 0)
                 };
+
+                Console.WriteLine($"[DEBUG] Successfully mapped note: {note.NoteId}");
+                return note;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Error mapping note from DynamoDB: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
         }

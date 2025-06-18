@@ -118,9 +118,23 @@ namespace NoteManagementFunction.Handlers
                 {
                     allNotes = allNotes.Where(n => !n.IsArchived).ToList();
                 }
+                
+                // Filter out notes with null or empty UserId
+                allNotes = allNotes.Where(n => !string.IsNullOrWhiteSpace(n.UserId)).ToList();
+                
+                Console.WriteLine($"[DEBUG] Found {allNotes.Count} notes to index for user {searchRequest.UserId}");
+                
                 foreach (var note in allNotes)
                 {
-                    await _luceneSearchService.IndexNoteAsync(note);
+                    try
+                    {
+                        await _luceneSearchService.IndexNoteAsync(note);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] Failed to index note {note.NoteId}: {ex.Message}");
+                        // Continue with other notes
+                    }
                 }
 
                 // Perform full text search
