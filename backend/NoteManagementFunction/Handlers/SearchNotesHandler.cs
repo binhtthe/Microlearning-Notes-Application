@@ -194,12 +194,12 @@ namespace NoteManagementFunction.Handlers
                         Success = true,
                         Data = new
                         {
-                            Notes = noteResponses,
-                            TotalCount = noteResponses.Count,
-                            Page = searchRequest.Page,
-                            PageSize = searchRequest.PageSize,
-                            TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize),
-                            SearchType = searchRequest.SearchType
+                            notes = noteResponses,
+                            totalCount = noteResponses.Count,
+                            page = searchRequest.Page,
+                            pageSize = searchRequest.PageSize,
+                            totalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize),
+                            searchType = searchRequest.SearchType
                         },
                         Message = $"{searchMethod} search completed successfully. Found {noteResponses.Count} results."
                     }),

@@ -208,8 +208,11 @@ export default function NotesListPage() {
           }
         });
 
-        // The search response has Notes nested in data.Notes
-        const searchResults = response.data?.data?.Notes || [];
+        // The search response has notes nested in data.notes (lowercase)
+        const searchResults = response.data?.data?.notes || [];
+        console.log('[DEBUG] Search response:', response.data);
+        console.log('[DEBUG] Search results:', searchResults);
+        
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
           title: note.title,
@@ -218,7 +221,8 @@ export default function NotesListPage() {
           createdAt: note.createdAt,
           tags: note.tags
         }));
-
+        
+        console.log('[DEBUG] Mapped results:', mapped);
         setFilteredNotes(mapped);
       } catch (error: unknown) {
         console.error('Failed to search notes', error);
@@ -272,6 +276,13 @@ export default function NotesListPage() {
   const indexOfFirstNote = indexOfLastNote - notesPerPage;
   const currentNotes = filteredNotes.slice(indexOfFirstNote, indexOfLastNote);
   const totalPages = Math.ceil(filteredNotes.length / notesPerPage);
+
+  // Debug logging
+  console.log('[DEBUG] filteredNotes length:', filteredNotes.length);
+  console.log('[DEBUG] currentNotes length:', currentNotes.length);
+  console.log('[DEBUG] currentPage:', currentPage);
+  console.log('[DEBUG] notesPerPage:', notesPerPage);
+  console.log('[DEBUG] loading:', loading);
 
   return (
     <DashboardLayout>
