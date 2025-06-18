@@ -274,13 +274,6 @@ export default function NotesListPage() {
   const currentNotes = filteredNotes.slice(indexOfFirstNote, indexOfLastNote);
   const totalPages = Math.ceil(filteredNotes.length / notesPerPage);
 
-  // Debug logging
-  console.log('[DEBUG] filteredNotes length:', filteredNotes.length);
-  console.log('[DEBUG] currentNotes length:', currentNotes.length);
-  console.log('[DEBUG] currentPage:', currentPage);
-  console.log('[DEBUG] notesPerPage:', notesPerPage);
-  console.log('[DEBUG] loading:', loading);
-  console.log('[DEBUG] currentNotes content:', currentNotes);
 
   return (
     <DashboardLayout>
