@@ -44,6 +44,7 @@ export default function NotesListPage() {
   const [selectedNoteIdToDelete, setSelectedNoteIdToDelete] = useState<string | null>(null);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
   const [notification, setNotification] = useState<NotificationData | null>(null);
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -78,7 +79,8 @@ export default function NotesListPage() {
         }
       });
   
-      const notes = res.data?.Data?.Notes;
+      // Handle both Data and data properties for backward compatibility
+      const notes = res.data?.Data?.Notes || res.data?.data?.Notes;
   
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
@@ -103,6 +105,7 @@ export default function NotesListPage() {
       extractTags(sorted);
     } catch (error) {
       console.error('Failed to fetch notes', error);
+      toast.error('Failed to fetch notes');
     } finally {
       setLoading(false);
     }
@@ -111,6 +114,15 @@ export default function NotesListPage() {
   useEffect(() => {
     fetchNotes();
   }, [fetchNotes]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeout) {
+        clearTimeout(searchTimeout);
+      }
+    };
+  }, [searchTimeout]);
 
   const extractTags = (notes: Note[]) => {
     const tagSet = new Set<string>();
@@ -149,63 +161,94 @@ export default function NotesListPage() {
     const term = e.target.value;
     setSearchTerm(term);
     
+    // Clear existing timeout
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+    
     if (!term) {
-      // If search term is empty, fetch all notes
+      // If search term is empty, fetch all notes immediately
       fetchNotes();
       return;
     }
 
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        console.warn('No token found');
-        return;
-      }
-
-      // Extract userId from token (assuming token contains userId)
-      // You might need to adjust this based on how your token is structured
-      let userId = '';
+    // Debounce search requests - wait 500ms after user stops typing
+    const timeout = setTimeout(async () => {
+      setLoading(true);
       try {
-        // If token is JWT, decode it to get userId
-        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || '';
-      } catch {
-        console.warn('Could not extract userId from token, using token as userId');
-        userId = token;
-      }
-
-      const response = await axios.get(`${API_URL}/notes/search`, {
-        params: {
-          query: term,
-          userId: userId,
-          searchType: 'fulltext',
-          page: currentPage,
-          pageSize: notesPerPage,
-          includeArchived: false
-        },
-        headers: {
-          Authorization: `Bearer ${token}`
+        const token = localStorage.getItem('token');
+        if (!token) {
+          console.warn('No token found');
+          return;
         }
-      });
 
-      const searchResults = response.data?.Data?.Notes || [];
-      const mapped = searchResults.map((note: ApiNote) => ({
-        id: note.noteId,
-        title: note.title,
-        preview: note.content,
-        isArchived: note.isArchived,
-        createdAt: note.createdAt,
-        tags: note.tags
-      }));
+        // Extract userId from token (assuming token contains userId)
+        // You might need to adjust this based on how your token is structured
+        let userId = '';
+        try {
+          // If token is JWT, decode it to get userId
+          const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+          userId = tokenPayload.userId || tokenPayload.sub || '';
+        } catch {
+          console.warn('Could not extract userId from token, using token as userId');
+          userId = token;
+        }
 
-      setFilteredNotes(mapped);
-    } catch (error) {
-      console.error('Failed to search notes', error);
-      toast.error('Failed to search notes');
-    } finally {
-      setLoading(false);
-    }
+        const response = await axios.get(`${API_URL}/notes/search`, {
+          params: {
+            query: term,
+            userId: userId,
+            searchType: 'fulltext',
+            page: currentPage,
+            pageSize: notesPerPage,
+            includeArchived: false
+          },
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+
+        // Handle both Data and data properties for backward compatibility
+        const searchResults = response.data?.Data?.Notes || response.data?.data?.Notes || [];
+        const mapped = searchResults.map((note: ApiNote) => ({
+          id: note.noteId,
+          title: note.title,
+          preview: note.content,
+          isArchived: note.isArchived,
+          createdAt: note.createdAt,
+          tags: note.tags
+        }));
+
+        setFilteredNotes(mapped);
+      } catch (error: unknown) {
+        console.error('Failed to search notes', error);
+        
+        // Handle specific error cases
+        if (error && typeof error === 'object' && 'response' in error) {
+          const axiosError = error as { response?: { status?: number } };
+          if (axiosError.response?.status === 503) {
+            toast.error('Search service is temporarily unavailable. Please try again later.');
+          } else if (axiosError.response?.status === 404) {
+            toast.error('Search endpoint not found. Please contact support.');
+          } else {
+            toast.error('Failed to search notes. Please try again.');
+          }
+        } else {
+          toast.error('Failed to search notes. Please try again.');
+        }
+        
+        // Fallback to local search if API fails
+        const localResults = notes.filter(note => 
+          note.title.toLowerCase().includes(term.toLowerCase()) ||
+          note.preview.toLowerCase().includes(term.toLowerCase())
+        );
+        setFilteredNotes(localResults);
+      } finally {
+        setLoading(false);
+      }
+    }, 500); // 500ms debounce
+
+    setSearchTimeout(timeout);
   };
 
   const handleTagFilter = (tag: string) => {

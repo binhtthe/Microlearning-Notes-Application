@@ -64,7 +64,7 @@ export default function EditNotePage() {
       };
       await axios.put(`${API_URL}/notes/${noteId}`, payload);
       toast.success('Note updated successfully!');
-      router.push('/notes');
+      router.push('/notes/by-user');
     } catch (error) {
       console.error('Failed to update note', error);
       toast.error('Failed to update note');

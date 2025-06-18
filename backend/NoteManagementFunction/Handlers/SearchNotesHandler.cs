@@ -23,191 +23,213 @@ namespace NoteManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            var searchRequest = new SearchNotesRequest();
-
-            // Try to parse from request body first
-            if (!string.IsNullOrEmpty(request.Body))
+            try
             {
-                try
-                {
-                    var bodyRequest = JsonHelper.Deserialize<SearchNotesRequest>(request.Body);
-                    if (bodyRequest != null)
-                    {
-                        searchRequest = bodyRequest;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[ERROR] Failed to parse request body: {ex.Message}");
-                }
-            }
-
-            // Parse query parameters if body parsing failed or parameters are missing
-            if (request.QueryStringParameters != null)
-            {
-                if (string.IsNullOrEmpty(searchRequest.Query) && request.QueryStringParameters.ContainsKey("query"))
-                    searchRequest.Query = request.QueryStringParameters["query"];
-
-                if (request.QueryStringParameters.ContainsKey("includeArchived"))
-                {
-                    bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
-                    searchRequest.IncludeArchived = includeArchived;
-                }
-
-                if (request.QueryStringParameters.ContainsKey("page"))
-                {
-                    if (int.TryParse(request.QueryStringParameters["page"], out var page))
-                    {
-                        searchRequest.Page = page;
-                    }
-                }
-
-                if (request.QueryStringParameters.ContainsKey("pageSize"))
-                {
-                    if (int.TryParse(request.QueryStringParameters["pageSize"], out var pageSize))
-                    {
-                        searchRequest.PageSize = pageSize;
-                    }
-                }
-
-                if (string.IsNullOrEmpty(searchRequest.SearchType) && request.QueryStringParameters.ContainsKey("searchType"))
-                {
-                    searchRequest.SearchType = request.QueryStringParameters["searchType"].ToLowerInvariant();
-                }
-
-                if (string.IsNullOrEmpty(searchRequest.UserId) && request.QueryStringParameters.ContainsKey("userId"))
-                {
-                    searchRequest.UserId = request.QueryStringParameters["userId"];
-                }
-            }
-
-            // Validate required fields
-            if (string.IsNullOrWhiteSpace(searchRequest.Query))
-            {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 400,
-                    Body = JsonHelper.Serialize(new { message = "Search query is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
-            }
-
-            if (string.IsNullOrWhiteSpace(searchRequest.UserId))
-            {
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 400,
-                    Body = JsonHelper.Serialize(new { message = "UserId is required" }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-                };
-            }
-
-            // Set default values if not provided
-            if (searchRequest.Page <= 0) searchRequest.Page = 1;
-            if (searchRequest.PageSize <= 0) searchRequest.PageSize = 20;
-            if (string.IsNullOrEmpty(searchRequest.SearchType)) searchRequest.SearchType = "basic";
-
-            List<Note> searchResults = new List<Note>();
-            string searchMethod = string.Empty;
-
-            if (searchRequest.SearchType == "fulltext")
-            {
-                // Reindex all notes before performing full text search
-                var allNotes = await _noteService.GetAllNotesAsync();
-                if (!searchRequest.IncludeArchived)
-                {
-                    allNotes = allNotes.Where(n => !n.IsArchived).ToList();
-                }
+                Console.WriteLine($"[DEBUG] Processing search request: {request.HttpMethod} {request.RawPath}");
+                Console.WriteLine($"[DEBUG] Request body: {request.Body}");
                 
-                // Filter out notes with null or empty UserId
-                allNotes = allNotes.Where(n => !string.IsNullOrWhiteSpace(n.UserId)).ToList();
-                
-                Console.WriteLine($"[DEBUG] Found {allNotes.Count} notes to index for user {searchRequest.UserId}");
-                
-                foreach (var note in allNotes)
+                var searchRequest = new SearchNotesRequest();
+
+                // Try to parse from request body first
+                if (!string.IsNullOrEmpty(request.Body))
                 {
                     try
                     {
-                        await _luceneSearchService.IndexNoteAsync(note);
+                        var bodyRequest = JsonHelper.Deserialize<SearchNotesRequest>(request.Body);
+                        if (bodyRequest != null)
+                        {
+                            searchRequest = bodyRequest;
+                        }
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"[ERROR] Failed to index note {note.NoteId}: {ex.Message}");
-                        // Continue with other notes
+                        Console.WriteLine($"[ERROR] Failed to parse request body: {ex.Message}");
                     }
                 }
 
-                // Perform full text search
-                searchResults = await _luceneSearchService.SearchAsync(
-                    searchRequest.Query,
-                    searchRequest.UserId,  // Use userId from request
-                    searchRequest.IncludeArchived,
-                    searchRequest.Page,
-                    searchRequest.PageSize
-                );
-                searchMethod = "Full text";
-            }
-            else
-            {
-                // Perform basic search using NoteService
-                var allUserNotes = await _noteService.GetAllNotesAsync();
-                if (!searchRequest.IncludeArchived)
+                // Parse query parameters if body parsing failed or parameters are missing
+                if (request.QueryStringParameters != null)
                 {
-                    allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
+                    if (string.IsNullOrEmpty(searchRequest.Query) && request.QueryStringParameters.ContainsKey("query"))
+                        searchRequest.Query = request.QueryStringParameters["query"];
+
+                    if (request.QueryStringParameters.ContainsKey("includeArchived"))
+                    {
+                        bool.TryParse(request.QueryStringParameters["includeArchived"], out var includeArchived);
+                        searchRequest.IncludeArchived = includeArchived;
+                    }
+
+                    if (request.QueryStringParameters.ContainsKey("page"))
+                    {
+                        if (int.TryParse(request.QueryStringParameters["page"], out var page))
+                        {
+                            searchRequest.Page = page;
+                        }
+                    }
+
+                    if (request.QueryStringParameters.ContainsKey("pageSize"))
+                    {
+                        if (int.TryParse(request.QueryStringParameters["pageSize"], out var pageSize))
+                        {
+                            searchRequest.PageSize = pageSize;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(searchRequest.SearchType) && request.QueryStringParameters.ContainsKey("searchType"))
+                    {
+                        searchRequest.SearchType = request.QueryStringParameters["searchType"].ToLowerInvariant();
+                    }
+
+                    if (string.IsNullOrEmpty(searchRequest.UserId) && request.QueryStringParameters.ContainsKey("userId"))
+                    {
+                        searchRequest.UserId = request.QueryStringParameters["userId"];
+                    }
                 }
 
-                // Simple text matching - search in title and content
-                var query = searchRequest.Query.ToLowerInvariant();
-                var filteredNotes = allUserNotes.Where(note =>
-                    (note.Title.ToLowerInvariant().Contains(query) ||
-                     note.Content.ToLowerInvariant().Contains(query) ||
-                     note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
-                ).ToList();
+                Console.WriteLine($"[DEBUG] Parsed search request - Query: '{searchRequest.Query}', UserId: '{searchRequest.UserId}', SearchType: '{searchRequest.SearchType}'");
 
-                // Apply pagination
-                var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
-                searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
-                searchMethod = "Basic";
-            }
-
-            // Map results to response only here
-            var noteResponses = searchResults.Select(note => new NoteResponse
-            {
-                NoteId = note.NoteId,
-                Title = note.Title,
-                Content = note.Content,
-                Format = note.Format,
-                Tags = note.Tags.ToList(),
-                CreatedAt = note.CreatedAt,
-                UpdatedAt = note.UpdatedAt,
-                IsArchived = note.IsArchived,
-                SourceType = note.SourceType,
-                SourceUrl = note.SourceUrl,
-                QualityScore = note.QualityScore,
-                KnowledgeDensity = note.KnowledgeDensity,
-                WordCount = note.WordCount,
-                AtomCount = note.AtomCount
-            }).ToList();
-
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 200,
-                Body = JsonHelper.Serialize(new ApiResponse<object>
+                // Validate required fields
+                if (string.IsNullOrWhiteSpace(searchRequest.Query))
                 {
-                    Success = true,
-                    Data = new
+                    return new APIGatewayHttpApiV2ProxyResponse
                     {
-                        Notes = noteResponses,
-                        TotalCount = noteResponses.Count,
-                        Page = searchRequest.Page,
-                        PageSize = searchRequest.PageSize,
-                        TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize),
-                        SearchType = searchRequest.SearchType
-                    },
-                    Message = $"{searchMethod} search completed successfully. Found {noteResponses.Count} results."
-                }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
-            };
+                        StatusCode = 400,
+                        Body = JsonHelper.Serialize(new { message = "Search query is required" }),
+                        Headers = new Dictionary<string, string> 
+                        { 
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Headers", "Content-Type,Authorization" },
+                            { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                        }
+                    };
+                }
+
+                if (string.IsNullOrWhiteSpace(searchRequest.UserId))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonHelper.Serialize(new { message = "UserId is required" }),
+                        Headers = new Dictionary<string, string> 
+                        { 
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" },
+                            { "Access-Control-Allow-Headers", "Content-Type,Authorization" },
+                            { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                        }
+                    };
+                }
+
+                // Set default values if not provided
+                if (searchRequest.Page <= 0) searchRequest.Page = 1;
+                if (searchRequest.PageSize <= 0) searchRequest.PageSize = 20;
+                if (string.IsNullOrEmpty(searchRequest.SearchType)) searchRequest.SearchType = "basic";
+
+                List<Note> searchResults = new List<Note>();
+                string searchMethod = string.Empty;
+
+                if (searchRequest.SearchType == "fulltext")
+                {
+                    // Perform full text search without reindexing all notes
+                    // The index should be maintained separately and updated when notes are created/updated
+                    searchResults = await _luceneSearchService.SearchAsync(
+                        searchRequest.Query,
+                        searchRequest.UserId,  // Use userId from request
+                        searchRequest.IncludeArchived,
+                        searchRequest.Page,
+                        searchRequest.PageSize
+                    );
+                    searchMethod = "Full text";
+                }
+                else
+                {
+                    // Perform basic search using NoteService
+                    var allUserNotes = await _noteService.GetAllNotesAsync();
+                    if (!searchRequest.IncludeArchived)
+                    {
+                        allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
+                    }
+
+                    // Simple text matching - search in title and content
+                    var query = searchRequest.Query.ToLowerInvariant();
+                    var filteredNotes = allUserNotes.Where(note =>
+                        (note.Title.ToLowerInvariant().Contains(query) ||
+                         note.Content.ToLowerInvariant().Contains(query) ||
+                         note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
+                    ).ToList();
+
+                    // Apply pagination
+                    var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
+                    searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
+                    searchMethod = "Basic";
+                }
+
+                Console.WriteLine($"[DEBUG] Search completed - Found {searchResults.Count} results using {searchMethod} search");
+
+                // Map results to response only here
+                var noteResponses = searchResults.Select(note => new NoteResponse
+                {
+                    NoteId = note.NoteId,
+                    Title = note.Title,
+                    Content = note.Content,
+                    Format = note.Format,
+                    Tags = note.Tags.ToList(),
+                    CreatedAt = note.CreatedAt,
+                    UpdatedAt = note.UpdatedAt,
+                    IsArchived = note.IsArchived,
+                    SourceType = note.SourceType,
+                    SourceUrl = note.SourceUrl,
+                    QualityScore = note.QualityScore,
+                    KnowledgeDensity = note.KnowledgeDensity,
+                    WordCount = note.WordCount,
+                    AtomCount = note.AtomCount
+                }).ToList();
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
+                    {
+                        Success = true,
+                        Data = new
+                        {
+                            Notes = noteResponses,
+                            TotalCount = noteResponses.Count,
+                            Page = searchRequest.Page,
+                            PageSize = searchRequest.PageSize,
+                            TotalPages = (int)Math.Ceiling((double)noteResponses.Count / searchRequest.PageSize),
+                            SearchType = searchRequest.SearchType
+                        },
+                        Message = $"{searchMethod} search completed successfully. Found {noteResponses.Count} results."
+                    }),
+                    Headers = new Dictionary<string, string> 
+                    { 
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Headers", "Content-Type,Authorization" },
+                        { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Search handler failed: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new { message = "Internal server error during search" }),
+                    Headers = new Dictionary<string, string> 
+                    { 
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Headers", "Content-Type,Authorization" },
+                        { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                    }
+                };
+            }
         }
     }
 }

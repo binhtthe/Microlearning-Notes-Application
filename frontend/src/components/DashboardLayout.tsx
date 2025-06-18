@@ -135,7 +135,7 @@ export default function DashboardLayout({ children }: Props) {
                 <BarChart3 className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
                 {!sidebarCollapsed && <span>Dashboard</span>}
             </Link>
-            <Link href="/notes" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm]`}>
+            <Link href="/notes/by-user" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm]`}>
               <FileText className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
               {!sidebarCollapsed && <span>All Notes</span>}
             </Link>
