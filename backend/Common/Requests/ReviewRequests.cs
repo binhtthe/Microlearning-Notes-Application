@@ -75,6 +75,17 @@ public class RegenerateLevel1QuestionRequest
 }
 
 /// <summary>
+/// Request to handle user's choice when they have remaining attempts
+/// </summary>
+public class Level1ContinueChoiceRequest
+{
+    public string SessionId { get; set; }
+    public string AtomId { get; set; }
+    public string Choice { get; set; } // "continue_later" or "schedule_review"
+    public DateTime? ScheduledDate { get; set; } // Only used when choice is "schedule_review"
+}
+
+/// <summary>
 /// Request to get Level 1 session analytics
 /// </summary>
 public class Level1SessionAnalyticsRequest

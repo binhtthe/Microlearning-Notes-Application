@@ -4,6 +4,7 @@ using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Requests;
 using Common.Responses;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -167,6 +168,10 @@ namespace Common.Repositories
         {
             try
             {
+                // Use a separate table for Level 1 session progress to avoid conflicts
+                var level1ProgressTableName = Environment.GetEnvironmentVariable("LEVEL1_PROGRESS_TABLE_NAME") ?? "Level1SessionProgress";
+
+                // Create the item for PutItem (simpler approach)
                 var item = new Dictionary<string, AttributeValue>
                 {
                     ["SessionId"] = new AttributeValue { S = sessionId },
@@ -179,9 +184,12 @@ namespace Common.Repositories
                     ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() }
                 };
 
+                // Try to create the table if it doesn't exist
+                await EnsureLevel1ProgressTableExistsAsync(level1ProgressTableName, context);
+
                 await _dynamoDbClient.PutItemAsync(new PutItemRequest
                 {
-                    TableName = _sessionProgressTableName,
+                    TableName = level1ProgressTableName,
                     Item = item
                 });
 
@@ -190,7 +198,19 @@ namespace Common.Repositories
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error updating Level 1 session progress: {ex.Message}");
-                throw;
+                context.Logger.LogError($"Stack trace: {ex.StackTrace}");
+
+                // Fallback: Try to use the original SessionProgress table with a different approach
+                try
+                {
+                    context.Logger.LogInformation($"Attempting fallback to SessionProgress table for session {sessionId}");
+                    await UpdateLevel1SessionProgressFallbackAsync(sessionId, progress, context);
+                }
+                catch (Exception fallbackEx)
+                {
+                    context.Logger.LogError($"Fallback also failed: {fallbackEx.Message}");
+                    // Don't throw - session progress update is not critical for the main flow
+                }
             }
         }
 
@@ -198,9 +218,11 @@ namespace Common.Repositories
         {
             try
             {
+                var level1ProgressTableName = Environment.GetEnvironmentVariable("LEVEL1_PROGRESS_TABLE_NAME") ?? "Level1SessionProgress";
+
                 var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
                 {
-                    TableName = _sessionProgressTableName,
+                    TableName = level1ProgressTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["SessionId"] = new AttributeValue { S = sessionId }
@@ -224,6 +246,7 @@ namespace Common.Repositories
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error getting Level 1 session progress: {ex.Message}");
+                context.Logger.LogError($"Stack trace: {ex.StackTrace}");
                 return new Level1SessionProgress();
             }
         }
@@ -542,6 +565,112 @@ namespace Common.Repositories
                 context.Logger.LogError($"[Strategy3] Error getting attempts: {ex.Message}");
                 return new List<AtomAttempt>();
             }
+        }
+
+        // Helper methods for Level 1 session progress
+        private async Task EnsureLevel1ProgressTableExistsAsync(string tableName, ILambdaContext context)
+        {
+            try
+            {
+                await _dynamoDbClient.DescribeTableAsync(tableName);
+                context.Logger.LogInformation($"Table {tableName} exists");
+            }
+            catch (Amazon.DynamoDBv2.Model.ResourceNotFoundException)
+            {
+                context.Logger.LogInformation($"Table {tableName} does not exist, creating it...");
+                await CreateLevel1ProgressTableAsync(tableName, context);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error checking table existence: {ex.Message}");
+            }
+        }
+
+        private async Task CreateLevel1ProgressTableAsync(string tableName, ILambdaContext context)
+        {
+            try
+            {
+                var createRequest = new CreateTableRequest
+                {
+                    TableName = tableName,
+                    AttributeDefinitions = new List<AttributeDefinition>
+                    {
+                        new AttributeDefinition
+                        {
+                            AttributeName = "SessionId",
+                            AttributeType = ScalarAttributeType.S
+                        }
+                    },
+                    KeySchema = new List<KeySchemaElement>
+                    {
+                        new KeySchemaElement
+                        {
+                            AttributeName = "SessionId",
+                            KeyType = KeyType.HASH
+                        }
+                    },
+                    BillingMode = BillingMode.PAY_PER_REQUEST
+                };
+
+                await _dynamoDbClient.CreateTableAsync(createRequest);
+
+                // Wait for table to be active
+                var maxWaitTime = TimeSpan.FromMinutes(2);
+                var startTime = DateTime.UtcNow;
+
+                while (DateTime.UtcNow - startTime < maxWaitTime)
+                {
+                    try
+                    {
+                        var tableStatus = await _dynamoDbClient.DescribeTableAsync(tableName);
+                        if (tableStatus.Table.TableStatus == TableStatus.ACTIVE)
+                        {
+                            context.Logger.LogInformation($"Table {tableName} is now active");
+                            break;
+                        }
+                        await Task.Delay(5000);
+                    }
+                    catch
+                    {
+                        await Task.Delay(5000);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error creating table: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task UpdateLevel1SessionProgressFallbackAsync(string sessionId, Level1SessionProgress progress, ILambdaContext context)
+        {
+            // Fallback: Store progress data as JSON in a single attribute to avoid schema conflicts
+            var progressData = new Dictionary<string, object>
+            {
+                ["CurrentAtomIndex"] = progress.CurrentAtomIndex,
+                ["TotalAtoms"] = progress.TotalAtoms,
+                ["CompletedAtoms"] = progress.CompletedAtoms,
+                ["CorrectAnswers"] = progress.CorrectAnswers,
+                ["TotalAnswers"] = progress.TotalAnswers,
+                ["UpdatedAt"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            };
+
+            var item = new Dictionary<string, AttributeValue>
+            {
+                ["SessionId"] = new AttributeValue { S = $"LEVEL1_PROGRESS#{sessionId}" },
+                ["ProgressData"] = new AttributeValue { S = JsonConvert.SerializeObject(progressData) },
+                ["UpdatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ") },
+                ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() }
+            };
+
+            await _dynamoDbClient.PutItemAsync(new PutItemRequest
+            {
+                TableName = _sessionProgressTableName,
+                Item = item
+            });
+
+            context.Logger.LogInformation($"Updated Level 1 session progress using fallback method for session {sessionId}");
         }
     }
 }

@@ -49,6 +49,10 @@ namespace Common.Responses
 
         // Session progress
         public Level1SessionProgress Progress { get; set; } = new();
+
+        // Attempt management for Strategy 3
+        public int? RemainingAttempts { get; set; }
+        public bool ShowContinueChoice { get; set; } = false;
     }
 
     /// <summary>
@@ -232,5 +236,17 @@ namespace Common.Responses
         public DateTime? NextRecommendedSession { get; set; }
         public List<string> RecommendedAtoms { get; set; } = new();
         public string NextLevelReadiness { get; set; } // ready, needs_more_practice, not_ready
+    }
+
+    /// <summary>
+    /// Response for Level 1 continue choice handling
+    /// </summary>
+    public class Level1ContinueChoiceResponse
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public string NextAction { get; set; } // "continue_to_next", "scheduled", "error"
+        public DateTime? NextReviewDate { get; set; }
+        public int? RemainingAttempts { get; set; }
     }
 }

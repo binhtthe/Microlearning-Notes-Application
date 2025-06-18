@@ -35,6 +35,7 @@ namespace ReviewSystemFunction.Handlers
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly string _questionHistoryTableName;
         private readonly string _atomsTableName;
+        private readonly string _sessionProgressTableName;
 
         // Question type weights for randomization
         private readonly Dictionary<string, int> _questionTypeWeights = new Dictionary<string, int>
@@ -72,6 +73,7 @@ namespace ReviewSystemFunction.Handlers
             // Get table names from environment variables
             _questionHistoryTableName = Environment.GetEnvironmentVariable("QUESTION_HISTORY_TABLE_NAME") ?? "QuestionHistory";
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+            _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -91,6 +93,7 @@ namespace ReviewSystemFunction.Handlers
                     "POST" when path == "/reviews/level1/sessions" => await HandleStartLevel1Session(request, context),
                     "POST" when path.Contains("/responses") => await HandleSubmitLevel1Response(sessionId, request, context),
                     "POST" when path.Contains("/questions/regenerate") => await HandleRegenerateLevel1Question(sessionId, request, context),
+                    "POST" when path.Contains("/continue-choice") => await HandleContinueChoice(sessionId, request, context),
                     _ => CreateErrorResponse(404, "Level 1 endpoint not found")
                 };
             }
@@ -210,7 +213,19 @@ namespace ReviewSystemFunction.Handlers
 
                 // Strategy 3: Check current attempt count for this atom
                 var currentAttempts = await GetAtomAttemptCount(sessionId, atomId, context);
-                context.Logger.LogInformation($"[Level1Strategy3] Current attempts for atom {atomId}: {currentAttempts}");
+
+                // Check if there are remaining attempts from a previous session
+                var remainingAttempts = await GetRemainingAttempts(sessionId, atomId, context);
+                if (remainingAttempts.HasValue)
+                {
+                    // Use remaining attempts instead of starting fresh
+                    currentAttempts = 3 - remainingAttempts.Value;
+                    context.Logger.LogInformation($"[Level1Strategy3] Found {remainingAttempts.Value} remaining attempts for atom {atomId}, treating as {currentAttempts} completed attempts");
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[Level1Strategy3] Current attempts for atom {atomId}: {currentAttempts}");
+                }
 
                 // Get last question type to avoid repetition (idea2.md)
                 var lastQuestionType = await GetLastQuestionTypeAsync(atomId, context);
@@ -264,16 +279,21 @@ namespace ReviewSystemFunction.Handlers
                 if (currentAttempts >= maxAttempts)
                 {
                     context.Logger.LogWarning($"[Level1Strategy3] Max attempts ({maxAttempts}) exceeded for atom {request.AtomId}");
+
+                    // Schedule next review for Level 1 and move to next atom
+                    var nextReviewDate = DateTime.UtcNow.AddHours(12);
+                    await ScheduleLevel1Review(request.AtomId, nextReviewDate, context);
+
                     return new SubmitLevel1ResponseResponse
                     {
                         IsCorrect = false,
-                        Feedback = "Maximum attempts reached. Please review this atom later.",
+                        Feedback = "Maximum attempts reached. Moving to next atom.",
                         Score = 0,
                         CorrectAnswer = "Review needed",
-                        Explanation = "You have used all 3 attempts for this atom. It will be scheduled for review in 12 hours.",
-                        NextAction = "skip",
-                        HasNextQuestion = false,
-                        NextReviewDate = DateTime.UtcNow.AddHours(12),
+                        Explanation = "You have used all 3 attempts for this atom. It will be reviewed again in 12 hours.",
+                        NextAction = "continue", // Continue to next atom instead of skip
+                        HasNextQuestion = true, // Allow moving to next atom
+                        NextReviewDate = nextReviewDate,
                         ReviewInterval = "12 hours",
                         Progress = await CalculateSessionProgress(sessionId, context)
                     };
@@ -319,7 +339,27 @@ namespace ReviewSystemFunction.Handlers
                 Level1QuestionResponse retryQuestion = null;
                 bool hasRetryQuestion = false;
 
-                context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. User will choose question type for next attempt.");
+                // Handle incorrect answers with remaining attempts
+                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
+                {
+                    var remainingAttempts = maxAttempts - newAttemptCount;
+                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. {remainingAttempts} attempts remaining.");
+
+                    // Store remaining attempts for this atom (will be used if user exits session)
+                    await StoreRemainingAttempts(sessionId, request.AtomId, remainingAttempts, context);
+                }
+                else if (!levelResponse.IsCorrect)
+                {
+                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. No attempts remaining.");
+
+                    // Clear any remaining attempts record since all attempts are used
+                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
+                }
+                else if (levelResponse.IsCorrect)
+                {
+                    // Clear any remaining attempts record since the atom is now correct
+                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
+                }
 
                 // Update session progress
                 var currentProgress = await CalculateSessionProgress(sessionId, context);
@@ -330,7 +370,7 @@ namespace ReviewSystemFunction.Handlers
                 }
                 await _reviewSessionRepository.UpdateLevel1SessionProgressAsync(sessionId, currentProgress, context);
 
-                return new SubmitLevel1ResponseResponse
+                var response = new SubmitLevel1ResponseResponse
                 {
                     IsCorrect = levelResponse.IsCorrect,
                     Feedback = GenerateStrategy3Feedback(levelResponse.IsCorrect, newAttemptCount, maxAttempts),
@@ -352,6 +392,17 @@ namespace ReviewSystemFunction.Handlers
                     ReviewInterval = FormatReviewInterval(reviewInterval),
                     Progress = currentProgress
                 };
+
+                // For incorrect answers with remaining attempts, just show remaining attempts count
+                // No choice modal - user continues in same session
+                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
+                {
+                    var remainingAttempts = maxAttempts - newAttemptCount;
+                    response.RemainingAttempts = remainingAttempts;
+                    response.ShowContinueChoice = false; // No choice modal for incorrect answers
+                }
+
+                return response;
             }
             catch (Exception ex)
             {
@@ -487,6 +538,112 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogError($"[Level1] Error in HandleRegenerateLevel1Question: {ex.Message}");
                 return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleContinueChoice(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] HandleContinueChoice - SessionId: {sessionId}");
+
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    context.Logger.LogError("[Level1Strategy3] SessionId is null or empty");
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    context.Logger.LogError("[Level1Strategy3] Request body is null or empty");
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var choiceRequest = JsonHelper.Deserialize<Level1ContinueChoiceRequest>(request.Body);
+
+                if (choiceRequest == null)
+                {
+                    context.Logger.LogError("[Level1Strategy3] Failed to deserialize request body");
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                context.Logger.LogInformation($"[Level1Strategy3] Processing choice: {choiceRequest.Choice} for atom: {choiceRequest.AtomId}");
+
+                var response = await ProcessContinueChoiceAsync(sessionId, choiceRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error in HandleContinueChoice: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<Level1ContinueChoiceResponse> ProcessContinueChoiceAsync(string sessionId, Level1ContinueChoiceRequest request, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1Strategy3] Processing continue choice for session: {sessionId}, atom: {request.AtomId}, choice: {request.Choice}");
+
+            try
+            {
+                if (request.Choice == "continue_later")
+                {
+                    // User wants to save remaining attempts for next time they access the review system
+                    context.Logger.LogInformation($"[Level1Strategy3] User chose to continue later for atom {request.AtomId}");
+
+                    var remainingAttempts = await GetRemainingAttempts(sessionId, request.AtomId, context);
+
+                    // Keep the remaining attempts stored - they will be used next time user reviews this atom
+                    // Move to next atom in current session
+
+                    return new Level1ContinueChoiceResponse
+                    {
+                        Success = true,
+                        Message = $"Remaining {remainingAttempts} attempt(s) saved for next review session. Moving to next atom.",
+                        NextAction = "continue_to_next",
+                        RemainingAttempts = remainingAttempts
+                    };
+                }
+                else if (request.Choice == "schedule_review")
+                {
+                    // User wants to schedule the next review date and move on
+                    var scheduledDate = request.ScheduledDate ?? DateTime.UtcNow.AddHours(12);
+
+                    context.Logger.LogInformation($"[Level1Strategy3] User chose to schedule review for atom {request.AtomId} at {scheduledDate}");
+
+                    // Schedule the Level 1 review
+                    await ScheduleLevel1Review(request.AtomId, scheduledDate, context);
+
+                    // Clear remaining attempts since we're scheduling for later
+                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
+
+                    return new Level1ContinueChoiceResponse
+                    {
+                        Success = true,
+                        Message = $"Atom scheduled for review at {scheduledDate:yyyy-MM-dd HH:mm}. Moving to next atom.",
+                        NextAction = "scheduled",
+                        NextReviewDate = scheduledDate
+                    };
+                }
+                else
+                {
+                    context.Logger.LogError($"[Level1Strategy3] Invalid choice: {request.Choice}");
+                    return new Level1ContinueChoiceResponse
+                    {
+                        Success = false,
+                        Message = "Invalid choice. Must be 'continue_later' or 'schedule_review'",
+                        NextAction = "error"
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error processing continue choice: {ex.Message}");
+                return new Level1ContinueChoiceResponse
+                {
+                    Success = false,
+                    Message = $"Error processing choice: {ex.Message}",
+                    NextAction = "error"
+                };
             }
         }
 
@@ -1703,6 +1860,149 @@ namespace ReviewSystemFunction.Handlers
                 return "needs_more_practice";
             else
                 return "not_ready";
+        }
+
+        /// <summary>
+        /// Schedule Level 1 review for an atom
+        /// </summary>
+        private async Task ScheduleLevel1Review(string atomId, DateTime nextReviewDate, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Scheduling Level 1 review for atom {atomId} at {nextReviewDate}");
+
+                var updateExpression = "SET NextLevel1ReviewDate = :nextDate, Level1Status = :status, UpdatedAt = :updatedAt";
+                var expressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":nextDate"] = new AttributeValue { S = nextReviewDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    [":status"] = new AttributeValue { S = "Failed" },
+                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+                };
+
+                var updateRequest = new UpdateItemRequest
+                {
+                    TableName = _atomsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    },
+                    UpdateExpression = updateExpression,
+                    ExpressionAttributeValues = expressionAttributeValues
+                };
+
+                await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                context.Logger.LogInformation($"[Level1Strategy3] Successfully scheduled Level 1 review for atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error scheduling Level 1 review: {ex.Message}");
+                // Don't throw - this is not critical for the main flow
+            }
+        }
+
+        /// <summary>
+        /// Store remaining attempts for an atom in this session
+        /// </summary>
+        private async Task StoreRemainingAttempts(string sessionId, string atomId, int remainingAttempts, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Storing {remainingAttempts} remaining attempts for atom {atomId} in session {sessionId}");
+
+                // Use a composite key that works with the existing table structure
+                var compositeKey = $"REMAINING_ATTEMPTS#{sessionId}#{atomId}";
+
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["SessionId"] = new AttributeValue { S = compositeKey },
+                    ["RemainingAttempts"] = new AttributeValue { N = remainingAttempts.ToString() },
+                    ["AtomId"] = new AttributeValue { S = atomId },
+                    ["OriginalSessionId"] = new AttributeValue { S = sessionId },
+                    ["UpdatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() }
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = _sessionProgressTableName,
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"[Level1Strategy3] Successfully stored remaining attempts for atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error storing remaining attempts: {ex.Message}");
+                // Don't throw - this is not critical for the main flow
+            }
+        }
+
+        /// <summary>
+        /// Get remaining attempts for an atom in this session
+        /// </summary>
+        private async Task<int?> GetRemainingAttempts(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Getting remaining attempts for atom {atomId} in session {sessionId}");
+
+                // Use the same composite key format
+                var compositeKey = $"REMAINING_ATTEMPTS#{sessionId}#{atomId}";
+
+                var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
+                {
+                    TableName = _sessionProgressTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue { S = compositeKey }
+                    }
+                });
+
+                if (response.IsItemSet && response.Item.ContainsKey("RemainingAttempts"))
+                {
+                    var remainingAttempts = int.Parse(response.Item["RemainingAttempts"].N);
+                    context.Logger.LogInformation($"[Level1Strategy3] Found {remainingAttempts} remaining attempts for atom {atomId}");
+                    return remainingAttempts;
+                }
+
+                context.Logger.LogInformation($"[Level1Strategy3] No remaining attempts found for atom {atomId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error getting remaining attempts: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Clear remaining attempts for an atom (when completed or all attempts used)
+        /// </summary>
+        private async Task ClearRemainingAttempts(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Clearing remaining attempts for atom {atomId} in session {sessionId}");
+
+                // Use the same composite key format
+                var compositeKey = $"REMAINING_ATTEMPTS#{sessionId}#{atomId}";
+
+                await _dynamoDbClient.DeleteItemAsync(new DeleteItemRequest
+                {
+                    TableName = _sessionProgressTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue { S = compositeKey }
+                    }
+                });
+
+                context.Logger.LogInformation($"[Level1Strategy3] Successfully cleared remaining attempts for atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error clearing remaining attempts: {ex.Message}");
+                // Don't throw - this is not critical for the main flow
+            }
         }
     }
 }

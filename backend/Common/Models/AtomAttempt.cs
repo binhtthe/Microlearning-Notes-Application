@@ -45,6 +45,12 @@ namespace Common.Models
 
         // TTL for automatic cleanup (30 days)
         [DynamoDBProperty("TTL")]
-        public long TTL { get; set; } = ((DateTimeOffset)DateTime.UtcNow.AddDays(30)).ToUnixTimeSeconds();
+        public long TTL { get; set; }
+
+        // Constructor to set TTL properly
+        public AtomAttempt()
+        {
+            TTL = ((DateTimeOffset)DateTime.UtcNow.AddDays(30)).ToUnixTimeSeconds();
+        }
     }
 }

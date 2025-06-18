@@ -14,14 +14,13 @@ import {
   Star
 } from 'lucide-react';
 
-import { 
-  formatErrorMessage, 
-  formatSuccessMessage, 
+import {
+  formatErrorMessage,
+  formatSuccessMessage,
   formatFlashcardMessage,
   AUTO_CLEAR_TIMEOUT,
   FEEDBACK_DISPLAY_TIMEOUT,
   questionTypeOptions,
-  QuestionTypeOption,
   getNotificationStyle
 } from '@/utils/level1Utils';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
@@ -108,6 +107,8 @@ interface SubmitLevel1ResponseResponse {
   nextReviewDate?: string;
   reviewInterval?: string;
   progress: Level1SessionProgress;
+  remainingAttempts?: number; // New: remaining attempts for this atom
+  showContinueChoice?: boolean; // New: whether to show continue/schedule choice
 }
 
 interface Level1SessionProgress {
@@ -144,6 +145,21 @@ interface RegenerateLevel1QuestionRequest {
   avoidQuestionType?: string;
   preferredQuestionTypes?: string[];
   reason?: string;
+}
+
+interface Level1ContinueChoiceRequest {
+  sessionId: string;
+  atomId: string;
+  choice: string; // "continue_later" or "schedule_review"
+  scheduledDate?: string; // ISO string, only used when choice is "schedule_review"
+}
+
+interface Level1ContinueChoiceResponse {
+  success: boolean;
+  message: string;
+  nextAction: string; // "continue_to_next", "scheduled", "error"
+  nextReviewDate?: string;
+  remainingAttempts?: number;
 }
 
 interface Level1QuestionResponse {
@@ -239,6 +255,30 @@ const level1ApiService = {
     return apiResponse.data;
   },
 
+  async submitContinueChoice(sessionId: string, request: Level1ContinueChoiceRequest): Promise<Level1ContinueChoiceResponse> {
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/continue-choice`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(request)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to submit continue choice: ${response.status} - ${errorText}`);
+    }
+
+    const apiResponse: ApiResponse<Level1ContinueChoiceResponse> = await response.json();
+
+    if (!apiResponse.success || !apiResponse.data) {
+      throw new Error(apiResponse.error || 'Failed to submit continue choice');
+    }
+
+    return apiResponse.data;
+  },
+
   async regenerateQuestion(sessionId: string, request: RegenerateLevel1QuestionRequest): Promise<LevelQuestionData> {
     const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions/regenerate`, {
       method: 'POST',
@@ -310,6 +350,12 @@ function Level1SessionPageContent() {
   // Progress state
   const [currentAttempt, setCurrentAttempt] = useState<number>(1);
   const [maxAttempts] = useState<number>(3);
+  const [isRetryMode, setIsRetryMode] = useState<boolean>(false);
+
+  // Continue choice state (for Strategy 3)
+  const [showContinueChoice, setShowContinueChoice] = useState(false);
+  const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
+  const [currentAtomForChoice, setCurrentAtomForChoice] = useState<string | null>(null);
 
   // Sidebar state
   const [sidebarWidth] = useState(350); // Fixed width in pixels
@@ -404,6 +450,14 @@ function Level1SessionPageContent() {
 
   // Event handlers
   const handleBackToReview = () => {
+    // Check if current atom has remaining attempts before exiting
+    if (currentAtom && currentAtomForChoice === currentAtom.atomId && remainingAttempts && remainingAttempts > 0) {
+      // Show continue choice modal
+      setShowContinueChoice(true);
+      return; // Don't exit yet
+    }
+
+    // No remaining attempts - proceed with exit
     router.push('/review');
   };
 
@@ -415,6 +469,11 @@ function Level1SessionPageContent() {
     setHasAnswered(false);
     setFeedback(null);
     setQuestionTypesLocked(true); // Lock other question types
+
+    // If this is a retry (not first attempt), we're now in retry mode
+    if (currentAttempt > 1) {
+      setIsRetryMode(true);
+    }
 
     // Strategy 3: Generate a new question with the specific question type selected by user
     await generateQuestionWithType(questionType);
@@ -454,16 +513,26 @@ function Level1SessionPageContent() {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
       }
 
+      // For incorrect answers with remaining attempts, track them for potential exit choice
+      if (!response.isCorrect && response.remainingAttempts) {
+        setRemainingAttempts(response.remainingAttempts);
+        setCurrentAtomForChoice(currentAtom.atomId);
+      } else if (response.isCorrect) {
+        // Clear remaining attempts tracking when answer is correct
+        setRemainingAttempts(null);
+        setCurrentAtomForChoice(null);
+      }
+
       // Handle incorrect answers - return to question type selection for manual retry
       if (!response.isCorrect && response.nextAction === 'retry') {
         console.log(`Incorrect answer - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
         // Show notification about retry using utility function
         const retryMessage = formatSuccessMessage(false, currentAttempt, maxAttempts);
         setError(retryMessage);
-        
+
         // Increment attempt count
         setCurrentAttempt(prev => prev + 1);
-        
+
         // Delay clearing question to show feedback, then return to question type selection
         setTimeout(() => {
           setCurrentQuestion(null);
@@ -475,14 +544,16 @@ function Level1SessionPageContent() {
           setFeedback(null);
           setError(null);
           setQuestionTypesLocked(false); // Unlock question types for retry
+          setIsRetryMode(false); // Reset retry mode when returning to question type selection
         }, FEEDBACK_DISPLAY_TIMEOUT);
       }
 
       // Handle correct answers or max attempts reached - move to next atom
       if (response.isCorrect || response.nextAction === 'continue' || response.nextAction === 'complete') {
-        // Reset attempt count for next atom
+        // Reset attempt count and retry mode for next atom
         setCurrentAttempt(1);
-        
+        setIsRetryMode(false);
+
         if (response.isCorrect) {
           // Show success message and option to continue
           setTimeout(() => {
@@ -542,6 +613,16 @@ function Level1SessionPageContent() {
         setSessionData(prev => prev ? { ...prev, progress: response.progress } : null);
       }
 
+      // For incorrect answers with remaining attempts, track them for potential exit choice
+      if (!response.isCorrect && response.remainingAttempts) {
+        setRemainingAttempts(response.remainingAttempts);
+        setCurrentAtomForChoice(currentAtom.atomId);
+      } else if (response.isCorrect) {
+        // Clear remaining attempts tracking when answer is correct
+        setRemainingAttempts(null);
+        setCurrentAtomForChoice(null);
+      }
+
       // Handle the response based on correctness
       if (!response.isCorrect && response.nextAction === 'retry') {
         console.log(`Flashcard not remembered - attempt ${currentAttempt}/${maxAttempts}. User will choose question type for retry`);
@@ -560,6 +641,7 @@ function Level1SessionPageContent() {
           setFeedback(null);
           setError(null);
           setQuestionTypesLocked(false); // Unlock question types for retry
+          setIsRetryMode(false); // Reset retry mode when returning to question type selection
         }, FEEDBACK_DISPLAY_TIMEOUT);
       } else if (response.isCorrect) {
         setTimeout(() => {
@@ -586,7 +668,56 @@ function Level1SessionPageContent() {
     router.push(`/review/session/level2?sessionId=${sessionId}&atomId=${currentAtom?.atomId}`);
   };
 
+  const handleContinueChoice = async (choice: 'continue_later' | 'schedule_review', scheduledDate?: Date) => {
+    if (!sessionId || !currentAtomForChoice) return;
 
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      const request: Level1ContinueChoiceRequest = {
+        sessionId,
+        atomId: currentAtomForChoice,
+        choice,
+        scheduledDate: scheduledDate?.toISOString()
+      };
+
+      const response = await level1ApiService.submitContinueChoice(sessionId, request);
+
+      if (response.success) {
+        if (choice === 'continue_later') {
+          // Save remaining attempts for next time user accesses review system
+          setShowContinueChoice(false);
+          setRemainingAttempts(null);
+          setCurrentAtomForChoice(null);
+          setError(`💾 Remaining ${response.remainingAttempts} attempt(s) saved for next review session. Exiting...`);
+
+          // Exit to review page after a short delay
+          setTimeout(() => {
+            router.push('/review');
+          }, 2000);
+        } else {
+          // Scheduled for later - exit session
+          setShowContinueChoice(false);
+          setRemainingAttempts(null);
+          setCurrentAtomForChoice(null);
+          setError(`📅 Scheduled for review at ${new Date(response.nextReviewDate!).toLocaleString()}. Exiting...`);
+
+          // Exit to review page after a short delay
+          setTimeout(() => {
+            router.push('/review');
+          }, 2000);
+        }
+      } else {
+        setError(response.message || 'Failed to process choice');
+      }
+    } catch (err) {
+      console.error('Failed to submit continue choice:', err);
+      setError('Failed to process your choice. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleRequestHint = () => {
     setShowHint(true);
@@ -647,7 +778,7 @@ function Level1SessionPageContent() {
       case 'true_false':
         return (
           <div className="space-y-3">
-            {['True', 'False'].map((option, index) => {
+            {['True', 'False'].map((option) => {
               // Different colors for True (green-ish) and False (red-ish) for better UX
               const colors = {
                 'True': { border: 'border-emerald-400', bg: 'bg-emerald-50', hover: 'hover:border-emerald-300', text: 'text-emerald-600' },
@@ -996,13 +1127,16 @@ function Level1SessionPageContent() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
-                      disabled={isLoading}
-                      className="px-4 py-2 bg-slate-500 text-white rounded-lg hover:bg-slate-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-                    >
-                      {isLoading ? 'Loading...' : 'Refresh'}
-                    </button>
+                    {/* Only show Refresh button in retry mode (after incorrect answer) */}
+                    {isRetryMode && (
+                      <button
+                        onClick={() => selectedQuestionType && handleQuestionTypeSelect(selectedQuestionType)}
+                        disabled={isLoading}
+                        className="px-4 py-2 bg-slate-500 text-white rounded-lg hover:bg-slate-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                      >
+                        {isLoading ? 'Loading...' : 'Refresh'}
+                      </button>
+                    )}
                   </div>
 
                   {/* Question Content - Simplified for now */}
@@ -1107,7 +1241,11 @@ function Level1SessionPageContent() {
           {/* Sidebar Header */}
           <div className="p-4 border-b border-[var(--border)]">
             <h2 className="text-lg font-bold text-[var(--foreground)] mb-1">Question Types</h2>
-            <p className="text-xs text-[var(--muted)]">Choose your preferred learning format</p>
+            {currentAttempt > 1 ? (
+              <p className="text-xs text-orange-600 font-medium">Choose a question type to retry, or use Refresh for the same type</p>
+            ) : (
+              <p className="text-xs text-[var(--muted)]">Choose your preferred learning format</p>
+            )}
           </div>
 
           {/* Question Type Cards */}
@@ -1167,7 +1305,50 @@ function Level1SessionPageContent() {
           </div>
         </div>
       </div>
-      
+
+      {/* Continue Choice Modal */}
+      {showContinueChoice && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Brain className="w-8 h-8 text-orange-500" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Wait! You have attempts left</h3>
+              <p className="text-gray-600 mb-4">
+                You have <span className="font-semibold text-orange-600">{remainingAttempts} attempt(s)</span> left for this atom.
+              </p>
+              <p className="text-sm text-gray-500">
+                What would you like to do with your remaining attempts before leaving?
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                onClick={() => handleContinueChoice('continue_later')}
+                disabled={isLoading}
+                className="w-full p-4 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 font-medium"
+              >
+                Save Attempts & Exit
+              </button>
+
+              <button
+                onClick={() => handleContinueChoice('schedule_review')}
+                disabled={isLoading}
+                className="w-full p-4 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 font-medium"
+              >
+                Schedule Review & Exit
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-500 text-center mt-4">
+              <strong>Save Attempts:</strong> Keep your remaining attempts for next time you review this atom.<br/>
+              <strong>Schedule Review:</strong> Schedule this atom for review in 12 hours and lose remaining attempts.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Custom Animations Styles */}
       <style jsx>{`
         @keyframes slide-down {
