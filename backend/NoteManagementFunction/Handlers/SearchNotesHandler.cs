@@ -25,7 +25,7 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
-                Console.WriteLine($"[DEBUG] Processing search request: {request.HttpMethod} {request.RawPath}");
+                Console.WriteLine($"[DEBUG] Processing search request: {request.RawPath}");
                 Console.WriteLine($"[DEBUG] Request body: {request.Body}");
                 
                 var searchRequest = new SearchNotesRequest();
