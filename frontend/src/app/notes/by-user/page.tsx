@@ -1,5 +1,6 @@
 'use client';
 
+
 import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { API_URL } from '@/API/URIB';
@@ -11,8 +12,9 @@ import Notification from '@/components/common/Notification';
 import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
-import DashboardLayout from '@/components/DashboardLayout';
+import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
+
 
 interface ApiNote {
   noteId: string;
@@ -23,6 +25,7 @@ interface ApiNote {
   tags?: string[];
 }
 
+
 interface Note {
   id: string;
   title: string;
@@ -31,6 +34,7 @@ interface Note {
   createdAt: string;
   tags?: string[];
 }
+
 
 export default function NotesListPage() {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -45,7 +49,7 @@ export default function NotesListPage() {
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
   const [notification, setNotification] = useState<NotificationData | null>(null);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
-
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const fetchNotes = useCallback(async () => {
     setLoading(true);
     try {
@@ -54,6 +58,7 @@ export default function NotesListPage() {
         console.warn('No token found');
         return;
       }
+
 
       // Extract userId from token
       let userId = '';
@@ -64,12 +69,12 @@ export default function NotesListPage() {
         console.warn('Could not extract userId from token, using token as userId');
         userId = token;
       }
-  
+ 
       if (!userId) {
         console.warn('No userId found in token');
         return;
       }
-  
+ 
       const res = await axios.post(`${API_URL}/notes/by-user`, {
         userId: userId,
         includeArchived: false
@@ -78,15 +83,15 @@ export default function NotesListPage() {
           Authorization: `Bearer ${token}`
         }
       });
-  
+ 
       // The backend returns data directly as an array, not nested in a Notes property
       const notes = res.data?.data || [];
-  
+ 
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
         return;
       }
-  
+ 
       const mapped = notes.map((note: ApiNote) => ({
         id: note.noteId,
         title: note.title,
@@ -95,11 +100,11 @@ export default function NotesListPage() {
         createdAt: note.createdAt,
         tags: note.tags
       }));
-  
+ 
       const sorted = mapped.sort((a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
-  
+ 
       setNotes(sorted);
       setFilteredNotes(sorted);
       extractTags(sorted);
@@ -111,9 +116,11 @@ export default function NotesListPage() {
     }
   }, []);
 
+
   useEffect(() => {
     fetchNotes();
   }, [fetchNotes]);
+
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -124,6 +131,7 @@ export default function NotesListPage() {
     };
   }, [searchTimeout]);
 
+
   const extractTags = (notes: Note[]) => {
     const tagSet = new Set<string>();
     notes.forEach((note) => {
@@ -132,18 +140,22 @@ export default function NotesListPage() {
     setTags(Array.from(tagSet));
   };
 
+
   const handleArchiveToggle = (noteId: string) => {
     setSelectedNoteIdToArchive(noteId);
   };
+
 
   const handleArchiveConfirm = () => {
     setSelectedNoteIdToArchive(null);
     fetchNotes();
   };
 
+
   const confirmDeleteNote = (noteId: string) => {
     setSelectedNoteIdToDelete(noteId);
   };
+
 
   const handleDelete = async () => {
     if (!selectedNoteIdToDelete) return;
@@ -157,20 +169,22 @@ export default function NotesListPage() {
     }
   };
 
+
   const handleSearch = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
     setSearchTerm(term);
-    
+   
     // Clear existing timeout
     if (searchTimeout) {
       clearTimeout(searchTimeout);
     }
-    
+   
     if (!term) {
       // If search term is empty, fetch all notes immediately
       fetchNotes();
       return;
     }
+
 
     // Debounce search requests - wait 500ms after user stops typing
     const timeout = setTimeout(async () => {
@@ -181,6 +195,7 @@ export default function NotesListPage() {
           console.warn('No token found');
           return;
         }
+
 
         // Extract userId from token (assuming token contains userId)
         // You might need to adjust this based on how your token is structured
@@ -193,6 +208,7 @@ export default function NotesListPage() {
           console.warn('Could not extract userId from token, using token as userId');
           userId = token;
         }
+
 
         const response = await axios.get(`${API_URL}/notes/search`, {
           params: {
@@ -208,9 +224,10 @@ export default function NotesListPage() {
           }
         });
 
+
         // The search response has notes nested in data.notes (lowercase)
         const searchResults = response.data?.data?.notes || [];
-        
+       
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
           title: note.title,
@@ -219,11 +236,11 @@ export default function NotesListPage() {
           createdAt: note.createdAt,
           tags: note.tags
         }));
-        
+       
         setFilteredNotes(mapped);
       } catch (error: unknown) {
         console.error('Failed to search notes', error);
-        
+       
         // Handle specific error cases
         if (error && typeof error === 'object' && 'response' in error) {
           const axiosError = error as { response?: { status?: number } };
@@ -237,9 +254,9 @@ export default function NotesListPage() {
         } else {
           toast.error('Failed to search notes. Please try again.');
         }
-        
+       
         // Fallback to local search if API fails
-        const localResults = notes.filter(note => 
+        const localResults = notes.filter(note =>
           note.title.toLowerCase().includes(term.toLowerCase()) ||
           note.preview.toLowerCase().includes(term.toLowerCase())
         );
@@ -249,14 +266,17 @@ export default function NotesListPage() {
       }
     }, 500); // 500ms debounce
 
+
     setSearchTimeout(timeout);
   };
+
 
   const handleTagFilter = (tag: string) => {
     setSelectedTag(tag === selectedTag ? '' : tag);
     filterNotes(searchTerm, tag === selectedTag ? '' : tag);
     setCurrentPage(1);
   };
+
 
   const filterNotes = (term: string, tag: string) => {
     const filtered = notes.filter(note => {
@@ -269,15 +289,29 @@ export default function NotesListPage() {
     setFilteredNotes(filtered);
   };
 
+
   const indexOfLastNote = currentPage * notesPerPage;
   const indexOfFirstNote = indexOfLastNote - notesPerPage;
   const currentNotes = filteredNotes.slice(indexOfFirstNote, indexOfLastNote);
   const totalPages = Math.ceil(filteredNotes.length / notesPerPage);
 
 
+
+
   return (
-    <DashboardLayout>
+  <div className="flex h-screen">
+    {/* Sidebar */}
+    <Sidebar
+      todayReviewCount={0}
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
+    />
+
+
+    {/* Main content */}
+    <div className="flex-1 overflow-y-auto p-6 transition-all duration-300">
       <div className="max-w-5xl mx-auto">
+        {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-3xl font-bold">View Notes</h1>
           <Link href="/notes/create">
@@ -288,6 +322,8 @@ export default function NotesListPage() {
           </Link>
         </div>
 
+
+        {/* Search + Tags */}
         <div className="mb-6 flex flex-col gap-4">
           <div className="relative w-full">
             <input
@@ -299,6 +335,7 @@ export default function NotesListPage() {
             />
             <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
           </div>
+
 
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -314,6 +351,8 @@ export default function NotesListPage() {
           )}
         </div>
 
+
+        {/* Notes list */}
         {loading ? (
           <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
         ) : currentNotes.length === 0 ? (
@@ -331,6 +370,8 @@ export default function NotesListPage() {
           </div>
         )}
 
+
+        {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex justify-center mt-8 space-x-2">
             {Array.from({ length: totalPages }, (_, index) => (
@@ -349,6 +390,8 @@ export default function NotesListPage() {
           </div>
         )}
 
+
+        {/* Modals */}
         {selectedNoteIdToDelete && (
           <DeleteConfirmationModal
             noteId={selectedNoteIdToDelete}
@@ -356,6 +399,7 @@ export default function NotesListPage() {
             onConfirm={handleDelete}
           />
         )}
+
 
         {selectedNoteIdToArchive && (
           <ArchiveNoteModal
@@ -366,6 +410,8 @@ export default function NotesListPage() {
           />
         )}
 
+
+        {/* Notification */}
         {notification && (
           <Notification
             title={notification.title}
@@ -375,6 +421,10 @@ export default function NotesListPage() {
           />
         )}
       </div>
-    </DashboardLayout>
-  );
+    </div>
+  </div>
+);
 }
+
+
+
