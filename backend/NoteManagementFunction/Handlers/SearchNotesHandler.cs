@@ -25,9 +25,6 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
-                Console.WriteLine($"[DEBUG] Processing search request: {request.RawPath}");
-                Console.WriteLine($"[DEBUG] Request body: {request.Body}");
-                
                 var searchRequest = new SearchNotesRequest();
 
                 // Try to parse from request body first
@@ -75,7 +72,7 @@ namespace NoteManagementFunction.Handlers
                         }
                     }
 
-                    if (string.IsNullOrEmpty(searchRequest.SearchType) && request.QueryStringParameters.ContainsKey("searchType"))
+                    if (request.QueryStringParameters.ContainsKey("searchType"))
                     {
                         searchRequest.SearchType = request.QueryStringParameters["searchType"].ToLowerInvariant();
                     }
@@ -85,10 +82,6 @@ namespace NoteManagementFunction.Handlers
                         searchRequest.UserId = request.QueryStringParameters["userId"];
                     }
                 }
-
-                Console.WriteLine($"[DEBUG] Parsed search request - Query: '{searchRequest.Query}', UserId: '{searchRequest.UserId}', SearchType: '{searchRequest.SearchType}'");
-                Console.WriteLine($"[DEBUG] Raw searchType from query params: '{request.QueryStringParameters?.GetValueOrDefault("searchType")}'");
-                Console.WriteLine($"[DEBUG] SearchType comparison: '{searchRequest.SearchType}' == 'fulltext' = {searchRequest.SearchType == "fulltext"}");
 
                 // Validate required fields
                 if (string.IsNullOrWhiteSpace(searchRequest.Query))
@@ -133,7 +126,6 @@ namespace NoteManagementFunction.Handlers
 
                 if (searchRequest.SearchType == "fulltext")
                 {
-                    Console.WriteLine("[DEBUG] Attempting fulltext search");
                     try
                     {
                         // Perform full text search without reindexing all notes
@@ -146,13 +138,11 @@ namespace NoteManagementFunction.Handlers
                             searchRequest.PageSize
                         );
                         searchMethod = "Full text";
-                        Console.WriteLine($"[DEBUG] Fulltext search completed successfully with {searchResults.Count} results");
                     }
                     catch (Exception ex)
                     {
                         Console.WriteLine($"[ERROR] Fulltext search failed: {ex.Message}");
                         Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-                        Console.WriteLine("[DEBUG] Falling back to basic search");
                         
                         // Fallback to basic search
                         var allUserNotes = await _noteService.GetAllNotesAsync();
@@ -197,8 +187,6 @@ namespace NoteManagementFunction.Handlers
                     searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
                     searchMethod = "Basic";
                 }
-
-                Console.WriteLine($"[DEBUG] Search completed - Found {searchResults.Count} results using {searchMethod} search");
 
                 // Map results to response only here
                 var noteResponses = searchResults.Select(note => new NoteResponse

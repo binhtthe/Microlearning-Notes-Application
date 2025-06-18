@@ -210,8 +210,6 @@ export default function NotesListPage() {
 
         // The search response has notes nested in data.notes (lowercase)
         const searchResults = response.data?.data?.notes || [];
-        console.log('[DEBUG] Search response:', response.data);
-        console.log('[DEBUG] Search results:', searchResults);
         
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
@@ -222,8 +220,6 @@ export default function NotesListPage() {
           tags: note.tags
         }));
         
-        console.log('[DEBUG] Mapped results:', mapped);
-        console.log('[DEBUG] First mapped note:', mapped[0]);
         setFilteredNotes(mapped);
       } catch (error: unknown) {
         console.error('Failed to search notes', error);
@@ -324,14 +320,6 @@ export default function NotesListPage() {
             </div>
           )}
         </div>
-
-        {(() => {
-          console.log('[DEBUG] Render conditions:');
-          console.log('[DEBUG] - loading:', loading);
-          console.log('[DEBUG] - currentNotes.length:', currentNotes.length);
-          console.log('[DEBUG] - currentNotes:', currentNotes);
-          return null;
-        })()}
 
         {loading ? (
           <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
