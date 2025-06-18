@@ -74,6 +74,11 @@ namespace NoteManagementFunction.Handlers
                 {
                     searchRequest.SearchType = request.QueryStringParameters["searchType"].ToLowerInvariant();
                 }
+
+                if (string.IsNullOrEmpty(searchRequest.UserId) && request.QueryStringParameters.ContainsKey("userId"))
+                {
+                    searchRequest.UserId = request.QueryStringParameters["userId"];
+                }
             }
 
             // Validate required fields
@@ -83,6 +88,16 @@ namespace NoteManagementFunction.Handlers
                 {
                     StatusCode = 400,
                     Body = JsonHelper.Serialize(new { message = "Search query is required" }),
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(searchRequest.UserId))
+            {
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 400,
+                    Body = JsonHelper.Serialize(new { message = "UserId is required" }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }
@@ -111,7 +126,7 @@ namespace NoteManagementFunction.Handlers
                 // Perform full text search
                 searchResults = await _luceneSearchService.SearchAsync(
                     searchRequest.Query,
-                    "",  // Empty userId for open access mode
+                    searchRequest.UserId,  // Use userId from request
                     searchRequest.IncludeArchived,
                     searchRequest.Page,
                     searchRequest.PageSize
