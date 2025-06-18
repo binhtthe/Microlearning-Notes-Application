@@ -325,6 +325,14 @@ export default function NotesListPage() {
           )}
         </div>
 
+        {(() => {
+          console.log('[DEBUG] Render conditions:');
+          console.log('[DEBUG] - loading:', loading);
+          console.log('[DEBUG] - currentNotes.length:', currentNotes.length);
+          console.log('[DEBUG] - currentNotes:', currentNotes);
+          return null;
+        })()}
+
         {loading ? (
           <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
         ) : currentNotes.length === 0 ? (

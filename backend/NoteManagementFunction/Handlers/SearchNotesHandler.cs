@@ -87,6 +87,8 @@ namespace NoteManagementFunction.Handlers
                 }
 
                 Console.WriteLine($"[DEBUG] Parsed search request - Query: '{searchRequest.Query}', UserId: '{searchRequest.UserId}', SearchType: '{searchRequest.SearchType}'");
+                Console.WriteLine($"[DEBUG] Raw searchType from query params: '{request.QueryStringParameters?.GetValueOrDefault("searchType")}'");
+                Console.WriteLine($"[DEBUG] SearchType comparison: '{searchRequest.SearchType}' == 'fulltext' = {searchRequest.SearchType == "fulltext"}");
 
                 // Validate required fields
                 if (string.IsNullOrWhiteSpace(searchRequest.Query))
