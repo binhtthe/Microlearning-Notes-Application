@@ -24,6 +24,7 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
+        private readonly TextExtractionService _textExtractionService;
         
 
         public Function()
@@ -37,6 +38,7 @@ namespace NoteManagementFunction
             _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
+            _textExtractionService = new TextExtractionService();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -127,7 +129,7 @@ namespace NoteManagementFunction
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request),
 
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, context).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request),

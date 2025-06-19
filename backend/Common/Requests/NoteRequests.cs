@@ -17,6 +17,8 @@ namespace Common.Requests
         public string SourceType { get; set; } = "manual";
         public string SourceUrl { get; set; }
         public string UserId { get; set; } // Optional - for development/testing
+        public string ImageUrl { get; set; }
+        public byte[] ImageBytes { get; set; }
 
        
     }

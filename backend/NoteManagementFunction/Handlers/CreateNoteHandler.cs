@@ -13,11 +13,13 @@ namespace NoteManagementFunction.Handlers
     public class CreateNoteHandler
     {
         private readonly NoteService _noteService;
+        private readonly TextExtractionService _textExtractionService;
         private readonly ILambdaLogger _logger;
 
-        public CreateNoteHandler(NoteService noteService, ILambdaContext context)
+        public CreateNoteHandler(NoteService noteService, TextExtractionService textExtractionService, ILambdaContext context)
         {
             _noteService = noteService;
+            _textExtractionService = textExtractionService;
             _logger = context.Logger;
         }
 
@@ -99,6 +101,18 @@ namespace NoteManagementFunction.Handlers
                         }),
                         Headers = GetCorsHeaders()
                     };
+                }
+
+                // Nếu có ảnh, extract text
+                if (!string.IsNullOrEmpty(createRequest.ImageUrl))
+                {
+                    _logger.LogInformation($"Extracting text from image URL: {createRequest.ImageUrl}");
+                    createRequest.Content = await _textExtractionService.ExtractTextFromImageUrlAsync(createRequest.ImageUrl);
+                }
+                else if (createRequest.ImageBytes != null && createRequest.ImageBytes.Length > 0)
+                {
+                    _logger.LogInformation($"Extracting text from image bytes, length: {createRequest.ImageBytes.Length}");
+                    createRequest.Content = await _textExtractionService.ExtractTextFromImageAsync(createRequest.ImageBytes);
                 }
 
                 // Authentication disabled - proceeding with note creation
