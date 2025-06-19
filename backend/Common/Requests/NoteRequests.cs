@@ -63,4 +63,13 @@ namespace Common.Requests
     {
         public bool Archive { get; set; } = true;
     }
+
+    public class ExtractTextFromImageRequest
+    {
+        public string ImageUrl { get; set; }
+        public string S3BucketName { get; set; }
+        public string S3Key { get; set; }
+        public byte[] ImageBytes { get; set; }
+        public string ExtractionMethod { get; set; } = "url"; // "url", "s3", "bytes"
+    }
 }
