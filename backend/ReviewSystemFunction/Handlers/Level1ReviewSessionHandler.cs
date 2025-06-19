@@ -91,6 +91,7 @@ namespace ReviewSystemFunction.Handlers
                 return method switch
                 {
                     "POST" when path == "/reviews/level1/sessions" => await HandleStartLevel1Session(request, context),
+                    "POST" when path.Contains("/questions") && !path.Contains("/regenerate") => await HandleGenerateLevel1Question(sessionId, request, context),
                     "POST" when path.Contains("/responses") => await HandleSubmitLevel1Response(sessionId, request, context),
                     "POST" when path.Contains("/questions/regenerate") => await HandleRegenerateLevel1Question(sessionId, request, context),
                     "POST" when path.Contains("/continue-choice") => await HandleContinueChoice(sessionId, request, context),
@@ -120,56 +121,10 @@ namespace ReviewSystemFunction.Handlers
 
             var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
 
-            // Generate question ONLY if user has specified a question type
+            // Session start no longer generates questions automatically
+            // Questions will be generated via separate POST /reviews/level1/sessions/{sessionId}/questions endpoint
             LevelQuestionData currentQuestion = null;
-            if (!string.IsNullOrEmpty(request.QuestionType) && !string.IsNullOrEmpty(levelResponse.CurrentAtomId))
-            {
-                try
-                {
-                    context.Logger.LogInformation($"[Level1Idea] User specified question type '{request.QuestionType}' - generating initial question for atom: {levelResponse.CurrentAtomId}");
-
-                    // Create preferences from request
-                    var preferences = new Level1QuestionPreferencesRequest
-                    {
-                        PreferredQuestionTypes = new List<string> { request.QuestionType.ToLower() },
-                        DisabledQuestionTypes = request.DisabledQuestionTypes,
-                        ShowHints = request.ShowHints
-                    };
-
-                    // Generate the first question and save to QuestionHistory
-                    var level1Question = await GetLevel1QuestionAsync(levelResponse.SessionId, levelResponse.CurrentAtomId, preferences, context);
-
-                    // Convert Level1QuestionResponse to LevelQuestionData for compatibility
-                    currentQuestion = new LevelQuestionData
-                    {
-                        Level = 1,
-                        AtomId = level1Question.AtomId,
-                        QuestionType = level1Question.QuestionType,
-                        Question = level1Question.QuestionText,
-                        CorrectAnswer = level1Question.CorrectAnswer,
-                        Options = level1Question.Options,
-                        Hint = level1Question.Hint,
-                        Guidance = level1Question.Explanation,
-                        Front = level1Question.Front,
-                        Back = level1Question.Back,
-                        Pairs = level1Question.Pairs
-                    };
-
-                    context.Logger.LogInformation($"[Level1Idea] Successfully generated and saved initial {level1Question.QuestionType} question for atom {levelResponse.CurrentAtomId}");
-                }
-                catch (Exception ex)
-                {
-                    context.Logger.LogError($"[Level1Idea] Error generating initial question for atom {levelResponse.CurrentAtomId}: {ex.Message}");
-                    // Don't fall back - let user choose question type first
-                    currentQuestion = null;
-                }
-            }
-            else
-            {
-                // No question type specified - user will choose question type in frontend
-                context.Logger.LogInformation($"[Level1Idea] No question type specified - user will choose question type in frontend");
-                currentQuestion = null;
-            }
+            context.Logger.LogInformation($"[Level1Enhanced] Session started successfully. Questions will be generated via separate endpoint.");
 
             // Convert to Level 1 specific response
             return new StartLevel1ReviewSessionResponse
@@ -442,23 +397,61 @@ namespace ReviewSystemFunction.Handlers
                 return CreateErrorResponse(401, "User ID required");
             }
 
-            // Validate question type if provided
-            if (!string.IsNullOrEmpty(startRequest.QuestionType))
-            {
-                var validTypes = new[] { "multiple_choice", "true_false", "fill_in_blank", "flashcard", "matching" };
-                if (!validTypes.Contains(startRequest.QuestionType.ToLower()))
-                {
-                    context.Logger.LogError($"Invalid question type: {startRequest.QuestionType}");
-                    return CreateErrorResponse(400, $"Invalid question type. Valid types: {string.Join(", ", validTypes)}");
-                }
-            }
-
             // Set the final user ID in the request
             startRequest.UserId = userId;
             context.Logger.LogInformation($"Using user ID: {userId}");
 
             var response = await StartLevel1SessionAsync(startRequest, context);
             return CreateSuccessResponse(response);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGenerateLevel1Question(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Enhanced] HandleGenerateLevel1Question - SessionId: {sessionId}");
+
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    context.Logger.LogError("[Level1Enhanced] SessionId is null or empty");
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    context.Logger.LogError("[Level1Enhanced] Request body is null or empty");
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var questionRequest = JsonHelper.Deserialize<GenerateLevel1QuestionRequest>(request.Body);
+
+                if (questionRequest == null)
+                {
+                    context.Logger.LogError("[Level1Enhanced] Failed to deserialize request body");
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                // Validate question type if provided
+                if (!string.IsNullOrEmpty(questionRequest.QuestionType))
+                {
+                    var validTypes = new[] { "multiple_choice", "true_false", "fill_in_blank", "flashcard", "matching" };
+                    if (!validTypes.Contains(questionRequest.QuestionType.ToLower()))
+                    {
+                        context.Logger.LogError($"Invalid question type: {questionRequest.QuestionType}");
+                        return CreateErrorResponse(400, $"Invalid question type. Valid types: {string.Join(", ", validTypes)}");
+                    }
+                }
+
+                context.Logger.LogInformation($"[Level1Enhanced] Generating question for atom: {questionRequest.AtomId}");
+
+                var response = await GenerateLevel1QuestionAsync(sessionId, questionRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Enhanced] Error in HandleGenerateLevel1Question: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
 
@@ -644,6 +637,48 @@ namespace ReviewSystemFunction.Handlers
                     Message = $"Error processing choice: {ex.Message}",
                     NextAction = "error"
                 };
+            }
+        }
+
+        public async Task<Level1QuestionResponse> GenerateLevel1QuestionAsync(string sessionId, GenerateLevel1QuestionRequest request, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1Enhanced] Generating Level 1 question for session: {sessionId}, atom: {request.AtomId}");
+
+            try
+            {
+                // Get atom content
+                var atomContent = await GetAtomContentAsync(request.AtomId, context);
+                if (string.IsNullOrEmpty(atomContent))
+                {
+                    throw new InvalidOperationException($"No content found for atom {request.AtomId}");
+                }
+
+                // Get last question type to avoid repetition (unless user specifically wants a type)
+                var lastQuestionType = await GetLastQuestionTypeAsync(request.AtomId, context);
+
+                // Create preferences based on user's request
+                var preferences = new Level1QuestionPreferencesRequest
+                {
+                    PreferredQuestionTypes = !string.IsNullOrEmpty(request.QuestionType)
+                        ? new List<string> { request.QuestionType.ToLower() }
+                        : request.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = request.DisabledQuestionTypes ?? new List<string>(),
+                    ShowHints = request.ShowHints ?? true
+                };
+
+                // Generate new question using enhanced system
+                var question = await GenerateLevel1QuestionFromAtom(request.AtomId, atomContent, lastQuestionType, preferences, context);
+
+                // Save question history to prevent repetition
+                await SaveQuestionHistory(request.AtomId, 1, question.QuestionType, question.QuestionText, context);
+
+                context.Logger.LogInformation($"[Level1Enhanced] Successfully generated {question.QuestionType} question for atom {request.AtomId}");
+                return question;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Enhanced] Error generating Level 1 question: {ex}");
+                throw;
             }
         }
 

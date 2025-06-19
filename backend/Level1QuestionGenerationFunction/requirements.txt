@@ -1,2 +1,15 @@
-# No external dependencies required for basic question generation
-# All functionality uses Python standard library
+# Level 1 Question Generation Dependencies - OpenAI Based
+# Simplified dependencies for OpenAI-powered question generation
+
+# Required for OpenAI API integration
+openai>=1.0.0
+
+# Required for HTTP requests (for any additional API calls if needed)
+requests==2.31.0
+
+# Required for DynamoDB integration (for caching and adaptive learning)
+boto3==1.34.0
+botocore==1.34.0
+
+# Basic text processing utilities
+textwrap3==0.9.2
