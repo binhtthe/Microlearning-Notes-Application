@@ -3,10 +3,10 @@ using Amazon.DynamoDBv2.DocumentModel;
 using Amazon.Lambda;
 using Amazon.Lambda.Model;
 using Microsoft.Extensions.Logging;
-using System.Text.Json;
 using Common.Repositories;
 using Common.Models;
 using System.Text;
+using Common.Helpers;
 
 namespace MindmapOrchestrationFunction.Services
 {
@@ -79,7 +79,7 @@ namespace MindmapOrchestrationFunction.Services
         {
             _logger.LogInformation($"Invoking Extraction Lambda for NoteId: {note.NoteId}");
 
-            var payloadJson = JsonSerializer.Serialize(new { content = note.Content });
+            var payloadJson = JsonHelper.Serialize(new { content = note.Content });
             var payloadStream = new MemoryStream(Encoding.UTF8.GetBytes(payloadJson));
 
             var request = new InvokeRequest
@@ -95,11 +95,11 @@ namespace MindmapOrchestrationFunction.Services
             _logger.LogInformation("Extraction Lambda Response: \n{0}", rawResponse);
 
             // Parse outer JSON (statusCode, body)
-            var outer = JsonSerializer.Deserialize<Dictionary<string, object>>(rawResponse);
+            var outer = JsonHelper.Deserialize<Dictionary<string, object>>(rawResponse);
             var bodyString = outer["body"]?.ToString();
 
             // Parse inner JSON (atoms)
-            var inner = JsonSerializer.Deserialize<Dictionary<string, object>>(bodyString);
+            var inner = JsonHelper.Deserialize<Dictionary<string, object>>(bodyString);
             if (!inner.TryGetValue("atoms", out var atomsToken))
             {
                 var error = inner.ContainsKey("error") ? inner["error"]?.ToString() : "Unknown error from extraction";
@@ -107,10 +107,7 @@ namespace MindmapOrchestrationFunction.Services
             }
             var atomsJson = atomsToken.ToString();
 
-            var atoms = JsonSerializer.Deserialize<List<Atom>>(atomsJson, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            }) ?? new List<Atom>();
+            var atoms = JsonHelper.Deserialize<List<Atom>>(atomsJson) ?? new List<Atom>();
 
             //Debug log for each atom to verify if the atoms list is get correctly
             foreach (var atom in atoms)
@@ -126,7 +123,7 @@ namespace MindmapOrchestrationFunction.Services
             _logger.LogInformation($"Invoking Mindmap Worker Lambda with {atoms.Count} atoms");
 
             var inputAtoms = atoms.Select(a => new { id = a.AtomId, content = a.Content }).ToList();
-            var payloadJson = JsonSerializer.Serialize(new { atoms = inputAtoms });
+            var payloadJson = JsonHelper.Serialize(new { atoms = inputAtoms });
             var payloadStream = new MemoryStream(Encoding.UTF8.GetBytes(payloadJson));
 
             var request = new InvokeRequest
@@ -141,7 +138,7 @@ namespace MindmapOrchestrationFunction.Services
 
             _logger.LogInformation("Mindmap Worker Response: {Response}", responseBody);
 
-            var outer = JsonSerializer.Deserialize<Dictionary<string, object>>(responseBody);
+            var outer = JsonHelper.Deserialize<Dictionary<string, object>>(responseBody);
             var bodyString = outer["body"].ToString();
             return bodyString;
         }

@@ -4,10 +4,8 @@ using Amazon.Lambda.Core;
 using MindmapOrchestrationFunction.Handlers;
 using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
-using System.Text.Json;
+using Common.Helpers;
 
-// Assembly attribute allow Lambda serialize JSON input/output
-[assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
 namespace MindmapOrchestrationFunction
 {
@@ -73,7 +71,7 @@ namespace MindmapOrchestrationFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 404,
-                    Body = JsonSerializer.Serialize(new { message = "Endpoint not found" }),
+                    Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
                     Headers = GetCorsHeaders()
                 };
             }
@@ -83,7 +81,7 @@ namespace MindmapOrchestrationFunction
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(new { message = "Internal server error", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
                     Headers = GetCorsHeaders()
                 };
             }
