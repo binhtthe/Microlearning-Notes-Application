@@ -4,6 +4,7 @@ using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
+using Common.Helpers;
 
 namespace MindmapOrchestrationFunction.Handlers
 {
@@ -28,10 +29,7 @@ namespace MindmapOrchestrationFunction.Handlers
 
                 _logger.LogInformation("[DEBUG] Raw request body: {Body}", rawBody);
 
-                var note = JsonSerializer.Deserialize<Note>(rawBody, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+                var note = JsonHelper.Deserialize<Note>(rawBody);
 
                 if (note == null || string.IsNullOrEmpty(note.NoteId) || string.IsNullOrEmpty(note.Content))
                 {
@@ -57,7 +55,7 @@ namespace MindmapOrchestrationFunction.Handlers
                 return new APIGatewayProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonSerializer.Serialize(new { message = "Internal server error", error = ex.Message }),
+                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" }, { "Access-Control-Allow-Origin", "*" } }
                 };
             }
@@ -82,7 +80,7 @@ namespace MindmapOrchestrationFunction.Handlers
             return new APIGatewayProxyResponse
             {
                 StatusCode = 400,
-                Body = JsonSerializer.Serialize(new { message }),
+                Body = JsonHelper.Serialize(new { message }),
                 Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
         }
