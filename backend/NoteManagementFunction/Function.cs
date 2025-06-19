@@ -24,18 +24,19 @@ namespace NoteManagementFunction
         private readonly IUserRepository _userRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
-        private readonly TextExtractionService _textExtractionService;
         
 
         public Function()
         {
+            
+
+            
             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             _noteService = new NoteService(_noteRepository, _luceneSearchService);
-            _textExtractionService = new TextExtractionService();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -115,8 +116,6 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
-                    "GET" when path.EndsWith("/notes/test-text-extraction") => await new TestTextExtractionHandler(_textExtractionService).HandleAsync(request),
-                    "POST" when path.EndsWith("/notes/extract-text") => await new ExtractTextFromImageHandler(_textExtractionService).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
