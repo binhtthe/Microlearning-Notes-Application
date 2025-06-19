@@ -136,14 +136,7 @@ interface Level1PerformanceMetrics {
   averageResponseTime: number;
 }
 
-interface RegenerateLevel1QuestionRequest {
-  sessionId: string;
-  atomId: string;
-  currentQuestionId?: string;
-  avoidQuestionType?: string;
-  preferredQuestionTypes?: string[];
-  reason?: string;
-}
+
 
 interface Level1ContinueChoiceRequest {
   sessionId: string;
@@ -229,6 +222,40 @@ const level1ApiService = {
     return apiResponse.data;
   },
 
+  async generateQuestion(sessionId: string, atomId: string, questionType?: string, preferences: { preferredQuestionTypes?: string[], disabledQuestionTypes?: string[] } = {}): Promise<Level1QuestionResponse> {
+    const requestBody = {
+      sessionId,
+      atomId,
+      questionType,
+      preferredQuestionTypes: preferences.preferredQuestionTypes || [],
+      disabledQuestionTypes: preferences.disabledQuestionTypes || [],
+      showHints: true,
+      avoidLastQuestionType: true
+    };
+
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(requestBody)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to generate Level 1 question: ${response.status} - ${errorText}`);
+    }
+
+    const apiResponse: ApiResponse<Level1QuestionResponse> = await response.json();
+
+    if (!apiResponse.success || !apiResponse.data) {
+      throw new Error(apiResponse.error || 'Failed to generate Level 1 question');
+    }
+
+    return apiResponse.data;
+  },
+
   async submitResponse(sessionId: string, request: SubmitLevel1ResponseRequest): Promise<SubmitLevel1ResponseResponse> {
     const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/responses`, {
       method: 'POST',
@@ -277,48 +304,7 @@ const level1ApiService = {
     return apiResponse.data;
   },
 
-  async regenerateQuestion(sessionId: string, request: RegenerateLevel1QuestionRequest): Promise<LevelQuestionData> {
-    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions/regenerate`, {
-      method: 'POST',
-      headers: {
-        ...getAuthHeaders(),
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(request)
-    });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Failed to regenerate question: ${response.status} - ${errorText}`);
-    }
-
-    const apiResponse: ApiResponse<Level1QuestionResponse> = await response.json();
-
-    if (!apiResponse.success || !apiResponse.data) {
-      throw new Error(apiResponse.error || 'Failed to regenerate question');
-    }
-
-    // Convert Level1QuestionResponse to LevelQuestionData
-    const level1Response = apiResponse.data;
-    const questionData: LevelQuestionData = {
-      level: 1,
-      atomId: level1Response.atomId,
-      question: level1Response.questionText,
-      questionType: level1Response.questionType,
-      options: level1Response.options || [],
-      correctAnswer: level1Response.correctAnswer,
-      guidance: level1Response.guidance || '',
-      hint: level1Response.hint || '',
-      showHint: false,
-      attemptNumber: level1Response.attemptNumber || 1,
-      maxAttempts: level1Response.maxAttempts || 3,
-      front: level1Response.front,
-      back: level1Response.back,
-      pairs: level1Response.pairs
-    };
-
-    return questionData;
-  }
 };
 
 
@@ -387,7 +373,7 @@ function Level1SessionPageContent() {
       }
 
       console.log('Starting Level 1 session for user:', userId);
-      // Start session WITHOUT question type - user will choose first
+      // Start session WITHOUT question generation - user will choose question type first
       const sessionResponse = await level1ApiService.startSession(userId);
 
       setSessionId(sessionResponse.sessionId);
@@ -401,12 +387,9 @@ function Level1SessionPageContent() {
         setHasCorrectAnswer(false);
       }
 
-      // Note: currentQuestion will be null initially - user needs to choose question type
-      if (sessionResponse.currentQuestion) {
-        setCurrentQuestion(sessionResponse.currentQuestion);
-      } else {
-        console.log('No initial question - user will choose question type first');
-      }
+      // Note: currentQuestion will be null initially since session start no longer generates questions
+      // User needs to choose question type first, then we'll call the separate question generation endpoint
+      console.log('Session started successfully - user will choose question type to generate first question');
 
       console.log('Level 1 session initialized:', sessionResponse);
     } catch (err) {
@@ -433,17 +416,32 @@ function Level1SessionPageContent() {
       setIsLoading(true);
       console.log('Generating question for specific type:', questionType);
 
-      // Use regenerate endpoint to generate question with specific type
-      const regenerateRequest: RegenerateLevel1QuestionRequest = {
+      // Use new generate question endpoint with specific type
+      const questionResponse = await level1ApiService.generateQuestion(
         sessionId,
-        atomId: currentAtom.atomId,
-        preferredQuestionTypes: [questionType],
-        reason: 'prefer_different_type'
+        currentAtom.atomId,
+        questionType,
+        { preferredQuestionTypes: [questionType] }
+      );
+
+      // Convert Level1QuestionResponse to LevelQuestionData format
+      const newQuestion: LevelQuestionData = {
+        level: 1,
+        atomId: questionResponse.atomId,
+        question: questionResponse.questionText,
+        questionType: questionResponse.questionType,
+        options: questionResponse.options || [],
+        correctAnswer: questionResponse.correctAnswer,
+        guidance: questionResponse.guidance || '',
+        hint: questionResponse.hint || '',
+        showHint: false,
+        attemptNumber: questionResponse.attemptNumber || 1,
+        maxAttempts: questionResponse.maxAttempts || 3,
+        front: questionResponse.front,
+        back: questionResponse.back,
+        pairs: questionResponse.pairs
       };
 
-      const newQuestion = await level1ApiService.regenerateQuestion(sessionId, regenerateRequest);
-
-      // newQuestion is already in LevelQuestionData format from the API service
       setCurrentQuestion(newQuestion);
       setQuestionStartTime(Date.now());
       console.log('Generated new question for type:', questionType, newQuestion);
