@@ -1,3 +1,4 @@
+﻿using Amazon;
 using Amazon.Textract;
 using Amazon.Textract.Model;
 using System.Text;
@@ -10,7 +11,10 @@ namespace NoteManagementFunction.Services
 
         public TextExtractionService()
         {
-            _textractClient = new AmazonTextractClient();
+            _textractClient = new AmazonTextractClient(new AmazonTextractConfig
+            {
+                RegionEndpoint = RegionEndpoint.APSoutheast1 // Chỉnh lại theo vùng của bạn
+            });
         }
 
         public async Task<string> ExtractTextFromImageUrlAsync(string imageUrl)
