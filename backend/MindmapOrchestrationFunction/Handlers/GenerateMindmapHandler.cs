@@ -48,7 +48,7 @@ namespace MindmapOrchestrationFunction.Handlers
                 {
                     StatusCode = 200,
                     Body = mindmapJson,
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" }, { "Access-Control-Allow-Origin", "*" } }
                 };
             }
             catch (Exception ex)
@@ -58,7 +58,7 @@ namespace MindmapOrchestrationFunction.Handlers
                 {
                     StatusCode = 500,
                     Body = JsonSerializer.Serialize(new { message = "Internal server error", error = ex.Message }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" }, { "Access-Control-Allow-Origin", "*" } }
                 };
             }
         }
