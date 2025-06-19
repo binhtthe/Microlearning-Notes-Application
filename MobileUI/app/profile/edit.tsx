@@ -4,12 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { Input } from '@/components/ui/Input';
-import { currentColors } from '@/constants/Colors';
+import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { Input } from '@/src/components/shared/ui';
+import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
-import { userService, UserProfile, UserPreference, UserUpdateRequest, UserPreferenceUpdateRequest } from '@/src/api/userService';
+import { userService, UserProfile, UserPreference, UserUpdateRequest, UserPreferenceUpdateRequest } from '@/src/services/api/userService';
 
 export default function ProfileEditScreen() {
   const insets = useSafeAreaInsets();

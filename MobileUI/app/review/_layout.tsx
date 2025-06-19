@@ -9,7 +9,6 @@ export default function ReviewLayout() {
       <Stack
         screenOptions={{
           headerShown: true,
-          headerBackTitleVisible: false,
           headerTitleStyle: {
             fontWeight: 'bold',
           },

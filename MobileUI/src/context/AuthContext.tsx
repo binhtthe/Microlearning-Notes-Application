@@ -1,7 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { authService } from '../api/authService';
+import { authService } from '../services/api/authService';
 
 // Define user data structure to match backend JWT
 interface UserData {
@@ -146,14 +146,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.log('ℹ️ [AUTH] No token found on startup - user not authenticated');
           setIsAuthenticated(false);
           setUser(null);
-          router.replace('/auth/login');
+          router.replace('/(auth)/login');
         }
       } catch (error) {
         console.error('Error checking authentication:', error);
         setIsAuthenticated(false);
         setUser(null);
         // On error, redirect to login for safety
-        router.replace('/auth/login');
+        router.replace('/(auth)/login');
       } finally {
         setIsLoading(false);
       }
@@ -166,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.replace('/auth/login');
+        router.replace('/(auth)/login');
       }
     }
   }, [isLoading, isAuthenticated]);
@@ -277,14 +277,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.log('✅ Local logout completed');
       
       // Navigate to login screen
-      router.replace('/auth/login');
+      router.replace('/(auth)/login');
     } catch (error) {
       console.error('❌ Error during logout:', error);
       
       // Even if there's an error, try to clear state and redirect for security
       setIsAuthenticated(false);
       setUser(null);
-      router.replace('/auth/login');
+      router.replace('/(auth)/login');
       throw error;
     }
   };

@@ -12,11 +12,11 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 // Components
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/src/components/shared/ui';
 
 // Hooks and services
-import { useThemeColor } from '@/src/hooks/useThemeColor';
-import { api } from '@/src/api';
+import { useThemeColor } from '@/src/hooks';
+import { api } from '@/src/services/api';
 
 interface ReviewAtom {
   id: string;
@@ -51,11 +51,12 @@ export default function ReviewSessionScreen() {
         if (response.error) {
           Alert.alert('Error', 'Failed to load review session. Please try again.');
           router.back();
-        } else if (response.data && response.data.length > 0) {
-          setCurrentAtom(response.data[0]);
+        } else if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+          const reviewData = response.data as ReviewAtom[];
+          setCurrentAtom(reviewData[0]);
           setSessionStats(prev => ({
             ...prev,
-            remaining: response.data.length
+            remaining: reviewData.length
           }));
         } else {
           Alert.alert(

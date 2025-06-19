@@ -20,17 +20,16 @@ import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { currentColors, Shadows } from '@/constants/Colors';
+import { currentColors, Shadows } from '@/src/constants';
 
 // Components
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { AtomCard } from '@/components/AtomCard';
+import { Button, Input } from '@/src/components/shared/ui';
+import { AtomCard } from '@/src/components/notes';
 
 // Hooks and services
-import { useThemeColor } from '@/src/hooks/useThemeColor';
-import { notesService, CreateNoteRequest } from '@/src/api/notesService';
-import { atomService, UIAtom } from '@/src/api/atomService';
+import { useThemeColor } from '@/src/hooks';
+import { notesService, CreateNoteRequest } from '@/src/services/api/notesService';
+import { atomService, UIAtom } from '@/src/services/api/atomService';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 

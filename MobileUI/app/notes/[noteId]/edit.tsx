@@ -15,12 +15,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 // Components
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Button, Input } from '@/src/components/shared/ui';
 
 // Hooks and services
-import { useThemeColor } from '@/src/hooks/useThemeColor';
-import { notesService, Note } from '@/src/api/notesService';
+import { useThemeColor } from '@/src/hooks';
+import { notesService, Note } from '@/src/services/api/notesService';
 
 export default function EditNoteScreen() {
   const { noteId } = useLocalSearchParams<{ noteId: string }>();

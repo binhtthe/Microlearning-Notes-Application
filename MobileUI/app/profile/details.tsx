@@ -4,11 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { currentColors } from '@/constants/Colors';
+import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
-import { userService, UserProfile, UserPreference } from '@/src/api/userService';
+import { userService, UserProfile, UserPreference } from '@/src/services/api/userService';
 
 export default function ProfileDetailsScreen() {
   const insets = useSafeAreaInsets();
@@ -280,7 +279,7 @@ export default function ProfileDetailsScreen() {
             <View style={styles.preferencesGrid}>
               <View style={styles.preferenceItem}>
                 <View style={[styles.preferenceIcon, { backgroundColor: currentColors.primary + '15' }]}>
-                  <Ionicons name="target-outline" size={20} color={currentColors.primary} />
+                  <Ionicons name="flag-outline" size={20} color={currentColors.primary} />
                 </View>
                 <ThemedText style={[styles.preferenceLabel, { color: currentColors.muted }]}>
                   Daily Goal

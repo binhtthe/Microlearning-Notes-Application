@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/src/context/AuthContext';
 
 // Hooks and services
-import { useThemeColor } from '@/src/hooks/useThemeColor';
+import { useThemeColor } from '@/src/hooks';
 
 export default function SettingsScreen() {
   const { logout, user } = useAuth();
@@ -106,7 +106,7 @@ export default function SettingsScreen() {
             icon="card-outline"
             title="Subscription"
             subtitle={`Current plan: ${user?.role || 'Basic'}`}
-            onPress={() => router.push('/profile/subscription')}
+            onPress={() => Alert.alert('Coming Soon', 'Subscription management will be available soon!')}
           />
         </View>
         

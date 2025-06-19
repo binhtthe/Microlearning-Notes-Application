@@ -1,15 +1,14 @@
 /**
  * Hooks Module Exports
- * 
- * This file exports all custom hooks from the hooks directory.
+ *
+ * This file exports all custom hooks from their organized folders.
  * It provides a clean interface for importing hooks throughout the app.
  */
 
-// Export theme-related hooks
-export * from './useColorScheme';
-export * from './useThemeColor';
+// Shared Hooks
+export * from './shared';
 
-// Add additional hook exports here as they are created
-// export * from './useApi';
-// export * from './useForm';
-// etc.
+// Feature Hooks
+export * from './auth';
+export * from './notes';
+export * from './review';

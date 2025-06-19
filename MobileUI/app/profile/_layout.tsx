@@ -9,7 +9,6 @@ export default function ProfileLayout() {
       <Stack
         screenOptions={{
           headerShown: true,
-          headerBackTitleVisible: false,
           headerTitleStyle: {
             fontWeight: 'bold',
           },

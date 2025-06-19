@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/src/context/AuthContext';
-import { useThemeColor } from '@/src/hooks/useThemeColor';
+import { useThemeColor } from '@/src/hooks';
 
 // This is the root index file that will be loaded first when the app starts
 // It checks authentication status and redirects accordingly
@@ -14,10 +14,10 @@ export default function Index() {
     if (!isLoading) {
       if (isAuthenticated) {
         // User is logged in, redirect to main app
-        router.replace('/tabs');
+        router.replace('/(tabs)' as any);
       } else {
         // User is not logged in, redirect to login
-        router.replace('/auth/login');
+        router.replace('/(auth)/login');
       }
     }
   }, [isLoading, isAuthenticated]);
