@@ -3,7 +3,7 @@ name: Deploy Python Lambda Functions
 on:
   push:
     branches:
-      [main, master, ngocanh]
+      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718]
     paths:
       - "backend/**/*.py"
       - "backend/**/requirements.txt"
