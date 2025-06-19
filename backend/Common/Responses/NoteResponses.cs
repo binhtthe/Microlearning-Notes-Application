@@ -42,4 +42,14 @@ namespace Common.Responses
         public double AverageQualityScore { get; set; }
         public List<string> TopTags { get; set; } = new List<string>();
     }
+
+    public class ExtractTextResponse
+    {
+        public string ExtractedText { get; set; }
+        public int WordCount { get; set; }
+        public int CharacterCount { get; set; }
+        public List<string> DetectedLanguages { get; set; } = new List<string>();
+        public double Confidence { get; set; }
+        public string ProcessingTime { get; set; }
+    }
 } 
