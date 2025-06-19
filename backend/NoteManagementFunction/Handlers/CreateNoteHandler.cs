@@ -86,18 +86,6 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                // Nếu có ảnh, extract text trước
-                if (!string.IsNullOrEmpty(createRequest.ImageUrl))
-                {
-                    _logger.LogInformation($"Extracting text from image URL: {createRequest.ImageUrl}");
-                    createRequest.Content = await _textExtractionService.ExtractTextFromImageUrlAsync(createRequest.ImageUrl);
-                }
-                else if (createRequest.ImageBytes != null && createRequest.ImageBytes.Length > 0)
-                {
-                    _logger.LogInformation($"Extracting text from image bytes, length: {createRequest.ImageBytes.Length}");
-                    createRequest.Content = await _textExtractionService.ExtractTextFromImageAsync(createRequest.ImageBytes);
-                }
-
                 // Sau đó mới kiểm tra Content
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
                 {

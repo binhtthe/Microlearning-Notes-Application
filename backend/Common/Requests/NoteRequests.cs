@@ -68,10 +68,8 @@ namespace Common.Requests
 
     public class ExtractTextFromImageRequest
     {
-        public string ImageUrl { get; set; }
-        public string S3BucketName { get; set; }
-        public string S3Key { get; set; }
+        public string UserId { get; set; }
+        public string Title { get; set; } // optional
         public byte[] ImageBytes { get; set; }
-        public string ExtractionMethod { get; set; } = "url"; // "url", "s3", "bytes"
     }
 }

@@ -203,5 +203,77 @@ export const noteService = {
       console.error('Error fetching notes:', error)
       return []
     }
-  }
+  },
+
+  /**
+   * Extract text from image (local file)
+   */
+  async extractTextFromImage(file: File, userId: string, title: string = "Note from image"): Promise<string | null> {
+    // Chuyển file thành mảng byte
+    function fileToByteArray(file: File): Promise<number[]> {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function (event) {
+          const arrayBuffer = event.target?.result as ArrayBuffer;
+          const uint8Array = new Uint8Array(arrayBuffer);
+          resolve(Array.from(uint8Array));
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+    }
+    const imageBytes = await fileToByteArray(file);
+    const body = {
+      userId,
+      title,
+      imageBytes
+    };
+    try {
+      const response = await fetch(`${API_URL}/notes/extract-text`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      const apiResponse = await response.json();
+      if (!apiResponse.success) {
+        console.error('Extract API error:', apiResponse);
+      }
+      if (apiResponse.success && apiResponse.content) {
+        return apiResponse.content;
+      } else {
+        console.error('Extracted text is null. Full API response:', apiResponse);
+        return null;
+      }
+    } catch (err) {
+      console.error('Exception when calling extractTextFromImage:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Upload image (multipart/form-data) to backend, return image url
+   */
+  async uploadImageMultipart(file: File): Promise<string | null> {
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const response = await fetch(`${API_URL}/notes/upload-image`, {
+        method: 'POST',
+        body: formData,
+      });
+      const apiResponse = await response.json();
+      if (apiResponse.success && apiResponse.url) {
+        return apiResponse.url;
+      } else {
+        console.error('Image upload failed:', apiResponse);
+        return null;
+      }
+    } catch (err) {
+      console.error('Exception when uploading image:', err);
+      return null;
+    }
+  },
 }
