@@ -127,7 +127,7 @@ function Level2SessionContent() {
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-blue-800 text-sm">
                   <strong>Note:</strong> This is a symbolic Level 2 page. The actual Level 2 review logic
-                  has not been implemented yet. The atom's next Level 1 review date has been updated
+                  has not been implemented yet. The atom&apos;s next Level 1 review date has been updated
                   and Level 2 status has been unlocked in the database.
                 </p>
               </div>
