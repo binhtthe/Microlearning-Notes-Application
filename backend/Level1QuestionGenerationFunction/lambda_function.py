@@ -11,6 +11,9 @@ Features:
 - Support for 5 question types: multiple choice, true/false, fill-in-blank, flashcard, matching
 - Automatic question type rotation to avoid repetition
 - Self-contained implementation without external modules
+- Fixed question type selection logic to respect user choices
+
+Updated: 2025-06-20 - Fixed question type selection bug
 """
 
 import json
