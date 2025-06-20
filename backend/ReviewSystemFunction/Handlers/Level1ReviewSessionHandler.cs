@@ -76,33 +76,7 @@ namespace ReviewSystemFunction.Handlers
             _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                var method = request.RequestContext.Http.Method.ToUpper();
-                var path = request.RequestContext.Http.Path;
 
-                context.Logger.LogInformation($"Level1ReviewSessionHandler: Processing {method} {path}");
-
-                // Extract session ID from path if present
-                var sessionId = ExtractSessionIdFromPath(path);
-
-                return method switch
-                {
-                    "POST" when path == "/reviews/level1/sessions" => await HandleStartLevel1Session(request, context),
-                    "POST" when path.Contains("/responses") => await HandleSubmitLevel1Response(sessionId, request, context),
-                    "POST" when path.Contains("/questions/regenerate") => await HandleRegenerateLevel1Question(sessionId, request, context),
-                    "POST" when path.Contains("/continue-choice") => await HandleContinueChoice(sessionId, request, context),
-                    _ => CreateErrorResponse(404, "Level 1 endpoint not found")
-                };
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Level1ReviewSessionHandler error: {ex}");
-                return CreateErrorResponse(500, "Internal server error");
-            }
-        }
 
         public async Task<StartLevel1ReviewSessionResponse> StartLevel1SessionAsync(StartLevel1ReviewSessionRequest request, ILambdaContext context)
         {
@@ -120,56 +94,10 @@ namespace ReviewSystemFunction.Handlers
 
             var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
 
-            // Generate question ONLY if user has specified a question type
+            // Session start no longer generates questions automatically
+            // Questions will be generated via separate POST /reviews/level1/sessions/{sessionId}/questions endpoint
             LevelQuestionData currentQuestion = null;
-            if (!string.IsNullOrEmpty(request.QuestionType) && !string.IsNullOrEmpty(levelResponse.CurrentAtomId))
-            {
-                try
-                {
-                    context.Logger.LogInformation($"[Level1Idea] User specified question type '{request.QuestionType}' - generating initial question for atom: {levelResponse.CurrentAtomId}");
-
-                    // Create preferences from request
-                    var preferences = new Level1QuestionPreferencesRequest
-                    {
-                        PreferredQuestionTypes = new List<string> { request.QuestionType.ToLower() },
-                        DisabledQuestionTypes = request.DisabledQuestionTypes,
-                        ShowHints = request.ShowHints
-                    };
-
-                    // Generate the first question and save to QuestionHistory
-                    var level1Question = await GetLevel1QuestionAsync(levelResponse.SessionId, levelResponse.CurrentAtomId, preferences, context);
-
-                    // Convert Level1QuestionResponse to LevelQuestionData for compatibility
-                    currentQuestion = new LevelQuestionData
-                    {
-                        Level = 1,
-                        AtomId = level1Question.AtomId,
-                        QuestionType = level1Question.QuestionType,
-                        Question = level1Question.QuestionText,
-                        CorrectAnswer = level1Question.CorrectAnswer,
-                        Options = level1Question.Options,
-                        Hint = level1Question.Hint,
-                        Guidance = level1Question.Explanation,
-                        Front = level1Question.Front,
-                        Back = level1Question.Back,
-                        Pairs = level1Question.Pairs
-                    };
-
-                    context.Logger.LogInformation($"[Level1Idea] Successfully generated and saved initial {level1Question.QuestionType} question for atom {levelResponse.CurrentAtomId}");
-                }
-                catch (Exception ex)
-                {
-                    context.Logger.LogError($"[Level1Idea] Error generating initial question for atom {levelResponse.CurrentAtomId}: {ex.Message}");
-                    // Don't fall back - let user choose question type first
-                    currentQuestion = null;
-                }
-            }
-            else
-            {
-                // No question type specified - user will choose question type in frontend
-                context.Logger.LogInformation($"[Level1Idea] No question type specified - user will choose question type in frontend");
-                currentQuestion = null;
-            }
+            context.Logger.LogInformation($"[Level1Enhanced] Session started successfully. Questions will be generated via separate endpoint.");
 
             // Convert to Level 1 specific response
             return new StartLevel1ReviewSessionResponse
@@ -359,6 +287,9 @@ namespace ReviewSystemFunction.Handlers
                 {
                     // Clear any remaining attempts record since the atom is now correct
                     await ClearRemainingAttempts(sessionId, request.AtomId, context);
+
+                    // Update next review date for Level 1 and unlock Level 2
+                    await UpdateAtomForCorrectLevel1Answer(request.AtomId, context);
                 }
 
                 // Update session progress
@@ -423,161 +354,326 @@ namespace ReviewSystemFunction.Handlers
 
 
 
-        // Helper methods
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel1Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            var startRequest = JsonHelper.Deserialize<StartLevel1ReviewSessionRequest>(request.Body);
-
-            // Extract user ID from JWT token, but allow fallback to request body
-            var jwtUserId = ExtractUserIdFromJwt(request, context);
-
-            // Use JWT user ID if available, otherwise use the user ID from request body
-            var userId = !string.IsNullOrEmpty(jwtUserId)
-                ? jwtUserId
-                : startRequest.UserId;
-
-            if (string.IsNullOrEmpty(userId))
-            {
-                context.Logger.LogError("Unable to extract user ID from JWT or request body");
-                return CreateErrorResponse(401, "User ID required");
-            }
-
-            // Validate question type if provided
-            if (!string.IsNullOrEmpty(startRequest.QuestionType))
-            {
-                var validTypes = new[] { "multiple_choice", "true_false", "fill_in_blank", "flashcard", "matching" };
-                if (!validTypes.Contains(startRequest.QuestionType.ToLower()))
-                {
-                    context.Logger.LogError($"Invalid question type: {startRequest.QuestionType}");
-                    return CreateErrorResponse(400, $"Invalid question type. Valid types: {string.Join(", ", validTypes)}");
-                }
-            }
-
-            // Set the final user ID in the request
-            startRequest.UserId = userId;
-            context.Logger.LogInformation($"Using user ID: {userId}");
-
-            var response = await StartLevel1SessionAsync(startRequest, context);
-            return CreateSuccessResponse(response);
-        }
-
-
-
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel1Response(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        // HTTP Handler Methods (called from Function.cs)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level1Idea] HandleSubmitLevel1Response - SessionId: {sessionId}");
-                context.Logger.LogInformation($"[Level1Idea] Request Body: {request.Body}");
+                var startRequest = JsonHelper.Deserialize<StartLevel1ReviewSessionRequest>(request.Body);
 
+                // Extract user ID from JWT token, but allow fallback to request body
+                var jwtUserId = ExtractUserIdFromJwt(request, context);
+
+                // Use JWT user ID if available, otherwise use the user ID from request body
+                var userId = !string.IsNullOrEmpty(jwtUserId)
+                    ? jwtUserId
+                    : startRequest.UserId;
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogError("Unable to extract user ID from JWT or request body");
+                    return CreateErrorResponse(401, "User ID required");
+                }
+
+                // Set the final user ID in the request
+                startRequest.UserId = userId;
+                context.Logger.LogInformation($"Using user ID: {userId}");
+
+                var response = await StartLevel1SessionAsync(startRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error starting Level 1 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetSessionAsync(string path, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
                 if (string.IsNullOrEmpty(sessionId))
                 {
-                    context.Logger.LogError("[Level1Idea] SessionId is null or empty");
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                var response = await GetLevel1SessionStatusAsync(sessionId, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 1 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGenerateQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
                     return CreateErrorResponse(400, "Session ID is required");
                 }
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
-                    context.Logger.LogError("[Level1Idea] Request body is null or empty");
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var questionRequest = JsonHelper.Deserialize<GenerateLevel1QuestionRequest>(request.Body);
+                if (questionRequest == null)
+                {
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                var response = await GenerateLevel1QuestionAsync(sessionId, questionRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error generating Level 1 question: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitResponseAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
                     return CreateErrorResponse(400, "Request body is required");
                 }
 
                 var submitRequest = JsonHelper.Deserialize<SubmitLevel1ResponseRequest>(request.Body);
-
                 if (submitRequest == null)
                 {
-                    context.Logger.LogError("[Level1Idea] Failed to deserialize request body");
                     return CreateErrorResponse(400, "Invalid request format");
                 }
-
-                context.Logger.LogInformation($"[Level1Idea] Deserialized request - AtomId: {submitRequest.AtomId}, UserAnswer: {submitRequest.UserAnswer}");
 
                 var response = await SubmitLevel1ResponseAsync(sessionId, submitRequest, context);
                 return CreateSuccessResponse(response);
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level1Idea] Error in HandleSubmitLevel1Response: {ex.Message}");
-                context.Logger.LogError($"[Level1Idea] Stack trace: {ex.StackTrace}");
+                context.Logger.LogError($"Error submitting Level 1 response: {ex.Message}");
                 return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
             }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateLevel1Question(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level1] HandleRegenerateLevel1Question - SessionId: {sessionId}");
-
+                var sessionId = ExtractSessionIdFromPath(path);
                 if (string.IsNullOrEmpty(sessionId))
                 {
-                    context.Logger.LogError("[Level1] SessionId is null or empty");
                     return CreateErrorResponse(400, "Session ID is required");
                 }
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
-                    context.Logger.LogError("[Level1] Request body is null or empty");
                     return CreateErrorResponse(400, "Request body is required");
                 }
 
                 var regenerateRequest = JsonHelper.Deserialize<RegenerateLevel1QuestionRequest>(request.Body);
-
                 if (regenerateRequest == null)
                 {
-                    context.Logger.LogError("[Level1] Failed to deserialize request body");
                     return CreateErrorResponse(400, "Invalid request format");
                 }
-
-                context.Logger.LogInformation($"[Level1] Regenerating question for atom: {regenerateRequest.AtomId}");
 
                 var response = await RegenerateLevel1QuestionAsync(sessionId, regenerateRequest, context);
                 return CreateSuccessResponse(response);
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level1] Error in HandleRegenerateLevel1Question: {ex.Message}");
+                context.Logger.LogError($"Error regenerating Level 1 question: {ex.Message}");
                 return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
             }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleContinueChoice(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleContinueChoiceAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level1Strategy3] HandleContinueChoice - SessionId: {sessionId}");
-
+                var sessionId = ExtractSessionIdFromPath(path);
                 if (string.IsNullOrEmpty(sessionId))
                 {
-                    context.Logger.LogError("[Level1Strategy3] SessionId is null or empty");
                     return CreateErrorResponse(400, "Session ID is required");
                 }
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
-                    context.Logger.LogError("[Level1Strategy3] Request body is null or empty");
                     return CreateErrorResponse(400, "Request body is required");
                 }
 
                 var choiceRequest = JsonHelper.Deserialize<Level1ContinueChoiceRequest>(request.Body);
-
                 if (choiceRequest == null)
                 {
-                    context.Logger.LogError("[Level1Strategy3] Failed to deserialize request body");
                     return CreateErrorResponse(400, "Invalid request format");
                 }
-
-                context.Logger.LogInformation($"[Level1Strategy3] Processing choice: {choiceRequest.Choice} for atom: {choiceRequest.AtomId}");
 
                 var response = await ProcessContinueChoiceAsync(sessionId, choiceRequest, context);
                 return CreateSuccessResponse(response);
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level1Strategy3] Error in HandleContinueChoice: {ex.Message}");
+                context.Logger.LogError($"Error processing Level 1 continue choice: {ex.Message}");
                 return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
             }
         }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndSessionAsync(string path, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                var response = await EndLevel1SessionAsync(sessionId, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error ending Level 1 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        // Helper methods
+        private string ExtractSessionIdFromPath(string path)
+        {
+            // Extract session ID from paths like "/reviews/level1/sessions/{sessionId}"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 4 && segments[0] == "reviews" && segments[1] == "level1" && segments[2] == "sessions")
+            {
+                return segments[3];
+            }
+            return null;
+        }
+
+        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Check if JWT claims are available in the request context
+                if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
+                {
+                    var claims = request.RequestContext.Authorizer.Jwt.Claims;
+
+                    // Try common claim names for user ID
+                    if (claims.TryGetValue("sub", out var sub))
+                        return sub;
+                    if (claims.TryGetValue("user_id", out var userId))
+                        return userId;
+                    if (claims.TryGetValue("username", out var username))
+                        return username;
+                }
+
+                // Check Authorization header for manual JWT parsing if needed
+                if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
+                {
+                    if (authHeader.StartsWith("Bearer "))
+                    {
+                        // Could implement JWT parsing here if needed
+                        context.Logger.LogInformation("JWT token found in Authorization header");
+                    }
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = 200,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Access-Control-Allow-Origin"] = "*"
+                },
+                Body = JsonHelper.Serialize(new { Success = true, Data = data, Timestamp = DateTime.UtcNow })
+            };
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = statusCode,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Access-Control-Allow-Origin"] = "*"
+                },
+                Body = JsonHelper.Serialize(new { Success = false, Error = message, Timestamp = DateTime.UtcNow })
+            };
+        }
+
+        /// <summary>
+        /// Update atom when user answers Level 1 correctly - schedule next review and unlock Level 2
+        /// </summary>
+        private async Task UpdateAtomForCorrectLevel1Answer(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Updating atom {atomId} for correct Level 1 answer");
+
+                // Calculate next review date for Level 1 (using spaced repetition)
+                var nextLevel1ReviewDate = DateTime.UtcNow.AddDays(1); // Start with 1 day interval
+
+                var updateExpression = "SET NextLevel1ReviewDate = :nextLevel1ReviewDate, Level2Status = :level2Status, UpdatedAt = :updatedAt";
+                var expressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":nextLevel1ReviewDate"] = new AttributeValue { S = nextLevel1ReviewDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    [":level2Status"] = new AttributeValue { S = "Active" }, // Unlock Level 2
+                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+                };
+
+                var updateRequest = new UpdateItemRequest
+                {
+                    TableName = _atomsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    },
+                    UpdateExpression = updateExpression,
+                    ExpressionAttributeValues = expressionAttributeValues
+                };
+
+                await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                context.Logger.LogInformation($"[Level1Strategy3] Successfully updated atom {atomId}: Level 2 unlocked, next Level 1 review: {nextLevel1ReviewDate}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error updating atom {atomId} for correct Level 1 answer: {ex.Message}");
+                throw;
+            }
+        }
+
+
+
+
 
         public async Task<Level1ContinueChoiceResponse> ProcessContinueChoiceAsync(string sessionId, Level1ContinueChoiceRequest request, ILambdaContext context)
         {
@@ -647,6 +743,52 @@ namespace ReviewSystemFunction.Handlers
             }
         }
 
+        public async Task<Level1QuestionResponse> GenerateLevel1QuestionAsync(string sessionId, GenerateLevel1QuestionRequest request, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level1Enhanced] Generating Level 1 question for session: {sessionId}, atom: {request.AtomId}");
+
+            try
+            {
+                // Get atom content
+                var atomContent = await GetAtomContentAsync(request.AtomId, context);
+                if (string.IsNullOrEmpty(atomContent))
+                {
+                    throw new InvalidOperationException($"No content found for atom {request.AtomId}");
+                }
+
+                // Get last question type to avoid repetition (unless user specifically wants a type)
+                var lastQuestionType = await GetLastQuestionTypeAsync(request.AtomId, context);
+
+                // Create preferences based on user's request
+                var preferences = new Level1QuestionPreferencesRequest
+                {
+                    PreferredQuestionTypes = !string.IsNullOrEmpty(request.QuestionType)
+                        ? new List<string> { request.QuestionType.ToLower() }
+                        : request.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = request.DisabledQuestionTypes ?? new List<string>(),
+                    ShowHints = request.ShowHints ?? true
+                };
+
+                context.Logger.LogInformation($"[Level1Enhanced] Request QuestionType: '{request.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Enhanced] Preferences PreferredQuestionTypes: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
+                context.Logger.LogInformation($"[Level1Enhanced] Last question type: '{lastQuestionType}'");
+
+                // Generate new question using enhanced system
+                var question = await GenerateLevel1QuestionFromAtom(request.AtomId, atomContent, lastQuestionType, preferences, context);
+
+                // Save question history to prevent repetition
+                await SaveQuestionHistory(request.AtomId, 1, question.QuestionType, question.QuestionText, context);
+
+                context.Logger.LogInformation($"[Level1Enhanced] Successfully generated {question.QuestionType} question for atom {request.AtomId}");
+                return question;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Enhanced] Error generating Level 1 question: {ex}");
+                throw;
+            }
+        }
+
         public async Task<Level1QuestionResponse> RegenerateLevel1QuestionAsync(string sessionId, RegenerateLevel1QuestionRequest request, ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level1] Regenerating Level 1 question for session: {sessionId}, atom: {request.AtomId}");
@@ -691,44 +833,7 @@ namespace ReviewSystemFunction.Handlers
             }
         }
 
-        private string ExtractSessionIdFromPath(string path)
-        {
-            // Extract session ID from paths like "/reviews/level1/sessions/{sessionId}"
-            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length >= 4 && segments[0] == "reviews" && segments[1] == "level1" && segments[2] == "sessions")
-            {
-                return segments[3];
-            }
-            return null;
-        }
 
-        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
-        {
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = 200,
-                Headers = new Dictionary<string, string>
-                {
-                    ["Content-Type"] = "application/json",
-                    ["Access-Control-Allow-Origin"] = "*"
-                },
-                Body = JsonHelper.Serialize(new { Success = true, Data = data, Timestamp = DateTime.UtcNow })
-            };
-        }
-
-        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message)
-        {
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = statusCode,
-                Headers = new Dictionary<string, string>
-                {
-                    ["Content-Type"] = "application/json",
-                    ["Access-Control-Allow-Origin"] = "*"
-                },
-                Body = JsonHelper.Serialize(new { Success = false, Error = message, Timestamp = DateTime.UtcNow })
-            };
-        }
 
         // Enhanced Level1Idea question generation methods
 
@@ -744,6 +849,8 @@ namespace ReviewSystemFunction.Handlers
                 // Try to call the Python-based QuestionGenerationService (idea3.md & idea4.md)
                 if (_questionGenerationService != null)
                 {
+                    context.Logger.LogInformation($"[Level1Enhanced] Calling Python QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+
                     var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
                         atomId,
                         atomContent,
@@ -751,9 +858,13 @@ namespace ReviewSystemFunction.Handlers
                         preferences?.PreferredQuestionTypes,
                         context);
 
+                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question type: '{generatedQuestion.QuestionType}'");
+                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+
                     // Convert GeneratedQuestionData to Level1QuestionResponse
                     var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
 
+                    context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
                     context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
                     return level1Question;
                 }
@@ -780,6 +891,8 @@ namespace ReviewSystemFunction.Handlers
         {
             try
             {
+                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+
                 var response = new Level1QuestionResponse
                 {
                     AtomId = generatedQuestion.AtomId,
@@ -790,6 +903,8 @@ namespace ReviewSystemFunction.Handlers
                     Explanation = $"🎯 {(string.IsNullOrEmpty(generatedQuestion.Guidance) ? "Great job!" : generatedQuestion.Guidance)}",
                     Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content."
                 };
+
+                context.Logger.LogInformation($"[Level1Enhanced] Converted question - Output type: '{response.QuestionType}', Output text: '{response.QuestionText?.Substring(0, Math.Min(50, response.QuestionText?.Length ?? 0))}...'");
 
                 // Handle flashcard-specific fields
                 if (generatedQuestion.QuestionType == "flashcard")
@@ -874,13 +989,37 @@ namespace ReviewSystemFunction.Handlers
         {
             var availableTypes = _level1QuestionTypes.ToList();
 
+            // Debug logging to help identify the issue
+            var preferredTypesStr = preferredTypes != null ? string.Join(", ", preferredTypes) : "null";
+            // Note: Using comment instead of logging to avoid performance impact
+
             // Strategy 3: If user has a specific preference (single type), use it directly
             if (preferredTypes?.Count == 1)
             {
                 var userSelectedType = preferredTypes.First();
+
+                // Log debug information to CloudWatch instead of Console
+                // Note: This will help us debug the question type selection issue
+
                 if (_level1QuestionTypes.Contains(userSelectedType))
                 {
+                    // User selection found - use it directly
                     return userSelectedType; // Use exactly what the user selected
+                }
+                else
+                {
+                    // User selection not found - this is the bug!
+                    // Check if it's a case sensitivity issue
+                    var userSelectedLower = userSelectedType.ToLower();
+                    var matchingType = _level1QuestionTypes.FirstOrDefault(t => t.ToLower() == userSelectedLower);
+
+                    if (matchingType != null)
+                    {
+                        // Found case-insensitive match
+                        return matchingType;
+                    }
+
+                    // No match found - fall through to default logic
                 }
             }
 
@@ -1113,75 +1252,7 @@ namespace ReviewSystemFunction.Handlers
             return "1 day";
         }
 
-        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation("Extracting user ID from JWT token");
 
-                if (request.Headers?.ContainsKey("authorization") == true)
-                {
-                    var authHeader = request.Headers["authorization"];
-                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var token = authHeader.Substring(7);
-                        var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
-
-                        var principal = JwtHelper.ValidateToken(token, jwtSecret);
-                        if (principal != null)
-                        {
-                            // Try multiple claim types in order of preference (userId first for easier extraction)
-                            var possibleUserIdClaims = new[]
-                            {
-                                "userId", // Added to JwtHelper for easier extraction
-                                "sub",
-                                "nameid",
-                                System.Security.Claims.ClaimTypes.NameIdentifier,
-                                "Email",
-                                "email",
-                                System.Security.Claims.ClaimTypes.Email,
-                                "user_id",
-                                "id",
-                                "username",
-                                "cognito_username"
-                            };
-
-                            foreach (var claimType in possibleUserIdClaims)
-                            {
-                                var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
-                                if (claim != null && !string.IsNullOrEmpty(claim.Value))
-                                {
-                                    context.Logger.LogInformation($"Using user ID from claim '{claimType}': {claim.Value}");
-                                    return claim.Value;
-                                }
-                            }
-
-                            context.Logger.LogWarning("No valid user ID claim found in JWT");
-                        }
-                        else
-                        {
-                            context.Logger.LogWarning("JWT validation failed");
-                        }
-                    }
-                }
-
-                // Check for custom user header (fallback)
-                if (request.Headers?.ContainsKey("x-user-id") == true)
-                {
-                    context.Logger.LogInformation($"Found x-user-id header: {request.Headers["x-user-id"]}");
-                    return request.Headers["x-user-id"];
-                }
-
-                // No authentication found
-                context.Logger.LogInformation("No authentication found");
-                return null;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error extracting user ID from JWT: {ex.Message}");
-                return null;
-            }
-        }
 
         private async Task<Level1SessionProgress> CalculateSessionProgress(string sessionId, ILambdaContext context)
         {

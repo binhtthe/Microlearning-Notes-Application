@@ -13,12 +13,39 @@ namespace ReviewSystemFunction.Handlers
     public interface ILevel2ReviewSessionHandler
     {
         /// <summary>
-        /// Handle HTTP requests for Level 2 review sessions
+        /// Handle start session HTTP request
         /// </summary>
-        /// <param name="request">API Gateway request</param>
-        /// <param name="context">Lambda context</param>
-        /// <returns>API Gateway response</returns>
-        Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleStartSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+
+        /// <summary>
+        /// Handle get session HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleGetSessionAsync(string path, ILambdaContext context);
+
+        /// <summary>
+        /// Handle submit response HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitResponseAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+
+        /// <summary>
+        /// Handle get next question HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+
+        /// <summary>
+        /// Handle regenerate question HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+
+        /// <summary>
+        /// Handle get analytics HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleGetAnalyticsAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context);
+
+        /// <summary>
+        /// Handle end session HTTP request
+        /// </summary>
+        Task<APIGatewayHttpApiV2ProxyResponse> HandleEndSessionAsync(string path, ILambdaContext context);
 
         /// <summary>
         /// Start a new Level 2 review session

@@ -11,9 +11,10 @@ on:
       - "!backend/**/*.csproj"
 
 env:
-  PYTHON_VERSION: '3.13'
+  PYTHON_VERSION: '3.11'
   AWS_REGION: 'ap-southeast-1'
   IAM_ROLE: 'arn:aws:iam::078944522241:role/IamServiceAdm'
+  LAMBDA_ARCHITECTURE: 'x86_64'
 
 jobs:
   deploy:
@@ -31,6 +32,14 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      - name: Install build dependencies and Rust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          rustc --version
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -45,10 +54,24 @@ jobs:
           files: |
             backend/*Function/**/*.py
             backend/*Function/**/requirements.txt
-          separator: " " # Use space separator for bash loop
+          separator: " "
 
       - name: Deploy Lambda functions
-        shell: bash
+        shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+        env:
+          PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
+          AWS_REGION: ${{ env.AWS_REGION }}
+          IAM_ROLE: ${{ env.IAM_ROLE }}
+          LAMBDA_ARCHITECTURE: ${{ env.LAMBDA_ARCHITECTURE }}
+          pythonLocation: /opt/hostedtoolcache/Python/3.11.13/x64
+          PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.13/x64/lib/pkgconfig
+          Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.13/x64
+          Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.13/x64
+          Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.13/x64
+          LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.13/x64/lib
+          AWS_DEFAULT_REGION: ${{ env.AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           pwd
           echo "Current directory contents:"
@@ -56,7 +79,6 @@ jobs:
           echo "Backend directory contents:"
           ls -la backend/ 2>/dev/null || echo "Backend directory not found"
 
-          # Get changed files from the previous step
           CHANGED_FILES="${{ steps.changed-lambda-projects.outputs.all_changed_files }}"
 
           if [[ -z "$CHANGED_FILES" ]]; then
@@ -66,41 +88,29 @@ jobs:
 
           echo "Changed files to process: $CHANGED_FILES"
 
-          # Store the initial working directory
           INITIAL_DIR=$(pwd)
           echo "Initial working directory: $INITIAL_DIR"
 
-          # Extract unique Lambda function project directories
           LAMBDA_DIRS=()
           for file_path in $CHANGED_FILES; do
-            # Extract the Lambda function directory (e.g., backend/KnowledgeExtractionFunction)
             lambda_dir=$(echo "$file_path" | grep -o 'backend/[^/]*Function' | sort -u)
-            
             if [[ ! " ${LAMBDA_DIRS[@]} " =~ " $lambda_dir " ]] && [[ ! -z "$lambda_dir" ]]; then
               LAMBDA_DIRS+=("$lambda_dir")
               echo "Found Python Lambda project directory: $lambda_dir"
             fi
           done
 
-          # Process each Lambda function project
           for lambda_dir in "${LAMBDA_DIRS[@]}"; do
             echo "Processing Python Lambda project: $lambda_dir"
-            echo "Current working directory: $(pwd)"
-            echo "Checking if directory exists: $lambda_dir"
-            ls -la "$lambda_dir" 2>/dev/null || echo "Directory $lambda_dir not found"
-
-            # Extract function name from directory
             function_name=$(basename "$lambda_dir")
             echo "Function name: $function_name"
             
-            # Navigate to function directory
             if [[ ! -d "$lambda_dir" ]]; then
               echo "Error: Directory $lambda_dir does not exist"
               ls -la backend/
               exit 1
             fi
 
-            echo "Changing to directory: $lambda_dir"
             cd "$lambda_dir" || {
               echo "Failed to change to directory $lambda_dir"
               pwd
@@ -108,94 +118,108 @@ jobs:
               exit 1
             }
             
-            # Check if requirements.txt exists
             if [[ ! -f "requirements.txt" ]]; then
               echo "Warning: requirements.txt not found in $lambda_dir, creating empty one"
               touch requirements.txt
             fi
             
-            # Build deployment package
             echo "Building deployment package for $function_name"
-            
-            # Clean previous builds
             rm -rf temp_deploy *.zip
             mkdir -p temp_deploy
             cd temp_deploy
             
-            # Copy all Python files and requirements
-            cp ../*.py . 2>/dev/null || echo "No .py files found"
-            cp ../requirements.txt . 2>/dev/null || echo "No requirements.txt found"
+            # Tìm và sao chép file Python chứa hàm handler
+            handler_file=$(find ../ -maxdepth 1 -name "*.py" -exec grep -l "def[[:space:]]\+lambda_handler" {} \; | head -1)
+            if [[ -z "$handler_file" ]]; then
+              echo "Error: No Python file with lambda_handler function found in $lambda_dir"
+              ls -la ..
+              exit 1
+            fi
+            cp "$handler_file" . || { echo "Error: Failed to copy $handler_file"; exit 1; }
+            cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
-            # Install dependencies if requirements.txt has content
+            # Kiểm tra nội dung trước khi cài đặt
+            echo "Contents of temp_deploy before installation:"
+            ls -la || { echo "Error: Cannot list temp_deploy contents"; exit 1; }
+            
             if [[ -s "requirements.txt" ]]; then
               echo "Installing Python dependencies for $function_name"
-              pip install -r requirements.txt -t . --quiet
+              # Cài phụ thuộc tương thích Amazon Linux với Rust support
+              pip install -r requirements.txt -t . \
+                --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
+                --implementation cp \
+                --python-version ${PYTHON_VERSION} \
+                --only-binary=:all: --upgrade \
+                --no-cache-dir
             else
               echo "No dependencies to install for $function_name"
             fi
             
-            # Clean up unnecessary files
+            # Kiểm tra phụ thuộc đã cài
+            echo "Listing installed dependencies in temp_deploy:"
+            ls -la
+            if [[ ! -d "openai" || ! -d "pydantic" || ! -d "pydantic_core" ]]; then
+              echo "Error: Missing critical dependencies (openai, pydantic, or pydantic_core) in temp_deploy"
+              exit 1
+            fi
+            
+            # Kiểm tra cú pháp Python của file handler
+            handler_name=$(basename "$handler_file")
+            python -m py_compile "$handler_name" || { echo "Error: Syntax error in $handler_name"; cat "$handler_name"; exit 1; }
+            
+            # Clean up
             find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
             find . -name "*.pyc" -delete 2>/dev/null || true
             find . -name "*.pyo" -delete 2>/dev/null || true
             find . -type d -name "tests" -exec rm -rf {} + 2>/dev/null || true
             find . -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
             
-            # Create deployment package
-            zip_file="${function_name,,}.zip"  # Convert to lowercase
-            zip -r "../$zip_file" . -q
+            zip_file="${function_name,,}.zip"
+            echo "Creating ZIP file: ../$zip_file"
+            zip -r "../$zip_file" .  # Loại bỏ -q để hiển thị lỗi nếu có
+            if [[ ! -f "../$zip_file" ]]; then
+              echo "Error: ZIP file ../$zip_file was not created"
+              ls -la ..
+              exit 1
+            fi
+            
             cd ..
+            
+            # Debug: Kiểm tra nội dung ZIP
+            unzip -l "$zip_file"
             
             echo "Package size: $(du -h $zip_file | cut -f1)"
             
             # Deploy to AWS Lambda
-            echo "Deploying $function_name to ${{ matrix.region }}"
+            echo "Deploying $function_name to ${AWS_REGION}"
             
-            # Check if function exists
-            if aws lambda get-function --function-name "$function_name" --region ${{ matrix.region }} 2>/dev/null; then
+            if aws lambda get-function --function-name "$function_name" --region ${AWS_REGION} 2>/dev/null; then
               echo "Function exists, updating code for $function_name"
               aws lambda update-function-code \
                 --function-name "$function_name" \
                 --zip-file "fileb://$zip_file" \
-                --region ${{ matrix.region }}
+                --region ${AWS_REGION}
               
-              aws lambda wait function-updated --function-name "$function_name" --region ${{ matrix.region }}
+              aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
             else
               echo "Creating new function: $function_name"
               
-              # Find the main handler file (prioritize lambda_function.py, then app.py, then first .py file)
-              if [[ -f "lambda_function.py" ]]; then
-                handler="lambda_function.lambda_handler"
-              elif [[ -f "app.py" ]]; then
-                handler="app.lambda_handler"
-              else
-                # Use first .py file found
-                first_py=$(ls *.py 2>/dev/null | head -1)
-                if [[ -n "$first_py" ]]; then
-                  handler="${first_py%.py}.lambda_handler"
-                else
-                  handler="lambda_function.lambda_handler"  # Default fallback
-                fi
-              fi
-              
+              handler="lambda_handler"  # Giả định handler là lambda_handler, có thể điều chỉnh nếu khác
               aws lambda create-function \
                 --function-name "$function_name" \
-                --runtime python${{ env.PYTHON_VERSION }} \
-                --role ${{ env.IAM_ROLE }} \
-                --handler "$handler" \
+                --runtime python${PYTHON_VERSION} \
+                --role ${IAM_ROLE} \
+                --handler "${handler_name%.py}.$handler" \
                 --zip-file "fileb://$zip_file" \
                 --timeout 60 \
                 --memory-size 512 \
-                --region ${{ matrix.region }} \
+                --region ${AWS_REGION} \
                 --description "Python Lambda function: $function_name"
               
-              aws lambda wait function-active --function-name "$function_name" --region ${{ matrix.region }}
+              aws lambda wait function-active --function-name "$function_name" --region ${AWS_REGION}
             fi
             
             echo "Successfully deployed $function_name"
-
-            # Return to initial directory for next iteration
-            echo "Returning to initial directory: $INITIAL_DIR"
             cd "$INITIAL_DIR" || {
               echo "Failed to return to initial directory $INITIAL_DIR"
               pwd

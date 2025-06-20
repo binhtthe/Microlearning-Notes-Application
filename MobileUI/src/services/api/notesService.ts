@@ -801,7 +801,7 @@ export const notesService = {
   },
 
   /**
-   * Batch archive/unarchive atoms
+   * Batch archive atoms
    * 
    * This method integrates with the BatchArchiveAtomsHandler.cs backend implementation.
    * It sends a PUT request to archive/unarchive multiple atoms at once.
@@ -914,6 +914,124 @@ export const notesService = {
       return {
         data: null,
         error: error instanceof Error ? error : new Error('Unknown error occurred while batch archiving atoms'),
+        status: 500
+      };
+    }
+  },
+
+  /**
+   * Batch delete atoms
+   * 
+   * This method integrates with the BatchDeleteAtomsHandler.cs backend implementation.
+   * It sends a DELETE request to delete multiple atoms at once.
+   */
+  batchDeleteAtoms: async (atomIds: string[]) => {
+    try {
+      console.log(`[API] Deleting ${atomIds.length} atoms:`, atomIds);
+      
+      // Enhanced debug logging
+      console.log('[API] Detailed atom information:');
+      atomIds.forEach((id, index) => {
+        console.log(`[API]   ${index + 1}. AtomId: "${id}" (type: ${typeof id}, length: ${id?.length})`);
+      });
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for batch atoms delete operation');
+        
+        // Simulate successful batch delete operation
+        return {
+          data: {
+            success: true,
+            data: {
+              Success: true,
+              Message: `${atomIds.length} atoms deleted successfully (mock)`,
+              DeletedCount: atomIds.length
+            },
+            message: `${atomIds.length} atoms deleted successfully (mock)`,
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+      
+      // Prepare request body matching BatchDeleteAtomsRequest format
+      const requestBody = {
+        atomIds: atomIds
+      };
+      
+      console.log('[API] Batch delete atoms request body:', requestBody);
+      
+      // Use POST method since DELETE doesn't support body in our client
+      const response = await api.post<ApiResponse<{
+        deletedAtoms: Atom[];
+        errors: string[];
+        success: boolean;
+      }>>(`${ATOMS_ENDPOINT}/batch-delete`, requestBody);
+      
+      // Enhanced logging for debugging
+      console.log('[API] Batch delete atoms response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        message: response.data?.message,
+        data: response.data?.data
+      });
+      
+      // Handle specific error cases based on BatchDeleteAtomsHandler.cs responses
+      if (response.error) {
+        console.error('[API] Error batch deleting atoms:', response.error.message);
+        
+        // Map HTTP status codes to specific error messages
+        if (response.status === 400) {
+          return {
+            data: null,
+            error: new Error('Invalid atom IDs or request format'),
+            status: 400
+          };
+        } else if (response.status === 401) {
+          return {
+            data: null,
+            error: new Error('Authentication required'),
+            status: 401
+          };
+        } else if (response.status === 500) {
+          return {
+            data: null,
+            error: new Error('Failed to batch delete atoms'),
+            status: 500
+          };
+        }
+        
+        return response;
+      }
+      
+      // Validate successful response format
+      // Backend returns { data: { success: true, deletedAtoms: [...], errors: [] } }
+      if (!response.data || !response.data.data || !response.data.data.success) {
+        console.error('[API] API returned unsuccessful response for batch delete atoms operation');
+        const errorMessage = (response.data?.data?.errors?.length ?? 0) > 0
+          ? response.data!.data!.errors.join(', ')
+          : response.data?.message || 'Failed to batch delete atoms';
+        return {
+          data: null,
+          error: new Error(errorMessage),
+          status: response.status
+        };
+      }
+      
+      console.log('[API] Batch delete atoms operation completed successfully');
+      console.log('[API] Batch delete response data:', response.data.data);
+      
+      return response;
+      
+    } catch (error) {
+      console.error('[API] Exception in batchDeleteAtoms:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred while batch deleting atoms'),
         status: 500
       };
     }

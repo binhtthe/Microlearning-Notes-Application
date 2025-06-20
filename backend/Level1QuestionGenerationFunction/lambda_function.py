@@ -1,435 +1,425 @@
 """
-AWS Lambda Function for Level 1 Question Generation
+OpenAI-Powered AWS Lambda Function for Level 1 Question Generation
 
-This function generates Level 1 (Recognition) questions for the atom learning app.
+This function generates Level 1 (Recognition) questions for the atom learning app
+using OpenAI's API for high-quality, diverse question generation.
 It's designed to be called via API Gateway from the main review system.
 Level 1 questions focus on recognition and recall of key concepts.
+
+Features:
+- OpenAI-powered question generation for superior quality
+- Support for 5 question types: multiple choice, true/false, fill-in-blank, flashcard, matching
+- Automatic question type rotation to avoid repetition
+- Self-contained implementation without external modules
+- Fixed question type selection logic to respect user choices
+
+Updated: 2025-06-20 - Fixed question type selection bug
 """
 
 import json
 import logging
 import traceback
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, asdict
-from enum import Enum
+import os
 import random
-import re
-# test
-# test
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass
+from enum import Enum
 
 # Configure logging
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
+# Import OpenAI
+try:
+    from openai import OpenAI
+except ImportError:
+    logger.error("OpenAI library not installed. Please install with: pip install openai")
+    raise
+
+
 class QuestionType(Enum):
+    """Enumeration of supported question types."""
     MULTIPLE_CHOICE = "multiple_choice"
     TRUE_FALSE = "true_false"
     FILL_IN_BLANK = "fill_in_blank"
     FLASHCARD = "flashcard"
     MATCHING = "matching"
-    OPEN_ENDED = "open_ended"
-    CODE = "code"
-    SCENARIO = "scenario"
+
 
 @dataclass
 class GeneratedQuestion:
+    """Data class representing a generated question."""
     atom_id: str
-    level: int
     question_type: str
-    text: str
+    question_text: str
     correct_answer: str
     options: Optional[List[str]] = None
     hint: Optional[str] = None
     guidance: Optional[str] = None
-    pairs: Optional[List[Dict[str, str]]] = None
-    front: Optional[str] = None
-    back: Optional[str] = None
+    front: Optional[str] = None  # For flashcards
+    back: Optional[str] = None   # For flashcards
+    pairs: Optional[List[Dict[str, str]]] = None  # For matching questions
 
-class QuestionGenerator:
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {
+            'atomId': self.atom_id,
+            'questionType': self.question_type,
+            'questionText': self.question_text,
+            'correctAnswer': self.correct_answer
+        }
+
+        if self.options:
+            result['options'] = self.options
+        if self.hint:
+            result['hint'] = self.hint
+        if self.guidance:
+            result['guidance'] = self.guidance
+        if self.front:
+            result['front'] = self.front
+        if self.back:
+            result['back'] = self.back
+        if self.pairs:
+            result['pairs'] = self.pairs
+
+        return result
+
+
+class OpenAIQuestionGenerator:
+    """OpenAI-powered question generator."""
+
     def __init__(self):
-        # Universal synonym dictionary for creating variety across all professions
-        self.synonyms = {
-            "method": ["method", "approach", "technique", "way", "process"],
-            "process": ["process", "procedure", "method", "approach", "technique"],
-            "used": ["used", "utilized", "employed", "applied", "implemented"],
-            "important": ["important", "crucial", "essential", "vital", "significant"],
-            "helps": ["helps", "assists", "aids", "supports", "facilitates"],
-            "creates": ["creates", "produces", "generates", "forms", "develops"],
-            "involves": ["involves", "includes", "requires", "entails", "encompasses"],
-            "effective": ["effective", "efficient", "successful", "productive", "beneficial"],
-            "common": ["common", "typical", "standard", "usual", "frequent"],
-            "primary": ["primary", "main", "principal", "key", "central"]
-        }
+        """Initialize the OpenAI client."""
+        api_key = os.getenv('OPENAI_API_KEY')
+        if not api_key:
+            raise ValueError("OPENAI_API_KEY environment variable is required")
 
-        # Universal distractors that work across professions
-        self.common_distractors = {
-            "general_concepts": ["concept", "principle", "theory", "idea", "approach"],
-            "action_words": ["analyze", "evaluate", "implement", "develop", "create"],
-            "descriptive_terms": ["systematic", "comprehensive", "detailed", "specific", "general"],
-            "professional_terms": ["standard", "protocol", "guideline", "framework", "model"],
-            "measurement_terms": ["accurate", "precise", "approximate", "estimated", "calculated"]
-        }
+        # Initialize OpenAI client with custom HTTP client to avoid version conflicts
+        try:
+            import httpx
+            # Create a custom HTTP client without problematic parameters
+            http_client = httpx.Client(timeout=30.0)
+            self.client = OpenAI(api_key=api_key, http_client=http_client)
+            self.use_legacy_api = False
+        except Exception as e:
+            logger.error(f"Failed to initialize OpenAI client with custom HTTP client: {str(e)}")
+            # Try without custom HTTP client as fallback
+            try:
+                self.client = OpenAI(api_key=api_key)
+                self.use_legacy_api = False
+            except Exception as e2:
+                logger.error(f"Failed to initialize OpenAI client: {str(e2)}")
+                raise
 
-    def extract_keywords(self, content: str) -> List[str]:
-        """Extract key terms from atom content using profession-agnostic patterns."""
-        keywords = []
+        self.model = "gpt-3.5-turbo"
 
-        # Extract terms in backticks (common for technical terms across professions)
-        backtick_pattern = r'`([^`]+)`'
-        backtick_terms = re.findall(backtick_pattern, content)
-        keywords.extend(backtick_terms)
+    def generate_question(self, atom_id: str, content: str, question_type: str,
+                         last_question_type: Optional[str] = None) -> GeneratedQuestion:
+        """Generate a question using OpenAI."""
+        try:
+            prompt = self._create_prompt(content, question_type)
 
-        # Extract quoted terms (definitions, specific terms)
-        quoted_pattern = r'["\']([^"\']+)["\']'
-        quoted_terms = re.findall(quoted_pattern, content)
-        keywords.extend(quoted_terms)
+            # Use the new OpenAI API (v1.0+)
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": "You are an expert educational content creator specializing in generating high-quality learning questions."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=500,
+                temperature=0.7
+            )
 
-        # Extract capitalized terms (proper nouns, specific concepts)
-        capitalized_pattern = r'\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b'
-        capitalized_terms = re.findall(capitalized_pattern, content)
-        keywords.extend(capitalized_terms)
+            response_text = response.choices[0].message.content.strip()
+            return self._parse_response(atom_id, question_type, response_text, content)
 
-        # Extract terms that appear to be definitions (X is Y pattern)
-        definition_pattern = r'(\w+(?:\s+\w+)*)\s+(?:is|are|refers to|means|involves)\s+'
-        definition_terms = re.findall(definition_pattern, content, re.IGNORECASE)
-        keywords.extend(definition_terms)
+        except Exception as e:
+            logger.error(f"OpenAI API error: {str(e)}")
+            raise
 
-        # Extract numbered or bulleted list items
-        list_pattern = r'(?:^\d+\.|^[-•*])\s*([^.\n]+)'
-        list_items = re.findall(list_pattern, content, re.MULTILINE)
-        keywords.extend([item.strip() for item in list_items])
+    def _create_prompt(self, content: str, question_type: str) -> str:
+        """Create a prompt for the specific question type."""
+        base_prompt = f"Based on this content: '{content}'\n\n"
 
-        # Clean and filter keywords
-        cleaned_keywords = []
-        for keyword in keywords:
-            keyword = keyword.strip()
-            if len(keyword) > 2 and len(keyword) < 50:  # Reasonable length
-                cleaned_keywords.append(keyword)
+        if question_type == "multiple_choice":
+            return base_prompt + """Generate a multiple choice question with 4 options.
+Format your response as JSON:
+{
+  "question": "Your question here",
+  "correct_answer": "The correct option",
+  "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+  "hint": "A helpful hint",
+  "guidance": "Explanation of why the answer is correct"
+}"""
 
-        # Remove duplicates and return
-        return list(set(cleaned_keywords))
+        elif question_type == "true_false":
+            return base_prompt + """Generate a true/false question.
+Format your response as JSON:
+{
+  "question": "Your true/false statement here",
+  "correct_answer": "True" or "False",
+  "hint": "A helpful hint",
+  "guidance": "Explanation of why the answer is correct"
+}"""
 
-    def get_synonym(self, word: str) -> str:
-        """Get a random synonym for a word to create variety."""
-        word_lower = word.lower()
-        if word_lower in self.synonyms:
-            synonyms = self.synonyms[word_lower]
-            return random.choice(synonyms)
-        return word
+        elif question_type == "fill_in_blank":
+            return base_prompt + """Generate a fill-in-the-blank question.
+Format your response as JSON:
+{
+  "question": "Your question with _____ blank",
+  "correct_answer": "The word/phrase that fills the blank",
+  "hint": "A helpful hint",
+  "guidance": "Explanation of the answer"
+}"""
 
-    def get_distractors(self, atom_content: str, keywords: List[str], count: int = 3) -> List[str]:
-        """Get distractor options for multiple choice questions based on content analysis."""
-        distractors = []
+        elif question_type == "flashcard":
+            return base_prompt + """Generate a flashcard with front and back.
+Format your response as JSON:
+{
+  "front": "Question or term on front of card",
+  "back": "Answer or definition on back of card",
+  "hint": "A helpful hint",
+  "guidance": "Additional context or explanation"
+}"""
 
-        # Determine content type and select appropriate distractors
-        content_lower = atom_content.lower()
+        elif question_type == "matching":
+            return base_prompt + """Generate a matching question with 3-4 pairs.
+Format your response as JSON:
+{
+  "question": "Match the following terms with their descriptions",
+  "pairs": [
+    {"term": "Term 1", "description": "Description 1"},
+    {"term": "Term 2", "description": "Description 2"},
+    {"term": "Term 3", "description": "Description 3"}
+  ],
+  "hint": "A helpful hint",
+  "guidance": "Explanation of the matches"
+}"""
 
-        # Check for different professional domains
-        if any(term in content_lower for term in ["analyze", "research", "study", "data"]):
-            distractors.extend(self.common_distractors["action_words"])
-        elif any(term in content_lower for term in ["process", "procedure", "step", "method"]):
-            distractors.extend(self.common_distractors["professional_terms"])
-        elif any(term in content_lower for term in ["measure", "calculate", "estimate", "assess"]):
-            distractors.extend(self.common_distractors["measurement_terms"])
-        else:
-            # Use general concepts as fallback
-            distractors.extend(self.common_distractors["general_concepts"])
-            distractors.extend(self.common_distractors["descriptive_terms"])
-
-        # Add some variations of the actual keywords as distractors
-        if keywords:
-            for keyword in keywords[:2]:  # Use first 2 keywords
-                # Create variations by adding prefixes/suffixes
-                variations = [
-                    f"non-{keyword.lower()}",
-                    f"pseudo-{keyword.lower()}",
-                    f"{keyword.lower()}-like",
-                    f"anti-{keyword.lower()}"
-                ]
-                distractors.extend(variations)
-
-        # Remove duplicates and select random distractors
-        unique_distractors = list(set(distractors))
-        if len(unique_distractors) >= count:
-            return random.sample(unique_distractors, count)
-        else:
-            # If not enough distractors, pad with generic ones
-            generic_distractors = ["alternative approach", "different method", "unrelated concept", "opposite principle"]
-            all_distractors = unique_distractors + generic_distractors
-            return random.sample(all_distractors, min(count, len(all_distractors)))
-
-    def generate_level1_question(self, atom_id: str, content: str, last_question_type: Optional[str] = None, preferred_question_types: Optional[List[str]] = None) -> GeneratedQuestion:
-        """Generate a Level 1 (Recognition) question."""
-        keywords = self.extract_keywords(content)
-
-        # Available question types for Level 1
-        available_types = [
-            QuestionType.MULTIPLE_CHOICE,
-            QuestionType.TRUE_FALSE,
-            QuestionType.FILL_IN_BLANK,
-            QuestionType.FLASHCARD,
-            QuestionType.MATCHING
-        ]
-
-        # If user has preferred types, use them first
-        if preferred_question_types:
-            # Convert string preferences to QuestionType enums
-            preferred_enums = []
-            for pref in preferred_question_types:
-                try:
-                    preferred_enums.append(QuestionType(pref.lower()))
-                except ValueError:
-                    # Skip invalid question types
-                    continue
-
-            # Filter available types to only include preferred ones
-            if preferred_enums:
-                available_types = [qt for qt in available_types if qt in preferred_enums]
-
-        # Remove the last question type to ensure variety (only if we have multiple options)
-        if last_question_type and len(available_types) > 1:
-            available_types = [qt for qt in available_types if qt.value != last_question_type]
-
-        # If no types left, use all types
-        if not available_types:
-            available_types = [
-                QuestionType.MULTIPLE_CHOICE,
-                QuestionType.TRUE_FALSE,
-                QuestionType.FILL_IN_BLANK,
-                QuestionType.FLASHCARD,
-                QuestionType.MATCHING
-            ]
-
-        # Select a question type (prefer user's choice if available)
-        question_type = random.choice(available_types)
-        
-        # Generate question based on type
-        if question_type == QuestionType.MULTIPLE_CHOICE:
-            return self._generate_multiple_choice(atom_id, content, keywords)
-        elif question_type == QuestionType.TRUE_FALSE:
-            return self._generate_true_false(atom_id, content, keywords)
-        elif question_type == QuestionType.FILL_IN_BLANK:
-            return self._generate_fill_in_blank(atom_id, content, keywords)
-        elif question_type == QuestionType.FLASHCARD:
-            return self._generate_flashcard(atom_id, content, keywords)
-        elif question_type == QuestionType.MATCHING:
-            return self._generate_matching(atom_id, content, keywords)
         else:
             # Fallback to multiple choice
-            return self._generate_multiple_choice(atom_id, content, keywords)
+            return self._create_prompt(content, "multiple_choice")
 
-    def _generate_multiple_choice(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
-        """Generate a multiple choice question for any profession."""
-        if not keywords:
-            # Fallback question
-            question_text = "What is the main concept described in this content?"
-            correct_answer = "The primary concept explained"
-            options = [correct_answer, "A secondary concept", "An unrelated topic", "None of the above"]
-        else:
-            main_keyword = keywords[0]
+    def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
+        """Parse the OpenAI response into a GeneratedQuestion object."""
+        try:
+            # Try to parse as JSON
+            data = json.loads(response_text)
 
-            # Create profession-agnostic question variations
-            question_templates = [
-                f"What is the {self.get_synonym('primary')} {self.get_synonym('method')} described for {main_keyword}?",
-                f"Which {self.get_synonym('approach')} is {self.get_synonym('used')} when dealing with {main_keyword}?",
-                f"What {self.get_synonym('process')} {self.get_synonym('involves')} {main_keyword}?",
-                f"Which concept is most closely related to {main_keyword}?",
-                f"What is the {self.get_synonym('important')} characteristic of {main_keyword}?",
-                f"Which term best describes {main_keyword}?"
-            ]
+            if question_type == "flashcard":
+                return GeneratedQuestion(
+                    atom_id=atom_id,
+                    question_type=question_type,
+                    question_text=data.get("front", ""),
+                    correct_answer=data.get("back", ""),
+                    front=data.get("front", ""),
+                    back=data.get("back", ""),
+                    hint=data.get("hint", ""),
+                    guidance=data.get("guidance", "")
+                )
 
-            question_text = random.choice(question_templates)
-            correct_answer = main_keyword
+            elif question_type == "matching":
+                return GeneratedQuestion(
+                    atom_id=atom_id,
+                    question_type=question_type,
+                    question_text=data.get("question", "Match the following"),
+                    correct_answer="See pairs",
+                    pairs=data.get("pairs", []),
+                    hint=data.get("hint", ""),
+                    guidance=data.get("guidance", "")
+                )
 
-            # Get distractors and create options
-            distractors = self.get_distractors(content, keywords, 3)
-            options = [correct_answer] + distractors
-            random.shuffle(options)
-
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type=QuestionType.MULTIPLE_CHOICE.value,
-            text=question_text,
-            correct_answer=correct_answer,
-            options=options,
-            hint=f"Look for the main concept or term mentioned in the content.",
-            guidance="Choose the correct option from the list below."
-        )
-
-    def _generate_true_false(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
-        """Generate a true/false question for any profession."""
-        if keywords and len(keywords) > 0:
-            main_keyword = keywords[0]
-
-            # Randomly choose true or false
-            is_true = random.choice([True, False])
-
-            if is_true:
-                # Create true statements based on content analysis
-                true_templates = [
-                    f"{main_keyword} is {self.get_synonym('important')} in this context.",
-                    f"The {self.get_synonym('process')} {self.get_synonym('involves')} {main_keyword}.",
-                    f"{main_keyword} is a {self.get_synonym('common')} {self.get_synonym('approach')} in this field.",
-                    f"Understanding {main_keyword} {self.get_synonym('helps')} with this concept.",
-                    f"{main_keyword} is {self.get_synonym('used')} as described in the content."
-                ]
-                statement = random.choice(true_templates)
-                correct_answer = "true"
             else:
-                # Create false statements by introducing incorrect information
-                false_templates = [
-                    f"{main_keyword} is rarely {self.get_synonym('used')} in professional practice.",
-                    f"The {self.get_synonym('method')} does not {self.get_synonym('involve')} {main_keyword}.",
-                    f"{main_keyword} is an outdated {self.get_synonym('approach')} in this field.",
-                    f"Understanding {main_keyword} is not {self.get_synonym('important')} for this concept.",
-                    f"{main_keyword} contradicts the {self.get_synonym('primary')} principle described."
-                ]
-                statement = random.choice(false_templates)
-                correct_answer = "false"
-        else:
-            # Fallback statement
-            statement = "This content describes a professional concept or practice."
-            correct_answer = "true"
+                return GeneratedQuestion(
+                    atom_id=atom_id,
+                    question_type=question_type,
+                    question_text=data.get("question", ""),
+                    correct_answer=data.get("correct_answer", ""),
+                    options=data.get("options", []),
+                    hint=data.get("hint", ""),
+                    guidance=data.get("guidance", "")
+                )
 
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type=QuestionType.TRUE_FALSE.value,
-            text=statement,
-            correct_answer=correct_answer,
-            hint="Consider what the content actually states about this concept.",
-            guidance="Choose True or False for the statement above."
-        )
+        except json.JSONDecodeError:
+            logger.warning(f"Failed to parse JSON response, creating fallback question")
+            return self._create_fallback_question(atom_id, question_type, content)
 
-    def _generate_fill_in_blank(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
-        """Generate a fill-in-the-blank question for any profession."""
-        if keywords and len(keywords) > 0:
-            main_keyword = keywords[0]
 
-            # Create profession-agnostic fill-in-blank templates
-            templates = [
-                f"The {self.get_synonym('primary')} ______ {self.get_synonym('used')} in this {self.get_synonym('process')} is {main_keyword}.",
-                f"When implementing this {self.get_synonym('approach')}, the key ______ to consider is {main_keyword}.",
-                f"The most {self.get_synonym('important')} ______ in this context is {main_keyword}.",
-                f"This {self.get_synonym('method')} {self.get_synonym('involves')} understanding the ______ of {main_keyword}.",
-                f"The ______ that best describes this concept is {main_keyword}.",
-                f"In professional practice, ______ refers to {main_keyword}."
-            ]
+    def _create_fallback_question(self, atom_id: str, question_type: str, content: str) -> GeneratedQuestion:
+        """Create a fallback question when OpenAI parsing fails."""
+        content_preview = content[:100] + "..." if len(content) > 100 else content
 
-            question_text = random.choice(templates)
-            correct_answer = main_keyword
+        if question_type == "multiple_choice":
+            return GeneratedQuestion(
+                atom_id=atom_id,
+                question_type=question_type,
+                question_text=f"What is the main concept in: {content_preview}?",
+                correct_answer="The main concept described",
+                options=[
+                    "The main concept described",
+                    "A different concept",
+                    "An unrelated topic",
+                    "None of the above"
+                ],
+                hint="Look for the key idea in the content",
+                guidance="Choose the option that best represents the main concept"
+            )
 
-            # Create options including the correct answer
-            distractors = self.get_distractors(content, keywords, 2)
-            options = [correct_answer] + distractors
-            random.shuffle(options)
-        else:
-            question_text = "The main concept described in this content is ______."
-            correct_answer = "the primary concept"
-            options = [correct_answer, "a secondary idea", "an unrelated topic"]
+        elif question_type == "true_false":
+            return GeneratedQuestion(
+                atom_id=atom_id,
+                question_type=question_type,
+                question_text=f"The content describes a specific concept or idea.",
+                correct_answer="True",
+                hint="Consider what the content is about",
+                guidance="The statement is true if the content has a clear main concept"
+            )
 
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type=QuestionType.FILL_IN_BLANK.value,
-            text=question_text,
-            correct_answer=correct_answer,
-            options=options,
-            hint=f"Look for the key term that completes the statement meaningfully.",
-            guidance="Fill in the blank with the correct term from the options."
-        )
+        elif question_type == "fill_in_blank":
+            return GeneratedQuestion(
+                atom_id=atom_id,
+                question_type=question_type,
+                question_text=f"The main concept discussed is _____.",
+                correct_answer="the key idea",
+                hint="What is the central theme?",
+                guidance="Fill in with the main concept from the content"
+            )
 
-    def _generate_flashcard(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
-        """Generate a flashcard question for any profession."""
-        if keywords and len(keywords) > 0:
-            main_keyword = keywords[0]
+        elif question_type == "flashcard":
+            return GeneratedQuestion(
+                atom_id=atom_id,
+                question_type=question_type,
+                question_text="What is this content about?",
+                correct_answer=content_preview,
+                front="What is this content about?",
+                back=content_preview,
+                hint="Review the content carefully",
+                guidance="This is the main content being studied"
+            )
 
-            # Create profession-agnostic flashcard fronts
-            front_templates = [
-                f"What is the {self.get_synonym('primary')} concept related to {main_keyword}?",
-                f"Define or explain {main_keyword} in this context.",
-                f"What {self.get_synonym('method')} or {self.get_synonym('approach')} involves {main_keyword}?",
-                f"How is {main_keyword} {self.get_synonym('used')} in professional practice?",
-                f"What makes {main_keyword} {self.get_synonym('important')} in this field?",
-                f"Describe the role of {main_keyword} in this {self.get_synonym('process')}."
-            ]
+        else:  # matching or unknown
+            return GeneratedQuestion(
+                atom_id=atom_id,
+                question_type="multiple_choice",
+                question_text=f"What is the main concept in: {content_preview}?",
+                correct_answer="The main concept described",
+                options=[
+                    "The main concept described",
+                    "A different concept",
+                    "An unrelated topic",
+                    "None of the above"
+                ],
+                hint="Look for the key idea in the content",
+                guidance="Choose the option that best represents the main concept"
+            )
 
-            front = random.choice(front_templates)
 
-            # Create a comprehensive back based on content analysis
-            if len(content) > 100:
-                # Use a portion of the content as the back
-                back = content[:150] + "..." if len(content) > 150 else content
+class OpenAIQuestionGenerationService:
+    """
+    OpenAI-powered question generation service.
+
+    This class provides a simple interface for generating high-quality questions
+    using OpenAI's API.
+    """
+
+    def __init__(self):
+        """Initialize the OpenAI question generation service."""
+        try:
+            # Initialize OpenAI question generator
+            self.question_generator = OpenAIQuestionGenerator()
+            logger.info("OpenAI question generation service initialized successfully")
+
+        except Exception as e:
+            logger.error(f"Failed to initialize OpenAI question generation service: {str(e)}")
+            raise
+
+    def generate_level1_question(self, atom_id: str, content: str,
+                                 last_question_type: Optional[str] = None,
+                                 preferred_question_types: Optional[List[str]] = None) -> GeneratedQuestion:
+        """
+        Generate a Level 1 (Recognition) question using OpenAI.
+
+        Args:
+            atom_id: Unique identifier for the atom
+            content: The content text to generate questions from
+            last_question_type: Previous question type to avoid repetition
+            preferred_question_types: Preferred question types to use
+
+        Returns:
+            GeneratedQuestion object
+        """
+        try:
+            # Determine question type
+            question_type = self._determine_question_type(
+                preferred_question_types, last_question_type
+            )
+
+            logger.info(f"Generating {question_type} question for atom {atom_id} using OpenAI")
+            logger.info(f"Content length: {len(content)} characters")
+            logger.info(f"Preferred types: {preferred_question_types}")
+            logger.info(f"Last question type: {last_question_type}")
+
+            # Generate question using OpenAI
+            question = self.question_generator.generate_question(
+                atom_id, content, question_type, last_question_type
+            )
+
+            logger.info(f"Successfully generated {question.question_type} question using OpenAI")
+            return question
+
+        except Exception as e:
+            # Log detailed error information
+            logger.error(f"OpenAI question generation failed for atom {atom_id}")
+            logger.error(f"Error type: {type(e).__name__}")
+            logger.error(f"Error message: {str(e)}")
+            logger.error(f"Question type attempted: {question_type if 'question_type' in locals() else 'Unknown'}")
+            logger.error(f"Content preview: {content[:100]}..." if len(content) > 100 else f"Content: {content}")
+            logger.error(f"Full traceback: {traceback.format_exc()}")
+
+            # Re-raise the exception instead of falling back
+            raise
+
+    def _determine_question_type(self, preferred_types: Optional[List[str]],
+                                last_question_type: Optional[str]) -> str:
+        """Determine the best question type based on preferences."""
+        # Available question types for Level 1
+        available_types = [
+            'multiple_choice',
+            'true_false',
+            'fill_in_blank',
+            'flashcard',
+            'matching'
+        ]
+
+        # If user has specified exactly one preferred type, use it directly (user selection)
+        if preferred_types and len(preferred_types) == 1:
+            user_selected_type = preferred_types[0].lower()
+            if user_selected_type in available_types:
+                logger.info(f"Using user-selected question type: {user_selected_type}")
+                return user_selected_type
             else:
-                back = content
+                logger.warning(f"Invalid user-selected type '{user_selected_type}', falling back to multiple_choice")
+                return 'multiple_choice'
+
+        # Filter by preferences if provided (multiple preferences)
+        if preferred_types:
+            # Convert to lowercase and filter
+            preferred_lower = [pref.lower() for pref in preferred_types]
+            available_types = [qt for qt in available_types if qt in preferred_lower]
+
+        # Avoid last question type to prevent repetition (only if not user-selected)
+        # Don't apply repetition avoidance if we only have one type left (user's explicit choice)
+        if last_question_type and last_question_type in available_types and len(available_types) > 1:
+            available_types = [qt for qt in available_types if qt != last_question_type]
+
+        # Return random choice or fallback
+        if available_types:
+            return random.choice(available_types)
         else:
-            front = "What is the main concept described in this content?"
-            back = "The primary concept or principle explained in the learning material"
+            return 'multiple_choice'  # Fallback
+    
 
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type=QuestionType.FLASHCARD.value,
-            text="",  # Not used for flashcards
-            correct_answer=back,
-            front=front,
-            back=back,
-            hint="Think about the key information presented in the content.",
-            guidance="Review the question, then check your understanding with the answer."
-        )
 
-    def _generate_matching(self, atom_id: str, content: str, keywords: List[str]) -> GeneratedQuestion:
-        """Generate a matching question for any profession."""
-        pairs = []
-
-        if keywords and len(keywords) >= 2:
-            # Create pairs from keywords and content analysis
-            for i, keyword in enumerate(keywords[:4]):  # Use up to 4 keywords
-                # Create descriptions based on content context
-                descriptions = [
-                    f"A {self.get_synonym('method')} or {self.get_synonym('approach')} involving {keyword}",
-                    f"The {self.get_synonym('process')} that {self.get_synonym('involves')} {keyword}",
-                    f"A {self.get_synonym('concept')} related to {keyword}",
-                    f"The {self.get_synonym('principle')} behind {keyword}",
-                    f"An {self.get_synonym('important')} aspect of {keyword}"
-                ]
-
-                # Select a description that makes sense
-                description = descriptions[i % len(descriptions)]
-                pairs.append({"term": keyword, "description": description})
-        else:
-            # Fallback pairs for generic content
-            pairs = [
-                {"term": "Primary Concept", "description": "The main idea presented in the content"},
-                {"term": "Key Method", "description": "The approach or technique described"},
-                {"term": "Important Process", "description": "The procedure or steps involved"},
-                {"term": "Core Principle", "description": "The fundamental rule or guideline"}
-            ]
-
-        # Ensure we have at least 3 pairs for a good matching question
-        while len(pairs) < 3:
-            generic_pairs = [
-                {"term": "Supporting Concept", "description": "Additional information that supports the main idea"},
-                {"term": "Related Practice", "description": "A practice or application mentioned in the content"},
-                {"term": "Key Factor", "description": "An important element or consideration"}
-            ]
-            pairs.extend(generic_pairs)
-            break
-
-        # Limit to 4 pairs maximum for usability
-        pairs = pairs[:4]
-
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type=QuestionType.MATCHING.value,
-            text="Match each term with its correct description:",
-            correct_answer="All pairs matched correctly",
-            pairs=pairs,
-            hint="Look for relationships between terms and their meanings in the content.",
-            guidance="Drag and drop or select to match each term with its corresponding description."
-        )
 
 def lambda_handler(event, context):
     """AWS Lambda handler function for HTTP API."""
@@ -447,34 +437,41 @@ def lambda_handler(event, context):
         else:
             # Direct invocation format
             body = event
-        
-        # Extract parameters
+
+        # Extract required parameters
         atom_id = body.get('atomId')
         content = body.get('content')
         level = body.get('level', 1)
         last_question_type = body.get('lastQuestionType')
         preferred_question_types = body.get('preferredQuestionTypes', [])
 
+        # Log key parameters
+        logger.info(f"Generating Level {level} question for atom {atom_id}")
+        logger.info(f"Preferred question types: {preferred_question_types}")
+
         # Validate required parameters
         if not atom_id or not content:
             return {
                 'statusCode': 400,
                 'headers': {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*',
+                    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
                 },
                 'body': json.dumps({
-                    'error': 'Missing required parameters: atomId and content'
+                    'error': 'Missing required parameters: atomId and content are required'
                 })
             }
 
-        # Generate question
-        generator = QuestionGenerator()
+        # Generate question using OpenAI-powered system
+        generator = OpenAIQuestionGenerationService()
 
         if level == 1:
             question = generator.generate_level1_question(atom_id, content, last_question_type, preferred_question_types)
+            logger.info(f"Generated {question.question_type} question successfully")
         else:
             # This function only handles Level 1 questions
-            # Use Level2QuestionGenerationFunction for Level 2 questions
             return {
                 'statusCode': 400,
                 'headers': {
@@ -487,12 +484,24 @@ def lambda_handler(event, context):
                     'error': f'This function only handles Level 1 questions. Use Level2QuestionGenerationFunction for Level {level} questions.'
                 })
             }
-        
+
         # Convert to dictionary for JSON response
-        result = asdict(question)
-        
-        logger.info(f"Generated question: {result}")
-        
+        result = question.to_dict()
+
+        # Ensure field names match what backend expects
+        if 'questionText' not in result and 'question_text' in result:
+            result['questionText'] = result['question_text']
+        if 'correctAnswer' not in result and 'correct_answer' in result:
+            result['correctAnswer'] = result['correct_answer']
+        if 'questionType' not in result and 'question_type' in result:
+            result['questionType'] = result['question_type']
+
+        # Add text field for backend compatibility
+        if 'text' not in result and 'questionText' in result:
+            result['text'] = result['questionText']
+
+        logger.info(f"Generated Level 1 question: {result}")
+
         return {
             'statusCode': 200,
             'headers': {
@@ -503,11 +512,11 @@ def lambda_handler(event, context):
             },
             'body': json.dumps(result)
         }
-        
+# test
     except Exception as e:
-        logger.error(f"Error generating question: {str(e)}")
-        logger.error(traceback.format_exc())
-        
+        logger.error(f"Error in lambda_handler: {str(e)}")
+        logger.error(f"Traceback: {traceback.format_exc()}")
+
         return {
             'statusCode': 500,
             'headers': {
@@ -517,6 +526,8 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
             'body': json.dumps({
-                'error': f'Internal server error: {str(e)}'
+                'error': 'Internal server error',
+                'message': str(e)
             })
         }
+#test 

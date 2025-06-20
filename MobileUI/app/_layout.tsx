@@ -15,10 +15,10 @@ function RootLayoutNav() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
 
       {/* Authentication screens */}
-      <Stack.Screen name="auth" options={{ headerShown: false }} />
+      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
 
       {/* Main app screens */}
-      <Stack.Screen name="tabs" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 
       {/* Feature-specific screens */}
       <Stack.Screen name="notes" options={{ headerShown: false }} />
@@ -26,7 +26,7 @@ function RootLayoutNav() {
       <Stack.Screen name="profile" options={{ headerShown: false }} />
 
       {/* Modal screens */}
-      <Stack.Screen name="modals" options={{ presentation: 'modal', headerShown: false }} />
+      <Stack.Screen name="(modals)" options={{ presentation: 'modal', headerShown: false }} />
 
       <Stack.Screen name="+not-found" />
     </Stack>

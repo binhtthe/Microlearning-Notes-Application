@@ -5,13 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ExtractedAtom } from '../../../types/atom';
 import { reviewService, ReviewAtom } from '../../../services/reviewService';
 import { getCurrentUserId } from '../../../utils/auth';
-import {
-  RefreshCw,
-  ArrowLeft,
-  Target,
-  X,
-  Play
-} from 'lucide-react';
+
+// Import session components
+import SessionLoader from '@/components/review/session/SessionLoader';
+import SessionError from '@/components/review/session/SessionError';
+import NoAtomsState from '@/components/review/session/NoAtomsState';
+import SessionHeader from '@/components/review/session/SessionHeader';
+import SessionStats from '@/components/review/session/SessionStats';
+import AtomsList from '@/components/review/session/AtomsList';
 
 function ReviewSessionContent() {
   const router = useRouter();
@@ -151,65 +152,17 @@ function ReviewSessionContent() {
 
   // Loading state
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="text-center">
-              <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
-              <p className="text-[var(--muted)]">Loading review session...</p>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
+    return <SessionLoader />;
   }
 
   // Error state
   if (error) {
-    return (
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="text-center">
-              <X className="w-12 h-12 text-red-500 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Error Loading Session</h3>
-              <p className="text-[var(--foreground-secondary)] mb-4">{error}</p>
-              <button
-                onClick={() => window.location.reload()}
-                className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
+    return <SessionError error={error} />;
   }
 
   // No atoms state
   if (atoms.length === 0) {
-    return (
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="text-center">
-              <Target className="w-12 h-12 text-[var(--foreground-secondary)] mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Atoms to Review</h3>
-              <p className="text-[var(--foreground-secondary)] mb-4">Great job! You&apos;re all caught up.</p>
-              <button
-                onClick={handleBackToReview}
-                className="bg-[var(--primary)] text-white px-4 py-2 rounded-md hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 mx-auto"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back to Review</span>
-              </button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
+    return <NoAtomsState onBackToReview={handleBackToReview} />;
   }
 
   // Session overview - show atoms and start button
@@ -218,73 +171,17 @@ function ReviewSessionContent() {
       <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
         <div className="max-w-4xl mx-auto">
           {/* Header */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={handleBackToReview}
-                className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <div>
-                <h1 className="text-2xl font-bold text-[var(--foreground)]">Review Session</h1>
-                <p className="text-[var(--foreground-secondary)]">
-                  {atoms.length} atoms ready for review
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleStartReview}
-              className="bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-lg hover:shadow-xl"
-            >
-              <Play className="w-5 h-5" />
-              <span>Start Review</span>
-            </button>
-          </div>
+          <SessionHeader
+            atomsCount={atoms.length}
+            onBackToReview={handleBackToReview}
+            onStartReview={handleStartReview}
+          />
 
           {/* Session Info */}
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-              <div className="text-2xl font-bold text-emerald-500">{atoms.length}</div>
-              <div className="text-sm text-[var(--foreground-secondary)]">Atoms to Review</div>
-            </div>
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-              <div className="text-2xl font-bold text-blue-500">3</div>
-              <div className="text-sm text-[var(--foreground-secondary)]">Levels per Atom</div>
-            </div>
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4">
-              <div className="text-2xl font-bold text-purple-500">
-                {Math.round(atoms.length * 2.5)}
-              </div>
-              <div className="text-sm text-[var(--foreground-secondary)]">Est. Minutes</div>
-            </div>
-          </div>
+          <SessionStats atomsCount={atoms.length} />
 
           {/* Atoms List */}
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4">Atoms in This Session</h2>
-            <div className="space-y-3">
-              {atoms.slice(0, 5).map((atom, index) => (
-                <div key={atom.atomId} className="flex items-center space-x-3 p-3 bg-[var(--background)] rounded-md">
-                  <div className="w-8 h-8 bg-[var(--primary)] text-white rounded-full flex items-center justify-center text-sm font-medium">
-                    {index + 1}
-                  </div>
-                  <div className="flex-1">
-                    <div className="font-medium text-[var(--foreground)]">{atom.title}</div>
-                    <div className="text-sm text-[var(--foreground-secondary)]">{atom.source}</div>
-                  </div>
-                  <div className="text-xs text-[var(--foreground-secondary)]">
-                    Difficulty: {atom.difficulty}/5
-                  </div>
-                </div>
-              ))}
-              {atoms.length > 5 && (
-                <div className="text-center text-[var(--foreground-secondary)] text-sm py-2">
-                  ... and {atoms.length - 5} more atoms
-                </div>
-              )}
-            </div>
-          </div>
+          <AtomsList atoms={atoms} />
         </div>
       </main>
     </div>
@@ -295,18 +192,7 @@ function ReviewSessionContent() {
 
 export default function ReviewSessionPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="text-center">
-              <RefreshCw className="w-8 h-8 animate-spin text-[var(--primary)] mx-auto mb-4" />
-              <p className="text-[var(--muted)]">Loading review session...</p>
-            </div>
-          </div>
-        </main>
-      </div>
-    }>
+    <Suspense fallback={<SessionLoader />}>
       <ReviewSessionContent />
     </Suspense>
   );

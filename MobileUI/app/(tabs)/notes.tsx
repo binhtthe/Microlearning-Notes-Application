@@ -250,54 +250,54 @@ const ArchiveNoteModal = ({
           <View style={styles.selectionModeContainer}>
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'all' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'all' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('all')}
             >
               <Ionicons 
                 name="checkmark-done" 
                 size={16} 
-                color={selectionMode === 'all' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'all' && styles.selectionModeTextActive
               ]}>All</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'none' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'none' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('none')}
             >
               <Ionicons 
                 name="close" 
                 size={16} 
-                color={selectionMode === 'none' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'none' && styles.selectionModeTextActive
               ]}>None</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'custom' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'custom' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('custom')}
             >
               <Ionicons 
                 name="options" 
                 size={16} 
-                color={selectionMode === 'custom' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'custom' && styles.selectionModeTextActive
               ]}>Toggle</ThemedText>
             </TouchableOpacity>
@@ -312,7 +312,7 @@ const ArchiveNoteModal = ({
               </View>
             ) : atoms.length === 0 ? (
               <View style={styles.noAtomsFoundContainer}>
-                <Ionicons name="library-outline" size={48} color="#9CA3AF" />
+                <Ionicons name="book-outline" size={48} color="#9CA3AF" />
                 <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
                 <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be archived</ThemedText>
               </View>
@@ -384,6 +384,306 @@ const ArchiveNoteModal = ({
                 <>
                   <Ionicons name="archive" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
                   <ThemedText style={styles.newArchiveButtonText}>Archive</ThemedText>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// Custom Delete Note Modal Component
+const DeleteNoteModal = ({ 
+  visible, 
+  noteId, 
+  noteTitle,
+  onConfirm, 
+  onCancel, 
+  isLoading 
+}: { 
+  visible: boolean; 
+  noteId: string;
+  noteTitle: string;
+  onConfirm: (selectedAtomIds: string[]) => void; 
+  onCancel: () => void; 
+  isLoading: boolean; 
+}) => {
+  const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
+  const [loadingAtoms, setLoadingAtoms] = useState(false);
+  const [atoms, setAtoms] = useState<Atom[]>([]);
+  const [selectionMode, setSelectionMode] = useState<'all' | 'none' | 'custom'>('all');
+
+  // Load atoms when modal opens, reset when closed
+  useEffect(() => {
+    if (visible && noteId) {
+      loadAtoms();
+    } else if (!visible) {
+      // Reset state when modal closes
+      setAtoms([]);
+      setSelectedAtoms([]);
+      setLoadingAtoms(false);
+      setSelectionMode('all');
+    }
+  }, [visible, noteId]);
+
+  const loadAtoms = async () => {
+    try {
+      setLoadingAtoms(true);
+      console.log('🔄 [DELETE MODAL] Loading atoms for noteId:', noteId);
+
+      const response = await notesService.getAtomsByNoteId(noteId);
+
+      if (response.error) {
+        console.error('❌ [DELETE MODAL] Failed to load atoms:', response.error);
+        setAtoms([]);
+        return;
+      }
+
+      // Parse the backend response format (now returns camelCase JSON)
+      let fetchedAtoms: Atom[] = [];
+
+      if (response.data) {
+        const responseData = response.data as any;
+
+        // Backend returns: { data: { atoms: [], totalCount: n } }
+        if (responseData.data && responseData.data.atoms && Array.isArray(responseData.data.atoms)) {
+          fetchedAtoms = responseData.data.atoms;
+          console.log('✅ [DELETE MODAL] Found atoms in camelCase format:', fetchedAtoms.length, 'atoms');
+        } else {
+          console.log('⚠️ [DELETE MODAL] Unexpected response structure:', responseData);
+          setAtoms([]);
+          return;
+        }
+
+        setAtoms(fetchedAtoms);
+        // Initialize selected atoms to all atoms (since we're deleting)
+        const atomIds = fetchedAtoms.map(atom => atom.atomId).filter(id => id);
+        setSelectedAtoms(atomIds);
+        setSelectionMode('all');
+
+        console.log('🎯 [DELETE MODAL] Loaded', fetchedAtoms.length, 'atoms, selected', atomIds.length, 'atoms');
+
+      } else {
+        console.log('⚠️ [DELETE MODAL] No data in response');
+        setAtoms([]);
+      }
+    } catch (error) {
+      console.error('💥 [DELETE MODAL] Error loading atoms:', error);
+      setAtoms([]);
+    } finally {
+      setLoadingAtoms(false);
+    }
+  };
+
+  const handleSelectionModeChange = (mode: 'all' | 'none' | 'custom') => {
+    setSelectionMode(mode);
+    if (mode === 'all') {
+      const validAtomIds = atoms.filter(atom => atom?.atomId).map(atom => atom.atomId);
+      setSelectedAtoms(validAtomIds);
+    } else if (mode === 'none') {
+      setSelectedAtoms([]);
+    }
+    // For 'custom', keep current selection
+  };
+
+  const handleAtomSelect = (atomId: string) => {
+    setSelectedAtoms(prev => {
+      const newSelected = prev.includes(atomId)
+        ? prev.filter(id => id !== atomId)
+        : [...prev, atomId];
+      
+      // Update selection mode based on selection
+      if (newSelected.length === 0) {
+        setSelectionMode('none');
+      } else if (newSelected.length === atoms.length) {
+        setSelectionMode('all');
+      } else {
+        setSelectionMode('custom');
+      }
+      
+      return newSelected;
+    });
+  };
+
+  const handleConfirm = () => {
+    onConfirm(selectedAtoms);
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={onCancel}
+    >
+      <View style={styles.newDeleteModalOverlay}>
+        <View style={styles.newDeleteModalContainer}>
+          {/* Header with Icon */}
+          <View style={styles.newDeleteModalHeader}>
+            <View style={styles.deleteIconContainer}>
+              <Ionicons name="trash" size={24} color="#DC2626" />
+            </View>
+            <ThemedText style={styles.newDeleteModalTitle}>Delete Note</ThemedText>
+            <TouchableOpacity onPress={onCancel} style={styles.newCloseButton}>
+              <Ionicons name="close" size={24} color={currentColors.text} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Description */}
+          <View style={styles.deleteDescriptionContainer}>
+            <ThemedText style={styles.deleteDescriptionText}>
+              Deleting note "{noteTitle}". Choose which atoms to delete with this note:
+            </ThemedText>
+          </View>
+
+          {/* Warning Banner */}
+          <View style={styles.warningBanner}>
+            <Ionicons name="warning" size={16} color="#DC2626" />
+            <ThemedText style={styles.warningBannerText}>
+              This action cannot be undone. All selected content will be permanently deleted.
+            </ThemedText>
+          </View>
+
+          {/* Selection Mode Buttons */}
+          <View style={styles.selectionModeContainer}>
+            <TouchableOpacity
+              style={[
+                styles.archiveSelectionModeButton,
+                selectionMode === 'all' && styles.archiveSelectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('all')}
+            >
+              <Ionicons 
+                name="checkmark-done" 
+                size={16} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#FF8C00'} 
+              />
+              <ThemedText style={[
+                styles.archiveSelectionModeText,
+                selectionMode === 'all' && styles.selectionModeTextActive
+              ]}>All</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={[
+                styles.archiveSelectionModeButton,
+                selectionMode === 'none' && styles.archiveSelectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('none')}
+            >
+              <Ionicons 
+                name="close" 
+                size={16} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#FF8C00'} 
+              />
+              <ThemedText style={[
+                styles.archiveSelectionModeText,
+                selectionMode === 'none' && styles.selectionModeTextActive
+              ]}>None</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={[
+                styles.archiveSelectionModeButton,
+                selectionMode === 'custom' && styles.archiveSelectionModeButtonActive
+              ]}
+              onPress={() => handleSelectionModeChange('custom')}
+            >
+              <Ionicons 
+                name="options" 
+                size={16} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#FF8C00'} 
+              />
+              <ThemedText style={[
+                styles.archiveSelectionModeText,
+                selectionMode === 'custom' && styles.selectionModeTextActive
+              ]}>Toggle</ThemedText>
+            </TouchableOpacity>
+          </View>
+
+          {/* Content */}
+          <View style={styles.newDeleteModalContent}>
+            {loadingAtoms ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="small" color="#DC2626" />
+                <ThemedText style={styles.loadingText}>Loading atoms...</ThemedText>
+              </View>
+            ) : atoms.length === 0 ? (
+              <View style={styles.noAtomsFoundContainer}>
+                <Ionicons name="book-outline" size={48} color="#9CA3AF" />
+                <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
+                <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be deleted</ThemedText>
+              </View>
+            ) : (
+              <>
+                {/* Atoms List */}
+                <ScrollView 
+                  style={styles.newAtomsScrollContainer} 
+                  showsVerticalScrollIndicator={true}
+                  contentContainerStyle={styles.atomsScrollContent}
+                >
+                  {atoms.map((atom, index) => (
+                    <TouchableOpacity
+                      key={atom.atomId || index}
+                      style={[
+                        styles.newAtomOptionRow,
+                        selectedAtoms.includes(atom.atomId) && styles.newAtomOptionRowSelected
+                      ]}
+                      onPress={() => handleAtomSelect(atom.atomId)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.newCheckboxContainer}>
+                        <Ionicons
+                          name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"}
+                          size={20}
+                          color={selectedAtoms.includes(atom.atomId) ? '#DC2626' : '#9CA3AF'}
+                        />
+                      </View>
+                      <ThemedText style={[
+                        styles.newAtomOptionTitle,
+                        selectedAtoms.includes(atom.atomId) && styles.newAtomOptionTitleSelected
+                      ]}>
+                        {atom.title || `Atom ${index + 1}`}
+                      </ThemedText>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+          </View>
+          
+          {/* Selection Summary - Moved outside content */}
+          {!loadingAtoms && atoms.length > 0 && (
+            <View style={styles.selectionSummaryContainer}>
+              <ThemedText style={styles.selectionSummaryText}>
+                {selectedAtoms.length} of {atoms.length} atoms selected
+              </ThemedText>
+            </View>
+          )}
+
+          {/* Action Buttons */}
+          <View style={styles.newDeleteModalActions}>
+            <TouchableOpacity 
+              style={styles.newCancelButton} 
+              onPress={onCancel}
+              disabled={isLoading}
+            >
+              <ThemedText style={styles.newCancelButtonText}>Cancel</ThemedText>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={[styles.newDeleteButton, isLoading && styles.disabledButton]}
+              onPress={handleConfirm}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons name="trash" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <ThemedText style={styles.newDeleteButtonText}>Delete</ThemedText>
                 </>
               )}
             </TouchableOpacity>
@@ -500,7 +800,11 @@ export default function NotesScreen() {
   const [archiveNoteTitle, setArchiveNoteTitle] = useState<string>("");
   const [isArchiving, setIsArchiving] = useState(false);
 
-
+  // Delete modal state (new)
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
+  const [deleteNoteTitle, setDeleteNoteTitle] = useState<string>("");
+  const [isDeletingWithAtoms, setIsDeletingWithAtoms] = useState(false);
 
   // Format date to relative time
   const formatDate = (dateString: string) => {
@@ -842,9 +1146,9 @@ export default function NotesScreen() {
 
   // Handle delete note
   const handleDeleteNote = (noteId: string, noteTitle: string) => {
-    setSelectedNoteId(noteId);
-    setSelectedNoteTitle(noteTitle);
-    setDeleteConfirmationModalVisible(true);
+    setDeleteNoteId(noteId);
+    setDeleteNoteTitle(noteTitle);
+    setDeleteModalVisible(true);
   };
 
   // Handle confirm delete
@@ -937,6 +1241,120 @@ export default function NotesScreen() {
     setSelectedNoteId(null);
     setSelectedNoteTitle("");
     setDeleteConfirmationModalVisible(false);
+  };
+
+  // Perform the actual delete operation (note + selected atoms)
+  const performDeleteOperation = async (noteId: string, selectedAtomIds: string[]) => {
+    try {
+      setIsDeletingWithAtoms(true);
+      console.log(`🗑️ [NOTES PAGE] Deleting note:`, noteId);
+      console.log(`🗑️ [NOTES PAGE] Selected atoms:`, selectedAtomIds);
+      
+      // First, delete the note
+      const noteResponse = await notesService.deleteNote(noteId);
+      
+      if (noteResponse.error) {
+        console.error(`❌ [NOTES PAGE] Failed to delete note:`, noteResponse.error.message);
+        
+        let errorMessage = "Failed to delete note. Please try again.";
+        
+        if (noteResponse.status === 400) {
+          errorMessage = "Invalid note ID. Please try again.";
+        } else if (noteResponse.status === 404) {
+          errorMessage = "Note not found. It may have been already deleted.";
+        } else if (noteResponse.status === 401) {
+          errorMessage = "Please log in again to delete notes.";
+        } else if (noteResponse.status === 500) {
+          errorMessage = "Server error. Please try again later.";
+        }
+        
+        Alert.alert("Error", errorMessage);
+        return;
+      }
+      
+      // Then, delete selected atoms if any
+      if (selectedAtomIds.length > 0) {
+        console.log(`🗑️ [NOTES PAGE] Deleting ${selectedAtomIds.length} atoms...`);
+        
+        // Call batch delete atoms API
+        const atomsResponse = await notesService.batchDeleteAtoms(selectedAtomIds);
+        
+        if (atomsResponse.error) {
+          console.error(`❌ [NOTES PAGE] Failed to delete atoms:`, atomsResponse.error.message);
+          Alert.alert("Warning", "Note deleted successfully, but some atoms could not be deleted. Please try again.");
+          return;
+        }
+        
+        console.log(`✅ [NOTES PAGE] Successfully deleted ${selectedAtomIds.length} atoms`);
+      }
+      
+      // Validate successful response format  
+      const isSuccess = noteResponse.data?.success;
+      if (!noteResponse.data || !isSuccess) {
+        console.error('❌ [NOTES PAGE] API returned unsuccessful response for note delete operation');
+        Alert.alert("Error", noteResponse.data?.message || `Failed to delete note. Please try again.`);
+        return;
+      }
+      
+      console.log('✅ [NOTES PAGE] Note delete operation completed successfully');
+      console.log('📊 [NOTES PAGE] Delete response:', noteResponse.data);
+      
+      // Refresh the notes list to reflect the changes
+      await fetchNotes();
+      
+      // Show success message
+      const successMessage = selectedAtomIds.length > 0
+        ? `Note and ${selectedAtomIds.length} atoms deleted successfully`
+        : `Note deleted successfully`;
+      
+      Alert.alert(
+        "Success", 
+        successMessage,
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              console.log(`✅ [NOTES PAGE] Delete operation completed successfully`);
+            }
+          }
+        ]
+      );
+      
+    } catch (error) {
+      console.error(`💥 [NOTES PAGE] Unexpected error deleting note:`, error);
+      Alert.alert(
+        "Error", 
+        "An unexpected error occurred. Please try again later.",
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              // Refresh notes list to ensure UI is in sync
+              fetchNotes();
+            }
+          }
+        ]
+      );
+    } finally {
+      setIsDeletingWithAtoms(false);
+    }
+  };
+
+  // Handle delete modal confirm
+  const handleDeleteModalConfirm = async (selectedAtomIds: string[]) => {
+    if (deleteNoteId) {
+      await performDeleteOperation(deleteNoteId, selectedAtomIds);
+      setDeleteModalVisible(false);
+      setDeleteNoteId(null);
+      setDeleteNoteTitle("");
+    }
+  };
+
+  // Handle delete modal cancel
+  const handleDeleteModalCancel = () => {
+    setDeleteModalVisible(false);
+    setDeleteNoteId(null);
+    setDeleteNoteTitle("");
   };
 
   return (
@@ -1070,7 +1488,7 @@ export default function NotesScreen() {
                     <ThemedText style={styles.statText}>{note.wordCount} words</ThemedText>
                   </View>
                   <View style={styles.statItem}>
-                    <Ionicons name="grid-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                    <Ionicons name="book-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
                     <ThemedText style={styles.statText}>{note.atomCount} atoms</ThemedText>
                   </View>
                 </View>
@@ -1089,12 +1507,13 @@ export default function NotesScreen() {
       </TouchableOpacity>
 
       {/* Delete Confirmation Modal */}
-      <DeleteConfirmationModal
-        visible={deleteConfirmationModalVisible}
-        noteTitle={selectedNoteTitle}
-        onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
-        isLoading={isDeleting}
+      <DeleteNoteModal
+        visible={deleteModalVisible}
+        noteId={deleteNoteId || ""}
+        noteTitle={deleteNoteTitle}
+        onConfirm={handleDeleteModalConfirm}
+        onCancel={handleDeleteModalCancel}
+        isLoading={isDeletingWithAtoms}
       />
 
       {/* Archive Note Modal */}
@@ -1894,8 +2313,8 @@ const styles = StyleSheet.create({
     backgroundColor: currentColors.card,
     borderRadius: 20,
     width: '100%',
-    maxWidth: 450, // Tăng width
-    height: '80%', // Tăng height
+    maxWidth: 450, // Tăng width giống archive
+    height: '80%', // Tăng height giống archive
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.3,
@@ -1965,27 +2384,27 @@ const styles = StyleSheet.create({
     marginBottom: 12, // Giảm từ 16
     gap: 6, // Giảm từ 8
   },
-  selectionModeButton: {
+  archiveSelectionModeButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10, // Giảm từ 12
-    paddingHorizontal: 12, // Giảm từ 16
-    borderRadius: 10, // Giảm từ 12
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 2,
-    borderColor: '#8B5CF6',
+    borderColor: '#FF8C00', // Orange for archive
     backgroundColor: 'transparent',
-    gap: 4, // Giảm từ 6
+    gap: 4,
   },
-  selectionModeButtonActive: {
-    backgroundColor: '#8B5CF6',
-    borderColor: '#8B5CF6',
+  archiveSelectionModeButtonActive: {
+    backgroundColor: '#FF8C00', // Orange for archive
+    borderColor: '#FF8C00',
   },
-  selectionModeText: {
+  archiveSelectionModeText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#8B5CF6',
+    color: '#FF8C00', // Orange for archive
   },
   selectionModeTextActive: {
     color: '#FFFFFF',
@@ -2034,7 +2453,7 @@ const styles = StyleSheet.create({
   },
   newAtomOptionRowSelected: {
     backgroundColor: '#F3F4F6',
-    borderColor: '#8B5CF6',
+    borderColor: '#DC2626', // Đổi màu thành đỏ cho delete
     borderWidth: 2,
   },
   newCheckboxContainer: {
@@ -2101,6 +2520,105 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   newArchiveButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  newDeleteModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    padding: 20,
+  },
+  newDeleteModalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 20,
+    width: '100%',
+    maxWidth: 450, // Tăng width giống archive
+    height: '80%', // Tăng height giống archive
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 25,
+  },
+  newDeleteModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingTop: 20, // Giảm từ 24
+    paddingBottom: 12, // Giảm từ 16
+  },
+  deleteIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: `${currentColors.error}15`,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  newDeleteModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: currentColors.error,
+    flex: 1,
+  },
+  deleteDescriptionContainer: {
+    paddingHorizontal: 20, // Giảm từ 24
+    marginBottom: 12, // Giảm từ 16
+  },
+  deleteDescriptionText: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: currentColors.text,
+    textAlign: 'center',
+  },
+  warningBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3F4F6',
+    marginHorizontal: 20,
+    marginBottom: 12, // Giảm từ 16
+    padding: 8, // Giảm từ 10
+    borderRadius: 8,
+    borderLeftWidth: 3, // Giảm từ 4
+    borderLeftColor: '#DC2626',
+  },
+  warningBannerText: {
+    fontSize: 13,
+    color: '#DC2626',
+    marginLeft: 8,
+    flex: 1,
+  },
+  newDeleteModalContent: {
+    flex: 1,
+    marginHorizontal: 20, // Giảm margin
+    marginBottom: 16, // Giảm margin bottom
+  },
+  newDeleteModalActions: {
+    flexDirection: 'row',
+    gap: 10, // Giảm từ 12
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingBottom: 20, // Giảm từ 24
+    // Loại bỏ paddingTop vì đã có margin từ summary
+  },
+  newDeleteButton: {
+    flex: 1,
+    paddingVertical: 14, // Giảm từ 16
+    borderRadius: 10, // Giảm từ 12
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  newDeleteButtonText: {
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
