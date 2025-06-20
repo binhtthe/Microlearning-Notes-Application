@@ -128,8 +128,8 @@ jobs:
             mkdir -p temp_deploy
             cd temp_deploy
             
-            # Sao chép tất cả file .py và requirements.txt
-            cp ../*.py . || { echo "Error: No .py files found in $lambda_dir"; exit 1; }
+            # Sao chép chỉ file lambda_function.py
+            cp ../lambda_function.py . || { echo "Error: lambda_function.py not found in $lambda_dir"; exit 1; }
             cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
             # Kiểm tra nội dung trước khi cài đặt
@@ -156,6 +156,9 @@ jobs:
               echo "Error: Missing critical dependencies (openai, pydantic, or pydantic_core) in temp_deploy"
               exit 1
             fi
+            
+            # Kiểm tra cú pháp Python của lambda_function.py
+            python -m py_compile lambda_function.py || { echo "Error: Syntax error in lambda_function.py"; cat lambda_function.py; exit 1; }
             
             # Clean up
             find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
