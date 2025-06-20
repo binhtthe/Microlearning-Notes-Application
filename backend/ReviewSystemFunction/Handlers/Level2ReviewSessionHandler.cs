@@ -56,36 +56,7 @@ namespace ReviewSystemFunction.Handlers
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                var method = request.RequestContext.Http.Method.ToUpper();
-                var path = request.RequestContext.Http.Path;
 
-                context.Logger.LogInformation($"Level2ReviewSessionHandler: Processing {method} {path}");
-
-                // Extract session ID from path if present
-                var sessionId = ExtractSessionIdFromPath(path);
-
-                return method switch
-                {
-                    "POST" when path == "/reviews/level2/sessions" => await HandleStartLevel2Session(request, context),
-                    "GET" when !string.IsNullOrEmpty(sessionId) => await HandleGetLevel2Session(sessionId, context),
-                    "POST" when path.Contains("/responses") => await HandleSubmitLevel2Response(sessionId, request, context),
-                    "POST" when path.Contains("/questions/next") => await HandleGetNextQuestion(sessionId, request, context),
-                    "POST" when path.Contains("/questions/regenerate") => await HandleRegenerateQuestion(sessionId, request, context),
-                    "GET" when path.Contains("/analytics") => await HandleGetAnalytics(sessionId, request, context),
-                    "PUT" when path.Contains("/end") => await HandleEndSession(sessionId, context),
-                    _ => CreateErrorResponse(404, "Level 2 endpoint not found")
-                };
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Level2ReviewSessionHandler error: {ex}");
-                return CreateErrorResponse(500, "Internal server error");
-            }
-        }
 
         public async Task<StartLevel2ReviewSessionResponse> StartLevel2SessionAsync(StartLevel2ReviewSessionRequest request, ILambdaContext context)
         {
@@ -178,106 +149,206 @@ namespace ReviewSystemFunction.Handlers
             return await _level2ReviewSessionService.GetLevel2SessionStatusAsync(sessionId, context);
         }
 
-        // Helper methods
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel2Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            var startRequest = JsonHelper.Deserialize<StartLevel2ReviewSessionRequest>(request.Body);
-
-            // Extract user ID from JWT token, but allow fallback to request body
-            var jwtUserId = ExtractUserIdFromJwt(request, context);
-
-            // Use JWT user ID if available, otherwise use the user ID from request body
-            var userId = !string.IsNullOrEmpty(jwtUserId)
-                ? jwtUserId
-                : startRequest.UserId;
-
-            if (string.IsNullOrEmpty(userId))
-            {
-                context.Logger.LogError("Unable to extract user ID from JWT or request body");
-                return CreateErrorResponse(401, "User ID required");
-            }
-
-            // Set the final user ID in the request
-            startRequest.UserId = userId;
-            context.Logger.LogInformation($"Using user ID: {userId}");
-
-            var response = await StartLevel2SessionAsync(startRequest, context);
-            return CreateSuccessResponse(response);
-        }
-
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel2Session(string sessionId, ILambdaContext context)
-        {
-            var response = await GetLevel2SessionStatusAsync(sessionId, context);
-            return CreateSuccessResponse(response);
-        }
-
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel2Response(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        // HTTP Handler Methods (called from Function.cs)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartSessionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level2] HandleSubmitLevel2Response - SessionId: {sessionId}");
-                context.Logger.LogInformation($"[Level2] Request Body: {request.Body}");
+                var startRequest = JsonHelper.Deserialize<StartLevel2ReviewSessionRequest>(request.Body);
 
+                // Extract user ID from JWT token, but allow fallback to request body
+                var jwtUserId = ExtractUserIdFromJwt(request, context);
+
+                // Use JWT user ID if available, otherwise use the user ID from request body
+                var userId = !string.IsNullOrEmpty(jwtUserId)
+                    ? jwtUserId
+                    : startRequest.UserId;
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogError("Unable to extract user ID from JWT or request body");
+                    return CreateErrorResponse(401, "User ID required");
+                }
+
+                // Set the final user ID in the request
+                startRequest.UserId = userId;
+                context.Logger.LogInformation($"Using user ID: {userId}");
+
+                var response = await StartLevel2SessionAsync(startRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error starting Level 2 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetSessionAsync(string path, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
                 if (string.IsNullOrEmpty(sessionId))
                 {
-                    context.Logger.LogError("[Level2] SessionId is null or empty");
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                var response = await GetLevel2SessionStatusAsync(sessionId, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 2 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitResponseAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
                     return CreateErrorResponse(400, "Session ID is required");
                 }
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
-                    context.Logger.LogError("[Level2] Request body is null or empty");
                     return CreateErrorResponse(400, "Request body is required");
                 }
 
                 var submitRequest = JsonHelper.Deserialize<SubmitLevel2ResponseRequest>(request.Body);
-
                 if (submitRequest == null)
                 {
-                    context.Logger.LogError("[Level2] Failed to deserialize request body");
                     return CreateErrorResponse(400, "Invalid request format");
                 }
-
-                context.Logger.LogInformation($"[Level2] Deserialized request - AtomId: {submitRequest.AtomId}, UserAnswer: {submitRequest.UserAnswer}");
 
                 var response = await SubmitLevel2ResponseAsync(sessionId, submitRequest, context);
                 return CreateSuccessResponse(response);
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level2] Error in HandleSubmitLevel2Response: {ex.Message}");
-                context.Logger.LogError($"[Level2] Stack trace: {ex.StackTrace}");
+                context.Logger.LogError($"Error submitting Level 2 response: {ex.Message}");
                 return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
             }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextQuestion(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var nextRequest = JsonHelper.Deserialize<NextLevel2QuestionRequest>(request.Body);
-            var response = await GetNextLevel2QuestionAsync(sessionId, nextRequest, context);
-            return CreateSuccessResponse(response);
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var nextRequest = JsonHelper.Deserialize<NextLevel2QuestionRequest>(request.Body);
+                if (nextRequest == null)
+                {
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                var response = await GetNextLevel2QuestionAsync(sessionId, nextRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting next Level 2 question: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateQuestion(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateQuestionAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var regenRequest = JsonHelper.Deserialize<RegenerateLevel2QuestionRequest>(request.Body);
-            var response = await RegenerateLevel2QuestionAsync(sessionId, regenRequest, context);
-            return CreateSuccessResponse(response);
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var regenerateRequest = JsonHelper.Deserialize<RegenerateLevel2QuestionRequest>(request.Body);
+                if (regenerateRequest == null)
+                {
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                var response = await RegenerateLevel2QuestionAsync(sessionId, regenerateRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error regenerating Level 2 question: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetAnalytics(string sessionId, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetAnalyticsAsync(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var analyticsRequest = JsonHelper.Deserialize<Level2SessionAnalyticsRequest>(request.Body);
-            var response = await GetLevel2SessionAnalyticsAsync(sessionId, analyticsRequest, context);
-            return CreateSuccessResponse(response);
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var analyticsRequest = JsonHelper.Deserialize<Level2SessionAnalyticsRequest>(request.Body);
+                if (analyticsRequest == null)
+                {
+                    return CreateErrorResponse(400, "Invalid request format");
+                }
+
+                var response = await GetLevel2SessionAnalyticsAsync(sessionId, analyticsRequest, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 2 analytics: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndSession(string sessionId, ILambdaContext context)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndSessionAsync(string path, ILambdaContext context)
         {
-            var response = await EndLevel2SessionAsync(sessionId, context);
-            return CreateSuccessResponse(response);
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                var response = await EndLevel2SessionAsync(sessionId, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error ending Level 2 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
+        // Helper methods
         private string ExtractSessionIdFromPath(string path)
         {
             // Extract session ID from paths like "/reviews/level2/sessions/{sessionId}"
@@ -287,6 +358,43 @@ namespace ReviewSystemFunction.Handlers
                 return segments[3];
             }
             return null;
+        }
+
+        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Check if JWT claims are available in the request context
+                if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
+                {
+                    var claims = request.RequestContext.Authorizer.Jwt.Claims;
+
+                    // Try common claim names for user ID
+                    if (claims.TryGetValue("sub", out var sub))
+                        return sub;
+                    if (claims.TryGetValue("user_id", out var userId))
+                        return userId;
+                    if (claims.TryGetValue("username", out var username))
+                        return username;
+                }
+
+                // Check Authorization header for manual JWT parsing if needed
+                if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
+                {
+                    if (authHeader.StartsWith("Bearer "))
+                    {
+                        // Could implement JWT parsing here if needed
+                        context.Logger.LogInformation("JWT token found in Authorization header");
+                    }
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
         }
 
         private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
@@ -316,6 +424,8 @@ namespace ReviewSystemFunction.Handlers
                 Body = JsonHelper.Serialize(new { Success = false, Error = message, Timestamp = DateTime.UtcNow })
             };
         }
+
+
 
         private async Task<string> GetNoteParagraphForAtomAsync(string atomId, ILambdaContext context)
         {
@@ -384,56 +494,6 @@ namespace ReviewSystemFunction.Handlers
             }
         }
 
-        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation("Extracting user ID from JWT token");
 
-                if (request.Headers?.ContainsKey("authorization") == true)
-                {
-                    var authHeader = request.Headers["authorization"];
-                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var token = authHeader.Substring(7);
-                        var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-super-secret-jwt-key-here-make-it-very-long";
-
-                        var principal = JwtHelper.ValidateToken(token, jwtSecret);
-                        if (principal != null)
-                        {
-                            var possibleUserIdClaims = new[]
-                            {
-                                "userId", "sub", "nameid", System.Security.Claims.ClaimTypes.NameIdentifier,
-                                "Email", "email", System.Security.Claims.ClaimTypes.Email, "user_id", "id", "username"
-                            };
-
-                            foreach (var claimType in possibleUserIdClaims)
-                            {
-                                var claim = principal.Claims.FirstOrDefault(c => c.Type == claimType);
-                                if (claim != null && !string.IsNullOrEmpty(claim.Value))
-                                {
-                                    context.Logger.LogInformation($"Using user ID from claim '{claimType}': {claim.Value}");
-                                    return claim.Value;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Check for custom user header (fallback)
-                if (request.Headers?.ContainsKey("x-user-id") == true)
-                {
-                    context.Logger.LogInformation($"Found x-user-id header: {request.Headers["x-user-id"]}");
-                    return request.Headers["x-user-id"];
-                }
-
-                return null;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error extracting user ID from JWT: {ex.Message}");
-                return null;
-            }
-        }
     }
 }

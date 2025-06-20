@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Common.Responses; // For ApiResponse
 using Common.Helpers;
 using Common.Repositories;
+using Common.Requests; // For request types
 using Newtonsoft.Json;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
@@ -116,16 +117,32 @@ namespace ReviewSystemFunction
                         await _reviewSessionHandler.HandleAsync(request, context),
 
                     // Level 1 specific review session endpoints
-                    "POST" when path == "/reviews/level1/sessions" => await _level1ReviewSessionHandler.HandleAsync(request, context),
-                    "GET" when path.StartsWith("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
-                    "POST" when path.Contains("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
-                    "PUT" when path.Contains("/reviews/level1/sessions/") => await _level1ReviewSessionHandler.HandleAsync(request, context),
+                    "POST" when path == "/reviews/level1/sessions" => await HandleStartLevel1Session(request, context),
+                    "GET" when path.StartsWith("/reviews/level1/sessions/") => await HandleGetLevel1Session(path, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") && path.Contains("/questions") && !path.Contains("/regenerate") =>
+                        await HandleGenerateLevel1Question(path, request, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") && path.Contains("/responses") =>
+                        await HandleSubmitLevel1Response(path, request, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") && path.Contains("/questions/regenerate") =>
+                        await HandleRegenerateLevel1Question(path, request, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") && path.Contains("/continue-choice") =>
+                        await HandleLevel1ContinueChoice(path, request, context),
+                    "POST" when path.Contains("/reviews/level1/sessions/") && path.Contains("/end") =>
+                        await HandleEndLevel1Session(path, context),
 
                     // Level 2 specific review session endpoints
-                    "POST" when path == "/reviews/level2/sessions" => await _level2ReviewSessionHandler.HandleAsync(request, context),
-                    "GET" when path.StartsWith("/reviews/level2/sessions/") => await _level2ReviewSessionHandler.HandleAsync(request, context),
-                    "POST" when path.Contains("/reviews/level2/sessions/") => await _level2ReviewSessionHandler.HandleAsync(request, context),
-                    "PUT" when path.Contains("/reviews/level2/sessions/") => await _level2ReviewSessionHandler.HandleAsync(request, context),
+                    "POST" when path == "/reviews/level2/sessions" => await HandleStartLevel2Session(request, context),
+                    "GET" when path.StartsWith("/reviews/level2/sessions/") => await HandleGetLevel2Session(path, context),
+                    "POST" when path.Contains("/reviews/level2/sessions/") && path.Contains("/responses") =>
+                        await HandleSubmitLevel2Response(path, request, context),
+                    "POST" when path.Contains("/reviews/level2/sessions/") && path.Contains("/questions/next") =>
+                        await HandleGetNextLevel2Question(path, request, context),
+                    "POST" when path.Contains("/reviews/level2/sessions/") && path.Contains("/questions/regenerate") =>
+                        await HandleRegenerateLevel2Question(path, request, context),
+                    "GET" when path.Contains("/reviews/level2/sessions/") && path.Contains("/analytics") =>
+                        await HandleGetLevel2Analytics(path, request, context),
+                    "PUT" when path.Contains("/reviews/level2/sessions/") && path.Contains("/end") =>
+                        await HandleEndLevel2Session(path, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 
@@ -192,5 +209,128 @@ namespace ReviewSystemFunction
                 })
             };
         }
+
+        // Level 1 Handler Methods
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel1Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleStartSessionAsync(request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel1Session(string path, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleGetSessionAsync(path, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGenerateLevel1Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleGenerateQuestionAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel1Response(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleSubmitResponseAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateLevel1Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleRegenerateQuestionAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleLevel1ContinueChoice(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleContinueChoiceAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndLevel1Session(string path, ILambdaContext context)
+        {
+            return await _level1ReviewSessionHandler.HandleEndSessionAsync(path, context);
+        }
+
+        // Helper methods
+        private string ExtractSessionIdFromPath(string path)
+        {
+            // Extract session ID from paths like "/reviews/level1/sessions/{sessionId}"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 4 && segments[0] == "reviews" && segments[1] == "level1" && segments[2] == "sessions")
+            {
+                return segments[3];
+            }
+            return null;
+        }
+
+        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Check if JWT claims are available in the request context
+                if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
+                {
+                    var claims = request.RequestContext.Authorizer.Jwt.Claims;
+
+                    // Try common claim names for user ID
+                    if (claims.TryGetValue("sub", out var sub))
+                        return sub;
+                    if (claims.TryGetValue("user_id", out var userId))
+                        return userId;
+                    if (claims.TryGetValue("username", out var username))
+                        return username;
+                }
+
+                // Check Authorization header for manual JWT parsing if needed
+                if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
+                {
+                    if (authHeader.StartsWith("Bearer "))
+                    {
+                        // Could implement JWT parsing here if needed
+                        context.Logger.LogInformation("JWT token found in Authorization header");
+                    }
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
+        }
+
+        // Level 2 Handler Methods
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel2Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleStartSessionAsync(request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel2Session(string path, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleGetSessionAsync(path, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel2Response(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleSubmitResponseAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextLevel2Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleGetNextQuestionAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleRegenerateLevel2Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleRegenerateQuestionAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel2Analytics(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleGetAnalyticsAsync(path, request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndLevel2Session(string path, ILambdaContext context)
+        {
+            return await _level2ReviewSessionHandler.HandleEndSessionAsync(path, context);
+        }
+
+
     }
 }
