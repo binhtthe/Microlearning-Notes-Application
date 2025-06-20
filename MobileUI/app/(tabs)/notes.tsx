@@ -250,54 +250,54 @@ const ArchiveNoteModal = ({
           <View style={styles.selectionModeContainer}>
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'all' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'all' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('all')}
             >
               <Ionicons 
                 name="checkmark-done" 
                 size={16} 
-                color={selectionMode === 'all' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'all' && styles.selectionModeTextActive
               ]}>All</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'none' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'none' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('none')}
             >
               <Ionicons 
                 name="close" 
                 size={16} 
-                color={selectionMode === 'none' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'none' && styles.selectionModeTextActive
               ]}>None</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'custom' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'custom' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('custom')}
             >
               <Ionicons 
                 name="options" 
                 size={16} 
-                color={selectionMode === 'custom' ? '#FFFFFF' : '#8B5CF6'} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'custom' && styles.selectionModeTextActive
               ]}>Toggle</ThemedText>
             </TouchableOpacity>
@@ -312,7 +312,7 @@ const ArchiveNoteModal = ({
               </View>
             ) : atoms.length === 0 ? (
               <View style={styles.noAtomsFoundContainer}>
-                <Ionicons name="library-outline" size={48} color="#9CA3AF" />
+                <Ionicons name="book-outline" size={48} color="#9CA3AF" />
                 <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
                 <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be archived</ThemedText>
               </View>
@@ -550,54 +550,54 @@ const DeleteNoteModal = ({
           <View style={styles.selectionModeContainer}>
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'all' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'all' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('all')}
             >
               <Ionicons 
                 name="checkmark-done" 
                 size={16} 
-                color={selectionMode === 'all' ? '#FFFFFF' : '#DC2626'} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'all' && styles.selectionModeTextActive
               ]}>All</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'none' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'none' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('none')}
             >
               <Ionicons 
                 name="close" 
                 size={16} 
-                color={selectionMode === 'none' ? '#FFFFFF' : '#DC2626'} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'none' && styles.selectionModeTextActive
               ]}>None</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.selectionModeButton,
-                selectionMode === 'custom' && styles.selectionModeButtonActive
+                styles.archiveSelectionModeButton,
+                selectionMode === 'custom' && styles.archiveSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('custom')}
             >
               <Ionicons 
                 name="options" 
                 size={16} 
-                color={selectionMode === 'custom' ? '#FFFFFF' : '#DC2626'} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#FF8C00'} 
               />
               <ThemedText style={[
-                styles.selectionModeText,
+                styles.archiveSelectionModeText,
                 selectionMode === 'custom' && styles.selectionModeTextActive
               ]}>Toggle</ThemedText>
             </TouchableOpacity>
@@ -612,7 +612,7 @@ const DeleteNoteModal = ({
               </View>
             ) : atoms.length === 0 ? (
               <View style={styles.noAtomsFoundContainer}>
-                <Ionicons name="library-outline" size={48} color="#9CA3AF" />
+                <Ionicons name="book-outline" size={48} color="#9CA3AF" />
                 <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
                 <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be deleted</ThemedText>
               </View>
@@ -1488,7 +1488,7 @@ export default function NotesScreen() {
                     <ThemedText style={styles.statText}>{note.wordCount} words</ThemedText>
                   </View>
                   <View style={styles.statItem}>
-                    <Ionicons name="grid-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                    <Ionicons name="book-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
                     <ThemedText style={styles.statText}>{note.atomCount} atoms</ThemedText>
                   </View>
                 </View>
@@ -2313,8 +2313,8 @@ const styles = StyleSheet.create({
     backgroundColor: currentColors.card,
     borderRadius: 20,
     width: '100%',
-    maxWidth: 450, // Tăng width
-    height: '80%', // Tăng height
+    maxWidth: 450, // Tăng width giống archive
+    height: '80%', // Tăng height giống archive
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.3,
@@ -2384,27 +2384,27 @@ const styles = StyleSheet.create({
     marginBottom: 12, // Giảm từ 16
     gap: 6, // Giảm từ 8
   },
-  selectionModeButton: {
+  archiveSelectionModeButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10, // Giảm từ 12
-    paddingHorizontal: 12, // Giảm từ 16
-    borderRadius: 10, // Giảm từ 12
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 2,
-    borderColor: '#8B5CF6',
+    borderColor: '#FF8C00', // Orange for archive
     backgroundColor: 'transparent',
-    gap: 4, // Giảm từ 6
+    gap: 4,
   },
-  selectionModeButtonActive: {
-    backgroundColor: '#8B5CF6',
-    borderColor: '#8B5CF6',
+  archiveSelectionModeButtonActive: {
+    backgroundColor: '#FF8C00', // Orange for archive
+    borderColor: '#FF8C00',
   },
-  selectionModeText: {
+  archiveSelectionModeText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#8B5CF6',
+    color: '#FF8C00', // Orange for archive
   },
   selectionModeTextActive: {
     color: '#FFFFFF',
@@ -2453,7 +2453,7 @@ const styles = StyleSheet.create({
   },
   newAtomOptionRowSelected: {
     backgroundColor: '#F3F4F6',
-    borderColor: '#8B5CF6',
+    borderColor: '#DC2626', // Đổi màu thành đỏ cho delete
     borderWidth: 2,
   },
   newCheckboxContainer: {
@@ -2533,34 +2533,41 @@ const styles = StyleSheet.create({
   },
   newDeleteModalContainer: {
     backgroundColor: currentColors.card,
-    borderRadius: 16,
+    borderRadius: 20,
     width: '100%',
-    maxWidth: 400,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.lg,
+    maxWidth: 450, // Tăng width giống archive
+    height: '80%', // Tăng height giống archive
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 25,
   },
   newDeleteModalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingTop: 20, // Giảm từ 24
+    paddingBottom: 12, // Giảm từ 16
   },
   deleteIconContainer: {
-    backgroundColor: `${currentColors.error}15`,
+    width: 40,
+    height: 40,
     borderRadius: 20,
-    padding: 8,
+    backgroundColor: `${currentColors.error}15`,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginRight: 12,
   },
   newDeleteModalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
     color: currentColors.error,
+    flex: 1,
   },
   deleteDescriptionContainer: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: 20, // Giảm từ 24
+    marginBottom: 12, // Giảm từ 16
   },
   deleteDescriptionText: {
     fontSize: 15,
@@ -2573,10 +2580,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F3F4F6',
     marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 8,
+    marginBottom: 12, // Giảm từ 16
+    padding: 8, // Giảm từ 10
     borderRadius: 8,
-    borderLeftWidth: 3,
+    borderLeftWidth: 3, // Giảm từ 4
     borderLeftColor: '#DC2626',
   },
   warningBannerText: {
@@ -2587,19 +2594,20 @@ const styles = StyleSheet.create({
   },
   newDeleteModalContent: {
     flex: 1,
-    marginHorizontal: 20,
-    marginBottom: 16,
+    marginHorizontal: 20, // Giảm margin
+    marginBottom: 16, // Giảm margin bottom
   },
   newDeleteModalActions: {
     flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
+    gap: 10, // Giảm từ 12
+    paddingHorizontal: 20, // Giảm từ 24
+    paddingBottom: 20, // Giảm từ 24
+    // Loại bỏ paddingTop vì đã có margin từ summary
   },
   newDeleteButton: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
+    paddingVertical: 14, // Giảm từ 16
+    borderRadius: 10, // Giảm từ 12
     backgroundColor: '#DC2626',
     alignItems: 'center',
     justifyContent: 'center',
