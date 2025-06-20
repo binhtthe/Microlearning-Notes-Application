@@ -11,7 +11,7 @@ on:
       - "!backend/**/*.csproj"
 
 env:
-  PYTHON_VERSION: '3.11'  # Đổi sang 3.11 để tương thích Lambda
+  PYTHON_VERSION: '3.11'  # Tương thích Lambda
   AWS_REGION: 'ap-southeast-1'
   IAM_ROLE: 'arn:aws:iam::078944522241:role/IamServiceAdm'
   LAMBDA_ARCHITECTURE: 'x86_64'  # Hoặc 'arm64' nếu Lambda dùng ARM64
@@ -32,8 +32,10 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install Rust for pydantic_core
+      - name: Install build dependencies and Rust
         run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
           rustc --version
@@ -112,24 +114,30 @@ jobs:
             mkdir -p temp_deploy
             cd temp_deploy
             
-            cp ../*.py . 2>/dev/null || echo "No .py files found"
-            cp ../requirements.txt . 2>/dev/null || echo "No requirements.txt found"
+            # Sao chép tất cả file .py và requirements.txt
+            cp ../*.py . || { echo "Error: No .py files found in $lambda_dir"; exit 1; }
+            cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
             if [[ -s "requirements.txt" ]]; then
               echo "Installing Python dependencies for $function_name"
-              # Cài phụ thuộc tương thích Amazon Linux
+              # Cài phụ thuộc tương thích Amazon Linux với Rust support
               pip install -r requirements.txt -t . \
                 --platform manylinux2014_${{ env.LAMBDA_ARCHITECTURE }} \
                 --implementation cp \
                 --python-version ${{ env.PYTHON_VERSION }} \
-                --only-binary=:all: --upgrade
+                --only-binary=:all: --upgrade \
+                --no-cache-dir
             else
               echo "No dependencies to install for $function_name"
             fi
             
             # Kiểm tra phụ thuộc đã cài
-            echo "Listing installed dependencies:"
+            echo "Listing installed dependencies in temp_deploy:"
             ls -la
+            if [[ ! -d "openai" || ! -d "pydantic" || ! -f "pydantic_core-*.whl" ]]; then
+              echo "Error: Missing critical dependencies (openai, pydantic, or pydantic_core) in temp_deploy"
+              exit 1
+            fi
             
             # Clean up
             find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
@@ -144,6 +152,7 @@ jobs:
             
             echo "Package size: $(du -h $zip_file | cut -f1)"
             
+            # Deploy to AWS Lambda
             echo "Deploying $function_name to ${{ matrix.region }}"
             
             if aws lambda get-function --function-name "$function_name" --region ${{ matrix.region }} 2>/dev/null; then
