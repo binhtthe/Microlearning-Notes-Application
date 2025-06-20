@@ -3,7 +3,7 @@ name: Deploy Python Lambda Functions
 on:
   push:
     branches:
-      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718]  # Thêm ngocanh vào danh sách
+      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718]
     paths:
       - "backend/**/*.py"
       - "backend/**/requirements.txt"
@@ -132,6 +132,10 @@ jobs:
             cp ../*.py . || { echo "Error: No .py files found in $lambda_dir"; exit 1; }
             cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
+            # Kiểm tra nội dung trước khi cài đặt
+            echo "Contents of temp_deploy before installation:"
+            ls -la || { echo "Error: Cannot list temp_deploy contents"; exit 1; }
+            
             if [[ -s "requirements.txt" ]]; then
               echo "Installing Python dependencies for $function_name"
               # Cài phụ thuộc tương thích Amazon Linux với Rust support
@@ -161,11 +165,18 @@ jobs:
             find . -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
             
             zip_file="${function_name,,}.zip"
-            zip -r "../$zip_file" . -q
+            echo "Creating ZIP file: ../$zip_file"
+            zip -r "../$zip_file" .  # Loại bỏ -q để hiển thị lỗi nếu có
+            if [[ ! -f "../$zip_file" ]]; then
+              echo "Error: ZIP file ../$zip_file was not created"
+              ls -la ..
+              exit 1
+            fi
+            
             cd ..
             
             # Debug: Kiểm tra nội dung ZIP
-            unzip -l "../$zip_file"
+            unzip -l "$zip_file"
             
             echo "Package size: $(du -h $zip_file | cut -f1)"
             
