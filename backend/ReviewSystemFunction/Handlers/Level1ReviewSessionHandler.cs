@@ -666,6 +666,10 @@ namespace ReviewSystemFunction.Handlers
                     ShowHints = request.ShowHints ?? true
                 };
 
+                context.Logger.LogInformation($"[Level1Enhanced] Request QuestionType: '{request.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Enhanced] Preferences PreferredQuestionTypes: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
+                context.Logger.LogInformation($"[Level1Enhanced] Last question type: '{lastQuestionType}'");
+
                 // Generate new question using enhanced system
                 var question = await GenerateLevel1QuestionFromAtom(request.AtomId, atomContent, lastQuestionType, preferences, context);
 
@@ -779,6 +783,8 @@ namespace ReviewSystemFunction.Handlers
                 // Try to call the Python-based QuestionGenerationService (idea3.md & idea4.md)
                 if (_questionGenerationService != null)
                 {
+                    context.Logger.LogInformation($"[Level1Enhanced] Calling Python QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+
                     var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
                         atomId,
                         atomContent,
@@ -786,9 +792,13 @@ namespace ReviewSystemFunction.Handlers
                         preferences?.PreferredQuestionTypes,
                         context);
 
+                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question type: '{generatedQuestion.QuestionType}'");
+                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+
                     // Convert GeneratedQuestionData to Level1QuestionResponse
                     var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
 
+                    context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
                     context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
                     return level1Question;
                 }
@@ -815,6 +825,8 @@ namespace ReviewSystemFunction.Handlers
         {
             try
             {
+                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+
                 var response = new Level1QuestionResponse
                 {
                     AtomId = generatedQuestion.AtomId,
@@ -825,6 +837,8 @@ namespace ReviewSystemFunction.Handlers
                     Explanation = $"🎯 {(string.IsNullOrEmpty(generatedQuestion.Guidance) ? "Great job!" : generatedQuestion.Guidance)}",
                     Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content."
                 };
+
+                context.Logger.LogInformation($"[Level1Enhanced] Converted question - Output type: '{response.QuestionType}', Output text: '{response.QuestionText?.Substring(0, Math.Min(50, response.QuestionText?.Length ?? 0))}...'");
 
                 // Handle flashcard-specific fields
                 if (generatedQuestion.QuestionType == "flashcard")
@@ -913,9 +927,18 @@ namespace ReviewSystemFunction.Handlers
             if (preferredTypes?.Count == 1)
             {
                 var userSelectedType = preferredTypes.First();
+                Console.WriteLine($"[DEBUG] User selected type: '{userSelectedType}'");
+                Console.WriteLine($"[DEBUG] Available types: [{string.Join(", ", _level1QuestionTypes)}]");
+                Console.WriteLine($"[DEBUG] Contains check: {_level1QuestionTypes.Contains(userSelectedType)}");
+
                 if (_level1QuestionTypes.Contains(userSelectedType))
                 {
+                    Console.WriteLine($"[DEBUG] Returning user selected type: '{userSelectedType}'");
                     return userSelectedType; // Use exactly what the user selected
+                }
+                else
+                {
+                    Console.WriteLine($"[DEBUG] User selected type '{userSelectedType}' not found in available types!");
                 }
             }
 

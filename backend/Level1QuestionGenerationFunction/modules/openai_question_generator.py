@@ -26,6 +26,15 @@ class OpenAIQuestionGenerator:
     def __init__(self):
         """Initialize the OpenAI client."""
         try:
+            # Load environment variables from .env file if it exists
+            env_file = os.path.join(os.path.dirname(__file__), '..', '.env')
+            if os.path.exists(env_file):
+                with open(env_file, 'r') as f:
+                    for line in f:
+                        if line.strip() and not line.startswith('#'):
+                            key, value = line.strip().split('=', 1)
+                            os.environ[key] = value
+
             # Initialize OpenAI client
             # API key should be set as environment variable OPENAI_API_KEY
             api_key = os.getenv('OPENAI_API_KEY')
@@ -86,6 +95,13 @@ class OpenAIQuestionGenerator:
                 difficulty_score=question_data.get('difficulty_score', 0.5),
                 keywords=question_data.get('keywords', [])
             )
+
+            # Add type-specific fields
+            if question_type == 'flashcard':
+                question.front = question_data.get('front', question_data.get('question', ''))
+                question.back = question_data.get('back', question_data.get('correct_answer', ''))
+            elif question_type == 'matching':
+                question.pairs = question_data.get('pairs', [])
             
             logger.info(f"Generated {question_type} question using OpenAI")
             return question
@@ -247,24 +263,65 @@ The pairs should be an array of objects with 'term' and 'definition' keys.
                     'difficulty_score': 0.5
                 }
             
+            elif question_type == 'true_false':
+                # Ensure correct_answer is a string
+                correct_answer = data.get('correct_answer', '')
+                if isinstance(correct_answer, bool):
+                    correct_answer = str(correct_answer).lower()
+
+                return {
+                    'question': data.get('question', ''),
+                    'correct_answer': correct_answer,
+                    'options': ['true', 'false'],
+                    'hint': data.get('hint', ''),
+                    'explanation': data.get('explanation', ''),
+                    'keywords': data.get('keywords', []),
+                    'difficulty_score': 0.4
+                }
+
+            elif question_type == 'fill_in_blank':
+                return {
+                    'question': data.get('question', ''),
+                    'correct_answer': data.get('correct_answer', ''),
+                    'options': [data.get('correct_answer', '')] + data.get('distractors', []),
+                    'hint': data.get('hint', ''),
+                    'explanation': data.get('explanation', ''),
+                    'keywords': data.get('keywords', []),
+                    'difficulty_score': 0.5
+                }
+
+            elif question_type == 'flashcard':
+                return {
+                    'question': data.get('question', ''),
+                    'correct_answer': data.get('correct_answer', ''),
+                    'front': data.get('question', ''),
+                    'back': data.get('correct_answer', ''),
+                    'options': [],
+                    'hint': data.get('hint', ''),
+                    'explanation': data.get('explanation', ''),
+                    'keywords': data.get('keywords', []),
+                    'difficulty_score': 0.3
+                }
+
             elif question_type == 'matching':
                 pairs = data.get('pairs', [])
                 # Convert pairs to the format expected by the frontend
                 terms = [pair.get('term', '') for pair in pairs]
                 definitions = [pair.get('definition', '') for pair in pairs]
-                
+
                 return {
                     'question': data.get('question', ''),
                     'correct_answer': json.dumps({'terms': terms, 'definitions': definitions}),
+                    'pairs': pairs,  # Include pairs for validation
                     'options': [],
                     'hint': data.get('hint', ''),
                     'explanation': data.get('explanation', ''),
                     'keywords': data.get('keywords', []),
                     'difficulty_score': 0.6
                 }
-            
+
             else:
-                # For true_false, fill_in_blank, flashcard
+                # Default fallback
                 return {
                     'question': data.get('question', ''),
                     'correct_answer': data.get('correct_answer', ''),

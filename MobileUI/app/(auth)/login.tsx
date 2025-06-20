@@ -103,7 +103,7 @@ export default function LoginScreen() {
         // Login successful, store tokens and navigate to the main app
         await login(response.data.token, response.data.refreshToken, response.data.role);
         console.log('Navigating to main app...');
-        router.replace('/tabs' as any);
+        router.replace('/(tabs)' as any);
       } else {
         console.error('Unexpected response format:', response);
         Alert.alert('Login Failed', 'Unexpected response from server. Please try again.');
@@ -137,7 +137,7 @@ export default function LoginScreen() {
       
       // Mock login with Gmail
       await login('mock-google-token', 'mock-refresh-token', 'user');
-      router.replace('/tabs' as any);
+      router.replace('/(tabs)' as any);
       
     } catch (error) {
       console.error('Google Sign-In error:', error);

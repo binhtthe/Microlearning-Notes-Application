@@ -121,4 +121,9 @@ public class AtomRequests
 
         public bool Archive { get; set; }
     }
+
+    public class BatchDeleteAtomsRequest
+    {
+        public List<string> AtomIds { get; set; }
+    }
 }

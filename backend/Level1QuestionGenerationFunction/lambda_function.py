@@ -76,28 +76,35 @@ class OpenAIQuestionGenerationService:
             GeneratedQuestion object
         """
         try:
-            # Check cache for existing question (optional optimization)
-            # Note: Cache functionality can be implemented later if needed
-
             # Determine question type
             question_type = self._determine_question_type(
                 preferred_question_types, last_question_type
             )
+
+            logger.info(f"Generating {question_type} question for atom {atom_id} using OpenAI")
+            logger.info(f"Content length: {len(content)} characters")
+            logger.info(f"Preferred types: {preferred_question_types}")
+            logger.info(f"Last question type: {last_question_type}")
 
             # Generate question using OpenAI
             question = self.question_generator.generate_question(
                 atom_id, content, question_type, last_question_type
             )
 
-            # Cache the generated question (optional - can be implemented later)
-
-            logger.info(f"Generated {question.question_type} question using OpenAI")
+            logger.info(f"Successfully generated {question.question_type} question using OpenAI")
             return question
 
         except Exception as e:
-            logger.error(f"OpenAI question generation failed: {str(e)}")
-            # Fallback to basic question generation
-            return self._generate_fallback_question(atom_id, content)
+            # Log detailed error information
+            logger.error(f"OpenAI question generation failed for atom {atom_id}")
+            logger.error(f"Error type: {type(e).__name__}")
+            logger.error(f"Error message: {str(e)}")
+            logger.error(f"Question type attempted: {question_type if 'question_type' in locals() else 'Unknown'}")
+            logger.error(f"Content preview: {content[:100]}..." if len(content) > 100 else f"Content: {content}")
+            logger.error(f"Full traceback: {traceback.format_exc()}")
+
+            # Re-raise the exception instead of falling back
+            raise
     
     def _determine_question_type(self, preferred_types: Optional[List[str]],
                                 last_question_type: Optional[str]) -> str:
@@ -128,33 +135,7 @@ class OpenAIQuestionGenerationService:
         else:
             return 'multiple_choice'  # Fallback
     
-    def _generate_fallback_question(self, atom_id: str, content: str) -> GeneratedQuestion:
-        """Generate a basic fallback question when OpenAI generation fails."""
-        import re
 
-        # Simple keyword extraction
-        words = re.findall(r'\b[a-zA-Z]{4,}\b', content)
-        keywords = [w for w in words if w.lower() not in {'the', 'and', 'for', 'with', 'that', 'this'}]
-
-        if keywords:
-            main_concept = keywords[0]
-            question_text = f"What is the main concept related to {main_concept}?"
-            correct_answer = main_concept
-        else:
-            question_text = "What is the main topic of this content?"
-            correct_answer = "main topic"
-
-        return GeneratedQuestion(
-            atom_id=atom_id,
-            level=1,
-            question_type='multiple_choice',
-            text=question_text,
-            correct_answer=correct_answer,
-            options=[correct_answer, "alternative concept", "related topic", "other idea"],
-            hint="Focus on the key terms in the content.",
-            guidance="Choose the most relevant option.",
-            explanation="This is a fallback question generated when the AI system is unavailable."
-        )
 
 
 def lambda_handler(event, context):

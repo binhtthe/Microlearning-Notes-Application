@@ -554,5 +554,79 @@ namespace AtomManagementFunction.Services
                 Success = errors.Count == 0
             };
         }
+
+        public async Task<BatchDeleteAtomsResponse> BatchDeleteAtomsAsync(List<string> atomIds)
+        {
+            var results = new List<AtomResponse>();
+            var errors = new List<string>();
+            
+            Console.WriteLine($"[DEBUG] BatchDeleteAtomsAsync called with {atomIds.Count} atomIds: {string.Join(", ", atomIds)}");
+            
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    Console.WriteLine($"[DEBUG] Processing atom {atomIds.IndexOf(atomId) + 1}/{atomIds.Count}: {atomId}");
+                    Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: '{atomId}' (length: {atomId?.Length})");
+                    
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        Console.WriteLine($"[ERROR] Atom not found for ID: '{atomId}'");
+                        Console.WriteLine($"[ERROR] AtomId details - Length: {atomId?.Length}, IsNullOrEmpty: {string.IsNullOrEmpty(atomId)}");
+                        errors.Add($"Atom not found: {atomId}");
+                        continue;
+                    }
+
+                    Console.WriteLine($"[DEBUG] Found atom: ID='{atom.AtomId}', Title='{atom.Title}'");
+                    
+                    // Delete the atom
+                    var deleteResult = await _atomRepository.DeleteAsync(atomId);
+                    
+                    if (deleteResult)
+                    {
+                        Console.WriteLine($"[SUCCESS] Successfully deleted Atom ID: {atomId}");
+                        results.Add(new AtomResponse
+                        {
+                            AtomId = atom.AtomId,
+                            UserId = atom.UserId,
+                            NoteId = atom.NoteId,
+                            Title = atom.Title,
+                            Content = atom.Content,
+                            Type = atom.Type,
+                            ImportanceScore = atom.ImportanceScore,
+                            DifficultyScore = atom.DifficultyScore,
+                            CurrentInterval = atom.CurrentInterval,
+                            EaseFactor = atom.EaseFactor,
+                            ReviewCount = atom.ReviewCount,
+                            NextReviewDate = atom.NextReviewDate,
+                            LastReviewDate = atom.LastReviewDate,
+                            Tags = atom.Tags?.ToList() ?? new List<string>(),
+                            CreatedAt = atom.CreatedAt,
+                            UpdatedAt = atom.UpdatedAt,
+                            IsArchived = atom.IsArchived
+                        });
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[ERROR] Failed to delete atom {atomId}");
+                        errors.Add($"Failed to delete atom: {atomId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Exception processing atom {atomId}: {ex.Message}");
+                    Console.WriteLine($"[ERROR] Exception stack trace: {ex.StackTrace}");
+                    errors.Add($"Error processing atom {atomId}: {ex.Message}");
+                }
+            }
+
+            return new BatchDeleteAtomsResponse
+            {
+                DeletedAtoms = results,
+                Errors = errors,
+                Success = errors.Count == 0
+            };
+        }
     }
 }

@@ -50,21 +50,22 @@ export default function HomeScreen() {
   };
 
   // Function to format relative time
-  const formatRelativeTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInMs = now.getTime() - date.getTime();
-    const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
-    const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
-    const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
-    
-    if (diffInMinutes < 1) return 'Just now';
-    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
-    if (diffInHours < 24) return `${diffInHours}h ago`;
-    if (diffInDays === 1) return 'Yesterday';
-    if (diffInDays < 7) return `${diffInDays} days ago`;
-    if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
-    return `${Math.floor(diffInDays / 30)} months ago`;
+  const formatRelativeTime = (date: Date): string => {
+    const now = new Date()
+    const diffMs = now.getTime() - date.getTime()
+    const diffMinutes = Math.floor(diffMs / (1000 * 60))
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+
+    if (diffMinutes < 1) return 'Just now'
+    if (diffMinutes < 60) return `${diffMinutes}m ago`
+    if (diffHours < 24) return `${diffHours}h ago`
+    if (diffDays === 0) return 'Today'
+    if (diffDays === 1) return '1 day ago'
+    if (diffDays < 7) return `${diffDays} days ago`
+    if (diffDays < 14) return '1 week ago'
+    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`
+    return `${Math.floor(diffDays / 30)} months ago`
   };
 
   // Fetch recent notes
@@ -718,9 +719,11 @@ export default function HomeScreen() {
                       {note.title}
                     </Text>
                     <Text style={[styles.recentSubtitle, { color: currentColors.muted }]}>
-                      {note.atomCount} atoms • {formatRelativeTime(getMostRecentTime(note).toISOString())}
+                      {note.atomCount} atoms • {formatRelativeTime(getMostRecentTime(note))}
                       {note.updatedAt && note.updatedAt !== note.createdAt && (
-                        <Text style={[styles.updatedIndicator, { color: currentColors.warning }]}> • Updated</Text>
+                        <Text style={[styles.updatedIndicator, { color: currentColors.warning }]}>
+                          {' '}• Updated {formatRelativeTime(new Date(note.updatedAt))}
+                        </Text>
                       )}
                     </Text>
                   </View>
