@@ -388,7 +388,8 @@ class OpenAIQuestionGenerationService:
             available_types = [qt for qt in available_types if qt in preferred_lower]
 
         # Avoid last question type to prevent repetition (only if not user-selected)
-        if last_question_type and last_question_type in available_types:
+        # Don't apply repetition avoidance if we only have one type left (user's explicit choice)
+        if last_question_type and last_question_type in available_types and len(available_types) > 1:
             available_types = [qt for qt in available_types if qt != last_question_type]
 
         # Return random choice or fallback
