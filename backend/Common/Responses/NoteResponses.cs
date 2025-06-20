@@ -22,6 +22,7 @@ namespace Common.Responses
         public int WordCount { get; set; }
         public int AtomCount { get; set; }
         public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
+        public string Mindmap { get; set; }
     }
 
     public class NoteListResponse

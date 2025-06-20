@@ -177,7 +177,7 @@ public class AtomRepository : IAtomRepository
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
             UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
             IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
-
+            Path = item.GetValueOrDefault("Path")?.SS?.ToList() ?? new List<string>(),
             // Level-specific fields
             Level1Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level1Status")?.S),
             Level2Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level2Status")?.S),
@@ -216,6 +216,11 @@ public class AtomRepository : IAtomRepository
             ["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.HasValue ? atom.UpdatedAt.Value.ToString("o") : string.Empty },
             ["IsArchived"] = new AttributeValue { BOOL = atom.IsArchived }
         };
+        //Add path for children of atom
+        if (atom.Path != null && atom.Path.Any())
+        {
+            item["Path"] = new AttributeValue { SS = atom.Path };
+        }
 
         // Add optional fields if they have values
         if (atom.ImportanceScore.HasValue)

@@ -51,5 +51,8 @@ namespace Common.Models
 
         [DynamoDBProperty]
         public int AtomCount { get; set; }
+
+        [DynamoDBProperty]
+        public string Mindmap {  get; set; }
     }
 }

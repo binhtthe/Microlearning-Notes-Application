@@ -690,7 +690,8 @@ namespace Common.Repositories
                     QualityScore = GetNumericValue("QualityScore", 0.0),
                     KnowledgeDensity = GetNumericValue("KnowledgeDensity", 0.0),
                     WordCount = GetIntValue("WordCount", 0),
-                    AtomCount = GetIntValue("AtomCount", 0)
+                    AtomCount = GetIntValue("AtomCount", 0),
+                    Mindmap = GetStringValue("Mindmap", null)
                 };
 
                 Console.WriteLine($"[DEBUG] Successfully mapped note: {note.NoteId}");
