@@ -143,14 +143,27 @@ class OpenAIQuestionGenerator:
 
         if question_type == "multiple_choice":
             return base_prompt + """Generate a multiple choice question with 4 options.
+
+CRITICAL REQUIREMENTS:
+1. The correct_answer MUST be exactly one of the options in the options array
+2. Generate distractors that are plausible but incorrect alternatives from the same domain/topic
+3. Avoid obviously wrong or unrelated options
+4. Make distractors challenging but fair
+
 Format your response as JSON:
 {
   "question": "Your question here",
   "correct_answer": "The correct option",
-  "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+  "options": ["The correct option", "Plausible wrong option 1", "Plausible wrong option 2", "Plausible wrong option 3"],
   "hint": "A helpful hint",
   "guidance": "Explanation of why the answer is correct"
-}"""
+}
+
+Example for nuclear fusion content:
+- If correct answer is "Nuclear fusion", good distractors might be "Nuclear fusion", "Chemical bonding", "Radioactive decay"
+- Avoid unrelated options like "Photosynthesis" unless the content is comparing biological vs physical processes
+
+Make sure the correct_answer exactly matches one of the items in the options array."""
 
         elif question_type == "true_false":
             return base_prompt + """Generate a true/false question.
@@ -230,12 +243,37 @@ Format your response as JSON:
                 )
 
             else:
+                # For multiple choice and other question types, validate that correct answer is in options
+                correct_answer = data.get("correct_answer", "")
+                options = data.get("options", [])
+
+                # Critical fix: Ensure correct answer is always included in options
+                if question_type == "multiple_choice" and correct_answer and options:
+                    # Check if correct answer is in options (case-insensitive)
+                    correct_answer_in_options = any(
+                        option.strip().lower() == correct_answer.strip().lower()
+                        for option in options
+                    )
+
+                    if not correct_answer_in_options:
+                        logger.warning(f"Correct answer '{correct_answer}' not found in options {options}. Fixing...")
+                        # Replace the last option with the correct answer to maintain 4 options
+                        if len(options) >= 4:
+                            options[-1] = correct_answer
+                        else:
+                            options.append(correct_answer)
+
+                        # Shuffle options to randomize position of correct answer
+                        import random
+                        random.shuffle(options)
+                        logger.info(f"Fixed options: {options}")
+
                 return GeneratedQuestion(
                     atom_id=atom_id,
                     question_type=question_type,
                     question_text=data.get("question", ""),
-                    correct_answer=data.get("correct_answer", ""),
-                    options=data.get("options", []),
+                    correct_answer=correct_answer,
+                    options=options,
                     hint=data.get("hint", ""),
                     guidance=data.get("guidance", "")
                 )
