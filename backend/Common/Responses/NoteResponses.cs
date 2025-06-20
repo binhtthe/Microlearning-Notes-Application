@@ -22,6 +22,7 @@ namespace Common.Responses
         public int WordCount { get; set; }
         public int AtomCount { get; set; }
         public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
+        public string Mindmap { get; set; }
     }
 
     public class NoteListResponse
@@ -41,5 +42,15 @@ namespace Common.Responses
         public int TotalAtoms { get; set; }
         public double AverageQualityScore { get; set; }
         public List<string> TopTags { get; set; } = new List<string>();
+    }
+
+    public class ExtractTextResponse
+    {
+        public string ExtractedText { get; set; }
+        public int WordCount { get; set; }
+        public int CharacterCount { get; set; }
+        public List<string> DetectedLanguages { get; set; } = new List<string>();
+        public double Confidence { get; set; }
+        public string ProcessingTime { get; set; }
     }
 } 

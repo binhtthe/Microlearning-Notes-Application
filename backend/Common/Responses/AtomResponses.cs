@@ -28,6 +28,7 @@ public class AtomResponses
         public string NextReviewDate { get; set; }
         public string LastReviewDate { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
+        public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 

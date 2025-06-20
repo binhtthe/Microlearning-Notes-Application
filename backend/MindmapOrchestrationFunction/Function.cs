@@ -6,7 +6,8 @@ using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
 using Common.Helpers;
 
-
+// Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
+[assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 namespace MindmapOrchestrationFunction
 {
     public class Function

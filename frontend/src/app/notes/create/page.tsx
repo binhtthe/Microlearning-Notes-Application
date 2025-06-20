@@ -45,6 +45,8 @@ import { UIAtom } from "@/types/atom";
 import { getCurrentUserId } from "@/utils/auth";
 import { noteService } from "@/services/noteService";
 import MindmapModal from "@/components/notes/MindmapModal";
+import Image from '@tiptap/extension-image';
+import { Editor } from '@tiptap/core';
 
 const md = new MarkdownIt();
 
@@ -64,7 +66,52 @@ function isMarkdown(text: string): boolean {
   return markdownPatterns.some((pattern) => pattern.test(text));
 }
 
-// Using UIAtom from atomService instead of local interface
+// Đặt ngoài CreateNotePage
+const handlePasteAsync = async (
+  event: ClipboardEvent,
+  editorInstance: Editor | null,
+  isMarkdown: (text: string) => boolean,
+  md: MarkdownIt
+) => {
+  const clipboardData = event.clipboardData;
+  if (!clipboardData) return;
+  // Nếu có ảnh trong clipboard
+  const items = clipboardData.items;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.type.indexOf("image") !== -1) {
+      const file = item.getAsFile();
+      if (file) {
+        // Upload ảnh lên backend
+        const url = await noteService.uploadImageMultipart(file);
+        if (url && editorInstance) {
+          editorInstance.commands.insertContent(`<img src='${url}' />`);
+          return;
+        }
+      }
+    }
+  }
+  // Nếu là text markdown thì xử lý như cũ
+  const text = clipboardData.getData("text/plain");
+  if (text && isMarkdown(text)) {
+    const html = md.render(text);
+    const view = editorInstance?.view;
+    if (view) {
+      const tr = view.state.tr.replaceSelectionWith(
+        view.state.schema.nodes.paragraph.create(
+          {},
+          view.state.schema.text(" ")
+        )
+      );
+      view.dispatch(tr);
+      setTimeout(() => {
+        if (editorInstance) {
+          editorInstance.commands.insertContent(html);
+        }
+      }, 0);
+    }
+  }
+};
 
 export default function CreateNotePage() {
   const [documentTitle, setDocumentTitle] = useState("Untitled document");
@@ -208,6 +255,7 @@ export default function CreateNotePage() {
         placeholder:
           "Type or paste (Ctrl+V) your text here or upload a document.",
       }),
+      Image,
     ],
     content: "",
     editorProps: {
@@ -218,30 +266,7 @@ export default function CreateNotePage() {
           "font-family: var(--font-geist-sans), system-ui, sans-serif; outline: none;",
       },
       handlePaste: (view, event) => {
-        const clipboardData = event.clipboardData;
-        if (!clipboardData) return false;
-
-        const text = clipboardData.getData("text/plain");
-
-        if (text && isMarkdown(text)) {
-          const html = md.render(text);
-          const tr = view.state.tr.replaceSelectionWith(
-            view.state.schema.nodes.paragraph.create(
-              {},
-              view.state.schema.text(" ")
-            )
-          );
-          view.dispatch(tr);
-
-          setTimeout(() => {
-            if (editor) {
-              editor.commands.insertContent(html);
-            }
-          }, 0);
-
-          return true;
-        }
-
+        handlePasteAsync(event as ClipboardEvent, editor, isMarkdown, md);
         return false;
       },
     },
@@ -648,6 +673,21 @@ export default function CreateNotePage() {
   const handleRejectSuggestion = (suggestionId: string) => {
     console.log("Reject suggestion:", suggestionId);
     // Implementation would reject and possibly learn from the rejection
+  };
+
+  // Handler for image upload and extract text
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const userId = getCurrentUserId?.() || "anonymous";
+    showCustomNotification("Extracting Text", "Processing image...", "info");
+    const extractedText = await noteService.extractTextFromImage(file, userId, documentTitle || "Note from image");
+    if (extractedText) {
+      editor?.commands.setContent(extractedText);
+      showCustomNotification("Extracted Text", "Text extracted from image and loaded into editor.", "success");
+    } else {
+      showCustomNotification("Extraction Failed", "Could not extract text from image.", "error");
+    }
   };
 
   return (
@@ -1302,6 +1342,17 @@ export default function CreateNotePage() {
                             <Mic className="w-4 h-4" />
                           )}
                         </button>
+                        {/* Upload Image Button */}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: "none" }}
+                          id="image-upload"
+                          onChange={handleImageUpload}
+                        />
+                        <label htmlFor="image-upload" className="p-2 rounded-full hover:bg-blue-100 transition-colors cursor-pointer" title="Upload Image">
+                          <Upload className="w-5 h-5 text-blue-600" />
+                        </label>
                       </div>
                       {/* Text Style */}
                       <button
@@ -1313,24 +1364,9 @@ export default function CreateNotePage() {
                       </button>
                     </div>
 
-                    {/* Word Count */}
-                    <div className="flex items-center space-x-2 text-sm text-[var(--muted)]">
-                      <span>{wordCount} words</span>
-                      <button className="hover:text-[var(--foreground-secondary)] transition-colors">
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M5 15l7-7 7 7"
-                          />
-                        </svg>
-                      </button>
+                    {/* Word Count + Upload Image */}
+                    <div className="flex items-center justify-end w-full mt-2">
+                      <span className="text-sm text-[var(--muted)]">{wordCount} words</span>
                     </div>
                   </div>
                 </div>
@@ -1341,6 +1377,7 @@ export default function CreateNotePage() {
                 noteId={savedNoteId}
                 title={documentTitle}
                 content={editor?.getText() || ""}
+                mode="create"
                 onClose={() => setShowMindmapModal(false)}
               />
             )}

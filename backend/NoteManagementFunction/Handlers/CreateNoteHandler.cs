@@ -13,11 +13,13 @@ namespace NoteManagementFunction.Handlers
     public class CreateNoteHandler
     {
         private readonly NoteService _noteService;
+        private readonly TextExtractionService _textExtractionService;
         private readonly ILambdaLogger _logger;
 
-        public CreateNoteHandler(NoteService noteService, ILambdaContext context)
+        public CreateNoteHandler(NoteService noteService, TextExtractionService textExtractionService, ILambdaContext context)
         {
             _noteService = noteService;
+            _textExtractionService = textExtractionService;
             _logger = context.Logger;
         }
 
@@ -84,6 +86,7 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
+                // Sau đó mới kiểm tra Content
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
                 {
                     _logger.LogError($"Missing required fields - Title: {!string.IsNullOrWhiteSpace(createRequest.Title)}, Content: {!string.IsNullOrWhiteSpace(createRequest.Content)}");

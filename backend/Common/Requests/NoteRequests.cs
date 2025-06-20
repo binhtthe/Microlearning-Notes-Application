@@ -17,6 +17,8 @@ namespace Common.Requests
         public string SourceType { get; set; } = "manual";
         public string SourceUrl { get; set; }
         public string UserId { get; set; } // Optional - for development/testing
+        public string ImageUrl { get; set; }
+        public byte[] ImageBytes { get; set; }
 
        
     }
@@ -62,5 +64,12 @@ namespace Common.Requests
     public class ArchiveNoteRequest
     {
         public bool Archive { get; set; } = true;
+    }
+
+    public class ExtractTextFromImageRequest
+    {
+        public string UserId { get; set; }
+        public string Title { get; set; } // optional
+        public byte[] ImageBytes { get; set; }
     }
 }

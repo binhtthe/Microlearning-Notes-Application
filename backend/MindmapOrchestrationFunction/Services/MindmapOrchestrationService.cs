@@ -40,28 +40,73 @@ namespace MindmapOrchestrationFunction.Services
         }
         public async Task<string> FullOrchestrationAsync(Note note)
         {
-            // Save Note to DynamoDB
+            // 1. Save Note to DynamoDB
             await _noteRepository.CreateAsync(note);
 
-            // Call AI Extraction Lambda
+            // 2. Call AI Extraction Lambda
             var atoms = await ExtractAtomsFromAIAsync(note);
 
-            // Save extracted atoms to DynamoDB
+           
             foreach (var atom in atoms)
             {
                 atom.NoteId = note.NoteId;
                 atom.UserId = note.UserId;
                 atom.CreatedAt = DateTime.UtcNow;
+            }
+
+            // 3. Generate Mindmap from atoms
+            var mindmapJson = await GenerateMindmapAsync(atoms);
+
+            // 4. Parse JSON mindmap → Assign Path for each atom -> Get root object
+            var outer = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
+            var mindmapBody = JsonHelper.Serialize(outer["mindmap"]);
+            var root = JsonHelper.Deserialize<MindmapNodeModel>(mindmapBody);
+
+            // 5. Create map atomId → atom title
+            var atomMap = atoms.ToDictionary(a => a.AtomId, a => a);
+
+            // 6. Re-assign title for each node (if it is "Cluster" -> atom title)
+            void ReplaceClusterTitles(MindmapNodeModel node)
+            {
+                if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
+                    node.AtomIds != null &&
+                    node.AtomIds.Count > 0 &&
+                    atomMap.ContainsKey(node.AtomIds[0]))
+                {
+                    node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
+                }
+
+                foreach (var child in node.Children ?? new())
+                {
+                    ReplaceClusterTitles(child);
+                }
+            }
+
+            ReplaceClusterTitles(root);
+            // 7. Build path for each atom
+
+            var atomPathMap = BuildAtomPathMap(root);
+            foreach (var atom in atoms)
+            {
+                if (atomPathMap.TryGetValue(atom.AtomId, out var path))
+                {
+                    atom.Path = path;
+                }
+
                 await _atomRepository.CreateAsync(atom);
             }
 
-            // Generate Mindmap from atoms
-            var mindmapJson = await GenerateMindmapAsync(atoms);
+            // 8. Re-serialize mindmap to save
+            var finalMindmap = new Dictionary<string, object>
+            {
+                ["mindmap"] = root
+            };
+            var finalMindmapJson = JsonHelper.Serialize(finalMindmap);
 
-            // Save Mindmap JSON string back to Notes
+            // 9. Save Mindmap JSON string back to Notes
             await SaveMindmapToNoteAsync(note.NoteId, note.UserId, mindmapJson);
 
-            return mindmapJson;
+            return finalMindmapJson;
         }
         public async Task<string> GenerateMindmapByNoteIdAsync(string noteId)
         {
@@ -154,10 +199,32 @@ namespace MindmapOrchestrationFunction.Services
             document["Mindmap"] = mindmapJson;
             await table.PutItemAsync(document);
         }
-
-        private class ExtractionResponse
+        private Dictionary<string, List<string>> BuildAtomPathMap(MindmapNodeModel node)
         {
-            public List<Atom> Atoms { get; set; } = new();
+            var result = new Dictionary<string, List<string>>();
+
+            void Traverse(MindmapNodeModel current, List<string> path)
+            {
+                var newPath = new List<string>(path) { current.Title };
+                foreach (var atomId in current.AtomIds ?? new())
+                {
+                    result[atomId] = newPath;
+                }
+                foreach (var child in current.Children ?? new())
+                {
+                    Traverse(child, newPath);
+                }
+            }
+
+            Traverse(node, new List<string>());
+            return result;
+        }
+
+        private class MindmapNodeModel
+        {
+            public string Title { get; set; }
+            public List<string> AtomIds { get; set; } = new();
+            public List<MindmapNodeModel> Children { get; set; } = new();
         }
     }
 }
