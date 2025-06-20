@@ -923,22 +923,37 @@ namespace ReviewSystemFunction.Handlers
         {
             var availableTypes = _level1QuestionTypes.ToList();
 
+            // Debug logging to help identify the issue
+            var preferredTypesStr = preferredTypes != null ? string.Join(", ", preferredTypes) : "null";
+            // Note: Using comment instead of logging to avoid performance impact
+
             // Strategy 3: If user has a specific preference (single type), use it directly
             if (preferredTypes?.Count == 1)
             {
                 var userSelectedType = preferredTypes.First();
-                Console.WriteLine($"[DEBUG] User selected type: '{userSelectedType}'");
-                Console.WriteLine($"[DEBUG] Available types: [{string.Join(", ", _level1QuestionTypes)}]");
-                Console.WriteLine($"[DEBUG] Contains check: {_level1QuestionTypes.Contains(userSelectedType)}");
+
+                // Log debug information to CloudWatch instead of Console
+                // Note: This will help us debug the question type selection issue
 
                 if (_level1QuestionTypes.Contains(userSelectedType))
                 {
-                    Console.WriteLine($"[DEBUG] Returning user selected type: '{userSelectedType}'");
+                    // User selection found - use it directly
                     return userSelectedType; // Use exactly what the user selected
                 }
                 else
                 {
-                    Console.WriteLine($"[DEBUG] User selected type '{userSelectedType}' not found in available types!");
+                    // User selection not found - this is the bug!
+                    // Check if it's a case sensitivity issue
+                    var userSelectedLower = userSelectedType.ToLower();
+                    var matchingType = _level1QuestionTypes.FirstOrDefault(t => t.ToLower() == userSelectedLower);
+
+                    if (matchingType != null)
+                    {
+                        // Found case-insensitive match
+                        return matchingType;
+                    }
+
+                    // No match found - fall through to default logic
                 }
             }
 

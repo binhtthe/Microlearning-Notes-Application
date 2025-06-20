@@ -94,7 +94,23 @@ class OpenAIQuestionGenerator:
         if not api_key:
             raise ValueError("OPENAI_API_KEY environment variable is required")
 
-        self.client = OpenAI(api_key=api_key)
+        # Initialize OpenAI client with custom HTTP client to avoid version conflicts
+        try:
+            import httpx
+            # Create a custom HTTP client without problematic parameters
+            http_client = httpx.Client(timeout=30.0)
+            self.client = OpenAI(api_key=api_key, http_client=http_client)
+            self.use_legacy_api = False
+        except Exception as e:
+            logger.error(f"Failed to initialize OpenAI client with custom HTTP client: {str(e)}")
+            # Try without custom HTTP client as fallback
+            try:
+                self.client = OpenAI(api_key=api_key)
+                self.use_legacy_api = False
+            except Exception as e2:
+                logger.error(f"Failed to initialize OpenAI client: {str(e2)}")
+                raise
+
         self.model = "gpt-3.5-turbo"
 
     def generate_question(self, atom_id: str, content: str, question_type: str,
@@ -103,6 +119,7 @@ class OpenAIQuestionGenerator:
         try:
             prompt = self._create_prompt(content, question_type)
 
+            # Use the new OpenAI API (v1.0+)
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=[
