@@ -40,13 +40,13 @@ namespace MindmapOrchestrationFunction.Services
         }
         public async Task<string> FullOrchestrationAsync(Note note)
         {
-            // Save Note to DynamoDB
+            // 1. Save Note to DynamoDB
             await _noteRepository.CreateAsync(note);
 
-            // Call AI Extraction Lambda
+            // 2. Call AI Extraction Lambda
             var atoms = await ExtractAtomsFromAIAsync(note);
 
-            // Save extracted atoms to DynamoDB
+           
             foreach (var atom in atoms)
             {
                 atom.NoteId = note.NoteId;
@@ -54,15 +54,38 @@ namespace MindmapOrchestrationFunction.Services
                 atom.CreatedAt = DateTime.UtcNow;
             }
 
-            // Generate Mindmap from atoms
+            // 3. Generate Mindmap from atoms
             var mindmapJson = await GenerateMindmapAsync(atoms);
 
-            // Parse JSON mindmap → gán Path cho từng atom
+            // 4. Parse JSON mindmap → Assign Path for each atom -> Get root object
             var outer = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
             var mindmapBody = JsonHelper.Serialize(outer["mindmap"]);
             var root = JsonHelper.Deserialize<MindmapNodeModel>(mindmapBody);
-            var atomPathMap = BuildAtomPathMap(root);
 
+            // 5. Create map atomId → atom title
+            var atomMap = atoms.ToDictionary(a => a.AtomId, a => a);
+
+            // 6. Re-assign title for each node (if it is "Cluster" -> atom title)
+            void ReplaceClusterTitles(MindmapNodeModel node)
+            {
+                if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
+                    node.AtomIds != null &&
+                    node.AtomIds.Count > 0 &&
+                    atomMap.ContainsKey(node.AtomIds[0]))
+                {
+                    node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
+                }
+
+                foreach (var child in node.Children ?? new())
+                {
+                    ReplaceClusterTitles(child);
+                }
+            }
+
+            ReplaceClusterTitles(root);
+            // 7. Build path for each atom
+
+            var atomPathMap = BuildAtomPathMap(root);
             foreach (var atom in atoms)
             {
                 if (atomPathMap.TryGetValue(atom.AtomId, out var path))
@@ -72,10 +95,18 @@ namespace MindmapOrchestrationFunction.Services
 
                 await _atomRepository.CreateAsync(atom);
             }
-            // Save Mindmap JSON string back to Notes
+
+            // 8. Re-serialize mindmap to save
+            var finalMindmap = new Dictionary<string, object>
+            {
+                ["mindmap"] = root
+            };
+            var finalMindmapJson = JsonHelper.Serialize(finalMindmap);
+
+            // 9. Save Mindmap JSON string back to Notes
             await SaveMindmapToNoteAsync(note.NoteId, note.UserId, mindmapJson);
 
-            return mindmapJson;
+            return finalMindmapJson;
         }
         public async Task<string> GenerateMindmapByNoteIdAsync(string noteId)
         {

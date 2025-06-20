@@ -1377,6 +1377,7 @@ export default function CreateNotePage() {
                 noteId={savedNoteId}
                 title={documentTitle}
                 content={editor?.getText() || ""}
+                mode="create"
                 onClose={() => setShowMindmapModal(false)}
               />
             )}
