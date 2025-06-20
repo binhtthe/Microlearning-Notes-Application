@@ -388,7 +388,8 @@ namespace NoteManagementFunction.Services
                 QualityScore = note.QualityScore,
                 KnowledgeDensity = note.KnowledgeDensity,
                 WordCount = note.WordCount,
-                AtomCount = note.AtomCount
+                AtomCount = note.AtomCount,
+                Mindmap = note.Mindmap
             };
         }
 

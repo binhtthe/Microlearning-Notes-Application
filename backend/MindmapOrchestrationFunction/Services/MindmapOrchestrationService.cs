@@ -52,12 +52,26 @@ namespace MindmapOrchestrationFunction.Services
                 atom.NoteId = note.NoteId;
                 atom.UserId = note.UserId;
                 atom.CreatedAt = DateTime.UtcNow;
-                await _atomRepository.CreateAsync(atom);
             }
 
             // Generate Mindmap from atoms
             var mindmapJson = await GenerateMindmapAsync(atoms);
 
+            // Parse JSON mindmap → gán Path cho từng atom
+            var outer = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
+            var mindmapBody = JsonHelper.Serialize(outer["mindmap"]);
+            var root = JsonHelper.Deserialize<MindmapNodeModel>(mindmapBody);
+            var atomPathMap = BuildAtomPathMap(root);
+
+            foreach (var atom in atoms)
+            {
+                if (atomPathMap.TryGetValue(atom.AtomId, out var path))
+                {
+                    atom.Path = path;
+                }
+
+                await _atomRepository.CreateAsync(atom);
+            }
             // Save Mindmap JSON string back to Notes
             await SaveMindmapToNoteAsync(note.NoteId, note.UserId, mindmapJson);
 
@@ -154,10 +168,32 @@ namespace MindmapOrchestrationFunction.Services
             document["Mindmap"] = mindmapJson;
             await table.PutItemAsync(document);
         }
-
-        private class ExtractionResponse
+        private Dictionary<string, List<string>> BuildAtomPathMap(MindmapNodeModel node)
         {
-            public List<Atom> Atoms { get; set; } = new();
+            var result = new Dictionary<string, List<string>>();
+
+            void Traverse(MindmapNodeModel current, List<string> path)
+            {
+                var newPath = new List<string>(path) { current.Title };
+                foreach (var atomId in current.AtomIds ?? new())
+                {
+                    result[atomId] = newPath;
+                }
+                foreach (var child in current.Children ?? new())
+                {
+                    Traverse(child, newPath);
+                }
+            }
+
+            Traverse(node, new List<string>());
+            return result;
+        }
+
+        private class MindmapNodeModel
+        {
+            public string Title { get; set; }
+            public List<string> AtomIds { get; set; } = new();
+            public List<MindmapNodeModel> Children { get; set; } = new();
         }
     }
 }

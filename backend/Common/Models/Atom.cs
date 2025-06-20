@@ -24,6 +24,7 @@ public class Atom
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool IsArchived { get; set; }
+    public List<string> Path { get; set; } = new(); 
 
     public AtomLevelStatus Level1Status { get; set; } = AtomLevelStatus.Active;
     public AtomLevelStatus Level2Status { get; set; } = AtomLevelStatus.Locked;

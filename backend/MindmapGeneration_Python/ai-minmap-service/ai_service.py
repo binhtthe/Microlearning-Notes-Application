@@ -22,12 +22,14 @@ Your goal is to produce atomic knowledge units optimized for building semantic m
 
 Each atom must strictly follow this schema:
 - id: UUID (generate if not provided)
-- content: factual, self-contained sentence (max 25 words)
+- title: a short label (max 5–8 words) representing the core idea
+- content: a factual, self-contained explanation (1–3 sentences, max ~50 words)
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
-- importance: float [0.5 - 1.0] (indicates how central this atom is to the topic)
-- tags: exactly 3 lowercase keywords (semantic categories or topic labels)
+- importance: float [0.5 - 1.0]
+- tags: exactly 3 lowercase keywords
 
 Rules:
+⚠️ Detect and use the same language as the original input. Output must be in the same language as the original note.
 - Extract only meaningful, reusable units of knowledge.
 - Avoid repeating the same content in multiple atoms.
 - Use academically valid terminology.
@@ -68,14 +70,19 @@ def extract_atoms_for_chunk(chunk):
     )
     raw = response.choices[0].message.content.strip()
 
-    # ✅ Strip ```json ... ``` if present
+    # ✅ Remove ```json wrapper if present
     if raw.startswith("```json"):
         raw = raw[len("```json"):].strip()
         if raw.endswith("```"):
             raw = raw[:-3].strip()
 
     try:
-        return json.loads(raw)
+        atoms = json.loads(raw)
+        # ✅ Fallback: auto-title if missing
+        for atom in atoms:
+            if "title" not in atom or not atom["title"].strip():
+                atom["title"] = atom["content"][:40] + "..."
+        return atoms
     except Exception as e:
         raise ValueError(f"Failed to parse OpenAI response: {e}. Raw content: {raw}")
 
