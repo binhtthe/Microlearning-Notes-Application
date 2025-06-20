@@ -228,7 +228,6 @@ export default function ReviewPage() {
   const startIndex = (currentPage - 1) * atomsPerPage
   const endIndex = startIndex + atomsPerPage
   const currentAtoms = reviewAtoms.slice(startIndex, endIndex)
-  const progressPercentage = (learnedToday / totalAtoms) * 100
 
 
 

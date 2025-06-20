@@ -95,7 +95,7 @@ export default function ReadySlide({ atomsCount }: ReadySlideProps) {
               <h4 className="font-bold text-lg text-[var(--foreground)]">Pro Learning Tip</h4>
             </div>
             <p className="text-[var(--foreground-secondary)] text-sm text-center leading-relaxed">
-              Don't worry if you don't master everything on the first try! Our intelligent system learns from your performance and will re-present challenging concepts at the perfect moment for optimal retention.
+              Don&apos;t worry if you don&apos;t master everything on the first try! Our intelligent system learns from your performance and will re-present challenging concepts at the perfect moment for optimal retention.
             </p>
           </div>
         </div>

@@ -101,7 +101,7 @@ export default function Level3Slide() {
               <div className="relative bg-green-50 border border-green-200 rounded-lg p-2.5">
                 <div className="flex items-center space-x-2 text-green-700 text-xs">
                   <Trophy className="w-3 h-3" />
-                  <span className="font-medium">Perfect! You've mastered useState implementation.</span>
+                  <span className="font-medium">Perfect! You&apos;ve mastered useState implementation.</span>
                 </div>
               </div>
             </div>

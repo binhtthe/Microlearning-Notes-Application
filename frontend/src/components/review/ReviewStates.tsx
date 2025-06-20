@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Loader2, X, Target } from 'lucide-react'
+import { X, Target } from 'lucide-react'
 
 interface LoadingStateProps {
   message?: string

@@ -3,3 +3,5 @@
 .claude/
 backend/Level1QuestionGenerationFunction/__pycache__/
 backend/Level1QuestionGenerationFunction/modules/__pycache__/
+frontend/node_modules/
+node_modules/
