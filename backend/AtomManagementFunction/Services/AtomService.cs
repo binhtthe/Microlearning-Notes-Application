@@ -286,6 +286,7 @@ namespace AtomManagementFunction.Services
                 NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                Path = atom.Path ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
