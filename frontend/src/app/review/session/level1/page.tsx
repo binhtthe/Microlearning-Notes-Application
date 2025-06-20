@@ -821,9 +821,6 @@ function Level1SessionPageContent() {
       case 'multiple_choice':
         return (
           <div className="space-y-3">
-            <div className="bg-blue-100 border border-blue-300 rounded p-2 text-xs text-blue-800 font-bold">
-              🔵 RENDERING: MULTIPLE CHOICE
-            </div>
             {currentQuestion.options.map((option, index) => {
               // Cycle through colors for variety
               const colorIndex = index % 4;
@@ -871,9 +868,6 @@ function Level1SessionPageContent() {
       case 'true_false':
         return (
           <div className="space-y-3">
-            <div className="bg-green-100 border border-green-300 rounded p-2 text-xs text-green-800 font-bold">
-              🟢 RENDERING: TRUE/FALSE
-            </div>
             {['True', 'False'].map((option) => {
               // Different colors for True (green-ish) and False (red-ish) for better UX
               const colors = {
@@ -909,9 +903,6 @@ function Level1SessionPageContent() {
       case 'fill_in_blank':
         return (
           <div className="space-y-4">
-            <div className="bg-yellow-100 border border-yellow-300 rounded p-2 text-xs text-yellow-800 font-bold">
-              🟡 RENDERING: FILL IN BLANK
-            </div>
             <input
               type="text"
               value={selectedAnswer}
@@ -926,9 +917,6 @@ function Level1SessionPageContent() {
       case 'flashcard':
         return (
           <div className="space-y-6">
-            <div className="bg-purple-100 border border-purple-300 rounded p-2 text-xs text-purple-800 font-bold">
-              🟣 RENDERING: FLASHCARD
-            </div>
             <div className="bg-white rounded-xl shadow-lg border-2 border-[var(--border)] p-8 min-h-[200px] flex items-center justify-center">
               {!showFlashcardBack ? (
                 <div className="text-center">
@@ -972,9 +960,6 @@ function Level1SessionPageContent() {
       case 'matching':
         return (
           <div className="space-y-6">
-            <div className="bg-orange-100 border border-orange-300 rounded p-2 text-xs text-orange-800 font-bold">
-              🟠 RENDERING: MATCHING
-            </div>
             <div className="text-center mb-6">
               <p className="text-[var(--foreground)] font-medium">Match each term with its correct description:</p>
             </div>
@@ -1234,15 +1219,7 @@ function Level1SessionPageContent() {
                       </div>
                     </div>
 
-                    {/* DEBUG: Show current question type prominently */}
-                    <div className="bg-red-100 border-2 border-red-300 rounded-lg p-2 text-xs">
-                      <div className="font-bold text-red-800">DEBUG INFO:</div>
-                      <div className="text-red-700">Selected: {selectedQuestionType}</div>
-                      <div className="text-red-700">Current: {currentQuestion?.questionType}</div>
-                      <div className="text-red-700">Rendering: {currentQuestion?.questionType}</div>
-                      <div className="text-red-700">Locked: {questionTypesLocked ? 'YES' : 'NO'}</div>
-                      <div className="text-red-700">Loading: {isLoading ? 'YES' : 'NO'}</div>
-                    </div>
+
                     {/* Refresh Button - appears when user answers incorrectly */}
                     {showRefreshButton && (
                       <button
