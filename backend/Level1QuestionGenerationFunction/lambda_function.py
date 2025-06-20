@@ -512,7 +512,7 @@ def lambda_handler(event, context):
             },
             'body': json.dumps(result)
         }
-
+# test
     except Exception as e:
         logger.error(f"Error in lambda_handler: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")

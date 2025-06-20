@@ -128,8 +128,14 @@ jobs:
             mkdir -p temp_deploy
             cd temp_deploy
             
-            # Sao chép chỉ file lambda_function.py
-            cp ../lambda_function.py . || { echo "Error: lambda_function.py not found in $lambda_dir"; exit 1; }
+            # Tìm và sao chép file Python chứa hàm handler
+            handler_file=$(find ../ -maxdepth 1 -name "*.py" -exec grep -l "def[[:space:]]\+lambda_handler" {} \; | head -1)
+            if [[ -z "$handler_file" ]]; then
+              echo "Error: No Python file with lambda_handler function found in $lambda_dir"
+              ls -la ..
+              exit 1
+            fi
+            cp "$handler_file" . || { echo "Error: Failed to copy $handler_file"; exit 1; }
             cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
             # Kiểm tra nội dung trước khi cài đặt
@@ -157,8 +163,9 @@ jobs:
               exit 1
             fi
             
-            # Kiểm tra cú pháp Python của lambda_function.py
-            python -m py_compile lambda_function.py || { echo "Error: Syntax error in lambda_function.py"; cat lambda_function.py; exit 1; }
+            # Kiểm tra cú pháp Python của file handler
+            handler_name=$(basename "$handler_file")
+            python -m py_compile "$handler_name" || { echo "Error: Syntax error in $handler_name"; cat "$handler_name"; exit 1; }
             
             # Clean up
             find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
@@ -197,24 +204,12 @@ jobs:
             else
               echo "Creating new function: $function_name"
               
-              if [[ -f "lambda_function.py" ]]; then
-                handler="lambda_function.lambda_handler"
-              elif [[ -f "app.py" ]]; then
-                handler="app.lambda_handler"
-              else
-                first_py=$(ls *.py 2>/dev/null | head -1)
-                if [[ -n "$first_py" ]]; then
-                  handler="${first_py%.py}.lambda_handler"
-                else
-                  handler="lambda_function.lambda_handler"
-                fi
-              fi
-              
+              handler="lambda_handler"  # Giả định handler là lambda_handler, có thể điều chỉnh nếu khác
               aws lambda create-function \
                 --function-name "$function_name" \
                 --runtime python${PYTHON_VERSION} \
                 --role ${IAM_ROLE} \
-                --handler "$handler" \
+                --handler "${handler_name%.py}.$handler" \
                 --zip-file "fileb://$zip_file" \
                 --timeout 60 \
                 --memory-size 512 \
