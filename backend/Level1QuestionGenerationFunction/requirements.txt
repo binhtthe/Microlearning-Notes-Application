@@ -2,10 +2,14 @@
 # Updated to match working KnowledgeExtractionFunction versions
 
 # Required for OpenAI API integration (exact version that works)
-openai==1.11.0
+# openai==1.11.0
 
 # Required for AWS services
-boto3==1.34.0
+# boto3==1.34.0
 
 # Required for HTTP requests
+# requests>=2.25.1
+openai==1.11.0
+boto3==1.34.0
 requests>=2.25.1
+pydantic>=2.0

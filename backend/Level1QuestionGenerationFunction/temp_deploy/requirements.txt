@@ -1,0 +1,11 @@
+# Level 1 Question Generation Dependencies - OpenAI Based
+# Updated to match working KnowledgeExtractionFunction versions
+
+# Required for OpenAI API integration (exact version that works)
+openai==1.11.0
+
+# Required for AWS services
+boto3==1.34.0
+
+# Required for HTTP requests
+requests>=2.25.1
