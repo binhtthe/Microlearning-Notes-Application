@@ -12,6 +12,11 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using System.IO.Compression;
 using Directory = System.IO.Directory;
+using Lucene.Net.Analysis.Phonetic;
+using Lucene.Net.Analysis;
+using Lucene.Net.Analysis.Core;
+using Lucene.Net.Analysis.Miscellaneous;
+using Lucene.Net.Analysis.Util;
 
 namespace NoteManagementFunction.Services
 {
@@ -191,7 +196,7 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        public async Task IndexNoteAsync(Note note)
+        public async Task IndexNoteAsync(Note note, string analyzerType = "standard")
         {
             try
             {
@@ -221,7 +226,7 @@ namespace NoteManagementFunction.Services
                 await InitializeIndex();
                 Console.WriteLine("[DEBUG] Index initialized for indexing");
 
-                using var analyzer = new StandardAnalyzer(AppLuceneVersion);
+                using var analyzer = CreateAnalyzer("standard");
                 using var directory = FSDirectory.Open(_indexPath);
                 using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
 
@@ -235,12 +240,41 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[DEBUG] Adding userId field: {note.UserId}");
                 doc.Add(new StringField("userId", note.UserId, Field.Store.YES));
 
-                // Use TextField for fields you want full-text search - preserve case
+                // Standard fields
                 Console.WriteLine($"[DEBUG] Adding title field: {note.Title ?? ""}");
                 doc.Add(new TextField("title", note.Title ?? "", Field.Store.YES));
                 
                 Console.WriteLine($"[DEBUG] Adding content field (length: {(note.Content ?? "").Length})");
                 doc.Add(new TextField("content", note.Content ?? "", Field.Store.YES));
+
+                // Phonetic fields
+                var phoneticAnalyzer = CreateAnalyzer("phonetic");
+                using (var titleReader = new System.IO.StringReader(note.Title ?? ""))
+                using (var titleTokenStream = phoneticAnalyzer.GetTokenStream("title_phonetic", titleReader))
+                {
+                    titleTokenStream.Reset();
+                    var titlePhonetic = new System.Text.StringBuilder();
+                    var titleTermAttr = titleTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                    while (titleTokenStream.IncrementToken())
+                    {
+                        titlePhonetic.Append(titleTermAttr.ToString() + " ");
+                    }
+                    titleTokenStream.End();
+                    doc.Add(new TextField("title_phonetic", titlePhonetic.ToString().Trim(), Field.Store.YES));
+                }
+                using (var contentReader = new System.IO.StringReader(note.Content ?? ""))
+                using (var contentTokenStream = phoneticAnalyzer.GetTokenStream("content_phonetic", contentReader))
+                {
+                    contentTokenStream.Reset();
+                    var contentPhonetic = new System.Text.StringBuilder();
+                    var contentTermAttr = contentTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                    while (contentTokenStream.IncrementToken())
+                    {
+                        contentPhonetic.Append(contentTermAttr.ToString() + " ");
+                    }
+                    contentTokenStream.End();
+                    doc.Add(new TextField("content_phonetic", contentPhonetic.ToString().Trim(), Field.Store.YES));
+                }
 
                 // Store metadata
                 var createdAtStr = note.CreatedAt.ToString("o");
@@ -256,6 +290,7 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[DEBUG] Adding isArchived field: {isArchivedStr}");
                 doc.Add(new StringField("isArchived", isArchivedStr, Field.Store.YES));
 
+                // Tags (standard and phonetic)
                 if (note.Tags != null && note.Tags.Any())
                 {
                     Console.WriteLine($"[DEBUG] Adding {note.Tags.Count} tags");
@@ -265,6 +300,20 @@ namespace NoteManagementFunction.Services
                         {
                             Console.WriteLine($"[DEBUG] Adding tag: {tag}");
                             doc.Add(new TextField("tags", tag, Field.Store.YES));
+                            // Phonetic tag
+                            using (var tagReader = new System.IO.StringReader(tag))
+                            using (var tagTokenStream = phoneticAnalyzer.GetTokenStream("tags_phonetic", tagReader))
+                            {
+                                tagTokenStream.Reset();
+                                var tagPhonetic = new System.Text.StringBuilder();
+                                var tagTermAttr = tagTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                                while (tagTokenStream.IncrementToken())
+                                {
+                                    tagPhonetic.Append(tagTermAttr.ToString() + " ");
+                                }
+                                tagTokenStream.End();
+                                doc.Add(new TextField("tags_phonetic", tagPhonetic.ToString().Trim(), Field.Store.YES));
+                            }
                         }
                     }
                 }
@@ -294,8 +343,7 @@ namespace NoteManagementFunction.Services
             }
         }
 
-
-        public async Task<List<Note>> SearchAsync(string query, string userId, bool includeArchived = false, int page = 1, int pageSize = 20)
+        public async Task<List<Note>> SearchAsync(string query, string userId, bool includeArchived = false, int page = 1, int pageSize = 20, string searchType = "basic")
         {
             try
             {
@@ -313,7 +361,7 @@ namespace NoteManagementFunction.Services
                 await InitializeIndex();
                 Console.WriteLine("[DEBUG] Index initialized");
 
-                using var analyzer = new StandardAnalyzer(AppLuceneVersion);
+                using var analyzer = CreateAnalyzer(searchType);
                 using var directory = FSDirectory.Open(_indexPath);
 
                 if (!DirectoryReader.IndexExists(directory))
@@ -346,11 +394,14 @@ namespace NoteManagementFunction.Services
                 // Parse user query across multiple fields
                 if (!string.IsNullOrWhiteSpace(query))
                 {
-                    Console.WriteLine($"[DEBUG] Parsing user query: '{query}'");
-                    var parser = new MultiFieldQueryParser(AppLuceneVersion, new[] { "title", "content", "tags" }, analyzer);
+                    string[] fields;
+                    if (searchType == "phonetic")
+                        fields = new[] { "title_phonetic", "content_phonetic", "tags_phonetic" };
+                    else
+                        fields = new[] { "title", "content", "tags" };
+                    var parser = new MultiFieldQueryParser(AppLuceneVersion, fields, analyzer);
                     var parsedQuery = parser.Parse(query);
                     queryBuilder.Add(parsedQuery, Occur.MUST);
-                    Console.WriteLine("[DEBUG] Added user query successfully");
                 }
                 else
                 {
@@ -385,16 +436,16 @@ namespace NoteManagementFunction.Services
                 }
 
                 Console.WriteLine($"[DEBUG] Total documents in index: {reader.NumDocs}");
-                var fields = new HashSet<string>();
+                var indexFields = new HashSet<string>();
                 for (int i = 0; i < reader.NumDocs; i++)
                 {
                     var doc = reader.Document(i);
                     foreach (var field in doc.Fields)
                     {
-                        fields.Add(field.Name);
+                        indexFields.Add(field.Name);
                     }
                 }
-                Console.WriteLine($"[DEBUG] Index fields: {string.Join(", ", fields)}");
+                Console.WriteLine($"[DEBUG] Index fields: {string.Join(", ", indexFields)}");
 
                 if (reader.NumDocs > 0)
                 {
@@ -416,7 +467,6 @@ namespace NoteManagementFunction.Services
                 throw;
             }
         }
-
 
         public async Task DeleteNoteFromIndexAsync(string noteId)
         {
@@ -442,6 +492,24 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
+        }
+
+        private Analyzer CreateAnalyzer(string analyzerType)
+        {
+            if (analyzerType == "phonetic")
+            {
+                // DoubleMetaphone for phonetic search
+                return Analyzer.NewAnonymous(createComponents: (fieldName, reader) =>
+                {
+                    var tokenizer = new StandardTokenizer(AppLuceneVersion, reader);
+                    TokenStream tokenStream = tokenizer;
+                    tokenStream = new LowerCaseFilter(AppLuceneVersion, tokenStream);
+                    tokenStream = new DoubleMetaphoneFilter(tokenStream, 4, true);
+                    return new TokenStreamComponents(tokenizer, tokenStream);
+                });
+            }
+            // Default: StandardAnalyzer
+            return new StandardAnalyzer(AppLuceneVersion);
         }
     }
 } 
