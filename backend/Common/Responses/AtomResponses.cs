@@ -25,8 +25,9 @@ public class AtomResponses
         public int CurrentInterval { get; set; }
         public decimal EaseFactor { get; set; }
         public int ReviewCount { get; set; }
-        public string NextReviewDate { get; set; }
         public string LastReviewDate { get; set; }
+        public double Priority { get; set; }
+        public int Level { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
         public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }

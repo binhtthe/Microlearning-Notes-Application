@@ -40,7 +40,8 @@ namespace AtomManagementFunction.Services
                 UserId = "temp-user", // Temporary value for calculation
                 Content = "temp-content", // Temporary value for calculation
                 DifficultyScore = difficultyScore,
-                NextReviewDate = DateTime.UtcNow.ToString("o"), // Temporary value
+                Priority = 0.5, // Default priority
+                Level = 1, // Default level
                 LastReviewDate = DateTime.UtcNow.ToString("o"), // Temporary value
                 CreatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
                 UpdatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
@@ -108,12 +109,12 @@ namespace AtomManagementFunction.Services
 
         /// <summary>
         /// Update atom's review schedule after a review session
-        /// This method should be called after using CalculateIntervalHandler
+        /// This method should be called after calculating new review intervals
         /// </summary>
         /// <param name="atomId">The atom to update</param>
-        /// <param name="newIntervalDays">New interval from CalculateIntervalHandler</param>
-        /// <param name="newEaseFactor">New ease factor from CalculateIntervalHandler</param>
-        /// <param name="nextReviewDate">Next review date from CalculateIntervalHandler</param>
+        /// <param name="newIntervalDays">New interval in days</param>
+        /// <param name="newEaseFactor">New ease factor</param>
+        /// <param name="nextReviewDate">Next review date</param>
         /// <param name="incrementReviewCount">Whether to increment review count</param>
         /// <returns>Updated atom response</returns>
         public async Task<UpdateAtomResponse> UpdateReviewScheduleAsync(
@@ -132,8 +133,9 @@ namespace AtomManagementFunction.Services
             // Update review-related fields
             existingAtom.CurrentInterval = newIntervalDays;
             existingAtom.EaseFactor = (decimal)newEaseFactor;
-            existingAtom.NextReviewDate = nextReviewDate.ToString("o");
             existingAtom.LastReviewDate = DateTime.UtcNow.ToString("o");
+            existingAtom.Priority = 0.5; // Default priority
+            existingAtom.Level = 1; // Default level
             
             if (incrementReviewCount)
             {
@@ -158,8 +160,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = updatedAtom.CurrentInterval,
                 EaseFactor = updatedAtom.EaseFactor,
                 ReviewCount = updatedAtom.ReviewCount,
-                NextReviewDate = updatedAtom.NextReviewDate,
                 LastReviewDate = updatedAtom.LastReviewDate,
+                Priority = updatedAtom.Priority,
+                Level = updatedAtom.Level,
                 Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = updatedAtom.CreatedAt,
                 UpdatedAt = updatedAtom.UpdatedAt
@@ -189,8 +192,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = atom.CurrentInterval,
                 EaseFactor = atom.EaseFactor,
                 ReviewCount = atom.ReviewCount,
-                NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
@@ -225,8 +229,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = atom.CurrentInterval,
                 EaseFactor = atom.EaseFactor,
                 ReviewCount = atom.ReviewCount,
-                NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
@@ -251,8 +256,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = atom.CurrentInterval,
                 EaseFactor = atom.EaseFactor,
                 ReviewCount = atom.ReviewCount,
-                NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
@@ -283,8 +289,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = atom.CurrentInterval,
                 EaseFactor = atom.EaseFactor,
                 ReviewCount = atom.ReviewCount,
-                NextReviewDate = atom.NextReviewDate,
                 LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 Path = atom.Path ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
@@ -323,7 +330,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = initialReviewDate.ToString("o"),
+                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                Priority = 0.5, // Default priority
+                Level = 1, // Default level
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = null
@@ -348,8 +357,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = createdAtom.CurrentInterval,
                 EaseFactor = createdAtom.EaseFactor,
                 ReviewCount = createdAtom.ReviewCount,
-                NextReviewDate = createdAtom.NextReviewDate,
                 LastReviewDate = createdAtom.LastReviewDate,
+                Priority = createdAtom.Priority,
+                Level = createdAtom.Level,
                 Tags = createdAtom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = createdAtom.CreatedAt,
                 UpdatedAt = createdAtom.UpdatedAt
@@ -436,8 +446,9 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = updatedAtom.CurrentInterval,
                 EaseFactor = updatedAtom.EaseFactor,
                 ReviewCount = updatedAtom.ReviewCount,
-                NextReviewDate = updatedAtom.NextReviewDate,
                 LastReviewDate = updatedAtom.LastReviewDate,
+                Priority = updatedAtom.Priority,
+                Level = updatedAtom.Level,
                 Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = updatedAtom.CreatedAt,
                 UpdatedAt = updatedAtom.UpdatedAt
@@ -530,8 +541,9 @@ namespace AtomManagementFunction.Services
                         CurrentInterval = updatedAtom.CurrentInterval,
                         EaseFactor = updatedAtom.EaseFactor,
                         ReviewCount = updatedAtom.ReviewCount,
-                        NextReviewDate = updatedAtom.NextReviewDate,
                         LastReviewDate = updatedAtom.LastReviewDate,
+                        Priority = updatedAtom.Priority,
+                        Level = updatedAtom.Level,
                         Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
                         CreatedAt = updatedAtom.CreatedAt,
                         UpdatedAt = updatedAtom.UpdatedAt,
@@ -600,8 +612,9 @@ namespace AtomManagementFunction.Services
                             CurrentInterval = atom.CurrentInterval,
                             EaseFactor = atom.EaseFactor,
                             ReviewCount = atom.ReviewCount,
-                            NextReviewDate = atom.NextReviewDate,
                             LastReviewDate = atom.LastReviewDate,
+                            Priority = atom.Priority,
+                            Level = atom.Level,
                             Tags = atom.Tags?.ToList() ?? new List<string>(),
                             CreatedAt = atom.CreatedAt,
                             UpdatedAt = atom.UpdatedAt,
