@@ -51,7 +51,7 @@ export function useNoteAutoSave({
       if (savedNoteId) {
         // Update existing note - use default values for empty fields
         const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '';
+        const noteContent = content.trim() || '.';
         const updateData: UpdateNoteRequest = {
           noteId: savedNoteId,
           title: noteTitle,
@@ -80,7 +80,7 @@ export function useNoteAutoSave({
       } else {
         // Create new note - use default values for empty fields
         const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '';
+        const noteContent = content.trim() || '.';
         const noteData: CreateNoteRequest = {
           title: noteTitle,
           content: noteContent,

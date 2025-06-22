@@ -115,13 +115,14 @@ export function useCreateNote() {
     const hasContentNow = text.trim().length > 0;
     setHasContent(hasContentNow);
 
-    if (
-      hasContentNow &&
-      (isNoteSaved || isAllSaved || hasExtractedCurrentContent)
-    ) {
+    // Fix: Set contentChanged to true whenever there's content, regardless of save state
+    // This ensures auto-save triggers for new notes
+    if (hasContentNow) {
       setContentChanged(true);
-      setIsNoteSaved(false);
-    } else if (!hasContentNow) {
+      if (isNoteSaved || isAllSaved || hasExtractedCurrentContent) {
+        setIsNoteSaved(false);
+      }
+    } else {
       setContentChanged(false);
     }
   }, []);

@@ -10,7 +10,8 @@ interface UseNoteAutoSaveProps {
   content: string;
   hasContent: boolean;
   contentChanged: boolean;
-  onContentSaved: () => void;
+  savedNoteId?: string;
+  onContentSaved: (noteId?: string) => void;
   showNotification?: (title: string, message: string, type?: "success" | "error" | "info") => void;
 }
 
@@ -19,10 +20,14 @@ export function useNoteAutoSave({
   content,
   hasContent,
   contentChanged,
+  savedNoteId: externalSavedNoteId,
   onContentSaved,
   showNotification,
 }: UseNoteAutoSaveProps) {
-  const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
+  const [internalSavedNoteId, setInternalSavedNoteId] = useState<string | undefined>(undefined);
+
+  // Use external savedNoteId if provided, otherwise use internal state
+  const savedNoteId = externalSavedNoteId || internalSavedNoteId;
   const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>('idle');
   const [lastSaveError, setLastSaveError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
@@ -31,6 +36,7 @@ export function useNoteAutoSave({
 
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
+
     // Use functional updates to avoid stale closure issues
     setSaveStatus(currentStatus => {
       if (currentStatus === 'saving') {
@@ -51,7 +57,7 @@ export function useNoteAutoSave({
       if (savedNoteId) {
         // Update existing note - use default values for empty fields
         const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '';
+        const noteContent = content.trim() || '.';
         const updateData = {
           id: savedNoteId,
           title: noteTitle,
@@ -64,7 +70,7 @@ export function useNoteAutoSave({
 
         if (response && isMountedRef.current) {
           setSaveStatus('saved');
-          onContentSaved();
+          onContentSaved(savedNoteId);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
@@ -78,7 +84,7 @@ export function useNoteAutoSave({
       } else {
         // Create new note - use default values for empty fields
         const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '';
+        const noteContent = content.trim() || '.';
         const noteData = {
           title: noteTitle,
           content: noteContent,
@@ -90,9 +96,12 @@ export function useNoteAutoSave({
         const response = await noteService.createNote(noteData);
 
         if (response && isMountedRef.current) {
-          setSavedNoteId(response.id);
+          // Update internal state if no external savedNoteId is provided
+          if (!externalSavedNoteId) {
+            setInternalSavedNoteId(response.id);
+          }
           setSaveStatus('saved');
-          onContentSaved();
+          onContentSaved(response.id);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
@@ -135,7 +144,7 @@ export function useNoteAutoSave({
         }, 5000);
       }
     }
-  }, [savedNoteId, title, content, hasContent, onContentSaved, showNotification]);
+  }, [savedNoteId, externalSavedNoteId, title, content, hasContent, onContentSaved, showNotification]);
 
   // Auto-save functionality with improved logic and stable references
   useEffect(() => {
@@ -147,6 +156,7 @@ export function useNoteAutoSave({
 
     // Set status to unsaved when content changes (using functional update)
     const hasAnyContent = hasContent || title.trim().length > 0;
+
     if (hasAnyContent && contentChanged && isMountedRef.current) {
       setSaveStatus(currentStatus => {
         // Only update if not already in a saving state

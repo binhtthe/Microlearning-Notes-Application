@@ -85,7 +85,8 @@ export default function CreateNotePage() {
     content: editorContent,
     hasContent,
     contentChanged,
-    onContentSaved: () => markContentSaved(),
+    savedNoteId,
+    onContentSaved: (noteId) => markContentSaved(noteId),
     showNotification,
   });
 
