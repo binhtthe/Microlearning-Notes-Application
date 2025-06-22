@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { noteService } from '@/services/noteService';
+
+export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
+
+interface UseNoteAutoSaveProps {
+  title: string;
+  content: string;
+  hasContent: boolean;
+  contentChanged: boolean;
+  onContentSaved: () => void;
+  showNotification?: (title: string, message: string, type?: "success" | "error" | "info") => void;
+}
+
+export function useNoteAutoSave({
+  title,
+  content,
+  hasContent,
+  contentChanged,
+  onContentSaved,
+  showNotification,
+}: UseNoteAutoSaveProps) {
+  const [savedNoteId, setSavedNoteId] = useState<string | undefined>(undefined);
+  const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>('idle');
+  const [lastSaveError, setLastSaveError] = useState<string | null>(null);
+  const saveTimeoutRef = useRef<number | null>(null);
+  const statusTimeoutRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+
+  // Enhanced auto-save functionality with update support using useCallback
+  const handleAutoSave = useCallback(async () => {
+    // Use functional updates to avoid stale closure issues
+    setSaveStatus(currentStatus => {
+      if (currentStatus === 'saving') {
+        return currentStatus; // Already saving, don't start another save
+      }
+      return 'saving';
+    });
+
+    setLastSaveError(null);
+
+    // Clear any existing status timeout
+    if (statusTimeoutRef.current) {
+      clearTimeout(statusTimeoutRef.current);
+      statusTimeoutRef.current = null;
+    }
+
+    try {
+      if (savedNoteId) {
+        // Update existing note
+        const updateData = {
+          id: savedNoteId,
+          title: title,
+          content: content,
+          format: 'plain' as const,
+          tags: []
+        };
+
+        const response = await noteService.updateNote(updateData);
+
+        if (response && isMountedRef.current) {
+          setSaveStatus('saved');
+          onContentSaved();
+
+          // Show "Auto-saved" status for 3 seconds, then hide
+          statusTimeoutRef.current = window.setTimeout(() => {
+            if (isMountedRef.current) {
+              setSaveStatus('idle');
+            }
+          }, 3000);
+        } else {
+          throw new Error('Failed to update note');
+        }
+      } else {
+        // Create new note
+        const noteData = {
+          title: title,
+          content: content,
+          format: 'plain' as const,
+          tags: [],
+          sourceType: 'manual' as const
+        };
+
+        const response = await noteService.createNote(noteData);
+
+        if (response && isMountedRef.current) {
+          setSavedNoteId(response.id);
+          setSaveStatus('saved');
+          onContentSaved();
+
+          // Show "Auto-saved" status for 3 seconds, then hide
+          statusTimeoutRef.current = window.setTimeout(() => {
+            if (isMountedRef.current) {
+              setSaveStatus('idle');
+            }
+          }, 3000);
+        } else {
+          throw new Error('Failed to create note');
+        }
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      if (isMountedRef.current) {
+        setSaveStatus('error');
+        setLastSaveError(errorMessage);
+        console.error('Error auto-saving note:', errorMessage);
+
+        // Optionally show error notification
+        if (showNotification) {
+          showNotification(
+            'Auto-save Failed',
+            'Failed to automatically save your note. Please try again.',
+            'error'
+          );
+        }
+
+        // Show error status for 5 seconds, then reset to unsaved if there's content
+        statusTimeoutRef.current = window.setTimeout(() => {
+          if (isMountedRef.current) {
+            setSaveStatus(() => {
+              if (hasContent && title.trim()) {
+                return 'unsaved';
+              } else {
+                return 'idle';
+              }
+            });
+          }
+        }, 5000);
+      }
+    }
+  }, [savedNoteId, title, content, hasContent, onContentSaved, showNotification]);
+
+  // Auto-save functionality with improved logic and stable references
+  useEffect(() => {
+    // Clear any existing timeout
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+
+    // Set status to unsaved when content changes (using functional update)
+    if (hasContent && contentChanged && isMountedRef.current) {
+      setSaveStatus(currentStatus => {
+        // Only update if not already in a saving state
+        if (currentStatus === 'saving') {
+          return currentStatus;
+        }
+        return 'unsaved';
+      });
+    }
+
+    // Only auto-save if we have content, title, and content has changed
+    if (hasContent && title.trim() && contentChanged) {
+      saveTimeoutRef.current = window.setTimeout(() => {
+        // Check current conditions before calling handleAutoSave
+        if (hasContent && title.trim()) {
+          handleAutoSave();
+        }
+      }, 500); // Auto-save after 0.5 seconds of inactivity
+    }
+
+    // Cleanup function
+    return () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
+    };
+  }, [content, title, hasContent, contentChanged, handleAutoSave]);
+
+  // Cleanup timeouts on unmount and set mounted flag
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (statusTimeoutRef.current) {
+        clearTimeout(statusTimeoutRef.current);
+      }
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  return {
+    savedNoteId,
+    saveStatus,
+    lastSaveError,
+    handleAutoSave,
+  };
+}

@@ -1,6 +1,8 @@
 "use client";
 
-import { Menu, Save, FileText } from "lucide-react";
+import { Menu, FileText } from "lucide-react";
+import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
+import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
 
 interface CreateNoteHeaderProps {
   documentTitle: string;
@@ -10,15 +12,12 @@ interface CreateNoteHeaderProps {
   onTitleBlur: () => void;
   onTitleKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onMenuToggle: () => void;
-  onSaveNote: () => void;
   onExtractAtoms: () => void;
   onMindmapClick: () => void;
-  isSavingNote: boolean;
-  isNoteSaved: boolean;
   hasContent: boolean;
-  contentChanged: boolean;
   isExtracting: boolean;
   hasExtractedCurrentContent: boolean;
+  autoSaveStatus?: AutoSaveStatus;
 }
 
 export function CreateNoteHeader({
@@ -29,15 +28,12 @@ export function CreateNoteHeader({
   onTitleBlur,
   onTitleKeyDown,
   onMenuToggle,
-  onSaveNote,
   onExtractAtoms,
   onMindmapClick,
-  isSavingNote,
-  isNoteSaved,
   hasContent,
-  contentChanged,
   isExtracting,
   hasExtractedCurrentContent,
+  autoSaveStatus = 'idle',
 }: CreateNoteHeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
@@ -57,96 +53,40 @@ export function CreateNoteHeader({
           </div>
         </div>
 
-        {/* Center Section - Document Title */}
+        {/* Center Section - Document Title and Auto-Save Status */}
         <div className="flex-1 flex justify-center">
-          <div className="flex items-center">
-            {isEditingTitle ? (
-              <input
-                type="text"
-                value={documentTitle}
-                onChange={onTitleChange}
-                onBlur={onTitleBlur}
-                onKeyDown={onTitleKeyDown}
-                className="text-center text-[var(--foreground)] bg-transparent border-none outline-none focus:ring-0 text-sm font-medium px-2 py-1 rounded"
-                autoFocus
-              />
-            ) : (
-              <button
-                onClick={onTitleClick}
-                className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
-              >
-                {documentTitle}
-              </button>
-            )}
+          <div className="flex flex-col items-center">
+            <div className="flex items-center">
+              {isEditingTitle ? (
+                <input
+                  type="text"
+                  value={documentTitle}
+                  onChange={onTitleChange}
+                  onBlur={onTitleBlur}
+                  onKeyDown={onTitleKeyDown}
+                  className="text-center text-[var(--foreground)] bg-transparent border-none outline-none focus:ring-0 text-sm font-medium px-2 py-1 rounded"
+                  autoFocus
+                />
+              ) : (
+                <button
+                  onClick={onTitleClick}
+                  className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
+                >
+                  {documentTitle}
+                </button>
+              )}
+            </div>
+            {/* Auto-Save Status Indicator */}
+            <AutoSaveStatusIndicator
+              status={autoSaveStatus}
+              size="small"
+              className="mt-1"
+            />
           </div>
         </div>
 
-        {/* Right Section - Save and Extract Buttons */}
+        {/* Right Section - Extract and Mindmap Buttons */}
         <div className="flex items-center space-x-2">
-          {/* Save Note Button */}
-          <button
-            onClick={onSaveNote}
-            className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
-              isSavingNote ||
-              !hasContent ||
-              (!contentChanged && isNoteSaved) ||
-              !documentTitle.trim()
-                ? "cursor-not-allowed opacity-40"
-                : isNoteSaved
-                ? "cursor-default"
-                : "hover:opacity-90"
-            }`}
-            style={{
-              boxShadow: "var(--shadow-md)",
-              backgroundColor: "var(--pink)",
-              transition: "all 0.2s ease",
-            }}
-            onMouseEnter={(e) => {
-              if (
-                !isNoteSaved &&
-                !isSavingNote &&
-                hasContent &&
-                (contentChanged || !isNoteSaved) &&
-                documentTitle.trim()
-              ) {
-                e.currentTarget.style.backgroundColor = "var(--pink-hover)";
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (
-                !isNoteSaved &&
-                !isSavingNote &&
-                hasContent &&
-                (contentChanged || !isNoteSaved) &&
-                documentTitle.trim()
-              ) {
-                e.currentTarget.style.backgroundColor = "var(--pink)";
-              }
-            }}
-            disabled={
-              isSavingNote ||
-              !hasContent ||
-              (!contentChanged && isNoteSaved) ||
-              !documentTitle.trim()
-            }
-          >
-            {isSavingNote ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                <span>Saving...</span>
-              </>
-            ) : isNoteSaved ? (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Saved</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Save</span>
-              </>
-            )}
-          </button>
 
           {/* Extract Atoms Button */}
           <button

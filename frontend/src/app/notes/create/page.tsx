@@ -22,6 +22,7 @@ import MindmapModal from "@/components/notes/MindmapModal";
 import { useCreateNote } from "@/hooks/useCreateNote";
 import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
+import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
 
 // Utils and Services
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
@@ -37,17 +38,17 @@ export default function CreateNotePage() {
     isEditingTitle,
     wordCount,
     savedNoteId,
-    isSavingNote,
-    isNoteSaved,
     hasContent,
     contentChanged,
     handleTitleClick,
     handleTitleChange,
     handleTitleBlur,
     handleTitleKeyDown,
-    saveNote,
     updateContentState,
+    markContentSaved,
   } = useCreateNote();
+
+
 
   const {
     extractedAtoms,
@@ -76,6 +77,17 @@ export default function CreateNotePage() {
   // Local state
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
+  const [editorContent, setEditorContent] = useState('');
+
+  // Auto-save hook
+  const { saveStatus } = useNoteAutoSave({
+    title: documentTitle,
+    content: editorContent,
+    hasContent,
+    contentChanged,
+    onContentSaved: () => markContentSaved(),
+    showNotification,
+  });
 
   // Initialize Tiptap editor
   const editor = useEditor({
@@ -106,15 +118,16 @@ export default function CreateNotePage() {
         style:
           "font-family: var(--font-geist-sans), system-ui, sans-serif; outline: none;",
       },
-      handlePaste: (view, event) => {
+      handlePaste: (_, event) => {
         handlePasteAsync(event as ClipboardEvent, editor, isMarkdown, md);
         return false;
       },
     },
     onUpdate: ({ editor }) => {
       const text = editor.getText();
-      updateContentState(text, isNoteSaved, isAllSaved, hasExtractedCurrentContent);
-      
+      setEditorContent(text);
+      updateContentState(text, false, isAllSaved, hasExtractedCurrentContent);
+
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {
         resetExtractionState();
@@ -143,12 +156,7 @@ export default function CreateNotePage() {
     };
   }, [editor]);
 
-  // Handle Save Note button click
-  const handleSaveNote = async () => {
-    if (editor) {
-      await saveNote(editor, showNotification);
-    }
-  };
+
 
   const handleFormattingClick = (format: string) => {
     handleFormatting(format, editor);
@@ -230,15 +238,12 @@ export default function CreateNotePage() {
           onTitleBlur={handleTitleBlur}
           onTitleKeyDown={handleTitleKeyDown}
           onMenuToggle={toggleMenu}
-          onSaveNote={handleSaveNote}
           onExtractAtoms={handleExtractAtoms}
           onMindmapClick={handleMindmapClick}
-          isSavingNote={isSavingNote}
-          isNoteSaved={isNoteSaved}
           hasContent={hasContent}
-          contentChanged={contentChanged}
           isExtracting={isExtracting}
           hasExtractedCurrentContent={hasExtractedCurrentContent}
+          autoSaveStatus={saveStatus}
         />
 
         {/* Slide-out Menu */}

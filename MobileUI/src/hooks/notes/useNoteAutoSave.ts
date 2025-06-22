@@ -149,7 +149,7 @@ export function useNoteAutoSave({
         if (hasContent && title.trim()) {
           handleAutoSave();
         }
-      }, 2000); // Auto-save after 2 seconds of inactivity
+      }, 500); // Auto-save after 0.5 seconds of inactivity
     }
 
     // Cleanup function

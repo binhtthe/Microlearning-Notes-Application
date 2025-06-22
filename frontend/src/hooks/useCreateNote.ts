@@ -22,6 +22,8 @@ export function useCreateNote() {
 
   const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setDocumentTitle(e.target.value);
+    setContentChanged(true);
+    setIsNoteSaved(false);
   }, []);
 
   const handleTitleBlur = useCallback(() => {
@@ -124,6 +126,14 @@ export function useCreateNote() {
     }
   }, []);
 
+  const markContentSaved = useCallback((noteId?: string) => {
+    setContentChanged(false);
+    setIsNoteSaved(true);
+    if (noteId) {
+      setSavedNoteId(noteId);
+    }
+  }, []);
+
   return {
     // State
     documentTitle,
@@ -134,7 +144,7 @@ export function useCreateNote() {
     isNoteSaved,
     hasContent,
     contentChanged,
-    
+
     // Actions
     setDocumentTitle,
     handleTitleClick,
@@ -143,7 +153,9 @@ export function useCreateNote() {
     handleTitleKeyDown,
     saveNote,
     updateContentState,
+    markContentSaved,
     setIsNoteSaved,
     setContentChanged,
+    setSavedNoteId,
   };
 }
