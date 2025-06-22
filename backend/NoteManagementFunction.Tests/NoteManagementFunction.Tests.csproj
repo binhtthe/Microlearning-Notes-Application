@@ -23,6 +23,7 @@
     <PackageReference Include="AWSSDK.Core" Version="4.0.0.10" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Common\Common.csproj" />
     <ProjectReference Include="..\NoteManagementFunction\NoteManagementFunction.csproj" />
   </ItemGroup>
 </Project>

@@ -88,6 +88,14 @@ public class AtomResponses
         public string Message { get; set; }
     }
 
+    public class GetAtomTagsResponse
+    {
+        public string AtomId { get; set; }
+        public List<string> Tags { get; set; } = new List<string>();
+        public int TagCount { get; set; }
+        public string Message { get; set; }
+    }
+
     public class BatchArchiveAtomsResponse
     {
         public List<AtomResponse> UpdatedAtoms { get; set; }

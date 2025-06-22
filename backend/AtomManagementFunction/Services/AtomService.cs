@@ -642,5 +642,32 @@ namespace AtomManagementFunction.Services
                 Success = errors.Count == 0
             };
         }
+
+        public async Task<GetAtomTagsResponse> GetAtomTagsAsync(string atomId)
+        {
+            // First, check if the atom exists
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+
+            if (atom == null)
+            {
+                return new GetAtomTagsResponse
+                {
+                    AtomId = atomId,
+                    Tags = new List<string>(),
+                    TagCount = 0,
+                    Message = "Atom not found"
+                };
+            }
+
+            var tags = atom.Tags?.ToList() ?? new List<string>();
+
+            return new GetAtomTagsResponse
+            {
+                AtomId = atom.AtomId,
+                Tags = tags,
+                TagCount = tags.Count,
+                Message = $"Tags retrieved successfully for atom {atomId}"
+            };
+        }
     }
 }
