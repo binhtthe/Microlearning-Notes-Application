@@ -2,6 +2,9 @@
 using Amazon.Textract;
 using Amazon.Textract.Model;
 using System.Text;
+using DocumentFormat.OpenXml.Packaging;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace NoteManagementFunction.Services
 {
@@ -46,6 +49,26 @@ namespace NoteManagementFunction.Services
             }
 
             return extractedText.ToString().Trim();
+        }
+
+        public async Task<string> ExtractTextFromWordAsync(byte[] fileBytes)
+        {
+            using var memStream = new MemoryStream(fileBytes);
+            using var wordDoc = WordprocessingDocument.Open(memStream, false);
+            var body = wordDoc.MainDocumentPart?.Document?.Body;
+            return body?.InnerText ?? string.Empty;
+        }
+
+        public async Task<string> ExtractTextFromPdfAsync(byte[] fileBytes)
+        {
+            using var memStream = new MemoryStream(fileBytes);
+            using var pdf = PdfDocument.Open(memStream);
+            var text = new StringBuilder();
+            foreach (Page page in pdf.GetPages())
+            {
+                text.AppendLine(page.Text);
+            }
+            return text.ToString();
         }
     }
 } 
