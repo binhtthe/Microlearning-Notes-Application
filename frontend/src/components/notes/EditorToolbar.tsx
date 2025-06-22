@@ -206,8 +206,12 @@ export function EditorToolbar({
                 id="image-upload"
                 onChange={onImageUpload}
               />
-              <label htmlFor="image-upload" className="p-2 rounded-full hover:bg-blue-100 transition-colors cursor-pointer" title="Upload Image">
-                <Upload className="w-5 h-5 text-blue-600" />
+              <label
+                htmlFor="image-upload"
+                className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer text-[var(--foreground-secondary)]"
+                title="Upload Image"
+              >
+                <Upload className="w-4 h-4" />
               </label>
             </div>
             
