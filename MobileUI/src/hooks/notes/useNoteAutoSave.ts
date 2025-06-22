@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { notesService, CreateNoteRequest, UpdateNoteRequest } from '@/src/services/api/notesService';
+import { useAuth } from '@/src/context/AuthContext';
 
 interface UseNoteAutoSaveProps {
   title: string;
@@ -25,6 +26,9 @@ export function useNoteAutoSave({
   const statusTimeoutRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
 
+  // Get user information from auth context
+  const { user } = useAuth();
+
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
     // Use functional updates to avoid stale closure issues
@@ -45,11 +49,13 @@ export function useNoteAutoSave({
 
     try {
       if (savedNoteId) {
-        // Update existing note
+        // Update existing note - use default values for empty fields
+        const noteTitle = title.trim() || 'Untitled document';
+        const noteContent = content.trim() || '';
         const updateData: UpdateNoteRequest = {
           noteId: savedNoteId,
-          title: title,
-          content: content,
+          title: noteTitle,
+          content: noteContent,
           format: 'plain',
           tags: []
         };
@@ -72,13 +78,16 @@ export function useNoteAutoSave({
           throw new Error(response.data?.message || 'Failed to update note');
         }
       } else {
-        // Create new note
+        // Create new note - use default values for empty fields
+        const noteTitle = title.trim() || 'Untitled document';
+        const noteContent = content.trim() || '';
         const noteData: CreateNoteRequest = {
-          title: title,
-          content: content,
+          title: noteTitle,
+          content: noteContent,
           format: 'plain',
           tags: [],
-          sourceType: 'manual'
+          sourceType: 'manual',
+          userId: user?.userid || 'anonymous' // Include userId from auth context
         };
 
         const response = await notesService.createNote(noteData);
@@ -111,7 +120,8 @@ export function useNoteAutoSave({
         statusTimeoutRef.current = setTimeout(() => {
           if (isMountedRef.current) {
             setSaveStatus(() => {
-              if (hasContent && title.trim()) {
+              const hasAnyContent = hasContent || title.trim().length > 0;
+              if (hasAnyContent) {
                 return 'unsaved';
               } else {
                 return 'idle';
@@ -121,7 +131,7 @@ export function useNoteAutoSave({
         }, 5000);
       }
     }
-  }, [savedNoteId, title, content, hasContent, onContentSaved]);
+  }, [savedNoteId, title, content, hasContent, onContentSaved, user]);
 
   // Auto-save functionality with improved logic and stable references
   useEffect(() => {
@@ -132,7 +142,8 @@ export function useNoteAutoSave({
     }
 
     // Set status to unsaved when content changes (using functional update)
-    if (hasContent && contentChanged && isMountedRef.current) {
+    const hasAnyContent = hasContent || title.trim().length > 0;
+    if (hasAnyContent && contentChanged && isMountedRef.current) {
       setSaveStatus(currentStatus => {
         // Only update if not already in a saving state
         if (currentStatus === 'saving') {
@@ -142,11 +153,12 @@ export function useNoteAutoSave({
       });
     }
 
-    // Only auto-save if we have content, title, and content has changed
-    if (hasContent && title.trim() && contentChanged) {
+    // Only auto-save if we have content or title, and content has changed
+    if (hasAnyContent && contentChanged) {
       saveTimeoutRef.current = setTimeout(() => {
         // Check current conditions before calling handleAutoSave
-        if (hasContent && title.trim()) {
+        const currentHasAnyContent = hasContent || title.trim().length > 0;
+        if (currentHasAnyContent) {
           handleAutoSave();
         }
       }, 500); // Auto-save after 0.5 seconds of inactivity

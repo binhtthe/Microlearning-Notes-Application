@@ -49,11 +49,13 @@ export function useNoteAutoSave({
 
     try {
       if (savedNoteId) {
-        // Update existing note
+        // Update existing note - use default values for empty fields
+        const noteTitle = title.trim() || 'Untitled document';
+        const noteContent = content.trim() || '';
         const updateData = {
           id: savedNoteId,
-          title: title,
-          content: content,
+          title: noteTitle,
+          content: noteContent,
           format: 'plain' as const,
           tags: []
         };
@@ -74,10 +76,12 @@ export function useNoteAutoSave({
           throw new Error('Failed to update note');
         }
       } else {
-        // Create new note
+        // Create new note - use default values for empty fields
+        const noteTitle = title.trim() || 'Untitled document';
+        const noteContent = content.trim() || '';
         const noteData = {
-          title: title,
-          content: content,
+          title: noteTitle,
+          content: noteContent,
           format: 'plain' as const,
           tags: [],
           sourceType: 'manual' as const
@@ -120,7 +124,8 @@ export function useNoteAutoSave({
         statusTimeoutRef.current = window.setTimeout(() => {
           if (isMountedRef.current) {
             setSaveStatus(() => {
-              if (hasContent && title.trim()) {
+              const hasAnyContent = hasContent || title.trim().length > 0;
+              if (hasAnyContent) {
                 return 'unsaved';
               } else {
                 return 'idle';
@@ -141,7 +146,8 @@ export function useNoteAutoSave({
     }
 
     // Set status to unsaved when content changes (using functional update)
-    if (hasContent && contentChanged && isMountedRef.current) {
+    const hasAnyContent = hasContent || title.trim().length > 0;
+    if (hasAnyContent && contentChanged && isMountedRef.current) {
       setSaveStatus(currentStatus => {
         // Only update if not already in a saving state
         if (currentStatus === 'saving') {
@@ -151,11 +157,12 @@ export function useNoteAutoSave({
       });
     }
 
-    // Only auto-save if we have content, title, and content has changed
-    if (hasContent && title.trim() && contentChanged) {
+    // Auto-save if we have content OR title, and content has changed
+    if (hasAnyContent && contentChanged) {
       saveTimeoutRef.current = window.setTimeout(() => {
         // Check current conditions before calling handleAutoSave
-        if (hasContent && title.trim()) {
+        const currentHasAnyContent = hasContent || title.trim().length > 0;
+        if (currentHasAnyContent) {
           handleAutoSave();
         }
       }, 500); // Auto-save after 0.5 seconds of inactivity

@@ -26,7 +26,7 @@ import {
   useAtomExtraction,
   useFormattingActions,
 } from '@/src/hooks/notes';
-import type { AutoSaveStatus } from '@/src/hooks/notes/useNoteAutoSave';
+
 
 export default function CreateNoteScreen() {
   // Use custom hooks for business logic
@@ -39,17 +39,16 @@ export default function CreateNoteScreen() {
     selectionEnd,
     hasContent,
     contentChanged,
-    isContentFocused,
-    contentInputRef,
     setTitle,
     setContent,
-    handleSelectionChange,
     handleContentFocus,
     handleContentBlur,
     clearAllContent,
     duplicateNote,
     markContentSaved,
   } = noteContent;
+
+
 
   // Auto-save hook with enhanced features
   const { savedNoteId, saveStatus } = useNoteAutoSave({
@@ -72,7 +71,6 @@ export default function CreateNoteScreen() {
     content,
     selectionStart,
     selectionEnd,
-    contentInputRef,
     onContentChange: setContent,
   });
 
@@ -148,18 +146,17 @@ export default function CreateNoteScreen() {
       <ScrollView
         style={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1 }}
       >
         <NoteContentInput
           title={title}
           content={content}
           wordCount={wordCount}
-          isContentFocused={isContentFocused}
           onTitleChange={setTitle}
           onContentChange={setContent}
-          onSelectionChange={handleSelectionChange}
           onContentFocus={handleContentFocus}
           onContentBlur={handleContentBlur}
-          contentInputRef={contentInputRef}
         />
       </ScrollView>
 

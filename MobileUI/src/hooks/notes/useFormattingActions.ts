@@ -5,7 +5,7 @@ interface UseFormattingActionsProps {
   content: string;
   selectionStart: number;
   selectionEnd: number;
-  contentInputRef: React.RefObject<TextInput | null>;
+  contentInputRef?: React.RefObject<TextInput | null>;
   onContentChange: (newContent: string) => void;
 }
 
@@ -122,9 +122,9 @@ export function useFormattingActions({
 
     onContentChange(newContent);
 
-    // Focus the input and set cursor position
+    // Focus the input and set cursor position (if ref is available)
     setTimeout(() => {
-      if (contentInputRef.current) {
+      if (contentInputRef?.current) {
         contentInputRef.current.focus();
         contentInputRef.current.setNativeProps({
           selection: { start: newCursorPosition, end: newCursorPosition }

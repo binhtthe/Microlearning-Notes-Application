@@ -50,6 +50,14 @@ export interface CreateNoteRequest {
   sourceUrl?: string
 }
 
+export interface UpdateNoteRequest {
+  id: string
+  title: string
+  content: string
+  format?: string
+  tags?: string[]
+}
+
 export const noteService = {
   /**
    * Create a new note
@@ -109,6 +117,66 @@ export const noteService = {
       }
     } catch (error) {
       console.error('Error creating note:', error)
+      return null
+    }
+  },
+
+  /**
+   * Update an existing note
+   */
+  async updateNote(noteData: UpdateNoteRequest): Promise<Note | null> {
+    try {
+      // Get the current user ID to include in the request
+      const userId = getCurrentUserId()
+
+      const requestBody = {
+        userId: userId,
+        title: noteData.title,
+        content: noteData.content,
+        format: noteData.format || 'plain',
+        tags: noteData.tags || []
+      }
+
+      const response = await fetch(`${API_URL}/notes/${noteData.id}`, {
+        method: 'PUT',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse: ApiResponse<NoteResponse> = await response.json()
+
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
+        return null
+      }
+
+      // Convert API response to frontend Note interface
+      const noteResponseData = apiResponse.data
+      return {
+        id: noteResponseData.noteId,
+        title: noteResponseData.title,
+        content: noteResponseData.content,
+        format: noteResponseData.format,
+        tags: noteResponseData.tags || [],
+        createdAt: noteResponseData.createdAt,
+        updatedAt: noteResponseData.updatedAt,
+        isArchived: noteResponseData.isArchived,
+        sourceType: noteResponseData.sourceType,
+        sourceUrl: noteResponseData.sourceUrl,
+        qualityScore: noteResponseData.qualityScore,
+        knowledgeDensity: noteResponseData.knowledgeDensity,
+        wordCount: noteResponseData.wordCount,
+        atomCount: noteResponseData.atomCount
+      }
+    } catch (error) {
+      console.error('Error updating note:', error)
       return null
     }
   },

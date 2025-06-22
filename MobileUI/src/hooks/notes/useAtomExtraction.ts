@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
+import { useAuth } from '@/src/context/AuthContext';
 
 interface UseAtomExtractionProps {
   content: string;
@@ -21,6 +22,9 @@ export function useAtomExtraction({
   const [hasExtractedCurrentContent, setHasExtractedCurrentContent] = useState(false);
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
 
+  // Get user information from auth context
+  const { user } = useAuth();
+
   // Handle extract atoms
   const handleExtractAtoms = async () => {
     if (!content.trim()) {
@@ -30,8 +34,8 @@ export function useAtomExtraction({
     setIsExtracting(true);
     
     try {
-      // Get current user ID (you'll need to implement this based on your auth system)
-      const userId = "current-user-id"; // Replace with actual user ID from auth context
+      // Get current user ID from auth context
+      const userId = user?.userid || 'anonymous';
       
       // Calculate optimal chunk parameters
       const extractionParams = atomService.getExtractionParameters(content);
@@ -86,8 +90,8 @@ export function useAtomExtraction({
     setIsSaving(true);
     
     try {
-      // Get current user ID (you'll need to implement this based on your auth system)
-      const userId = "current-user-id"; // Replace with actual user ID from auth context
+      // Get current user ID from auth context
+      const userId = user?.userid || 'anonymous';
       
       console.log(`Attempting to save ${extractedAtoms.length} atoms for user ${userId}`);
       

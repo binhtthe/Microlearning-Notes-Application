@@ -715,13 +715,14 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
   const createSampleNote = async (template: typeof sampleNotes[0]) => {
     try {
       const { title, content, tags } = template;
-      
+
       // Call the API to create a new note
       const response = await notesService.createNote({
         title,
         content,
         format: "markdown",
-        tags
+        tags,
+        userId: user?.userid || 'anonymous' // Include userId from auth context
       });
       
       if (response.error) {

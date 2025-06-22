@@ -15,7 +15,7 @@ export function useNoteContent() {
   const [isContentFocused, setIsContentFocused] = useState(false);
 
   // Refs
-  const contentInputRef = useRef<TextInput>(null);
+  const contentInputRef = useRef<TextInput | null>(null);
   const contentLabelAnimation = useRef(new Animated.Value(content ? 1 : 0)).current;
 
   // Calculate word count and content state
