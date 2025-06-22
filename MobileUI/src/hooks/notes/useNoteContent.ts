@@ -84,6 +84,17 @@ export function useNoteContent() {
     setContentChanged(false);
   };
 
+  // Enhanced setters that automatically mark content as changed
+  const handleTitleChange = (newTitle: string) => {
+    setTitle(newTitle);
+    setContentChanged(true);
+  };
+
+  const handleContentChange = (newContent: string) => {
+    setContent(newContent);
+    setContentChanged(true);
+  };
+
   return {
     // State
     title,
@@ -98,8 +109,8 @@ export function useNoteContent() {
     contentLabelAnimation,
 
     // Actions
-    setTitle,
-    setContent,
+    setTitle: handleTitleChange,
+    setContent: handleContentChange,
     handleSelectionChange,
     handleContentFocus,
     handleContentBlur,

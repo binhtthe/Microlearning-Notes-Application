@@ -40,10 +40,18 @@ export function NoteContentInput({
   // Update content label animation
   useEffect(() => {
     const hasContentNow = content.trim().length > 0;
-    if (hasContentNow) {
-      contentLabelAnimation.setValue(1);
-    } else if (!isContentFocused) {
-      contentLabelAnimation.setValue(0);
+    if (hasContentNow || isContentFocused) {
+      Animated.timing(contentLabelAnimation, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: false,
+      }).start();
+    } else {
+      Animated.timing(contentLabelAnimation, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: false,
+      }).start();
     }
   }, [content, isContentFocused, contentLabelAnimation]);
 
@@ -136,6 +144,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   contentTextInput: {
+    flex: 1,
     minHeight: 200,
     fontSize: 16,
     lineHeight: 24,

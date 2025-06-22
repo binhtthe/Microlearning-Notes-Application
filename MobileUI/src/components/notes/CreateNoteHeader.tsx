@@ -9,22 +9,24 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
+import type { AutoSaveStatus } from '@/src/hooks/notes/useNoteAutoSave';
+import { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';
 
 interface CreateNoteHeaderProps {
-  title: string;
   hasContent: boolean;
   hasExtractedCurrentContent: boolean;
   isExtracting: boolean;
+  saveStatus?: AutoSaveStatus;
   onExtractAtoms: () => void;
   onShowMoreMenu: () => void;
   onBack?: () => void;
 }
 
 export function CreateNoteHeader({
-  title,
   hasContent,
   hasExtractedCurrentContent,
   isExtracting,
+  saveStatus = 'idle',
   onExtractAtoms,
   onShowMoreMenu,
   onBack,
@@ -37,6 +39,8 @@ export function CreateNoteHeader({
     }
   };
 
+
+
   return (
     <View style={styles.headerContainer}>
       <TouchableOpacity
@@ -46,9 +50,16 @@ export function CreateNoteHeader({
         <Ionicons name="chevron-back" size={24} color={useThemeColor({}, 'text')} />
       </TouchableOpacity>
 
-      <Text style={[styles.headerTitle, { color: useThemeColor({}, 'text') }]}>
-        {title || 'New Note'}
-      </Text>
+      <View style={styles.titleContainer}>
+        <Text style={[styles.headerTitle, { color: useThemeColor({}, 'text') }]}>
+          New Note
+        </Text>
+        <AutoSaveStatusIndicator
+          status={saveStatus}
+          size="small"
+          style={styles.autoSaveIndicator}
+        />
+      </View>
 
       <View style={styles.headerActions}>
         <TouchableOpacity
@@ -95,12 +106,33 @@ const styles = StyleSheet.create({
     padding: 8,
     alignSelf: 'flex-start',
   },
+  titleContainer: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: 16,
+  },
   headerTitle: {
     fontSize: 17,
     fontWeight: '600',
-    flex: 1,
     textAlign: 'center',
-    marginHorizontal: 16,
+  },
+  saveStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+    gap: 4,
+  },
+  saveStatusText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  autoSaveIndicator: {
+    marginTop: 2,
   },
   headerActions: {
     flexDirection: 'row',

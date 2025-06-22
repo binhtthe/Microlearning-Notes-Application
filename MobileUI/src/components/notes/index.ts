@@ -8,3 +8,4 @@ export { NoteContentInput } from './NoteContentInput';
 export { FormattingBottomToolbar } from './FormattingBottomToolbar';
 export { AtomsModal } from './AtomsModal';
 export { MoreActionsModal } from './MoreActionsModal';
+export { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';

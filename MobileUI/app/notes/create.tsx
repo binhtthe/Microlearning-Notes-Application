@@ -26,6 +26,7 @@ import {
   useAtomExtraction,
   useFormattingActions,
 } from '@/src/hooks/notes';
+import type { AutoSaveStatus } from '@/src/hooks/notes/useNoteAutoSave';
 
 export default function CreateNoteScreen() {
   // Use custom hooks for business logic
@@ -50,8 +51,8 @@ export default function CreateNoteScreen() {
     markContentSaved,
   } = noteContent;
 
-  // Auto-save hook
-  const { savedNoteId } = useNoteAutoSave({
+  // Auto-save hook with enhanced features
+  const { savedNoteId, saveStatus } = useNoteAutoSave({
     title,
     content,
     hasContent,
@@ -133,10 +134,10 @@ export default function CreateNoteScreen() {
 
       {/* Header */}
       <CreateNoteHeader
-        title={title}
         hasContent={hasContent}
         hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
         isExtracting={atomExtraction.isExtracting}
+        saveStatus={saveStatus}
         onExtractAtoms={handleExtractAtoms}
         onShowMoreMenu={() => setShowMoreMenu(true)}
         onBack={handleBack}
