@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag } from 'lucide-react';
+import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag, SkipForward } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { QuestionRenderer } from './QuestionRenderer';
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
@@ -310,9 +310,11 @@ export function Level1SessionContent() {
                           }
                         }}
                         disabled={state.isLoading}
-                        className="px-3 py-1.5 text-xs font-medium text-[var(--muted)] border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--error)] border border-[var(--error)] rounded-lg hover:bg-[var(--error-light)] transition-colors disabled:opacity-50 flex items-center space-x-1"
+                        title="Skip this atom"
                       >
-                        Skip Atom
+                        <SkipForward className="w-3 h-3" />
+                        <span>Skip Atom</span>
                       </button>
                     </div>
                   </div>
