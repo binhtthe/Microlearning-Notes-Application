@@ -1,2 +1,5 @@
 // Notes Hooks - Note management related hooks
-// Add notes-specific hooks here as they are created
+export { useNoteContent } from './useNoteContent';
+export { useNoteAutoSave } from './useNoteAutoSave';
+export { useAtomExtraction } from './useAtomExtraction';
+export { useFormattingActions } from './useFormattingActions';

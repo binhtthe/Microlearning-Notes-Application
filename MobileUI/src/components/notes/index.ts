@@ -3,3 +3,8 @@ export { AtomCard } from './AtomCard';
 export { FormattingToolbar } from './FormattingToolbar';
 export { NoteEditor } from './NoteEditor';
 export { AtomsList } from './AtomsList';
+export { CreateNoteHeader } from './CreateNoteHeader';
+export { NoteContentInput } from './NoteContentInput';
+export { FormattingBottomToolbar } from './FormattingBottomToolbar';
+export { AtomsModal } from './AtomsModal';
+export { MoreActionsModal } from './MoreActionsModal';
