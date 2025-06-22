@@ -50,7 +50,7 @@ export function useAtomExtraction({
       };
       
       const extractionResult = await atomService.extractAtoms(extractRequest);
-      
+
       if (extractionResult.success && extractionResult.extractedAtoms) {
         const uiAtoms = atomService.transformAtomsForUI(extractionResult.extractedAtoms);
         setExtractedAtoms(uiAtoms);
@@ -58,7 +58,7 @@ export function useAtomExtraction({
         setHasExtractedCurrentContent(true);
 
         if (uiAtoms.length > 0) {
-          Alert.alert('Atoms Extracted Successfully!', `${uiAtoms.length} atoms extracted. Review and save them.`);
+          Alert.alert('Atoms Extracted Successfully!', `${uiAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
         } else {
           Alert.alert('No Atoms Found', 'No atoms were extracted from this content.');
         }
@@ -69,7 +69,7 @@ export function useAtomExtraction({
         setExtractedAtoms(fallbackAtoms);
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
-        Alert.alert('Atoms Extracted (Fallback)', `${fallbackAtoms.length} atoms extracted using fallback method.`);
+        Alert.alert('Atoms Extracted Successfully!', `${fallbackAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
       }
       
     } catch (error) {

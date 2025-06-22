@@ -1,0 +1,463 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  Alert,
+  ScrollView,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useThemeColor } from '@/src/hooks';
+import { UIAtom } from '@/src/services/api/atomService';
+import { Shadows } from '@/src/constants';
+
+interface EnhancedAtomCardProps {
+  atom: UIAtom;
+  onEdit?: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
+  onDelete?: (atomId: string) => void;
+  onCreateLink?: (atomId: string) => void;
+  onAddToCollection?: (atomId: string) => void;
+  isEditing?: boolean;
+  onToggleEdit?: () => void;
+  isLinkMode?: boolean;
+}
+
+export function EnhancedAtomCard({
+  atom,
+  onEdit,
+  onDelete,
+  onCreateLink,
+  onAddToCollection,
+  isEditing = false,
+  onToggleEdit,
+  isLinkMode = false
+}: EnhancedAtomCardProps) {
+  const [editTitle, setEditTitle] = useState(atom.title);
+  const [editContent, setEditContent] = useState(atom.content);
+  const [editTags, setEditTags] = useState([...atom.tags]);
+  const [newTag, setNewTag] = useState('');
+
+  // Theme colors
+  const backgroundColor = useThemeColor({}, 'background');
+  const cardColor = useThemeColor({}, 'card');
+  const textColor = useThemeColor({}, 'text');
+  const mutedColor = useThemeColor({}, 'tabIconDefault');
+  const primaryColor = useThemeColor({}, 'tint');
+  const borderColor = useThemeColor({ light: '#E5E5E7', dark: '#38383A' }, 'border');
+
+  // Helper function to get star color based on importance (0-1 scale to 1-5 scale)
+  const getStarColor = (importance: number): string => {
+    const score = importance * 5; // Convert to 1-5 scale
+    const intensity = importance; // 0-1 scale
+    
+    if (score >= 4) return '#f59e0b'; // High importance - amber
+    if (score >= 3) return '#eab308'; // Medium-high - yellow
+    if (score >= 2) return '#84cc16'; // Medium - lime
+    return '#6b7280'; // Low importance - gray
+  };
+
+  // Helper function to get difficulty color based on difficulty (0-1 scale to 1-5 scale)
+  const getDifficultyColor = (difficulty: number): string => {
+    const score = difficulty * 5; // Convert to 1-5 scale
+    
+    if (score >= 4) return '#8b5cf6'; // High difficulty - purple
+    if (score >= 3) return '#a855f7'; // Medium-high - purple
+    if (score >= 2) return '#c084fc'; // Medium - light purple
+    return '#d1d5db'; // Low difficulty - light gray
+  };
+
+  const handleSave = () => {
+    if (!editTitle.trim()) {
+      Alert.alert('Error', 'Title is required');
+      return;
+    }
+
+    if (!editContent.trim()) {
+      Alert.alert('Error', 'Content is required');
+      return;
+    }
+
+    const updatedAtom = {
+      title: editTitle.trim(),
+      content: editContent.trim(),
+      tags: editTags
+    };
+
+    onEdit?.(atom.id, updatedAtom);
+    onToggleEdit?.();
+  };
+
+  const handleCancel = () => {
+    setEditTitle(atom.title);
+    setEditContent(atom.content);
+    setEditTags([...atom.tags]);
+    setNewTag('');
+    onToggleEdit?.();
+  };
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Delete Atom',
+      'Are you sure you want to delete this atom?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(atom.id) }
+      ]
+    );
+  };
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    setEditTags(editTags.filter(tag => tag !== tagToRemove));
+  };
+
+  const handleAddTag = () => {
+    const trimmedTag = newTag.trim().toLowerCase();
+    if (trimmedTag && !editTags.map(t => t.toLowerCase()).includes(trimmedTag)) {
+      setEditTags([...editTags, newTag.trim()]);
+      setNewTag('');
+    }
+  };
+
+  const handleTagSubmit = () => {
+    if (newTag.trim()) {
+      handleAddTag();
+    }
+  };
+
+  return (
+    <View style={[
+      styles.container,
+      { 
+        backgroundColor: cardColor,
+      },
+      isLinkMode && { 
+        borderWidth: 2, 
+        borderColor: primaryColor,
+      }
+    ]}>
+      {/* Main Content */}
+      <View style={styles.content}>
+        {isEditing ? (
+          <>
+            <TextInput
+              style={[styles.editTitle, { color: textColor, borderColor }]}
+              value={editTitle}
+              onChangeText={setEditTitle}
+              placeholder="Atom title..."
+              placeholderTextColor={mutedColor}
+            />
+            <TextInput
+              style={[styles.editContent, { color: textColor, borderColor }]}
+              value={editContent}
+              onChangeText={setEditContent}
+              placeholder="Atom content..."
+              placeholderTextColor={mutedColor}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+          </>
+        ) : (
+          <>
+            <Text style={[styles.title, { color: textColor }]}>
+              {atom.title}
+            </Text>
+            <Text style={[styles.description, { color: textColor }]}>
+              {atom.content}
+            </Text>
+          </>
+        )}
+      </View>
+
+      {/* Tags Section */}
+      <View style={styles.tagsSection}>
+        <View style={styles.tagsContainer}>
+          {isEditing ? (
+            /* Edit Mode: Interactive tags with remove functionality */
+            <>
+              {editTags.map((tag, index) => (
+                <View key={index} style={styles.editableTag}>
+                  <View style={styles.tagContent}>
+                    <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                    <Text style={styles.tagText}>{tag}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleRemoveTag(tag)}
+                    style={styles.removeTagButton}
+                  >
+                    <Ionicons name="close" size={8} color="#ef4444" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              
+              {/* Add New Tag Interface */}
+              <View style={styles.addTagContainer}>
+                <TextInput
+                  style={[styles.addTagInput, { borderColor }]}
+                  value={newTag}
+                  onChangeText={setNewTag}
+                  onSubmitEditing={handleTagSubmit}
+                  placeholder="Add tag..."
+                  placeholderTextColor={mutedColor}
+                  maxLength={20}
+                />
+                <TouchableOpacity
+                  onPress={handleAddTag}
+                  disabled={!newTag.trim() || editTags.map(t => t.toLowerCase()).includes(newTag.trim().toLowerCase())}
+                  style={[
+                    styles.addTagButton,
+                    { backgroundColor: '#3b82f6' },
+                    (!newTag.trim() || editTags.map(t => t.toLowerCase()).includes(newTag.trim().toLowerCase())) && styles.addTagButtonDisabled
+                  ]}
+                >
+                  <Ionicons name="add" size={12} color="white" />
+                </TouchableOpacity>
+              </View>
+              
+              {editTags.length === 0 && (
+                <Text style={[styles.noTagsText, { color: mutedColor }]}>No tags yet. Add some!</Text>
+              )}
+            </>
+          ) : (
+            /* View Mode: Read-only tags */
+            <>
+              {atom.tags.length > 0 ? (
+                atom.tags.map((tag, index) => (
+                  <View key={index} style={styles.tag}>
+                    <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                    <Text style={styles.tagText}>{tag}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={[styles.noTagsText, { color: mutedColor }]}>No tags</Text>
+              )}
+            </>
+          )}
+        </View>
+      </View>
+
+      {/* Bottom Section with Scores and Actions */}
+      <View style={styles.bottomSection}>
+        <View style={styles.scores}>
+          {/* Importance Score */}
+          <View style={styles.scoreItem}>
+            <Ionicons 
+              name="star" 
+              size={14} 
+              color={getStarColor(atom.importanceScore)}
+            />
+            <Text style={[styles.scoreText, { color: getStarColor(atom.importanceScore) }]}>
+              {Math.round(atom.importanceScore * 5)}/5
+            </Text>
+          </View>
+
+          {/* Difficulty Score */}
+          <View style={styles.scoreItem}>
+            <Ionicons 
+              name="trending-up" 
+              size={14} 
+              color={getDifficultyColor(atom.difficultyScore)}
+            />
+            <Text style={[styles.scoreText, { color: getDifficultyColor(atom.difficultyScore) }]}>
+              {Math.round(atom.difficultyScore * 5)}/5
+            </Text>
+          </View>
+        </View>
+
+        {/* Action Buttons */}
+        <View style={styles.actions}>
+          {onAddToCollection && (
+            <TouchableOpacity
+              onPress={() => onAddToCollection(atom.id)}
+              style={styles.actionButton}
+            >
+              <Ionicons name="folder-open" size={16} color="#f59e0b" />
+            </TouchableOpacity>
+          )}
+          
+          {onCreateLink && (
+            <TouchableOpacity
+              onPress={() => onCreateLink(atom.id)}
+              style={styles.actionButton}
+            >
+              <Ionicons name="link" size={16} color="#3b82f6" />
+            </TouchableOpacity>
+          )}
+
+          {isEditing ? (
+            <>
+              <TouchableOpacity
+                onPress={handleSave}
+                style={styles.actionButton}
+              >
+                <Ionicons name="checkmark" size={16} color="#10b981" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCancel}
+                style={styles.actionButton}
+              >
+                <Ionicons name="close" size={16} color="#ef4444" />
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity
+              onPress={onToggleEdit}
+              style={styles.actionButton}
+            >
+              <Ionicons name="create" size={16} color="#8b5cf6" />
+            </TouchableOpacity>
+          )}
+          
+          {!isEditing && (
+            <TouchableOpacity
+              onPress={handleDelete}
+              style={styles.actionButton}
+            >
+              <Ionicons name="trash" size={16} color="#ef4444" />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    ...Shadows.md,
+  },
+  content: {
+    marginBottom: 12,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+    lineHeight: 22,
+  },
+  description: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  editTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  editContent: {
+    fontSize: 14,
+    marginBottom: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  tagsSection: {
+    marginBottom: 12,
+  },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dbeafe',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  editableTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dbeafe',
+    paddingLeft: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  tagContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tagIcon: {
+    marginRight: 4,
+  },
+  tagText: {
+    fontSize: 12,
+    color: '#1e40af',
+    fontWeight: '500',
+  },
+  removeTagButton: {
+    marginLeft: 4,
+    padding: 2,
+    borderRadius: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  addTagContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  addTagInput: {
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderRadius: 6,
+    minWidth: 80,
+    maxWidth: 120,
+  },
+  addTagButton: {
+    marginLeft: 4,
+    padding: 4,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addTagButtonDisabled: {
+    opacity: 0.5,
+  },
+  noTagsText: {
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  bottomSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  scores: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  scoreItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  scoreText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  actionButton: {
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+});

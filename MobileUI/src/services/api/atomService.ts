@@ -135,10 +135,10 @@ export const atomService = {
       // Check if we should use mock data (for testing or when API is down)
       if (USE_MOCK_DATA) {
         console.log('[API] Using mock data for atom extraction');
-        
+
         // Generate mock atoms based on content
         const mockAtoms = generateMockAtoms(request.content);
-        
+
         return {
           success: true,
           extractedAtoms: mockAtoms,

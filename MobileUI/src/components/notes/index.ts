@@ -9,3 +9,6 @@ export { FormattingBottomToolbar } from './FormattingBottomToolbar';
 export { AtomsModal } from './AtomsModal';
 export { MoreActionsModal } from './MoreActionsModal';
 export { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';
+export { CompactAtomCard } from './CompactAtomCard';
+export { EnhancedAtomCard } from './EnhancedAtomCard';
+export { AtomExtractionModal } from './AtomExtractionModal';
