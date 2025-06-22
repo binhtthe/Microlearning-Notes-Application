@@ -154,6 +154,45 @@ export const level1ApiService = {
     return apiResponse.data;
   },
 
+  async skipAtom(sessionId: string, atomId: string): Promise<SubmitLevel1ResponseResponse> {
+    const requestBody: SubmitLevel1ResponseRequest = {
+      sessionId,
+      atomId,
+      questionType: 'skip',
+      userAnswer: 'SKIP_ATOM',
+      isCorrect: false,
+      responseTimeMs: 0,
+      gaveUp: true,
+      skipAtom: true
+    };
+
+    console.log('⏭️ Frontend: Skipping atom:', requestBody);
+
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/responses`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(requestBody)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ Frontend: Skip atom failed:', response.status, errorText);
+      throw new Error(`Failed to skip atom: ${response.status} - ${errorText}`);
+    }
+
+    const apiResponse: ApiResponse<SubmitLevel1ResponseResponse> = await response.json();
+
+    if (!apiResponse.success || !apiResponse.data) {
+      throw new Error(apiResponse.error || 'Failed to skip atom');
+    }
+
+    console.log('✅ Frontend: Atom skipped successfully:', apiResponse.data);
+    return apiResponse.data;
+  },
+
   async endSession(sessionId: string): Promise<EndLevel1SessionResponse> {
     const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/end`, {
       method: 'POST',

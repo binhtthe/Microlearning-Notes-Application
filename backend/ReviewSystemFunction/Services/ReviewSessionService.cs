@@ -421,7 +421,7 @@ namespace ReviewSystemFunction.Services
                     EaseFactor = ParseDecimal(response.Item.GetValueOrDefault("EaseFactor")) ?? 2.5m,
                     ReviewCount = ParseInt(response.Item.GetValueOrDefault("ReviewCount")),
                     LastReviewDate = response.Item.GetValueOrDefault("LastReviewDate")?.S,
-                    NextReviewDate = response.Item.GetValueOrDefault("NextReviewDate")?.S,
+
                     Tags = response.Item.GetValueOrDefault("Tags")?.SS?.ToList() ?? new List<string>(),
                     CreatedAt = response.Item.GetValueOrDefault("CreatedAt")?.S,
                     UpdatedAt = response.Item.GetValueOrDefault("UpdatedAt")?.S,

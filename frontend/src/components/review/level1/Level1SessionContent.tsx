@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { QuestionRenderer } from './QuestionRenderer';
-import { QuestionTypeSidebar } from './QuestionTypeSidebar';
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
 import { MaxAttemptsModal } from './modals/MaxAttemptsModal';
 import { questionTypeOptions, getNotificationStyle } from '@/utils/level1Utils';
@@ -13,7 +12,10 @@ import { questionTypeOptions, getNotificationStyle } from '@/utils/level1Utils';
 const getIconComponent = (iconName: string) => {
   const icons = {
     CheckCircle,
-    Brain
+    Brain,
+    Target,
+    MessageSquare,
+    Star
   };
   return icons[iconName as keyof typeof icons] || CheckCircle;
 };
@@ -30,7 +32,7 @@ export function Level1SessionContent() {
     handleMaxAttemptsChoice,
     handleBackToReview,
     handleNextLevel,
-    handleEndSession,
+    handleSkipAtom,
     handleRequestHint
   } = useLevel1Session();
 
@@ -42,15 +44,15 @@ export function Level1SessionContent() {
   // Loading state
   if (state.isLoading) {
     return (
-      <div className="h-screen bg-[var(--background)] flex items-center justify-center">
+      <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
         <div className="text-center">
-          <div className="relative mx-auto w-16 h-16 mb-4">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-20"></div>
-            <div className="absolute inset-1 bg-[var(--card)] rounded-full flex items-center justify-center shadow-lg">
-              <Brain className="w-8 h-8 text-[var(--primary)] animate-pulse" />
+          <div className="relative mx-auto w-16 h-16 mb-6">
+            <div className="absolute inset-0 bg-[var(--muted-light)] rounded-full animate-spin"></div>
+            <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-sm">
+              <Brain className="w-6 h-6 text-[var(--primary)] animate-pulse" />
             </div>
           </div>
-          <p className="text-[var(--foreground-secondary)]">Starting your Level 1 session...</p>
+          <p className="text-[var(--foreground-secondary)] font-medium">Starting your Level 1 session...</p>
         </div>
       </div>
     );
@@ -59,14 +61,14 @@ export function Level1SessionContent() {
   // Error state
   if (state.error && !state.sessionData) {
     return (
-      <div className="h-screen bg-[var(--background)] flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto p-6">
-          <XCircle className="w-16 h-16 text-[var(--error)] mx-auto mb-4" />
+      <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
+        <div className="text-center max-w-md mx-auto p-8 bg-[var(--card)] rounded-xl shadow-sm">
+          <XCircle className="w-16 h-16 text-[var(--muted)] mx-auto mb-4" />
           <h2 className="text-xl font-bold text-[var(--foreground)] mb-2">Session Error</h2>
-          <p className="text-[var(--foreground-secondary)] mb-4">{state.error}</p>
+          <p className="text-[var(--foreground-secondary)] mb-6">{state.error}</p>
           <button
             onClick={initializeSession}
-            className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-3 rounded-lg hover:from-purple-600 hover:to-pink-600 transition-all duration-200 font-semibold"
+            className="bg-[var(--primary)] text-white px-6 py-3 rounded-lg hover:bg-[var(--primary-hover)] transition-colors font-medium"
           >
             Try Again
           </button>
@@ -78,13 +80,13 @@ export function Level1SessionContent() {
   // No session data
   if (!state.sessionData || !state.currentAtom) {
     return (
-      <div className="h-screen bg-[var(--background)] flex items-center justify-center">
-        <div className="text-center">
+      <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
+        <div className="text-center bg-[var(--card)] p-8 rounded-xl shadow-sm">
           <Brain className="w-16 h-16 text-[var(--muted)] mx-auto mb-4" />
-          <p className="text-[var(--foreground-secondary)]">No atoms available for review</p>
+          <p className="text-[var(--foreground-secondary)] mb-6">No atoms available for review</p>
           <button
             onClick={handleBackToReview}
-            className="mt-4 px-4 py-2 border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors"
+            className="px-6 py-3 border border-[var(--border)] text-[var(--foreground-secondary)] rounded-lg hover:bg-[var(--accent)] transition-colors font-medium"
           >
             Back to Review
           </button>
@@ -95,16 +97,16 @@ export function Level1SessionContent() {
 
   // Main render
   return (
-    <div className="h-screen bg-[var(--background)] flex overflow-hidden">
+    <div className="min-h-screen bg-[var(--background-secondary)]">
       {/* Error Notification */}
       {state.error && (
-        <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 max-w-md w-full mx-4">
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 max-w-md w-full mx-4">
           <div className={`p-4 rounded-lg shadow-lg border-l-4 animate-slide-down ${getNotificationStyle(state.error)}`}>
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">{state.error}</p>
               <button
                 onClick={() => updateState({ error: null })}
-                className="ml-3 text-gray-400 hover:text-gray-600 transition-colors"
+                className="ml-3 text-[var(--muted)] hover:text-[var(--foreground-secondary)] transition-colors"
               >
                 ×
               </button>
@@ -113,168 +115,255 @@ export function Level1SessionContent() {
         </div>
       )}
 
-      {/* Main Layout */}
-      <div className="flex w-full">
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col h-screen overflow-hidden">
-          {/* Top Section - Header */}
-          <div className="bg-[var(--background)] py-4 px-6">
-            <div className="flex items-center justify-between">
-              {/* Left: Header Section */}
-              <div className="flex items-center space-x-3">
-                <button
-                  onClick={handleBackToReview}
-                  className="p-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                </button>
-                <button
-                  onClick={handleEndSession}
-                  disabled={state.isLoading}
-                  className="px-3 py-2 text-sm font-medium text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
-                >
-                  End Session
-                </button>
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-                    <Brain className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h1 className="text-lg font-bold text-[var(--foreground)]">Level 1: Recognition</h1>
-                    <p className="text-xs text-[var(--muted)]">{state.currentAtom?.title || 'Loading...'}</p>
-                  </div>
+      {/* Main Layout - Clean Grid Structure */}
+      <div className="max-w-7xl mx-auto px-4 pt-2 pb-4">
+        {/* Header Section - Compact */}
+        <div className="mb-4">
+          <div className="flex items-center justify-between">
+            {/* Left: Navigation and Title */}
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={handleBackToReview}
+                className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4 text-[var(--muted)]" />
+              </button>
+              <div className="flex items-center space-x-2">
+                <div className="w-7 h-7 bg-[var(--primary-light)] rounded-lg flex items-center justify-center">
+                  <Brain className="w-4 h-4 text-[var(--primary)]" />
+                </div>
+                <div>
+                  <h1 className="text-base font-bold text-[var(--foreground)]">Level 1: Recognition</h1>
+                  <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">{state.currentAtom?.title || 'Loading...'}</p>
                 </div>
               </div>
+            </div>
 
-              {/* Right: Progress Section */}
-              <div className="flex flex-col items-end space-y-0">
-                {/* Level Indicators */}
-                <div className="flex items-center space-x-1">
-                  {[1, 2, 3].map((level) => (
+            {/* Right: Progress Section */}
+            <div className="flex flex-col items-end space-y-1">
+              {/* Dynamic Level Indicators */}
+              <div className="flex items-center space-x-1">
+                {(() => {
+                  const currentLevel = state.currentAtom?.currentLevel || 1;
+                  const maxLevel = 3; // System has 3 levels
+                  const levels = Array.from({ length: maxLevel }, (_, i) => i + 1);
+
+                  return levels.map((level) => (
                     <div
                       key={level}
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
-                        level === 1
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-medium ${
+                        level === currentLevel
                           ? 'bg-[var(--primary)] text-white'
-                          : level < 1
+                          : level < currentLevel
                           ? 'bg-[var(--success)] text-white'
                           : 'bg-[var(--muted-light)] text-[var(--muted)]'
                       }`}
                     >
                       {level}
                     </div>
-                  ))}
-                </div>
-                {/* Atom Count */}
-                <div className="text-xs text-[var(--muted)]">
-                  {state.sessionData?.progress.completedAtoms || 0}/{state.sessionData?.progress.totalAtoms || 0} atom completed
-                </div>
+                  ));
+                })()}
+              </div>
+              {/* Atom Count */}
+              <div className="text-xs text-[var(--muted)]">
+                {state.sessionData?.progress.completedAtoms || 0}/{state.sessionData?.progress.totalAtoms || 0} atoms
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Content Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+          {/* Question Types Sidebar */}
+          <div className="lg:col-span-1">
+            <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-4">
+              <h2 className="text-base font-semibold text-[var(--foreground)] mb-2">Question Types</h2>
+              {state.currentAttempt > state.maxAttempts ? (
+                <p className="text-xs text-[var(--error)] mb-3">Maximum attempts reached. Please choose an option below.</p>
+              ) : state.currentAttempt > 1 ? (
+                <p className="text-xs text-[var(--warning)] mb-3">Choose a question type to try again</p>
+              ) : (
+                <p className="text-xs text-[var(--muted)] mb-3">Choose your preferred learning format</p>
+              )}
+
+              <div className="space-y-2">
+                {questionTypeOptions.map((option) => {
+                  const IconComponent = getIconComponent(option.icon);
+                  const isSelected = state.selectedQuestionType === option.id;
+                  const isLocked = state.questionTypesLocked && !isSelected;
+
+                  return (
+                    <button
+                      key={option.id}
+                      onClick={() => {
+                        if (!isLocked) {
+                          handleQuestionTypeSelect(option.id);
+                        }
+                      }}
+                      disabled={isLocked}
+                      className={`w-full p-3 rounded-lg border-2 transition-all text-left ${
+                        isSelected
+                          ? 'border-[var(--primary)] bg-[var(--primary-light)]'
+                          : isLocked
+                          ? 'border-[var(--border)] bg-[var(--accent)] opacity-50 cursor-not-allowed'
+                          : 'border-[var(--border)] hover:border-[var(--border-light)] hover:bg-[var(--accent)]'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-2">
+                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                          isSelected ? 'bg-[var(--primary)]' : 'bg-[var(--muted-light)]'
+                        }`}>
+                          <IconComponent className={`w-3 h-3 ${
+                            isSelected ? 'text-white' : 'text-[var(--muted)]'
+                          }`} />
+                        </div>
+                        <div>
+                          <h3 className={`font-medium text-xs ${
+                            isSelected ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'
+                          }`}>
+                            {option.name}
+                          </h3>
+                          <p className={`text-xs ${
+                            isSelected ? 'text-[var(--primary-hover)]' : 'text-[var(--muted)]'
+                          }`}>
+                            {option.description}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          {!state.selectedQuestionType ? (
-            // No question type selected - show welcome message
-            <div className="flex-1 flex items-center justify-center p-8">
-              <div className="text-center max-w-md">
-                <div className="relative mx-auto w-20 h-20 mb-6">
-                  <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-30"></div>
-                  <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-xl">
-                    <Brain className="w-10 h-10 text-[var(--primary)]" />
-                  </div>
+          {/* Main Question Area */}
+          <div className="lg:col-span-3">
+            {!state.selectedQuestionType ? (
+              // Welcome message
+              <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-8 text-center">
+                <div className="w-12 h-12 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Brain className="w-6 h-6 text-[var(--primary)]" />
                 </div>
-                <h2 className="text-2xl font-bold text-[var(--foreground)] mb-3">Ready to Learn?</h2>
-                <p className="text-[var(--foreground-secondary)] mb-6">
+                <h2 className="text-xl font-bold text-[var(--foreground)] mb-2">Ready to Learn?</h2>
+                <p className="text-[var(--foreground-secondary)] text-sm text-center">
                   Choose a question type from the sidebar to get started with your review session.
                 </p>
               </div>
-            </div>
-          ) : state.isLoading && !state.currentQuestion ? (
-            // Loading question
-            <div className="flex-1 flex items-center justify-center">
-              <div className="text-center">
-                <div className="relative mx-auto w-16 h-16 mb-4">
-                  <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-500 to-purple-600 rounded-full animate-spin opacity-30"></div>
-                  <div className="absolute inset-2 bg-[var(--card)] rounded-full flex items-center justify-center shadow-xl">
-                    <Brain className="w-8 h-8 text-[var(--primary)] animate-pulse" />
-                  </div>
+            ) : state.isLoading && !state.currentQuestion ? (
+              // Loading question
+              <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-8 text-center">
+                <div className="w-12 h-12 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
+                  <Brain className="w-6 h-6 text-[var(--primary)]" />
                 </div>
-                <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">Generating Question...</h3>
-                <p className="text-[var(--foreground-secondary)]">
+                <h3 className="text-base font-semibold text-[var(--foreground)] mb-2">Generating Question...</h3>
+                <p className="text-[var(--foreground-secondary)] text-sm">
                   Creating your {questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.name.toLowerCase()} question
                 </p>
               </div>
-            </div>
-          ) : state.currentQuestion ? (
-            // Show question content
-            <div className="flex-1 flex items-center justify-center p-4 relative">
-              <div className="w-full max-w-4xl max-h-full overflow-hidden">
-                <div className="bg-yellow-50 rounded-2xl shadow-xl border border-yellow-200 p-6 relative max-h-full overflow-hidden">
-                  {/* Question Type Badge */}
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center space-x-3">
-                      <div className={`w-10 h-10 rounded-lg ${questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.color} flex items-center justify-center text-white`}>
+            ) : state.currentQuestion ? (
+              // Show question content
+              <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] overflow-hidden">
+                {/* Question Type Header */}
+                <div className="bg-[var(--primary-light)] px-4 py-3 border-b border-[var(--border-light)]">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-8 h-8 bg-[var(--primary)] rounded-lg flex items-center justify-center">
                         {(() => {
                           const IconComponent = getIconComponent(questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.icon || 'CheckCircle');
-                          return <IconComponent className="w-5 h-5" />;
+                          return <IconComponent className="w-4 h-4 text-white" />;
                         })()}
                       </div>
                       <div>
                         <h3 className="font-semibold text-[var(--primary)] text-sm">
                           {questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.name}
                         </h3>
-                        <p className="text-xs text-[var(--muted)]">
+                        <p className="text-xs text-[var(--primary-hover)]">
                           {questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.description}
                         </p>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Question Content */}
-                  <div className="space-y-6">
-                    <div className="text-center">
-                      <h2 className="text-xl font-bold text-[var(--foreground)] mb-4 leading-relaxed">
-                        {state.currentQuestion.question}
-                      </h2>
-                      <p className="text-base text-[var(--foreground-secondary)]">{state.currentQuestion.guidance}</p>
+                    {/* Action Buttons */}
+                    <div className="flex space-x-2">
+                      {/* Report Question Button */}
+                      <button
+                        onClick={() => {
+                          // Handle report question functionality
+                          if (window.confirm('Report this question as problematic? This helps us improve AI-generated content.')) {
+                            // TODO: Implement report question API call
+                            alert('Thank you for your feedback! We will review this question.');
+                          }
+                        }}
+                        disabled={state.isLoading}
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--warning)] border border-[var(--warning)] rounded-lg hover:bg-[var(--warning-light)] transition-colors disabled:opacity-50 flex items-center space-x-1"
+                        title="Report this question"
+                      >
+                        <Flag className="w-3 h-3" />
+                        <span>Report</span>
+                      </button>
+                      {/* Skip Atom Button */}
+                      <button
+                        onClick={() => {
+                          // Handle skip atom functionality
+                          if (window.confirm('Are you sure you want to skip this atom? It will be scheduled for review later.')) {
+                            handleSkipAtom();
+                          }
+                        }}
+                        disabled={state.isLoading}
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--muted)] border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors disabled:opacity-50"
+                      >
+                        Skip Atom
+                      </button>
                     </div>
-
-                    {/* Question content rendered based on type */}
-                    <QuestionRenderer
-                      currentQuestion={state.currentQuestion}
-                      selectedAnswer={state.selectedAnswer}
-                      setSelectedAnswer={(answer) => updateState({ selectedAnswer: answer })}
-                      showFlashcardBack={state.showFlashcardBack}
-                      setShowFlashcardBack={(show) => updateState({ showFlashcardBack: show })}
-                      hasAnswered={state.hasAnswered}
-                      currentAttempt={state.currentAttempt}
-                      maxAttempts={state.maxAttempts}
-                      onFlashcardAnswer={handleFlashcardAnswer}
-                    />
                   </div>
+                </div>
+
+                {/* Question Content */}
+                <div className="p-6">
+                  <div className="text-center mb-6">
+                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3 leading-relaxed">
+                      {state.currentQuestion.question}
+                    </h2>
+                    {state.currentQuestion.guidance && (
+                      <p className="text-[var(--foreground-secondary)] text-sm">{state.currentQuestion.guidance}</p>
+                    )}
+                  </div>
+
+                  {/* Question content rendered based on type */}
+                  <QuestionRenderer
+                    currentQuestion={state.currentQuestion}
+                    selectedAnswer={state.selectedAnswer}
+                    setSelectedAnswer={(answer) => updateState({ selectedAnswer: answer })}
+                    showFlashcardBack={state.showFlashcardBack}
+                    setShowFlashcardBack={(show) => updateState({ showFlashcardBack: show })}
+                    hasAnswered={state.hasAnswered}
+                    currentAttempt={state.currentAttempt}
+                    maxAttempts={state.maxAttempts}
+                    onFlashcardAnswer={handleFlashcardAnswer}
+                  />
 
                   {/* Feedback Section */}
                   {state.feedback && (
-                    <div className={`mt-6 p-4 rounded-xl border-2 ${
+                    <div className={`mt-6 p-4 rounded-lg border-2 ${
                       state.feedback.isCorrect
-                        ? 'bg-gradient-to-r from-green-50 to-emerald-50 border-green-300'
-                        : 'bg-gradient-to-r from-red-50 to-pink-50 border-red-300'
+                        ? 'bg-[var(--success-light)] border-[var(--success)]'
+                        : 'bg-[var(--error-light)] border-[var(--error)]'
                     }`}>
                       <div className="flex items-start space-x-3">
                         {state.feedback.isCorrect ? (
-                          <CheckCircle className="w-6 h-6 text-green-600 mt-1" />
+                          <CheckCircle className="w-5 h-5 text-[var(--success)] mt-0.5" />
                         ) : (
-                          <XCircle className="w-6 h-6 text-red-600 mt-1" />
+                          <XCircle className="w-5 h-5 text-[var(--error)] mt-0.5" />
                         )}
                         <div>
-                          <p className={`font-semibold mb-2 ${
-                            state.feedback.isCorrect ? 'text-green-700' : 'text-red-700'
+                          <p className={`font-semibold mb-1 text-sm ${
+                            state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                           }`}>
                             {state.feedback.message}
                           </p>
                           {state.feedback.explanation && (
-                            <p className={`text-sm ${
-                              state.feedback.isCorrect ? 'text-green-600' : 'text-red-600'
+                            <p className={`text-xs ${
+                              state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                             }`}>
                               {state.feedback.explanation}
                             </p>
@@ -285,25 +374,25 @@ export function Level1SessionContent() {
                   )}
 
                   {/* Action Buttons */}
-                  <div className="flex justify-between items-center mt-6">
-                    <div className="flex space-x-2">
+                  <div className="flex justify-between items-center mt-6 pt-4 border-t border-[var(--border-light)]">
+                    <div>
                       {!state.showHint && state.currentQuestion.hint && !state.hasAnswered && (
                         <button
                           onClick={handleRequestHint}
-                          className="flex items-center space-x-2 px-3 py-2 text-orange-600 hover:text-orange-700 transition-colors border border-orange-300 rounded-lg hover:bg-orange-50 text-sm font-medium"
+                          className="flex items-center space-x-1 px-3 py-2 text-[var(--muted)] border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors text-xs font-medium"
                         >
-                          <HelpCircle className="w-4 h-4" />
+                          <HelpCircle className="w-3 h-3" />
                           <span>Hint</span>
                         </button>
                       )}
                     </div>
 
-                    <div className="flex space-x-3">
+                    <div className="flex space-x-2">
                       {!state.hasAnswered && state.selectedAnswer && state.currentQuestion.questionType !== 'flashcard' && (
                         <button
                           onClick={handleSubmitAnswer}
                           disabled={state.isLoading}
-                          className="bg-indigo-500 text-white px-6 py-3 rounded-xl hover:bg-indigo-600 transition-all duration-200 font-semibold disabled:opacity-50 shadow-sm"
+                          className="bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors font-medium disabled:opacity-50 text-sm"
                         >
                           {state.isLoading ? 'Submitting...' : 'Submit Answer'}
                         </button>
@@ -312,46 +401,34 @@ export function Level1SessionContent() {
                       {state.hasAnswered && state.hasCorrectAnswer && (
                         <button
                           onClick={handleNextLevel}
-                          className="bg-gradient-to-r from-purple-500 to-violet-500 text-white px-6 py-3 rounded-xl hover:from-purple-600 hover:to-violet-600 transition-all duration-200 font-semibold flex items-center space-x-2 shadow-sm"
+                          className="bg-[var(--success)] text-white px-4 py-2 rounded-lg hover:bg-[var(--success)] transition-colors font-medium flex items-center space-x-1 text-sm"
                         >
                           <span>Continue to Level 2</span>
-                          <ChevronRight className="w-4 h-4" />
+                          <ChevronRight className="w-3 h-3" />
                         </button>
                       )}
                       {state.hasAnswered && !state.hasCorrectAnswer && state.currentAttempt > state.maxAttempts && (
                         <button
                           onClick={() => handleBackToReview()}
-                          className="bg-gray-500 text-white px-6 py-3 rounded-xl hover:bg-gray-600 transition-all duration-200 font-semibold flex items-center space-x-2 shadow-sm"
+                          className="bg-[var(--muted)] text-white px-4 py-2 rounded-lg hover:bg-[var(--foreground-secondary)] transition-colors font-medium flex items-center space-x-1 text-sm"
                         >
                           <span>Back to Review</span>
-                          <ArrowLeft className="w-4 h-4" />
+                          <ArrowLeft className="w-3 h-3" />
                         </button>
                       )}
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            // No question available
-            <div className="flex-1 flex items-center justify-center">
-              <div className="text-center">
-                <Brain className="w-16 h-16 text-[var(--muted)] mx-auto mb-4" />
-                <p className="text-[var(--foreground-secondary)]">No question available</p>
+            ) : (
+              // No question available
+              <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-8 text-center">
+                <Brain className="w-12 h-12 text-[var(--muted)] mx-auto mb-4" />
+                <p className="text-[var(--foreground-secondary)] text-sm">No question available</p>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-
-        {/* Sidebar - Question Types */}
-        <QuestionTypeSidebar
-          selectedQuestionType={state.selectedQuestionType}
-          questionTypesLocked={state.questionTypesLocked}
-          currentAttempt={state.currentAttempt}
-          maxAttempts={state.maxAttempts}
-          sidebarWidth={state.sidebarWidth}
-          onQuestionTypeSelect={handleQuestionTypeSelect}
-        />
       </div>
 
       {/* Modals */}

@@ -271,4 +271,57 @@ public class FunctionTests
             Assert.Contains("Internal server error", response.Body);
         }
     }
+
+    [Fact]
+    public async Task TestGetAtomTagsEndpoint_ValidPath_RoutesToCorrectHandler()
+    {
+        var atomId = "test-atom-123";
+        var request = new APIGatewayHttpApiV2ProxyRequest
+        {
+            RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
+            {
+                Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
+                {
+                    Method = "GET",
+                    Path = $"/atoms/{atomId}/tags"
+                }
+            }
+        };
+
+        var context = new TestLambdaContext();
+        var function = new AtomManagementFunction.Function();
+
+        var response = await function.FunctionHandler(request, context);
+
+        // Since we don't have a real DynamoDB table, we expect a 404 (atom not found)
+        // But we should NOT get a 400 (bad request) which would indicate path extraction failed
+        Assert.Equal(404, response.StatusCode);
+        Assert.Contains("Atom not found", response.Body);
+        Assert.DoesNotContain("AtomId path parameter is required", response.Body);
+    }
+
+    [Fact]
+    public async Task TestGetAtomTagsEndpoint_InvalidPath_ReturnsBadRequest()
+    {
+        var request = new APIGatewayHttpApiV2ProxyRequest
+        {
+            RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
+            {
+                Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
+                {
+                    Method = "GET",
+                    Path = "/atoms/test-atom/invalid"  // Wrong path format
+                }
+            }
+        };
+
+        var context = new TestLambdaContext();
+        var function = new AtomManagementFunction.Function();
+
+        var response = await function.FunctionHandler(request, context);
+
+        // This should return 404 since the path doesn't match our routing pattern
+        Assert.Equal(404, response.StatusCode);
+        Assert.Contains("Endpoint not found", response.Body);
+    }
 }

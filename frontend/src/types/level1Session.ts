@@ -60,10 +60,14 @@ export interface SubmitLevel1ResponseRequest {
   sessionId: string;
   atomId: string;
   questionId?: string;
+  questionType?: string;
   userAnswer: string;
   selectedOption?: string;
   responseTimeMs: number;
-  requestedHint: boolean;
+  requestedHint?: boolean;
+  isCorrect?: boolean;
+  gaveUp?: boolean;
+  skipAtom?: boolean;
   notes?: string;
 }
 

@@ -150,7 +150,6 @@ namespace NoteManagementFunction.Services
                     CurrentInterval = atom.CurrentInterval,
                     EaseFactor = atom.EaseFactor,
                     ReviewCount = atom.ReviewCount,
-                    NextReviewDate = atom.NextReviewDate,
                     LastReviewDate = atom.LastReviewDate,
                     Tags = atom.Tags?.ToList() ?? new List<string>(),
                     CreatedAt = atom.CreatedAt,
