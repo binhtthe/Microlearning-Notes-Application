@@ -146,31 +146,88 @@ namespace ReviewSystemFunction.Services.Level1
         {
             var distractors = new List<string>();
 
-            // Common programming function distractors
-            var commonDistractors = new[]
-            {
-                "input()", "len()", "write()", "read()", "open()", "close()",
-                "append", "delete", "create", "update", "save", "load"
-            };
+            // Extract key terms from the content to generate contextual distractors
+            var words = ExtractKeyTermsFromContent(atomContent, correctAnswer);
 
-            // Add distractors that are different from correct answer
-            foreach (var distractor in commonDistractors)
+            // Generate variations and related terms
+            foreach (var word in words.Take(count * 2)) // Take more than needed to have options
             {
-                if (distractor != correctAnswer && !distractor.Equals(correctAnswer, StringComparison.OrdinalIgnoreCase))
+                if (!word.Equals(correctAnswer, StringComparison.OrdinalIgnoreCase) &&
+                    !distractors.Contains(word, StringComparer.OrdinalIgnoreCase))
                 {
-                    distractors.Add(distractor);
+                    distractors.Add(word);
                     if (distractors.Count >= count)
                         break;
                 }
             }
 
-            // Fill remaining slots with generic distractors if needed
+            // Fill remaining slots with generic but contextual distractors if needed
             while (distractors.Count < count)
             {
-                distractors.Add($"option_{distractors.Count + 1}");
+                var genericOption = GenerateGenericDistractor(atomContent, distractors.Count + 1);
+                if (!distractors.Contains(genericOption, StringComparer.OrdinalIgnoreCase))
+                {
+                    distractors.Add(genericOption);
+                }
+                else
+                {
+                    distractors.Add($"Alternative concept {distractors.Count + 1}");
+                }
             }
 
             return distractors.Take(count).ToList();
+        }
+
+        private List<string> ExtractKeyTermsFromContent(string content, string correctAnswer)
+        {
+            var terms = new List<string>();
+
+            // Split content into words and extract meaningful terms
+            var words = content.Split(new char[] { ' ', '.', ',', ';', ':', '!', '?', '\n', '\r', '\t' },
+                                    StringSplitOptions.RemoveEmptyEntries);
+
+            // Look for capitalized words, technical terms, and important concepts
+            foreach (var word in words)
+            {
+                var cleanWord = word.Trim('(', ')', '[', ']', '"', '\'');
+
+                // Include words that are:
+                // - Capitalized (likely proper nouns or important terms)
+                // - Longer than 4 characters (likely meaningful)
+                // - Not common words
+                if (cleanWord.Length > 4 &&
+                    !IsCommonWord(cleanWord) &&
+                    !cleanWord.Equals(correctAnswer, StringComparison.OrdinalIgnoreCase))
+                {
+                    terms.Add(cleanWord);
+                }
+            }
+
+            return terms.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private bool IsCommonWord(string word)
+        {
+            var commonWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "the", "and", "for", "are", "but", "not", "you", "all", "can", "had", "her", "was", "one", "our", "out", "day", "get", "has", "him", "his", "how", "its", "may", "new", "now", "old", "see", "two", "who", "boy", "did", "does", "each", "from", "have", "here", "into", "like", "make", "many", "more", "must", "over", "said", "some", "time", "very", "what", "with", "word", "work", "would", "write", "your", "about", "after", "again", "before", "being", "could", "every", "first", "found", "great", "group", "hand", "help", "house", "just", "know", "large", "last", "left", "life", "little", "long", "made", "man", "most", "move", "much", "name", "need", "number", "other", "part", "place", "point", "right", "same", "seem", "small", "sound", "still", "such", "take", "tell", "thing", "think", "this", "those", "through", "turn", "want", "water", "way", "well", "went", "were", "where", "which", "while", "will", "without", "years", "young"
+            };
+
+            return commonWords.Contains(word);
+        }
+
+        private string GenerateGenericDistractor(string content, int index)
+        {
+            // Generate a generic but somewhat contextual distractor
+            var contentWords = content.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var randomWord = contentWords.Where(w => w.Length > 3 && !IsCommonWord(w)).FirstOrDefault();
+
+            if (!string.IsNullOrEmpty(randomWord))
+            {
+                return $"Related {randomWord.Trim('.', ',', ';', ':')}";
+            }
+
+            return $"Alternative concept {index}";
         }
 
         private LevelQuestionData GenerateMultipleChoiceQuestion(
@@ -178,10 +235,26 @@ namespace ReviewSystemFunction.Services.Level1
         {
             var mainKeyword = keywords.FirstOrDefault() ?? "concept";
             var distractors = GenerateDistractors(mainKeyword, atomContent, 3);
-            
+
             var options = new List<string> { mainKeyword };
             options.AddRange(distractors);
             options = options.OrderBy(x => Guid.NewGuid()).ToList();
+
+            // Validation: Ensure correct answer is in options list
+            if (!options.Any(option => option.Equals(mainKeyword, StringComparison.OrdinalIgnoreCase)))
+            {
+                // This should not happen with current logic, but add as safety check
+                if (options.Count >= 4)
+                {
+                    options[options.Count - 1] = mainKeyword; // Replace last option
+                }
+                else
+                {
+                    options.Add(mainKeyword);
+                }
+                // Re-shuffle after fixing
+                options = options.OrderBy(x => Guid.NewGuid()).ToList();
+            }
 
             return new LevelQuestionData
             {
@@ -239,6 +312,21 @@ namespace ReviewSystemFunction.Services.Level1
             var options = new List<string> { mainKeyword };
             options.AddRange(distractors);
             options = options.OrderBy(x => Guid.NewGuid()).ToList();
+
+            // Validation: Ensure correct answer is in options list
+            if (!options.Any(option => option.Equals(mainKeyword, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (options.Count >= 3)
+                {
+                    options[options.Count - 1] = mainKeyword; // Replace last option
+                }
+                else
+                {
+                    options.Add(mainKeyword);
+                }
+                // Re-shuffle after fixing
+                options = options.OrderBy(x => Guid.NewGuid()).ToList();
+            }
 
             return new LevelQuestionData
             {

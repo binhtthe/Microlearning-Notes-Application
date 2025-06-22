@@ -31,6 +31,8 @@ export function Input({
   containerStyle,
   style,
   value,
+  onFocus,
+  onBlur,
   ...rest
 }: InputProps) {
   const [isFocused, setIsFocused] = useState(false);
@@ -45,16 +47,21 @@ export function Input({
     }
   }, [value, labelAnimation]);
 
-  const handleFocus = () => {
+  const handleFocus = (event?: any) => {
     setIsFocused(true);
     Animated.timing(labelAnimation, {
       toValue: 1,
       duration: 200,
       useNativeDriver: false,
     }).start();
+
+    // Call custom onFocus handler if provided
+    if (onFocus) {
+      onFocus(event);
+    }
   };
 
-  const handleBlur = () => {
+  const handleBlur = (event?: any) => {
     setIsFocused(false);
     if (!value) {
       Animated.timing(labelAnimation, {
@@ -62,6 +69,11 @@ export function Input({
         duration: 200,
         useNativeDriver: false,
       }).start();
+    }
+
+    // Call custom onBlur handler if provided
+    if (onBlur) {
+      onBlur(event);
     }
   };
   
@@ -72,7 +84,7 @@ export function Input({
     left: leftIcon ? 50 : 16,
     top: labelAnimation.interpolate({
       inputRange: [0, 1],
-      outputRange: [16, -8],
+      outputRange: [rest.multiline ? 24 : 16, -8],
     }),
     fontSize: labelAnimation.interpolate({
       inputRange: [0, 1],
@@ -92,7 +104,8 @@ export function Input({
           borderColor: error ? currentColors.error : isFocused ? currentColors.primary : currentColors.border,
           backgroundColor: currentColors.card,
         },
-        isFocused && styles.focused
+        isFocused && styles.focused,
+        rest.multiline && styles.multilineContainer
       ]}>
         {label && (
           <Animated.Text style={labelStyle}>
@@ -111,6 +124,7 @@ export function Input({
             { color: currentColors.foreground },
             leftIcon ? styles.inputWithLeftIcon : null,
             (rightIcon || isPassword) ? styles.inputWithRightIcon : null,
+            rest.multiline && styles.multilineInput,
             style
           ]}
           placeholderTextColor="transparent"
@@ -187,6 +201,14 @@ const styles = StyleSheet.create({
   },
   focused: {
     borderWidth: 2,
+  },
+  multilineContainer: {
+    alignItems: 'flex-start',
+    paddingTop: 8,
+  },
+  multilineInput: {
+    textAlignVertical: 'top',
+    paddingTop: 20, // Extra padding for multiline to account for label
   },
   helperText: {
     fontSize: 12,

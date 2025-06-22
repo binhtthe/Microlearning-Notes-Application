@@ -300,7 +300,6 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
             UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
             Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
-            NextReviewDate = item.GetValueOrDefault("NextReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             CreatedAt = item.GetValueOrDefault("CreatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             UpdatedAt = item.GetValueOrDefault("UpdatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
@@ -329,11 +328,16 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
             LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
             LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,
-            NextLevel1ReviewDate = item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
-            NextLevel2ReviewDate = item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
-            NextLevel3ReviewDate = item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+
             MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
             LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S),
+
+            // New priority-based fields
+            Level1AttemptsUsed = ParseNullableInt(item.GetValueOrDefault("Level1AttemptsUsed")),
+            Level2Mastery = ParseNullableDouble(item.GetValueOrDefault("Level2Mastery")),
+            Level3Mastery = ParseNullableDouble(item.GetValueOrDefault("Level3Mastery")),
+            Priority = ParseDouble(item.GetValueOrDefault("Priority")),
+            Level = ParseInt(item.GetValueOrDefault("Level")) > 0 ? ParseInt(item.GetValueOrDefault("Level")) : 1,
 
             // Default review level (will be determined by the calling service)
             ReviewLevel = 1
@@ -354,6 +358,27 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         if (value?.N != null && int.TryParse(value.N, out var result))
             return result;
         return 0;
+    }
+
+    private int? ParseNullableInt(AttributeValue value)
+    {
+        if (value?.N != null && int.TryParse(value.N, out var result))
+            return result;
+        return null;
+    }
+
+    private double ParseDouble(AttributeValue value)
+    {
+        if (value?.N != null && double.TryParse(value.N, out var result))
+            return result;
+        return 0.0;
+    }
+
+    private double? ParseNullableDouble(AttributeValue value)
+    {
+        if (value?.N != null && double.TryParse(value.N, out var result))
+            return result;
+        return null;
     }
 
     private T ParseEnum<T>(string value) where T : struct, Enum
@@ -589,21 +614,22 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         // Use simple SET operations to avoid data type issues
         var updateExpression = level switch
         {
-            1 => "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level1CorrectCount = :newCorrectCount, Level1AttemptCount = :newAttemptCount",
-            2 => "SET Level2Status = :status, NextLevel2ReviewDate = :nextDate, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level2CorrectCount = :newCorrectCount, Level2AttemptCount = :newAttemptCount",
-            3 => "SET Level3Status = :status, NextLevel3ReviewDate = :nextDate, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, NextReviewDate = :earliestDate, UpdatedAt = :updatedAt, Level3CorrectCount = :newCorrectCount, Level3AttemptCount = :newAttemptCount",
+            1 => "SET Level1Status = :status, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level1CorrectCount = :newCorrectCount, Level1AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
+            2 => "SET Level2Status = :status, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level2CorrectCount = :newCorrectCount, Level2AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
+            3 => "SET Level3Status = :status, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level3CorrectCount = :newCorrectCount, Level3AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
             _ => throw new ArgumentException($"Invalid level: {level}")
         };
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
         {
             [":status"] = new AttributeValue { S = scheduleResult.NewLevelStatus.ToString() },
-            [":nextDate"] = new AttributeValue { S = scheduleResult.NextReviewDate },
             [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
             [":newCorrectCount"] = new AttributeValue { N = newCorrectCount.ToString() },
             [":newAttemptCount"] = new AttributeValue { N = newAttemptCount.ToString() },
             [":masteryStatus"] = new AttributeValue { S = scheduleResult.NewMasteryStatus.ToString() },
-            [":earliestDate"] = new AttributeValue { S = earliestReviewDate }, // Method 4: Set NextReviewDate to earliest among all levels
+            [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+            [":priority"] = new AttributeValue { N = "0.5" }, // Default priority
+            [":level"] = new AttributeValue { N = level.ToString() }, // Use the current level parameter
             [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
         };
 
@@ -652,15 +678,18 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
             var reviewDates = new List<string>();
 
-            // Add dates from all existing levels (excluding the one we just updated)
+            // Priority-based approach: Calculate next review based on level completion and priority
             if (atom != null)
             {
-                if (completedLevel != 1 && !string.IsNullOrEmpty(atom.NextLevel1ReviewDate))
-                    reviewDates.Add(atom.NextLevel1ReviewDate);
-                if (completedLevel != 2 && !string.IsNullOrEmpty(atom.NextLevel2ReviewDate))
-                    reviewDates.Add(atom.NextLevel2ReviewDate);
-                if (completedLevel != 3 && !string.IsNullOrEmpty(atom.NextLevel3ReviewDate))
-                    reviewDates.Add(atom.NextLevel3ReviewDate);
+                // Use the last review date as a base and calculate next review based on priority
+                var baseDate = DateTime.TryParse(atom.LastReviewDate, out var lastReview)
+                    ? lastReview
+                    : DateTime.UtcNow;
+
+                // Calculate next review date based on priority and level
+                var intervalDays = CalculateIntervalFromPriority(atom.Priority, completedLevel);
+                var nextReviewDate = baseDate.AddDays(intervalDays).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+                reviewDates.Add(nextReviewDate);
             }
 
             // Add the new review date for the completed level
@@ -733,16 +762,14 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 AtomId = atomId,
                 UserId = response.Item.GetValueOrDefault("UserId")?.S ?? string.Empty,
                 Content = response.Item.GetValueOrDefault("Content")?.S ?? string.Empty,
-                NextReviewDate = response.Item.GetValueOrDefault("NextReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 LastReviewDate = response.Item.GetValueOrDefault("LastReviewDate")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 CreatedAt = response.Item.GetValueOrDefault("CreatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 UpdatedAt = response.Item.GetValueOrDefault("UpdatedAt")?.S ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 NoteId = response.Item.GetValueOrDefault("NoteId")?.S ?? string.Empty,
 
-                // Level-specific review dates
-                NextLevel1ReviewDate = response.Item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
-                NextLevel2ReviewDate = response.Item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
-                NextLevel3ReviewDate = response.Item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+                // New priority-based fields
+                Priority = ParseDouble(response.Item.GetValueOrDefault("Priority")),
+                Level = ParseInt(response.Item.GetValueOrDefault("Level")) > 0 ? ParseInt(response.Item.GetValueOrDefault("Level")) : 1,
 
                 // Level-specific counts (safely parse or default to 0)
                 Level1CorrectCount = SafeParseInt(response.Item.GetValueOrDefault("Level1CorrectCount")?.N),
@@ -753,7 +780,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 Level3AttemptCount = SafeParseInt(response.Item.GetValueOrDefault("Level3AttemptCount")?.N)
             };
 
-            context.Logger.LogInformation($"[Method4Fix] Retrieved atom {atomId} with review dates: L1={atom.NextLevel1ReviewDate}, L2={atom.NextLevel2ReviewDate}, L3={atom.NextLevel3ReviewDate}");
+            context.Logger.LogInformation($"[PriorityFix] Retrieved atom {atomId} with priority={atom.Priority}, level={atom.Level}");
             return atom;
         }
         catch (Exception ex)
@@ -829,46 +856,41 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     {
         var now = DateTime.UtcNow;
 
-        // FALLBACK: If no level-based data is set, fall back to traditional spaced-repetition
-        // This ensures backward compatibility with existing atoms
+        // Priority-based review logic
+        // Check if atom is due for review based on priority and last review date
         if (!HasLevelBasedData(atom))
         {
-            // Use traditional spaced-repetition logic as fallback
-            var traditionalDue = IsLevelDueForReview(atom.NextReviewDate, now);
-            return traditionalDue;
+            // Use priority-based logic as fallback
+            var daysSinceLastReview = (now - DateTime.Parse(atom.LastReviewDate ?? DateTime.UtcNow.ToString())).TotalDays;
+            var intervalDays = CalculateIntervalFromPriority(atom.Priority, atom.Level);
+            return daysSinceLastReview >= intervalDays;
         }
 
         // Progressive level checking: Level 1 → Level 2 → Level 3
         // Level 1: Always check first - atoms start here or return here for review
-        if (atom.Level1Status != AtomLevelStatus.Completed ||
-            IsLevelDueForReview(atom.NextLevel1ReviewDate, now))
+        if (atom.Level1Status != AtomLevelStatus.Completed)
         {
             return atom.Level1Status == AtomLevelStatus.Active ||
                    atom.Level1Status == AtomLevelStatus.Failed ||
-                   atom.Level1Status == AtomLevelStatus.Locked ||
-                   IsLevelDueForReview(atom.NextLevel1ReviewDate, now);
+                   atom.Level1Status == AtomLevelStatus.Locked;
         }
 
         // Level 2: Only available if Level 1 is completed
         if (atom.Level1Status == AtomLevelStatus.Completed)
         {
-            if (atom.Level2Status != AtomLevelStatus.Completed ||
-                IsLevelDueForReview(atom.NextLevel2ReviewDate, now))
+            if (atom.Level2Status != AtomLevelStatus.Completed)
             {
                 return atom.Level2Status == AtomLevelStatus.Active ||
-                       atom.Level2Status == AtomLevelStatus.Failed ||
-                       IsLevelDueForReview(atom.NextLevel2ReviewDate, now);
+                       atom.Level2Status == AtomLevelStatus.Failed;
             }
 
             // Level 3: Only available if both Level 1 and Level 2 are completed
             if (atom.Level2Status == AtomLevelStatus.Completed)
             {
-                if (atom.Level3Status != AtomLevelStatus.Completed ||
-                    IsLevelDueForReview(atom.NextLevel3ReviewDate, now))
+                if (atom.Level3Status != AtomLevelStatus.Completed)
                 {
                     return atom.Level3Status == AtomLevelStatus.Active ||
-                           atom.Level3Status == AtomLevelStatus.Failed ||
-                           IsLevelDueForReview(atom.NextLevel3ReviewDate, now);
+                           atom.Level3Status == AtomLevelStatus.Failed;
                 }
             }
         }
@@ -905,6 +927,26 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     {
         if (string.IsNullOrEmpty(value)) return 0;
         return int.TryParse(value, out var result) ? result : 0;
+    }
+
+    private double CalculateIntervalFromPriority(double priority, int level)
+    {
+        // Calculate review interval based on priority and level
+        // Higher priority = shorter intervals (more frequent reviews)
+        // Higher level = longer intervals (less frequent reviews)
+
+        var baseDays = level switch
+        {
+            1 => 1.0,  // Level 1: 1 day base
+            2 => 3.0,  // Level 2: 3 days base
+            3 => 7.0,  // Level 3: 7 days base
+            _ => 1.0
+        };
+
+        // Priority factor: 0.0 = immediate review, 1.0 = maximum interval
+        var priorityMultiplier = Math.Max(0.1, 1.0 - priority); // Invert priority so higher priority = shorter interval
+
+        return baseDays * priorityMultiplier;
     }
 
     private int GetCurrentCountSafely(ReviewAtom atom, int level, string countType)
@@ -947,16 +989,15 @@ public class LevelReviewSessionService : ILevelReviewSessionService
     private bool HasLevelBasedData(ReviewAtom atom)
     {
         // Check if the atom has any level-based review data initialized
-        // If not, we should fall back to traditional spaced-repetition
-        return !string.IsNullOrEmpty(atom.NextLevel1ReviewDate) ||
-               !string.IsNullOrEmpty(atom.NextLevel2ReviewDate) ||
-               !string.IsNullOrEmpty(atom.NextLevel3ReviewDate) ||
-               atom.Level1Status != AtomLevelStatus.Locked ||
+        // If not, we should fall back to priority-based logic
+        return atom.Level1Status != AtomLevelStatus.Locked ||
                atom.Level2Status != AtomLevelStatus.Locked ||
                atom.Level3Status != AtomLevelStatus.Locked ||
                atom.Level1AttemptCount > 0 ||
                atom.Level2AttemptCount > 0 ||
-               atom.Level3AttemptCount > 0;
+               atom.Level3AttemptCount > 0 ||
+               atom.Priority > 0.0 ||
+               atom.Level > 1;
     }
 
     private AtomLevelContent GetLevelContentForAtom(ReviewAtom atom, int level)

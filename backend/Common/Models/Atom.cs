@@ -18,7 +18,6 @@ public class Atom
     public int CurrentInterval { get; set; } = 1;
     public decimal EaseFactor { get; set; } = 2.5m;
     public int ReviewCount { get; set; } = 0;
-    public string NextReviewDate { get; set; }
     public string LastReviewDate { get; set; }
     public HashSet<string> Tags { get; set; } = new HashSet<string>();
     public DateTime CreatedAt { get; set; }
@@ -42,9 +41,14 @@ public class Atom
     public string LastLevel2Date { get; set; }
     public string LastLevel3Date { get; set; }
 
-    public string NextLevel1ReviewDate { get; set; }
-    public string NextLevel2ReviewDate { get; set; }
-    public string NextLevel3ReviewDate { get; set; }
+
+
+    // New priority-based review fields
+    public int? Level1AttemptsUsed { get; set; } // Number of attempts used when Level 1 was completed
+    public double? Level2Mastery { get; set; } // Mastery score when Level 2 was completed (0-100)
+    public double? Level3Mastery { get; set; } // Mastery score when Level 3 was completed (0-100)
+    public double Priority { get; set; } = 0.0; // Calculated priority for review scheduling
+    public int Level { get; set; } = 1; // Current level (1, 2, or 3)
 
     public AtomMasteryStatus MasteryStatus { get; set; } = AtomMasteryStatus.NotStarted;
     public AtomLevelContent LevelContent { get; set; } = new();

@@ -31,7 +31,9 @@ namespace AtomManagementFunction.Tests
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = DateTime.UtcNow.AddDays(1).ToString("o"),
+                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                Priority = 0.5,
+                Level = 1,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = null // Should be null for new atoms
             };
@@ -61,7 +63,7 @@ namespace AtomManagementFunction.Tests
             mockRepository.Verify(r => r.CreateAsync(It.Is<Atom>(a => 
                 a.CreatedAt != default(DateTime) && 
                 a.UpdatedAt == null &&
-                !string.IsNullOrEmpty(a.NextReviewDate)
+                !string.IsNullOrEmpty(a.LastReviewDate)
             )), Times.Once);
         }
 
@@ -85,7 +87,9 @@ namespace AtomManagementFunction.Tests
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = DateTime.UtcNow.AddDays(1).ToString("o"),
+                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                Priority = 0.5,
+                Level = 1,
                 CreatedAt = DateTime.UtcNow.AddDays(-1),
                 UpdatedAt = null
             };
@@ -136,7 +140,9 @@ namespace AtomManagementFunction.Tests
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                NextReviewDate = DateTime.UtcNow.AddDays(1).ToString("o"),
+                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                Priority = 0.5,
+                Level = 1,
                 CreatedAt = DateTime.UtcNow.AddDays(-1),
                 UpdatedAt = null
             };
@@ -175,7 +181,9 @@ namespace AtomManagementFunction.Tests
             // Assert
             Assert.Equal(default(DateTime), atom.CreatedAt); // Should not have default value
             Assert.Null(atom.UpdatedAt); // Should be null by default
-            Assert.Null(atom.NextReviewDate); // Should not have default value
+            Assert.Null(atom.LastReviewDate); // Should not have default value
+            Assert.Equal(0.0, atom.Priority); // Should have default priority
+            Assert.Equal(0, atom.Level); // Should have default level
         }
 
         [Fact]
@@ -206,18 +214,17 @@ namespace AtomManagementFunction.Tests
             Assert.NotNull(result);
             Assert.NotNull(result.Atom);
 
-            // Verify that NextReviewDate was calculated (not null/empty)
-            Assert.NotNull(result.Atom.NextReviewDate);
-            Assert.NotEmpty(result.Atom.NextReviewDate);
+            // Verify that LastReviewDate was set (not null/empty)
+            Assert.NotNull(result.Atom.LastReviewDate);
+            Assert.NotEmpty(result.Atom.LastReviewDate);
 
-            // Verify that the review date is in the future
-            Assert.True(DateTime.TryParse(result.Atom.NextReviewDate, out var reviewDate));
-            Assert.True(reviewDate > DateTime.UtcNow);
+            // Verify that the last review date is recent
+            Assert.True(DateTime.TryParse(result.Atom.LastReviewDate, out var lastReviewDate));
+            Assert.True(lastReviewDate <= DateTime.UtcNow);
 
-            // For a new atom with medium difficulty, the interval should be reasonable (1-3 days)
-            var intervalHours = (reviewDate - DateTime.UtcNow).TotalHours;
-            Assert.True(intervalHours >= 24 && intervalHours <= 72,
-                $"Expected interval between 24-72 hours, got {intervalHours:F2} hours");
+            // Verify that priority and level are set correctly for new atoms
+            Assert.Equal(0.5, result.Atom.Priority);
+            Assert.Equal(1, result.Atom.Level);
 
             // Verify timestamps are correct
             Assert.NotEqual(default(DateTime), result.Atom.CreatedAt);

@@ -23,7 +23,6 @@ namespace ReviewSystemFunction
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly IReviewService _reviewService;
-        private readonly ISuperMemoService _superMemoService;
         private readonly IReviewSessionService _reviewSessionService;
         private readonly ILevelEvaluationService _levelEvaluationService;
         private readonly ILevelReviewSessionService _levelReviewSessionService;
@@ -34,7 +33,6 @@ namespace ReviewSystemFunction
         private readonly ILevel2EvaluationService _level2EvaluationService;
         private readonly ILevel2QuestionGenerationService _level2QuestionGenerationService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
-        private readonly CalculateIntervalHandler _calculateIntervalHandler;
         private readonly ReviewSessionHandler _reviewSessionHandler;
         private readonly Level1ReviewSessionHandler _level1ReviewSessionHandler;
         private readonly Level2ReviewSessionHandler _level2ReviewSessionHandler;
@@ -51,12 +49,17 @@ namespace ReviewSystemFunction
         {
             // Initialize the DynamoDB client
             _dynamoDbClient = new AmazonDynamoDBClient();
-            
-            // Initialize the Services
-            _reviewService = new ReviewService(_dynamoDbClient);
-            _superMemoService = new SuperMemoService();
-            _reviewSessionService = new ReviewSessionService(_dynamoDbClient, _superMemoService, _reviewService);
-            _levelEvaluationService = new LevelEvaluationService(_superMemoService);
+
+            // Initialize the new priority-based services
+            var priorityCalculationService = new PriorityCalculationService();
+            var reviewQuotaService = new ReviewQuotaService();
+            var atomUpdateService = new AtomUpdateService(_dynamoDbClient, priorityCalculationService);
+
+            // Initialize the Services with new priority-based logic
+            _reviewService = new ReviewService(_dynamoDbClient, priorityCalculationService, reviewQuotaService);
+            var superMemoService = new SuperMemoService(); // Still used by other services
+            _reviewSessionService = new ReviewSessionService(_dynamoDbClient, superMemoService, _reviewService);
+            _levelEvaluationService = new LevelEvaluationService(superMemoService);
             var questionGenerationService = new QuestionGenerationService();
             _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService, questionGenerationService);
 
@@ -78,7 +81,6 @@ namespace ReviewSystemFunction
 
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
-            _calculateIntervalHandler = new CalculateIntervalHandler(_dynamoDbClient, _superMemoService);
             _reviewSessionHandler = new ReviewSessionHandler(_reviewSessionService, _levelReviewSessionService);
             _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_levelReviewSessionService, questionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
             _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, _levelReviewSessionService, atomRepository, reviewSessionRepository, _dynamoDbClient);
@@ -98,7 +100,6 @@ namespace ReviewSystemFunction
                 {
                     // Individual endpoints
                     "GET" when path == "/reviews/due" => await _getDueReviewsHandler.HandleAsync(request, context),
-                    "POST" when path == "/reviews/calculate_interval" => await _calculateIntervalHandler.HandleAsync(request, context),
                     
                     // Review session endpoints
                     "POST" when path == "/reviews/sessions" => await _reviewSessionHandler.HandleAsync(request, context),

@@ -66,6 +66,7 @@ export interface CreateNoteRequest {
   tags?: string[];
   sourceType?: string;
   sourceUrl?: string;
+  userId?: string;
 }
 
 export interface UpdateNoteRequest {
