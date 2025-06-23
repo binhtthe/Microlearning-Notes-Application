@@ -10,5 +10,6 @@ namespace Common.Repositories
         Task<List<ChatMessage>> GetChatHistory(string chatId);
         Task<List<ChatMessage>> GetChatSessionsByUserIdAsync(string userId);
         Task<List<string>> GetChatIdsByUserIdAsync(string userId);
+        Task<int> DeleteChatAsync(string chatId);
     }
 }

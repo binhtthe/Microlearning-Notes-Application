@@ -71,7 +71,7 @@ namespace NoteManagementFunction.Tests
             _output.WriteLine($"Response Body: {response.Body}");
 
             Assert.Equal(201, response.StatusCode);
-            
+
             var apiResponse = JsonHelper.Deserialize<ApiResponse<NoteResponse>>(response.Body);
             Assert.True(apiResponse.Success);
             Assert.NotNull(apiResponse.Data);
@@ -124,14 +124,14 @@ namespace NoteManagementFunction.Tests
             _output.WriteLine($"Mobile Auto-Save Response Body: {response.Body}");
 
             Assert.Equal(201, response.StatusCode);
-            
+
             var apiResponse = JsonHelper.Deserialize<ApiResponse<NoteResponse>>(response.Body);
             Assert.True(apiResponse.Success);
             Assert.NotNull(apiResponse.Data);
             Assert.Equal("Auto-saved Note", apiResponse.Data.Title);
             Assert.Contains("automatically saved", apiResponse.Data.Content);
             Assert.NotNull(apiResponse.Data.NoteId);
-            
+
             _output.WriteLine($"Created Note ID: {apiResponse.Data.NoteId}");
             _output.WriteLine($"Note Word Count: {apiResponse.Data.WordCount}");
             _output.WriteLine($"Note Quality Score: {apiResponse.Data.QualityScore}");
@@ -174,7 +174,7 @@ namespace NoteManagementFunction.Tests
             _output.WriteLine($"Response Body: {response.Body}");
 
             Assert.Equal(400, response.StatusCode);
-            
+
             var apiResponse = JsonHelper.Deserialize<ApiResponse<object>>(response.Body);
             Assert.False(apiResponse.Success);
             Assert.Equal("Request body is required", apiResponse.Message);
@@ -222,7 +222,7 @@ namespace NoteManagementFunction.Tests
             _output.WriteLine($"Response Body: {response.Body}");
 
             Assert.Equal(400, response.StatusCode);
-            
+
             var apiResponse = JsonHelper.Deserialize<ApiResponse<object>>(response.Body);
             Assert.False(apiResponse.Success);
             Assert.Equal("Title and Content are required", apiResponse.Message);

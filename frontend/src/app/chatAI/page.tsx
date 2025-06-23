@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import Sidebar from '@/components/Sidebar'
-import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle, Save, HelpCircle } from 'lucide-react'
+import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle, Save, HelpCircle, Trash2} from 'lucide-react'
 import { jwtDecode } from 'jwt-decode'
 import axios from 'axios'
 
@@ -30,6 +30,7 @@ interface ApprovalRequest {
   user_id?: string;
   sources_used?: unknown[];
   search_intent?: string;
+  action?: string;
 }
 
 // ✅ Enhanced chat message with approval support
@@ -78,7 +79,17 @@ interface LangGraphResponse {
   conversation_id?: string;
 }
 
+// ✅ Request payload interface
+interface RequestPayload {
+  query: string;
+  user_id: string;
+  conversation_id: string;
+  confirmed: boolean;
+  approval_context?: ApprovalRequest;
+}
+
 export default function ChatAIPage() {
+  // ✅ Main states
   const [userId, setUserId] = useState<string | null>(null)
   const [currentChatId, setCurrentChatId] = useState<string>('')
   const [conversationId, setConversationId] = useState<string>('')
@@ -88,6 +99,10 @@ export default function ChatAIPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [showChatHistory, setShowChatHistory] = useState(true)
   const [waitingForApproval, setWaitingForApproval] = useState(false)
+  
+  // ✅ UPDATED: Only keep isDeleting state - removed modal states
+  const [isDeleting, setIsDeleting] = useState(false)
+  
   const bottomRef = useRef<HTMLDivElement>(null)
 
   // ✅ Generate new GUID for chat session
@@ -172,11 +187,42 @@ How can I help you today?`,
       
       setMessages(chatMessages)
       setCurrentChatId(chatId)
-      setConversationId(generateConversationId()) // New conversation for LangGraph
+      setConversationId(generateConversationId())
       setWaitingForApproval(false)
     } catch (error) {
       console.error('Error loading chat history:', error)
     }
+  }
+
+  // ✅ UPDATED: Direct delete function without modal
+  const deleteChat = async (chatId: string) => {
+    if (!userId || isDeleting) return
+
+    setIsDeleting(true)
+    try {
+      await axios.delete(`https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/chat/delete/${chatId}`)
+      
+      // Remove from local state
+      setChatSessions(prev => prev.filter(session => session.chatId !== chatId))
+      
+      // If deleting current chat, start new chat
+      if (currentChatId === chatId) {
+        startNewChat()
+      }
+      
+      console.log(`Chat ${chatId} deleted successfully`)
+    } catch (error) {
+      console.error('Error deleting chat:', error)
+      alert('Failed to delete chat. Please try again.')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  // ✅ UPDATED: Direct delete handler - no modal needed
+  const handleDeleteClick = (chatId: string, event: React.MouseEvent) => {
+    event.stopPropagation() // Prevent chat selection
+    deleteChat(chatId) // Direct delete
   }
 
   // ✅ Save message to backend
@@ -203,7 +249,6 @@ How can I help you today?`,
   }
 
   // ✅ Handle quick reply suggestions for approval workflow
-  // ✅ UPDATED: Handle quick reply - Convert approval to research preview message
   const handleQuickReply = async (suggestionText: string, action: string) => {
     if (!userId || !conversationId || isLoading) return
 
@@ -216,7 +261,7 @@ How can I help you today?`,
       return
     }
 
-    // ✅ KEY CHANGE: Convert approval box to research preview message
+    // Convert approval box to research preview message
     setWaitingForApproval(false)
     setMessages(prev => {
       // Remove approval message and replace with research preview
@@ -244,8 +289,8 @@ How can I help you today?`,
     setIsLoading(true)
 
     try {
-      // ✅ Send with approval context
-      const requestPayload = {
+      // Send with approval context
+      const requestPayload: RequestPayload = {
         query: suggestionText,
         user_id: userId,
         conversation_id: conversationId,
@@ -282,7 +327,7 @@ How can I help you today?`,
   const handleAgentResponse = (responseData: LangGraphResponse, userMessage: string) => {
     const { tool_results } = responseData
 
-    // ✅ Check if requires approval
+    // Check if requires approval
     if (tool_results.requires_approval && tool_results.approval_request) {
       console.log('Approval required:', tool_results.approval_request)
       
@@ -302,7 +347,7 @@ How can I help you today?`,
       return
     }
 
-    // ✅ Normal response - parse and display
+    // Normal response - parse and display
     const replyContent = parseResponse(tool_results)
     
     const agentMessage: ChatMessage = {
@@ -454,7 +499,6 @@ How can I help you today?`,
   }
 
   // ✅ Enhanced main send handler
-  // ✅ Enhanced main send handler
   const handleSend = async () => {
     if (!input.trim() || !userId || isLoading || !currentChatId || !conversationId) return
 
@@ -478,17 +522,8 @@ How can I help you today?`,
         conversation_id: conversationId
       })
 
-      // ✅ Check for approval context from previous approval messages
+      // Check for approval context from previous approval messages
       const lastApprovalMessage = messages.findLast(msg => msg.role === 'approval')
-      
-      // ✅ FIXED: Proper type instead of any
-      interface RequestPayload {
-        query: string;
-        user_id: string;
-        conversation_id: string;
-        confirmed: boolean;
-        approval_context?: ApprovalRequest;
-      }
       
       const requestPayload: RequestPayload = {
         query: userMessageContent,
@@ -507,7 +542,7 @@ How can I help you today?`,
         'http://localhost:8000/agent/query',
         requestPayload,
         {
-          timeout: 60000,  // Increased timeout for note creation processes
+          timeout: 60000,
           headers: { 'Content-Type': 'application/json' }
         }
       )
@@ -586,7 +621,7 @@ How can I help you today?`,
     }
   }
 
-  // ✅ FINAL: Render approval message với chỉ 2 smart buttons
+  // ✅ Render approval message with smart buttons
   const renderApprovalMessage = (message: ChatMessage) => {
     if (!message.approval_data) return null
 
@@ -616,7 +651,7 @@ How can I help you today?`,
               </div>
             </div>
             
-            {/* ✅ ONLY Smart suggestions - NO Yes/No buttons */}
+            {/* Smart suggestions */}
             <div className="mb-4">
               <div className="text-xs font-medium text-amber-700 mb-3 flex items-center gap-1">
                 <Lightbulb size={12} />
@@ -689,34 +724,53 @@ How can I help you today?`,
                   ) : (
                     <div className="space-y-2">
                       {getUniqueChatSessions().map((session) => (
-                        <button
+                        <div
                           key={session.chatId}
-                          onClick={() => loadChatHistory(session.chatId)}
-                          className={`w-full text-left p-4 rounded-lg transition-colors ${
+                          className={`group relative w-full text-left p-4 rounded-lg transition-colors ${
                             currentChatId === session.chatId 
                               ? 'bg-blue-50 border border-blue-200' 
                               : 'hover:bg-gray-50'
                           }`}
                         >
-                          <div className="flex items-start gap-3">
-                            <div className={`p-2 rounded-lg flex-shrink-0 ${
-                              currentChatId === session.chatId 
-                                ? 'bg-blue-100 text-blue-600' 
-                                : 'bg-gray-100 text-gray-500'
-                            }`}>
-                              <MessageSquare size={16} />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-sm font-medium text-gray-900 truncate mb-1">
-                                {session.userMessage || 'New conversation'}
+                          {/* ✅ Main chat item clickable area */}
+                          <button
+                            onClick={() => loadChatHistory(session.chatId)}
+                            className="w-full text-left"
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className={`p-2 rounded-lg flex-shrink-0 ${
+                                currentChatId === session.chatId 
+                                  ? 'bg-blue-100 text-blue-600' 
+                                  : 'bg-gray-100 text-gray-500'
+                              }`}>
+                                <MessageSquare size={16} />
                               </div>
-                              <div className="flex items-center gap-2 text-xs text-gray-500">
-                                <Clock size={12} />
-                                {formatDate(session.createdAt)}
+                              <div className="flex-1 min-w-0">
+                                <div className="text-sm font-medium text-gray-900 truncate mb-1">
+                                  {session.userMessage || 'New conversation'}
+                                </div>
+                                <div className="flex items-center gap-2 text-xs text-gray-500">
+                                  <Clock size={12} />
+                                  {formatDate(session.createdAt)}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </button>
+                          </button>
+
+                          {/* ✅ UPDATED: Delete button with loading state */}
+                          <button
+                            onClick={(e) => handleDeleteClick(session.chatId, e)}
+                            disabled={isDeleting}
+                            className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity p-2 hover:bg-red-100 rounded-lg text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Delete conversation"
+                          >
+                            {isDeleting ? (
+                              <div className="animate-spin rounded-full h-3 w-3 border-2 border-red-600 border-t-transparent"></div>
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -736,6 +790,8 @@ How can I help you today?`,
             </div>
           )}
           
+          {/* ✅ REMOVED: Delete Confirmation Modal completely removed */}
+
           {/* Toggle Chat History Button - when sidebar is hidden */}
           {!showChatHistory && (
             <div className="w-16 bg-white border-r border-gray-200 flex flex-col items-center justify-start pt-8">
@@ -783,7 +839,7 @@ How can I help you today?`,
                   ].map((feature, idx) => (
                     <div key={idx} className="text-center p-4">
                       <div className="inline-flex p-3 rounded-lg bg-gray-100 mb-3">
-                        <feature.icon size={10} className="text-gray-600" />
+                        <feature.icon size={20} className="text-gray-600" />
                       </div>
                       <div className="font-medium text-sm mb-1 text-gray-900">
                         {feature.title}

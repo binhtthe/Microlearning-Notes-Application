@@ -85,5 +85,27 @@ namespace Common.Repositories
                     result.Where(m => m.ChatId == chatId).Max(m => m.CreatedAt))
                 .ToList();
         }
+        public async Task<int> DeleteChatAsync(string chatId)
+        {
+            // First, get all messages for this chat
+            var query = _context.QueryAsync<ChatMessage>(chatId);
+            var messages = await query.GetRemainingAsync();
+
+            if (messages.Count == 0)
+            {
+                return 0; // No messages found for this chatId
+            }
+
+            // Delete all messages in batch
+            var batchDelete = _context.CreateBatchWrite<ChatMessage>();
+            foreach (var message in messages)
+            {
+                batchDelete.AddDeleteItem(message);
+            }
+
+            await batchDelete.ExecuteAsync();
+
+            return messages.Count;
+        }
     }
 }

@@ -63,6 +63,7 @@ public class Function
             "/auth/password-reset" => method == "POST" ? await new PasswordResetHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/password-reset-confirm" => method == "POST" ? await new PasswordResetConfirmHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/password-change" => method == "PUT" ? await new ChangePasswordHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
+            "/auth/cleanup" => method == "POST" ? await new QuickCleanupHandler(_dbContext).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/logout" => method == "POST" ? await new LogoutHandler(_dbContext, _jwtSecret).HandleAsync(request, corsHeaders) : NotFound(corsHeaders),
             "/auth/check-email" when method == "POST" => await new CheckEmailHandler(_dbContext).HandleAsync(request, corsHeaders),
             _ => NotFound(corsHeaders)

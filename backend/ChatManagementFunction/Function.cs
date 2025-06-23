@@ -33,6 +33,8 @@ namespace ChatManagementFunction
                 response = await new GetChatHistoryHandler().Handle(request, context);
             else if (path.StartsWith("/chat/sessions/") && method == "GET")
                 response = await new GetChatSessionsHandler().Handle(request, context);
+            else if (path.StartsWith("/chat/delete/") && method == "DELETE")
+                response = await new DeleteChatHandler().Handle(request, context);
             else
                 response = new APIGatewayHttpApiV2ProxyResponse { StatusCode = 404, Body = "{\"message\": \"Not found\"}" };
 
