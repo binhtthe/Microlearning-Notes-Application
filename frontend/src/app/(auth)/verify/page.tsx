@@ -68,17 +68,23 @@ function VerifyCodeInner() {
       const data = res.data
       setMessage(data.message)
       setTimeout(() => router.push("/login"), 1500)
-    } catch (err: any) {
-      const errorMessage = err.response?.data?.message || err.message || "Verification failed"
-      
-      // Check if the error indicates account was deleted due to expiration
-      if (errorMessage.includes("expired") || errorMessage.includes("cancelled")) {
-        setIsExpired(true)
-        setError(errorMessage)
-      } else {
-        setError(errorMessage)
-      }
-    } finally {
+   } catch (err: unknown) {
+  const axiosError = err as {
+    response?: { data?: { message?: string } };
+    message?: string;
+  };
+
+  const errorMessage =
+    axiosError.response?.data?.message || axiosError.message || "Verification failed";
+
+  // Check if the error indicates account was deleted due to expiration
+  if (errorMessage.includes("expired") || errorMessage.includes("cancelled")) {
+    setIsExpired(true);
+    setError(errorMessage);
+  } else {
+    setError(errorMessage);
+  }
+} finally {
       setLoading(false)
     }
   }
@@ -94,9 +100,14 @@ function VerifyCodeInner() {
       setResendCooldown(30)
       setExpirySeconds(30 * 60) // Reset to 30 minutes
       setIsExpired(false)
-    } catch (err: any) {
-      const errorMessage = err.response?.data?.message || err.message || "Failed to resend code"
-      setError(errorMessage)
+    } catch (err: unknown) {
+  const axiosError = err as {
+    response?: { data?: { message?: string } };
+    message?: string;
+  };
+  const errorMessage =
+    axiosError.response?.data?.message || axiosError.message || "Failed to resend code";
+  setError(errorMessage);
     }
   }
 

@@ -201,9 +201,10 @@ export default function RegisterPage() {
       const data = res.data
       alert(data.message)
       router.push(`/verify?email=${email}`)
-    } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || "Registration failed"
-      setError(msg)
+    } catch (err: unknown) {
+  const axiosError = err as { response?: { data?: { message?: string } }; message?: string };
+  const msg = axiosError.response?.data?.message || axiosError.message || "Registration failed";
+  setError(msg);
     } finally {
       setLoading(false)
     }
