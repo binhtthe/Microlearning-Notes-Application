@@ -31,7 +31,6 @@ export interface ReviewAtom {
   currentInterval?: number;
   easeFactor?: number;
   reviewCount?: number;
-  nextReviewDate?: string;
   lastReviewDate?: string;
   tags?: string[];
   createdAt?: string;
@@ -47,7 +46,7 @@ export interface GetDueReviewsResponse {
   totalCount: number;
   reviewLimitReached: boolean;
   estimatedReviewTimeMinutes: number;
-  nextReviewTime: string;
+  // nextReviewTime removed - using priority-based algorithm
 
   // Level breakdown for frontend display
   level1Count: number;
@@ -81,7 +80,7 @@ function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom
     currentInterval: reviewAtom.currentInterval || 1,
     easeFactor: reviewAtom.easeFactor || 2.5,
     reviewCount: reviewAtom.reviewCount || 0,
-    nextReviewDate: reviewAtom.nextReviewDate,
+    // nextReviewDate removed - using priority-based algorithm
     lastReviewDate: reviewAtom.lastReviewDate,
     tags: reviewAtom.tags || [],
     createdAt: reviewAtom.createdAt || new Date().toISOString(),
@@ -247,7 +246,7 @@ export const reviewService = {
           contentPreview: sampleAtom.content?.substring(0, 100) + '...',
           type: sampleAtom.type,
           reviewCount: sampleAtom.reviewCount,
-          nextReviewDate: sampleAtom.nextReviewDate
+          // nextReviewDate removed - using priority-based algorithm
         });
       }
 
@@ -447,7 +446,8 @@ export const reviewService = {
       // Calculate stats from real API data
       const now = new Date();
       const overdue = metadata.dueAtoms.filter(atom => {
-        const dueDate = new Date(atom.nextReviewDate || '');
+        // Using priority-based algorithm - all atoms in due list are ready for review
+        const dueDate = new Date(); // Current date since atoms are already filtered to be due
         return dueDate < now;
       }).length;
 

@@ -1,5 +1,6 @@
 import { ReviewAtom } from '@/services/reviewService'
-import { formatRelativeTime, isOverdue } from '@/utils/timezone'
+import { formatRelativeTime } from '@/utils/timezone'
+// isOverdue removed - using priority-based algorithm
 
 // Interface for the converted atom used in the review pages
 export interface Atom {
@@ -13,7 +14,7 @@ export interface Atom {
   masteryLevel: number
   category: string
   reviewCount: number
-  nextReview: string
+  // nextReview removed - using priority-based algorithm
   reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
   details: {
     fullContent: string
@@ -103,7 +104,7 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     masteryLevel,
     category: reviewAtom.type || 'General',
     reviewCount: reviewAtom.reviewCount || 0,
-    nextReview: reviewAtom.nextReviewDate ? (isOverdue(reviewAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Today',
+    // nextReview removed - using priority-based algorithm
     reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
     details: {
       fullContent: content,

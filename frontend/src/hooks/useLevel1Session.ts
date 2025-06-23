@@ -64,20 +64,12 @@ export function useLevel1Session() {
     try {
       updateState({ isLoading: true, error: null });
 
-      // Check if we have an existing session from URL parameters
-      const existingSessionId = searchParams.get('sessionId');
-
-      if (existingSessionId) {
-        console.log('Using existing session from URL:', existingSessionId);
-        updateState({ sessionId: existingSessionId });
-      }
-
       const userId = getCurrentUserId();
       if (!userId) {
         throw new Error('User not authenticated');
       }
 
-      console.log('Starting Level 1 session for user:', userId);
+      console.log('🚀 Starting Level 1 session for user:', userId);
       const sessionResponse = await level1ApiService.startSession(userId);
 
       updateState({
@@ -97,13 +89,13 @@ export function useLevel1Session() {
       console.log('Level 1 session initialized:', sessionResponse);
     } catch (err) {
       console.error('Failed to initialize Level 1 session:', err);
-      updateState({ 
-        error: err instanceof Error ? err.message : 'Failed to start session' 
+      updateState({
+        error: err instanceof Error ? err.message : 'Failed to start session'
       });
     } finally {
       updateState({ isLoading: false });
     }
-  }, [searchParams, updateState]);
+  }, [updateState]);
 
   // Generate question with specific type
   const generateQuestionWithType = useCallback(async (questionType: QuestionType): Promise<void> => {
@@ -216,9 +208,14 @@ export function useLevel1Session() {
       });
 
       // Update session progress if available
-      if (response.progress) {
+      if (response.progress && state.sessionData) {
+        const updatedProgress = {
+          ...state.sessionData.progress,
+          completedAtoms: response.progress.completedAtoms || state.sessionData.progress.completedAtoms,
+          currentAtomIndex: response.progress.currentAtomIndex || state.sessionData.progress.currentAtomIndex
+        };
         updateState({
-          sessionData: state.sessionData ? { ...state.sessionData, progress: response.progress } : null
+          sessionData: { ...state.sessionData, progress: updatedProgress }
         });
       }
 
@@ -343,9 +340,14 @@ export function useLevel1Session() {
       });
 
       // Update session progress if available
-      if (response.progress) {
+      if (response.progress && state.sessionData) {
+        const updatedProgress = {
+          ...state.sessionData.progress,
+          completedAtoms: response.progress.completedAtoms || state.sessionData.progress.completedAtoms,
+          currentAtomIndex: response.progress.currentAtomIndex || state.sessionData.progress.currentAtomIndex
+        };
         updateState({
-          sessionData: state.sessionData ? { ...state.sessionData, progress: response.progress } : null
+          sessionData: { ...state.sessionData, progress: updatedProgress }
         });
       }
 

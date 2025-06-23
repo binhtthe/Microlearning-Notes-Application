@@ -15,6 +15,6 @@ namespace ReviewSystemFunction.Services
         Task<List<ReviewAtom>> GetDueAtomsAsync(string userId, int limit, ILambdaContext context);
         double CalculatePriority(ReviewAtom atom);
         int CalculateEstimatedTime(List<ReviewAtom> atoms);
-        string GetNextReviewTime(List<ReviewAtom> atoms);
+        // GetNextReviewTime removed - using priority-based algorithm
     }
 }

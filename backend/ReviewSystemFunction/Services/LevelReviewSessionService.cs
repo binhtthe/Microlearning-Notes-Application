@@ -157,9 +157,30 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             }
 
             // Get atom data
+            context.Logger.LogInformation($"[Debug] Looking up atom with ID: {request.AtomId}");
             var atom = await GetAtomByIdAsync(request.AtomId, context);
             if (atom == null)
             {
+                context.Logger.LogError($"[Debug] Atom not found in database. AtomId: {request.AtomId}, SessionId: {sessionId}");
+
+                // Try to get session info to help debug
+                try
+                {
+                    var debugSession = await GetLevelReviewSessionByIdAsync(sessionId, context);
+                    if (debugSession != null)
+                    {
+                        context.Logger.LogError($"[Debug] Session exists. Session atoms: [{string.Join(", ", debugSession.AtomsToReview ?? new List<string>())}]");
+                    }
+                    else
+                    {
+                        context.Logger.LogError($"[Debug] Session not found: {sessionId}");
+                    }
+                }
+                catch (Exception debugEx)
+                {
+                    context.Logger.LogError($"[Debug] Error getting session for debugging: {debugEx.Message}");
+                }
+
                 throw new KeyNotFoundException($"Atom {request.AtomId} not found");
             }
 
@@ -274,6 +295,8 @@ public class LevelReviewSessionService : ILevelReviewSessionService
 
     private async Task<ReviewAtom> GetAtomByIdAsync(string atomId, ILambdaContext context)
     {
+        context.Logger.LogInformation($"[Debug] GetAtomByIdAsync called with atomId: {atomId}, table: {_atomsTableName}");
+
         var request = new GetItemRequest
         {
             TableName = _atomsTableName,
@@ -283,13 +306,21 @@ public class LevelReviewSessionService : ILevelReviewSessionService
             }
         };
 
+        context.Logger.LogInformation($"[Debug] DynamoDB GetItem request: Table={request.TableName}, Key=AtomId:{atomId}");
+
         var response = await _dynamoDbClient.GetItemAsync(request);
+
+        context.Logger.LogInformation($"[Debug] DynamoDB GetItem response: IsItemSet={response.IsItemSet}, ItemCount={response.Item?.Count ?? 0}");
+
         if (!response.IsItemSet)
         {
+            context.Logger.LogWarning($"[Debug] No item found for AtomId: {atomId}");
             return null;
         }
 
-        return MapDynamoDbItemToReviewAtom(response.Item);
+        var atom = MapDynamoDbItemToReviewAtom(response.Item);
+        context.Logger.LogInformation($"[Debug] Successfully mapped atom: {atom.AtomId}");
+        return atom;
     }
 
     private ReviewAtom MapDynamoDbItemToReviewAtom(Dictionary<string, AttributeValue> item)
@@ -614,9 +645,9 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         // Use simple SET operations to avoid data type issues
         var updateExpression = level switch
         {
-            1 => "SET Level1Status = :status, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level1CorrectCount = :newCorrectCount, Level1AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
-            2 => "SET Level2Status = :status, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level2CorrectCount = :newCorrectCount, Level2AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
-            3 => "SET Level3Status = :status, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level3CorrectCount = :newCorrectCount, Level3AttemptCount = :newAttemptCount, Priority = :priority, Level = :level",
+            1 => "SET Level1Status = :status, LastLevel1Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level1CorrectCount = :newCorrectCount, Level1AttemptCount = :newAttemptCount, Priority = :priority, #level = :level",
+            2 => "SET Level2Status = :status, LastLevel2Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level2CorrectCount = :newCorrectCount, Level2AttemptCount = :newAttemptCount, Priority = :priority, #level = :level",
+            3 => "SET Level3Status = :status, LastLevel3Date = :lastDate, MasteryStatus = :masteryStatus, LastReviewDate = :lastReviewDate, UpdatedAt = :updatedAt, Level3CorrectCount = :newCorrectCount, Level3AttemptCount = :newAttemptCount, Priority = :priority, #level = :level",
             _ => throw new ArgumentException($"Invalid level: {level}")
         };
 
@@ -634,19 +665,25 @@ public class LevelReviewSessionService : ILevelReviewSessionService
         };
 
         // Unlock next level if applicable
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#level"] = "Level" // Level is a reserved keyword in DynamoDB
+        };
+
         if (scheduleResult.UnlockNextLevel && level < 3)
         {
-            var nextLevelField = level switch
+            var (nextLevelField, nextLevelAttributeName) = level switch
             {
-                1 => "Level2Status",
-                2 => "Level3Status",
-                _ => null
+                1 => ("Level2Status", "#level2Status"),
+                2 => ("Level3Status", "#level3Status"),
+                _ => (null, null)
             };
 
-            if (nextLevelField != null)
+            if (nextLevelField != null && nextLevelAttributeName != null)
             {
-                updateExpression += $", {nextLevelField} = :nextLevelStatus";
+                updateExpression += $", {nextLevelAttributeName} = :nextLevelStatus";
                 expressionAttributeValues[":nextLevelStatus"] = new AttributeValue { S = AtomLevelStatus.Active.ToString() };
+                expressionAttributeNames[nextLevelAttributeName] = nextLevelField;
             }
         }
 
@@ -658,6 +695,7 @@ public class LevelReviewSessionService : ILevelReviewSessionService
                 ["AtomId"] = new AttributeValue { S = atomId }
             },
             UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
             ExpressionAttributeValues = expressionAttributeValues
         };
 

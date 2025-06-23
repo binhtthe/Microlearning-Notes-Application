@@ -5,7 +5,7 @@ using Common.Helpers;
 using Common.Models;
 using Common.Requests;
 using Common.Responses;
-
+using Newtonsoft.Json;
 using ReviewSystemFunction.Services.Level1;
 using System;
 using System.Collections.Generic;
@@ -51,9 +51,41 @@ namespace ReviewSystemFunction.Services.Level1
         {
             context.Logger.LogInformation($"[Level1] Starting Level 1 session for user: {request.UserId}");
 
+            // Check if there's already an active session for today
+            var existingSession = await GetTodaysLevel1SessionAsync(request.UserId, context);
+            if (existingSession != null)
+            {
+                context.Logger.LogInformation($"[Level1] Found existing session for today: {existingSession.SessionId}");
+
+                // Return existing session with current progress
+                var existingAtoms = await GetAtomsForLevel1ReviewAsync(request.UserId, request.MaxAtoms, context);
+
+                return new StartLevel1ReviewSessionResponse
+                {
+                    SessionId = existingSession.SessionId,
+                    AtomsToReview = existingAtoms.Select(a => new AtomForLevelReview
+                    {
+                        AtomId = a.AtomId,
+                        Title = a.Title,
+                        Content = a.Content,
+                        CurrentLevel = 1,
+                        Level1Status = ParseLevel1Status(a.Level1Status),
+                        Level2Status = Common.Enums.AtomLevelStatus.Locked,
+                        Level3Status = Common.Enums.AtomLevelStatus.Locked
+                    }).ToList(),
+                    TotalAtoms = existingAtoms.Length,
+                    EstimatedTimeMinutes = existingAtoms.Length * 2,
+                    CurrentAtomId = existingAtoms.FirstOrDefault()?.AtomId,
+                    CurrentQuestion = null, // Will be generated when needed
+                    Message = $"Continuing today's Level 1 review session with {existingAtoms.Length} atoms",
+                    Progress = await CalculateLevel1SessionProgressAsync(existingSession.SessionId, context),
+                    Settings = existingSession.Settings
+                };
+            }
+
             // Get atoms that need Level 1 review
             var atomsForReview = await GetAtomsForLevel1ReviewAsync(request.UserId, request.MaxAtoms, context);
-            
+
             if (!atomsForReview.Any())
             {
                 context.Logger.LogInformation($"[Level1] No atoms found for Level 1 review");
@@ -65,7 +97,7 @@ namespace ReviewSystemFunction.Services.Level1
                 };
             }
 
-            // Create session
+            // Create new session for today
             var sessionId = Guid.NewGuid().ToString();
             var session = new Level1ReviewSession
             {
@@ -149,7 +181,7 @@ namespace ReviewSystemFunction.Services.Level1
             context.Logger.LogInformation($"[Level1] Submitting Level 1 response for session: {sessionId}");
 
             // Get session
-            var session = await GetLevel1SessionAsync(sessionId, context);
+            var session = await GetLevel1SessionFromDbAsync(sessionId, context);
             if (session == null)
             {
                 throw new ArgumentException($"Level 1 session not found: {sessionId}");
@@ -361,7 +393,7 @@ namespace ReviewSystemFunction.Services.Level1
             var earliestReviewDate = CalculateEarliestReviewDateForLevel1(currentAtom, result.NextReviewDate, context);
 
             // Priority-based update: Update Level1Status and priority-based fields
-            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, Level = :level, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
+            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, #level = :level, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
 
             var correctIncrement = result.IsCorrect ? 1 : 0;
 
@@ -385,6 +417,10 @@ namespace ReviewSystemFunction.Services.Level1
                     ["AtomId"] = new AttributeValue { S = atomId }
                 },
                 UpdateExpression = updateExpression,
+                ExpressionAttributeNames = new Dictionary<string, string>
+                {
+                    ["#level"] = "Level" // Level is a reserved keyword in DynamoDB
+                },
                 ExpressionAttributeValues = expressionAttributeValues
             };
 
@@ -515,14 +551,109 @@ namespace ReviewSystemFunction.Services.Level1
         // Placeholder methods - to be implemented
         private async Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(string sessionId, ILambdaContext context)
         {
-            // TODO: Implement DynamoDB retrieval
-            return new Level1ReviewSession { SessionId = sessionId, Status = "active" };
+            context.Logger.LogInformation($"[Level1] Retrieving Level 1 session from database: {sessionId}");
+
+            var request = new GetItemRequest
+            {
+                TableName = _reviewSessionsTableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["SessionId"] = new AttributeValue { S = sessionId }
+                }
+            };
+
+            var response = await _dynamoDbClient.GetItemAsync(request);
+            if (!response.IsItemSet)
+            {
+                context.Logger.LogWarning($"[Level1] Session not found in database: {sessionId}");
+                return null;
+            }
+
+            return MapDynamoDbItemToLevel1Session(response.Item, context);
+        }
+
+        private Level1ReviewSession MapDynamoDbItemToLevel1Session(Dictionary<string, AttributeValue> item, ILambdaContext context)
+        {
+            try
+            {
+                var session = new Level1ReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item["SessionType"].S,
+                    Status = item["Status"].S,
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    TotalAtoms = int.Parse(item["TotalAtoms"].N),
+                    CompletedAtoms = int.Parse(item["CompletedAtoms"].N),
+                    CurrentAtomIndex = int.Parse(item["CurrentAtomIndex"].N),
+                    AtomsToReview = item["AtomsToReview"].SS.ToList()
+                };
+
+                // Parse optional fields
+                if (item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S))
+                {
+                    session.EndedAt = DateTime.Parse(item["EndedAt"].S);
+                }
+
+                if (item.ContainsKey("SessionSettings") && !string.IsNullOrEmpty(item["SessionSettings"].S))
+                {
+                    session.Settings = JsonConvert.DeserializeObject<Level1SessionSettings>(item["SessionSettings"].S);
+                }
+                else
+                {
+                    // Default settings
+                    session.Settings = new Level1SessionSettings
+                    {
+                        ShowHints = true,
+                        PreferredQuestionTypes = new List<string>(),
+                        DisabledQuestionTypes = new List<string>(),
+                        MaxAttemptsPerAtom = 3,
+                        AutoProgressOnCorrect = true
+                    };
+                }
+
+                return session;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error mapping DynamoDB item to Level1ReviewSession: {ex.Message}");
+                throw;
+            }
         }
 
         private async Task SaveLevel1SessionAsync(Level1ReviewSession session, ILambdaContext context)
         {
-            // TODO: Implement DynamoDB save
-            await Task.CompletedTask;
+            context.Logger.LogInformation($"[Level1] Saving Level 1 session: {session.SessionId}");
+
+            var item = new Dictionary<string, AttributeValue>
+            {
+                ["SessionId"] = new AttributeValue { S = session.SessionId },
+                ["UserId"] = new AttributeValue { S = session.UserId },
+                ["SessionType"] = new AttributeValue { S = session.SessionType },
+                ["Status"] = new AttributeValue { S = session.Status },
+                ["StartTime"] = new AttributeValue { N = ((DateTimeOffset)session.CreatedAt).ToUnixTimeSeconds().ToString() },
+                ["TotalAtoms"] = new AttributeValue { N = session.TotalAtoms.ToString() },
+                ["CompletedAtoms"] = new AttributeValue { N = session.CompletedAtoms.ToString() },
+                ["CurrentAtomIndex"] = new AttributeValue { N = session.CurrentAtomIndex.ToString() },
+                ["AtomsToReview"] = new AttributeValue { S = JsonConvert.SerializeObject(session.AtomsToReview) }, // Store as JSON string
+                ["SessionSettings"] = new AttributeValue { S = JsonConvert.SerializeObject(session.Settings) },
+                ["CreatedAt"] = new AttributeValue { S = session.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+            };
+
+            // Add optional fields if they exist
+            if (session.EndedAt.HasValue)
+            {
+                item["EndTime"] = new AttributeValue { N = ((DateTimeOffset)session.EndedAt.Value).ToUnixTimeSeconds().ToString() };
+                item["EndedAt"] = new AttributeValue { S = session.EndedAt.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") };
+            }
+
+            await _dynamoDbClient.PutItemAsync(new PutItemRequest
+            {
+                TableName = _reviewSessionsTableName,
+                Item = item
+            });
+
+            context.Logger.LogInformation($"[Level1] Successfully saved Level 1 session: {session.SessionId}");
         }
 
         private async Task<AtomForLevel1Review> GetAtomForLevel1ReviewAsync(string atomId, ILambdaContext context)
@@ -583,6 +714,113 @@ namespace ReviewSystemFunction.Services.Level1
         {
             // TODO: Implement progress calculation
             return new Level1SessionProgress();
+        }
+
+        /// <summary>
+        /// Get today's Level 1 session for a user (one session per day)
+        /// </summary>
+        private async Task<Level1ReviewSession> GetTodaysLevel1SessionAsync(string userId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1SessionCheck] Checking for today's session for user: {userId}");
+
+                // Get today's date range
+                var today = DateTime.UtcNow.Date;
+                var todayStart = today.ToString("yyyy-MM-dd") + "T00:00:00.000Z";
+                var todayEnd = today.AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
+
+                context.Logger.LogInformation($"[Level1SessionCheck] Searching for sessions between {todayStart} and {todayEnd}");
+                context.Logger.LogInformation($"[Level1SessionCheck] Using table: {_reviewSessionsTableName}");
+
+                // Query sessions for this user created today
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _reviewSessionsTableName,
+                    FilterExpression = "UserId = :userId AND SessionType = :sessionType AND CreatedAt BETWEEN :startDate AND :endDate AND #status = :status",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#status"] = "Status" // Status might be a reserved keyword
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":sessionType"] = new AttributeValue { S = "level1_review" },
+                        [":startDate"] = new AttributeValue { S = todayStart },
+                        [":endDate"] = new AttributeValue { S = todayEnd },
+                        [":status"] = new AttributeValue { S = "active" }
+                    },
+                    Limit = 1
+                };
+
+                context.Logger.LogInformation($"[Level1SessionCheck] Executing scan with filter: {scanRequest.FilterExpression}");
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                context.Logger.LogInformation($"[Level1SessionCheck] Scan returned {response.Items.Count} items");
+
+                if (response.Items.Any())
+                {
+                    var item = response.Items.First();
+                    context.Logger.LogInformation($"[Level1SessionCheck] Found session item with SessionId: {item.GetValueOrDefault("SessionId")?.S}");
+
+                    var session = MapDynamoDbItemToLevel1Session(item);
+                    context.Logger.LogInformation($"[Level1SessionCheck] Mapped to session: {session.SessionId}, Status: {session.Status}, CreatedAt: {session.CreatedAt}");
+                    return session;
+                }
+
+                context.Logger.LogInformation($"[Level1SessionCheck] No existing session found for today");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1SessionCheck] Error checking for today's session: {ex.Message}");
+                context.Logger.LogError($"[Level1SessionCheck] Stack trace: {ex.StackTrace}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Map DynamoDB item to Level1ReviewSession
+        /// </summary>
+        private Level1ReviewSession MapDynamoDbItemToLevel1Session(Dictionary<string, AttributeValue> item)
+        {
+            // Handle AtomsToReview - could be stored as SS (string set) or S (JSON string)
+            var atomsToReview = new List<string>();
+            var atomsAttribute = item.GetValueOrDefault("AtomsToReview");
+            if (atomsAttribute != null)
+            {
+                if (atomsAttribute.SS != null && atomsAttribute.SS.Any())
+                {
+                    // Legacy format: string set
+                    atomsToReview = atomsAttribute.SS.ToList();
+                }
+                else if (!string.IsNullOrEmpty(atomsAttribute.S))
+                {
+                    // New format: JSON string
+                    try
+                    {
+                        atomsToReview = JsonConvert.DeserializeObject<List<string>>(atomsAttribute.S) ?? new List<string>();
+                    }
+                    catch
+                    {
+                        atomsToReview = new List<string>();
+                    }
+                }
+            }
+
+            return new Level1ReviewSession
+            {
+                SessionId = item.GetValueOrDefault("SessionId")?.S ?? "",
+                UserId = item.GetValueOrDefault("UserId")?.S ?? "",
+                SessionType = item.GetValueOrDefault("SessionType")?.S ?? "level1_review",
+                Status = item.GetValueOrDefault("Status")?.S ?? "active",
+                CreatedAt = DateTime.TryParse(item.GetValueOrDefault("CreatedAt")?.S, out var createdAt) ? createdAt : DateTime.UtcNow,
+                EndedAt = DateTime.TryParse(item.GetValueOrDefault("EndedAt")?.S, out var endedAt) ? endedAt : null,
+                AtomsToReview = atomsToReview,
+                TotalAtoms = int.TryParse(item.GetValueOrDefault("TotalAtoms")?.N, out var totalAtoms) ? totalAtoms : 0,
+                CurrentAtomIndex = int.TryParse(item.GetValueOrDefault("CurrentAtomIndex")?.N, out var currentIndex) ? currentIndex : 0,
+                CompletedAtoms = int.TryParse(item.GetValueOrDefault("CompletedAtoms")?.N, out var completedAtoms) ? completedAtoms : 0,
+                Settings = JsonConvert.DeserializeObject<Level1SessionSettings>(item.GetValueOrDefault("SessionSettings")?.S ?? "{}") ?? new Level1SessionSettings()
+            };
         }
 
         private async Task<Level1PerformanceMetrics> CalculateLevel1PerformanceAsync(string sessionId, ILambdaContext context)

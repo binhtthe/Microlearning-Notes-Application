@@ -4,15 +4,17 @@ export type QuestionType = 'multiple_choice' | 'true_false' | 'fill_in_blank' | 
 // Types matching the backend API response structure
 export interface AtomForLevelReview {
   atomId: string;
+  userId: string;
   title: string;
   content: string;
   type: string;
-  tags: string[];
-  masteryStatus: string;
-  level1Status: string;
-  level2Status: string;
-  level3Status: string;
   currentLevel: number;
+  maxLevel: number;
+  attemptCount: number;
+  maxAttempts: number;
+  lastReviewDate?: string;
+  nextReviewDate?: string;
+  priority?: number;
 }
 
 export interface LevelQuestionData {
@@ -47,13 +49,20 @@ export interface StartLevel1ReviewSessionRequest {
 export interface StartLevel1ReviewSessionResponse {
   sessionId: string;
   atomsToReview: AtomForLevelReview[];
-  totalAtoms: number;
-  estimatedTimeMinutes: number;
-  currentAtomId: string;
-  currentQuestion: LevelQuestionData;
-  message: string;
-  progress: Level1SessionProgress;
-  settings: Level1SessionSettings;
+  progress: {
+    totalAtoms: number;
+    completedAtoms: number;
+    currentAtomIndex: number;
+    sessionStartTime: string;
+    estimatedTimeMinutes: number;
+  };
+  sessionSettings: {
+    maxAtoms: number;
+    shuffleOrder: boolean;
+    showHints: boolean;
+    preferredQuestionTypes: string[];
+    disabledQuestionTypes: string[];
+  };
 }
 
 export interface SubmitLevel1ResponseRequest {

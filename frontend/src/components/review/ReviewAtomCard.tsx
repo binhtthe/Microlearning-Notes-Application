@@ -21,8 +21,8 @@ export default function ReviewAtomCard({
 }: ReviewAtomCardProps) {
   const [isExpanded, setIsExpanded] = useState(showContent);
 
-  // Calculate if atom is overdue
-  const isOverdue = new Date(atom.nextReviewDate!) < new Date();
+  // Using priority-based algorithm - atoms are already filtered to be due for review
+  const isOverdue = false; // All atoms in due review list are ready for review
 
   // Get mastery level color
   const getMasteryColor = (level: number) => {

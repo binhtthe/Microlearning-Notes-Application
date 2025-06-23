@@ -90,7 +90,7 @@ namespace ReviewSystemFunction.Handlers
                 TotalCount = reviewData.SortedAtoms.Count,
                 ReviewLimitReached = reviewData.SortedAtoms.Count >= limit,
                 EstimatedReviewTimeMinutes = reviewData.EstimatedTimeMinutes,
-                NextReviewTime = reviewData.NextReviewTime,
+                // NextReviewTime removed - using priority-based algorithm
 
                 // Level breakdown for frontend display
                 Level1Count = level1Count,

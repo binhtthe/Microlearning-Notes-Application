@@ -10,11 +10,16 @@ using ReviewSystemFunction.Handlers;
 using ReviewSystemFunction.Services;
 using System;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Amazon.Lambda.APIGatewayEvents;
+using Xunit.Abstractions;
 
 namespace ReviewSystemFunction.Tests
 {
     public class Level1ReviewSessionHandlerTests
     {
+        private readonly ITestOutputHelper _output;
         private readonly Mock<ILevelReviewSessionService> _mockLevelReviewSessionService;
         private readonly Mock<IQuestionGenerationService> _mockQuestionGenerationService;
         private readonly Mock<IAtomRepository> _mockAtomRepository;
@@ -23,8 +28,13 @@ namespace ReviewSystemFunction.Tests
         private readonly Mock<ILambdaContext> _mockContext;
         private readonly Level1ReviewSessionHandler _handler;
 
-        public Level1ReviewSessionHandlerTests()
+        public Level1ReviewSessionHandlerTests(ITestOutputHelper output)
         {
+            _output = output;
+
+            // Set up environment variable for AWS region
+            Environment.SetEnvironmentVariable("AWS_REGION", "ap-southeast-1");
+
             _mockLevelReviewSessionService = new Mock<ILevelReviewSessionService>();
             _mockQuestionGenerationService = new Mock<IQuestionGenerationService>();
             _mockAtomRepository = new Mock<IAtomRepository>();
@@ -258,6 +268,67 @@ namespace ReviewSystemFunction.Tests
             // Verify progress was updated
             _mockReviewSessionRepository.Verify(x => x.UpdateLevel1SessionProgressAsync(
                 sessionId, It.Is<Level1SessionProgress>(p => p.TotalAnswers == 1 && p.CorrectAnswers == 1), _mockContext.Object), Times.Once);
+        }
+
+        [Fact]
+        public async Task SubmitLevel1ResponseAsync_WithNonExistentAtom_ShouldThrowKeyNotFoundException()
+        {
+            // Arrange
+            var sessionId = "test-session-id";
+            var request = new SubmitLevel1ResponseRequest
+            {
+                AtomId = "non-existent-atom-id",
+                UserAnswer = "Option A",
+                ResponseTimeMs = 5000,
+                RequestedHint = false,
+                Notes = "Test response"
+            };
+
+            // Mock the level review session service to throw KeyNotFoundException for non-existent atom
+            _mockLevelReviewSessionService
+                .Setup(x => x.SubmitLevelResponseAsync(sessionId, It.IsAny<SubmitLevelResponseRequest>(), It.IsAny<ILambdaContext>()))
+                .ThrowsAsync(new KeyNotFoundException($"Atom {request.AtomId} not found"));
+
+            // Act & Assert
+            var exception = await Assert.ThrowsAsync<KeyNotFoundException>(
+                () => _handler.SubmitLevel1ResponseAsync(sessionId, request, _mockContext.Object)
+            );
+
+            _output.WriteLine($"Exception message: {exception.Message}");
+            Assert.Contains("not found", exception.Message);
+        }
+
+        [Fact]
+        public async Task HandleSubmitResponseAsync_WithNonExistentAtom_ShouldReturn500Error()
+        {
+            // Arrange
+            var sessionId = "test-session-id";
+            var request = new APIGatewayHttpApiV2ProxyRequest
+            {
+                Body = JsonConvert.SerializeObject(new SubmitLevel1ResponseRequest
+                {
+                    AtomId = "non-existent-atom-id",
+                    UserAnswer = "Option A",
+                    ResponseTimeMs = 5000,
+                    RequestedHint = false,
+                    Notes = "Test response"
+                })
+            };
+
+            var path = $"/reviews/level1/sessions/{sessionId}/responses";
+
+            // Mock the level review session service to throw KeyNotFoundException for non-existent atom
+            _mockLevelReviewSessionService
+                .Setup(x => x.SubmitLevelResponseAsync(sessionId, It.IsAny<SubmitLevelResponseRequest>(), It.IsAny<ILambdaContext>()))
+                .ThrowsAsync(new KeyNotFoundException("Atom non-existent-atom-id not found"));
+
+            // Act
+            var result = await _handler.HandleSubmitResponseAsync(path, request, _mockContext.Object);
+
+            // Assert
+            Assert.Equal(500, result.StatusCode);
+            Assert.Contains("Internal server error", result.Body);
+            _output.WriteLine($"Response body: {result.Body}");
         }
     }
 }

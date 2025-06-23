@@ -50,20 +50,20 @@ namespace ReviewSystemFunction.Services
                 atom.Priority = _priorityCalculationService.CalculateAtomPriority(atom, currentDate);
             }
 
-            // Calculate quotas based on atom distribution
-            var quotaDistribution = _reviewQuotaService.CalculateQuotas(allAtoms, limit);
-            context.Logger.LogInformation($"Quota distribution - L1: {quotaDistribution.Level1Quota}, L2: {quotaDistribution.Level2Quota}, L3: {quotaDistribution.Level3Quota}");
+            // CRITICAL FIX: Sort ALL atoms globally by priority (highest first)
+            var allAtomsSortedByPriority = allAtoms.OrderByDescending(a => a.Priority).ToList();
+            context.Logger.LogInformation($"Sorted {allAtomsSortedByPriority.Count} atoms by priority globally");
 
-            // Separate atoms by level and sort by priority
-            var level1Atoms = allAtoms.Where(a => a.Level == 1).OrderByDescending(a => a.Priority).ToList();
-            var level2Atoms = allAtoms.Where(a => a.Level == 2).OrderByDescending(a => a.Priority).ToList();
-            var level3Atoms = allAtoms.Where(a => a.Level == 3).OrderByDescending(a => a.Priority).ToList();
+            // Take the top atoms by priority (this is the correct approach for 15 atoms per day)
+            var selectedAtoms = allAtomsSortedByPriority.Take(limit).ToList();
 
-            // Select atoms based on quotas
-            var selectedAtoms = new List<ReviewAtom>();
-            selectedAtoms.AddRange(level1Atoms.Take(quotaDistribution.Level1Quota));
-            selectedAtoms.AddRange(level2Atoms.Take(quotaDistribution.Level2Quota));
-            selectedAtoms.AddRange(level3Atoms.Take(quotaDistribution.Level3Quota));
+            // Log priority verification for debugging
+            context.Logger.LogInformation($"Selected top {selectedAtoms.Count} atoms by priority:");
+            for (int i = 0; i < Math.Min(5, selectedAtoms.Count); i++)
+            {
+                var atom = selectedAtoms[i];
+                context.Logger.LogInformation($"  #{i+1}: {atom.AtomId} - Priority: {atom.Priority:F3}, Level: {atom.Level}");
+            }
 
             // Set ReviewLevel for each selected atom
             foreach (var atom in selectedAtoms)
@@ -76,14 +76,11 @@ namespace ReviewSystemFunction.Services
             // Calculate estimated review time
             var estimatedTime = CalculateEstimatedTime(selectedAtoms);
 
-            // Get next review time
-            var nextReviewTime = GetNextReviewTime(selectedAtoms);
-
             return new ReviewData
             {
-                SortedAtoms = selectedAtoms.Take(limit).ToList(),
-                EstimatedTimeMinutes = estimatedTime,
-                NextReviewTime = nextReviewTime
+                SortedAtoms = selectedAtoms, // Already limited to correct count
+                EstimatedTimeMinutes = estimatedTime
+                // NextReviewTime removed - using priority-based algorithm
             };
         }
 
@@ -101,7 +98,7 @@ namespace ReviewSystemFunction.Services
                 var queryRequest = new QueryRequest
                 {
                     TableName = _atomsTableName,
-                    IndexName = "UserIndex", // Assuming this GSI exists
+                    IndexName = "UserId-CreatedAt-index", // Correct GSI name
                     KeyConditionExpression = "UserId = :userId",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
@@ -207,13 +204,7 @@ namespace ReviewSystemFunction.Services
             return (int)Math.Ceiling(totalMinutes);
         }
 
-        public string GetNextReviewTime(List<ReviewAtom> atoms)
-        {
-            if (!atoms.Any())
-                return null;
-
-            return DateTime.UtcNow.AddHours(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-        }
+        // GetNextReviewTime removed - using priority-based algorithm
 
         /// <summary>
         /// Map DynamoDB item to ReviewAtom with new priority-based fields

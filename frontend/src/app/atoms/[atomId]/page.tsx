@@ -118,7 +118,7 @@ export default function AtomDetailPage() {
       masteryLevel,
       category: reviewAtom.type || 'General',
       reviewCount: reviewAtom.reviewCount || 0,
-      nextReview: reviewAtom.nextReviewDate ? (isOverdue(reviewAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Today',
+      nextReview: 'Based on priority', // Using priority-based algorithm instead of fixed dates
       tags: tags, // Use the processed tags
       noteId: reviewAtom.noteId || '',
       noteTitle: `Note ${reviewAtom.noteId || 'Unknown'}`,

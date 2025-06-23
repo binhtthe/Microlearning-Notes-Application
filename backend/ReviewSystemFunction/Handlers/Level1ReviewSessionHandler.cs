@@ -573,31 +573,116 @@ namespace ReviewSystemFunction.Handlers
                 if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
                 {
                     var claims = request.RequestContext.Authorizer.Jwt.Claims;
+                    context.Logger.LogInformation($"JWT claims available: {string.Join(", ", claims.Keys)}");
 
-                    // Try common claim names for user ID
-                    if (claims.TryGetValue("sub", out var sub))
+                    // Try common claim names for user ID in order of preference
+                    if (claims.TryGetValue("userid", out var userid) && !string.IsNullOrEmpty(userid))
+                    {
+                        context.Logger.LogInformation($"Found userid claim: {userid}");
+                        return userid;
+                    }
+                    if (claims.TryGetValue("sub", out var sub) && !string.IsNullOrEmpty(sub))
+                    {
+                        context.Logger.LogInformation($"Found sub claim: {sub}");
                         return sub;
-                    if (claims.TryGetValue("user_id", out var userId))
+                    }
+                    if (claims.TryGetValue("user_id", out var userId) && !string.IsNullOrEmpty(userId))
+                    {
+                        context.Logger.LogInformation($"Found user_id claim: {userId}");
                         return userId;
-                    if (claims.TryGetValue("username", out var username))
+                    }
+                    if (claims.TryGetValue("username", out var username) && !string.IsNullOrEmpty(username))
+                    {
+                        context.Logger.LogInformation($"Found username claim: {username}");
                         return username;
+                    }
+                    if (claims.TryGetValue("email", out var email) && !string.IsNullOrEmpty(email))
+                    {
+                        context.Logger.LogInformation($"Found email claim: {email}");
+                        return email;
+                    }
                 }
 
-                // Check Authorization header for manual JWT parsing if needed
+                // Check Authorization header for manual JWT parsing
                 if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
                 {
                     if (authHeader.StartsWith("Bearer "))
                     {
-                        // Could implement JWT parsing here if needed
-                        context.Logger.LogInformation("JWT token found in Authorization header");
+                        var token = authHeader.Substring(7);
+                        context.Logger.LogInformation($"JWT token found in Authorization header, length: {token.Length}");
+
+                        // Try to decode JWT manually (basic implementation)
+                        var userId = TryDecodeJwtUserId(token, context);
+                        if (!string.IsNullOrEmpty(userId))
+                        {
+                            context.Logger.LogInformation($"Extracted user ID from JWT token: {userId}");
+                            return userId;
+                        }
                     }
                 }
 
+                context.Logger.LogWarning("No user ID found in JWT claims or Authorization header");
                 return null;
             }
             catch (Exception ex)
             {
                 context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Try to decode user ID from JWT token manually
+        /// </summary>
+        private string TryDecodeJwtUserId(string token, ILambdaContext context)
+        {
+            try
+            {
+                var parts = token.Split('.');
+                if (parts.Length != 3)
+                {
+                    context.Logger.LogWarning("Invalid JWT token format");
+                    return null;
+                }
+
+                // Decode payload (second part)
+                var payload = parts[1];
+
+                // Add padding if needed for base64 decoding
+                while (payload.Length % 4 != 0)
+                {
+                    payload += "=";
+                }
+
+                var payloadBytes = Convert.FromBase64String(payload);
+                var payloadJson = System.Text.Encoding.UTF8.GetString(payloadBytes);
+
+                context.Logger.LogInformation($"JWT payload: {payloadJson}");
+
+                // Parse JSON to extract user ID
+                var payloadObj = JsonConvert.DeserializeObject<Dictionary<string, object>>(payloadJson);
+
+                // Try different claim names
+                var claimNames = new[] { "userid", "sub", "user_id", "username", "email" };
+                foreach (var claimName in claimNames)
+                {
+                    if (payloadObj.TryGetValue(claimName, out var value) && value != null)
+                    {
+                        var userIdValue = value.ToString();
+                        if (!string.IsNullOrEmpty(userIdValue))
+                        {
+                            context.Logger.LogInformation($"Found {claimName} in JWT payload: {userIdValue}");
+                            return userIdValue;
+                        }
+                    }
+                }
+
+                context.Logger.LogWarning("No user ID claims found in JWT payload");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error decoding JWT token: {ex.Message}");
                 return null;
             }
         }
@@ -1555,6 +1640,120 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogError($"[Level1Idea] Failed to save question history: {ex.Message}");
                 // Continue execution - history tracking is not critical for core functionality
+            }
+        }
+
+        /// <summary>
+        /// Track atom attempt for Level 1 (3 attempts max, 1 correct needed to pass)
+        /// </summary>
+        private async Task<AtomAttempt> SaveAtomAttempt(string sessionId, string atomId, string userId, bool isCorrect, string questionType, int responseTimeMs, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Attempt] Saving attempt for atom {atomId}, correct: {isCorrect}");
+
+                var attemptId = Guid.NewGuid().ToString();
+                var timestamp = DateTime.UtcNow;
+
+                var atomAttempt = new AtomAttempt
+                {
+                    AttemptId = attemptId,
+                    SessionId = sessionId,
+                    AtomId = atomId,
+                    UserId = userId,
+                    Level = 1,
+                    QuestionType = questionType,
+                    IsCorrect = isCorrect,
+                    ResponseTimeMs = responseTimeMs,
+                    AttemptNumber = await GetNextAttemptNumber(sessionId, atomId, context),
+                    Timestamp = timestamp,
+                    SessionDate = timestamp.ToString("yyyy-MM-dd")
+                };
+
+                // Save attempt to DynamoDB
+                await SaveAttemptToDatabase(atomAttempt, context);
+
+                context.Logger.LogInformation($"[Level1Attempt] Successfully saved attempt {attemptId} for atom {atomId}");
+                return atomAttempt;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Failed to save atom attempt: {ex.Message}");
+                throw; // This is critical for tracking progress
+            }
+        }
+
+        /// <summary>
+        /// Get the next attempt number for an atom in this session
+        /// </summary>
+        private async Task<int> GetNextAttemptNumber(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                // Query existing attempts for this atom in this session
+                var existingAttempts = await GetAtomAttemptsInSession(sessionId, atomId, context);
+                return existingAttempts.Count + 1;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error getting attempt number: {ex.Message}");
+                return 1; // Default to first attempt
+            }
+        }
+
+        /// <summary>
+        /// Get all attempts for an atom in a specific session
+        /// </summary>
+        private async Task<List<AtomAttempt>> GetAtomAttemptsInSession(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                // This would query the AtomAttempts table
+                // For now, return empty list - implement based on your repository pattern
+                return new List<AtomAttempt>();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error getting atom attempts: {ex.Message}");
+                return new List<AtomAttempt>();
+            }
+        }
+
+        /// <summary>
+        /// Save attempt to DynamoDB AtomAttempts table
+        /// </summary>
+        private async Task SaveAttemptToDatabase(AtomAttempt attempt, ILambdaContext context)
+        {
+            try
+            {
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["AttemptId"] = new AttributeValue { S = attempt.AttemptId },
+                    ["SessionId"] = new AttributeValue { S = attempt.SessionId },
+                    ["AtomId"] = new AttributeValue { S = attempt.AtomId },
+                    ["UserId"] = new AttributeValue { S = attempt.UserId },
+                    ["Level"] = new AttributeValue { N = attempt.Level.ToString() },
+                    ["QuestionType"] = new AttributeValue { S = attempt.QuestionType },
+                    ["IsCorrect"] = new AttributeValue { BOOL = attempt.IsCorrect },
+                    ["ResponseTimeMs"] = new AttributeValue { N = attempt.ResponseTimeMs.ToString() },
+                    ["AttemptNumber"] = new AttributeValue { N = attempt.AttemptNumber.ToString() },
+                    ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ") },
+                    ["SessionDate"] = new AttributeValue { S = attempt.SessionDate }
+                };
+
+                var putRequest = new PutItemRequest
+                {
+                    TableName = "AtomAttempts",
+                    Item = item
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level1Attempt] Saved attempt {attempt.AttemptId} to database");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error saving attempt to database: {ex.Message}");
+                throw;
             }
         }
 
