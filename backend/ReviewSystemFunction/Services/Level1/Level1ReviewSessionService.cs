@@ -573,7 +573,7 @@ namespace ReviewSystemFunction.Services.Level1
         }
 
         // Placeholder methods - to be implemented
-        private async Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(string sessionId, ILambdaContext context)
+        public async Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(string sessionId, ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level1] Retrieving Level 1 session from database: {sessionId}");
 

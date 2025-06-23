@@ -1765,23 +1765,53 @@ namespace ReviewSystemFunction.Handlers.Level1
                 // Get current session progress
                 var progress = await CalculateSessionProgress(sessionId, context);
 
-                // Get the atoms for this session
+                // Get the actual session from database to retrieve all atoms
+                var fullSession = await _level1ReviewSessionService.GetLevel1SessionFromDbAsync(sessionId, context);
                 var atomsToReview = new List<AtomForLevelReview>();
-                if (sessionData.CurrentAtomId != null)
+
+                if (fullSession != null && fullSession.AtomsToReview != null && fullSession.AtomsToReview.Any())
                 {
-                    // For now, create a basic atom entry - in a full implementation,
-                    // we would retrieve all atoms from the session data
-                    atomsToReview.Add(new AtomForLevelReview
+                    context.Logger.LogInformation($"[Level1Strategy3] Retrieving {fullSession.AtomsToReview.Count} atoms for session {sessionId}");
+
+                    // Retrieve actual atom details for all atoms in the session
+                    foreach (var atomId in fullSession.AtomsToReview)
                     {
-                        AtomId = sessionData.CurrentAtomId,
-                        Title = "Current Atom",
-                        Content = "Loading...",
-                        CurrentLevel = 1,
-                        Level1Status = Common.Enums.AtomLevelStatus.Active,
-                        Level2Status = Common.Enums.AtomLevelStatus.Locked,
-                        Level3Status = Common.Enums.AtomLevelStatus.Locked
-                    });
+                        try
+                        {
+                            var atomDetails = await GetAtomDetailsAsync(atomId, context);
+                            if (atomDetails != null)
+                            {
+                                atomsToReview.Add(atomDetails);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger.LogError($"[Level1Strategy3] Error retrieving atom {atomId}: {ex.Message}");
+                            // Add a placeholder if we can't retrieve the atom
+                            atomsToReview.Add(new AtomForLevelReview
+                            {
+                                AtomId = atomId,
+                                Title = "Atom",
+                                Content = "Content loading...",
+                                CurrentLevel = 1,
+                                Level1Status = Common.Enums.AtomLevelStatus.Active,
+                                Level2Status = Common.Enums.AtomLevelStatus.Locked,
+                                Level3Status = Common.Enums.AtomLevelStatus.Locked
+                            });
+                        }
+                    }
                 }
+                else if (sessionData.CurrentAtomId != null)
+                {
+                    // Fallback: if we can't get the full session, at least get the current atom
+                    var currentAtomDetails = await GetAtomDetailsAsync(sessionData.CurrentAtomId, context);
+                    if (currentAtomDetails != null)
+                    {
+                        atomsToReview.Add(currentAtomDetails);
+                    }
+                }
+
+                context.Logger.LogInformation($"[Level1Strategy3] Retrieved {atomsToReview.Count} atoms for session {sessionId}");
 
                 // Create a complete status response
                 return new StartLevel1ReviewSessionResponse
@@ -2151,6 +2181,76 @@ namespace ReviewSystemFunction.Handlers.Level1
                 context.Logger.LogError($"[Level1Strategy3] Error clearing remaining attempts: {ex.Message}");
                 // Don't throw - this is not critical for the main flow
             }
+        }
+
+        /// <summary>
+        /// Get atom details for Level 1 review
+        /// </summary>
+        private async Task<AtomForLevelReview> GetAtomDetailsAsync(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Getting atom details for: {atomId}");
+
+                var request = new GetItemRequest
+                {
+                    TableName = _atomsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(request);
+                if (!response.IsItemSet)
+                {
+                    context.Logger.LogWarning($"[Level1Strategy3] Atom {atomId} not found");
+                    return null;
+                }
+
+                var item = response.Item;
+                var atom = new AtomForLevelReview
+                {
+                    AtomId = atomId,
+                    UserId = item.GetValueOrDefault("UserId")?.S ?? "",
+                    Title = item.GetValueOrDefault("Title")?.S ?? "Untitled",
+                    Content = item.GetValueOrDefault("Content")?.S ?? "",
+                    Type = item.GetValueOrDefault("Type")?.S ?? "text",
+                    CurrentLevel = int.TryParse(item.GetValueOrDefault("Level")?.N, out var level) ? level : 1,
+                    MaxLevel = 3, // Default max level
+                    AttemptCount = int.TryParse(item.GetValueOrDefault("Level1AttemptCount")?.N, out var attempts) ? attempts : 0,
+                    MaxAttempts = 3, // Default max attempts
+                    LastReviewDate = item.GetValueOrDefault("LastLevel1Date")?.S,
+                    NextReviewDate = item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
+                    Priority = double.TryParse(item.GetValueOrDefault("Priority")?.N, out var priority) ? priority : 0.5,
+                    Level1Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level1Status")?.S),
+                    Level2Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level2Status")?.S),
+                    Level3Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level3Status")?.S)
+                };
+
+                context.Logger.LogInformation($"[Level1Strategy3] Retrieved atom: {atom.Title}");
+                return atom;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error getting atom details for {atomId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Parse atom level status from string
+        /// </summary>
+        private Common.Enums.AtomLevelStatus ParseAtomLevelStatus(string status)
+        {
+            return status?.ToLower() switch
+            {
+                "active" => Common.Enums.AtomLevelStatus.Active,
+                "completed" => Common.Enums.AtomLevelStatus.Completed,
+                "failed" => Common.Enums.AtomLevelStatus.Failed,
+                "locked" => Common.Enums.AtomLevelStatus.Locked,
+                _ => Common.Enums.AtomLevelStatus.Active
+            };
         }
     }
 }

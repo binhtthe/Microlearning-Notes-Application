@@ -22,7 +22,7 @@ export function useLevel1Session() {
     sessionId: null,
     sessionData: null,
     currentAtom: null,
-    isLoading: true,
+    isLoading: false,
     error: null,
 
     // Question state
