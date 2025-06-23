@@ -33,5 +33,9 @@ namespace ChatManagementFunction.Services
         {
             return _repository.GetChatIdsByUserIdAsync(userId);
         }
+        public Task<int> DeleteChat(string chatId)
+        {
+            return _repository.DeleteChatAsync(chatId);
+        }
     }
 }

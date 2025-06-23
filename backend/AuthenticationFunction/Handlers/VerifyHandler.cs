@@ -37,7 +37,6 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(400, corsHeaders, "Invalid request format");
             }
 
-
             if (string.IsNullOrWhiteSpace(verifyRequest?.Email) || string.IsNullOrWhiteSpace(verifyRequest?.Code))
             {
                 return BuildResponse(400, corsHeaders, "Email and code are required.");
@@ -50,22 +49,45 @@ namespace AuthenticationFunction.Handlers
 
             var user = users.FirstOrDefault();
 
-            if (user == null || user.VerificationCode != verifyRequest.Code)
+            if (user == null)
+            {
+                return BuildResponse(400, corsHeaders, "User not found or verification session expired.");
+            }
+
+            // Check if verification code expired
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (user.VerificationExpiry.HasValue && user.VerificationExpiry.Value < now)
+            {
+                // 🗑️ AUTO DELETE expired unverified account
+                try
+                {
+                    await _dbContext.DeleteAsync(user);
+                    var expiredTime = DateTimeOffset.FromUnixTimeSeconds(user.VerificationExpiry.Value);
+                    Console.WriteLine($"🗑️ AUTO-DELETED expired account: {user.Email} (expired at: {expiredTime:yyyy-MM-dd HH:mm:ss} UTC)");
+                }
+                catch (Exception deleteEx)
+                {
+                    Console.WriteLine($"❌ Failed to auto-delete expired account {user.Email}: {deleteEx.Message}");
+                    // Continue với error message, không throw
+                }
+
+                return BuildResponse(400, corsHeaders, "Verification code expired. Your registration has been cancelled. Please register again.");
+            }
+
+            // Check if verification code is correct
+            if (user.VerificationCode != verifyRequest.Code)
             {
                 return BuildResponse(400, corsHeaders, "Invalid verification code.");
             }
 
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (user.VerificationExpiry < now)
-            {
-                return BuildResponse(400, corsHeaders, "Verification code expired.");
-            }
-
+            // Verify user successfully
             user.IsVerified = true;
             user.VerificationCode = null;
             user.VerificationExpiry = null;
 
             await _dbContext.SaveAsync(user);
+
+            Console.WriteLine($"User verified successfully: {user.Email}");
 
             return new
             {
@@ -82,7 +104,7 @@ namespace AuthenticationFunction.Handlers
                 statusCode,
                 headers,
                 body = JsonSerializer.Serialize(new { message })
-            };
+            };  
         }
     }
 }
