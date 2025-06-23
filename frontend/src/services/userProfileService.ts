@@ -89,4 +89,24 @@ export const userProfileService = {
       throw error;
     }
   },
+
+  async uploadUserAvatar(userId: string, file: File): Promise<ApiResponse<{ url: string }>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/profile/${userId}/avatar`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await response.json();
+      // Nếu data.url tồn tại, trả về đúng format cho frontend
+      if (data.url) {
+        return { success: true, data: { url: data.url } };
+      }
+      return data;
+    } catch (error) {
+      console.error('Error uploading avatar:', error);
+      throw error;
+    }
+  },
 }; 
