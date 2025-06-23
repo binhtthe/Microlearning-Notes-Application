@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import Sidebar from '@/components/Sidebar'
-import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle, Save, HelpCircle, Trash2, X } from 'lucide-react'
+import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle, Save, HelpCircle, Trash2} from 'lucide-react'
 import { jwtDecode } from 'jwt-decode'
 import axios from 'axios'
 
