@@ -75,8 +75,8 @@ namespace ReviewSystemFunction.Tests
             var dynamoDbClient = new AmazonDynamoDBClient();
             var priorityService = new PriorityCalculationService();
             var quotaService = new ReviewQuotaService();
-            var reviewService = new ReviewService(dynamoDbClient, priorityService, quotaService);
-            var handler = new GetDueReviewsHandler(reviewService);
+            var threeLevelReviewService = new ThreeLevelReviewService(dynamoDbClient, priorityService, quotaService);
+            var handler = new GetDueReviewsHandler(threeLevelReviewService);
             var context = new TestLambdaContext();
 
             var request = new APIGatewayHttpApiV2ProxyRequest

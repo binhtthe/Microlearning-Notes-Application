@@ -672,5 +672,91 @@ namespace Common.Repositories
 
             context.Logger.LogInformation($"Updated Level 1 session progress using fallback method for session {sessionId}");
         }
+
+        // Level 2 Session Management Implementation
+
+        public async Task CreateLevel2SessionAsync(object session, ILambdaContext context)
+        {
+            try
+            {
+                // For now, just log the session creation
+                // In a real implementation, this would store the session in DynamoDB
+                context.Logger.LogInformation($"Creating Level 2 session (placeholder implementation)");
+                await Task.CompletedTask;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error creating Level 2 session: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task UpdateLevel2SessionProgressAsync(string sessionId, Level2SessionProgress progress, ILambdaContext context)
+        {
+            try
+            {
+                // Placeholder implementation
+                context.Logger.LogInformation($"Updating Level 2 session progress for session {sessionId}");
+                await Task.CompletedTask;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error updating Level 2 session progress: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<Level2SessionProgress> GetLevel2SessionProgressAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                // Placeholder implementation
+                context.Logger.LogInformation($"Getting Level 2 session progress for session {sessionId}");
+                return new Level2SessionProgress();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 2 session progress: {ex.Message}");
+                return new Level2SessionProgress();
+            }
+        }
+
+        public async Task SaveLevel2ResponseAsync(string sessionId, string atomId, SubmitLevel2ResponseRequest response, ILambdaContext context)
+        {
+            try
+            {
+                // Placeholder implementation
+                context.Logger.LogInformation($"Saving Level 2 response for session {sessionId}, atom {atomId}");
+                await Task.CompletedTask;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error saving Level 2 response: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<Level2SessionAnalyticsResponse> GetLevel2SessionAnalyticsAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                // Placeholder implementation
+                context.Logger.LogInformation($"Getting Level 2 analytics for session {sessionId}");
+                return new Level2SessionAnalyticsResponse
+                {
+                    SessionId = sessionId,
+                    OverallAssessment = "Level 2 session analytics (placeholder)"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 2 session analytics: {ex.Message}");
+                return new Level2SessionAnalyticsResponse
+                {
+                    SessionId = sessionId,
+                    OverallAssessment = "Error retrieving analytics"
+                };
+            }
+        }
     }
 }

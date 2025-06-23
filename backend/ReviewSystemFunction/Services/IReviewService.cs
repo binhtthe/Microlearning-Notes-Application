@@ -5,7 +5,11 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
 {
-    public interface IReviewService
+    /// <summary>
+    /// Priority-based review orchestrator for the 3-level review system
+    /// Selects atoms for review based on priority calculations across all levels
+    /// </summary>
+    public interface IThreeLevelReviewService
     {
         // Main orchestration method that combines all business logic
         Task<ReviewData> GetDueReviewsDataAsync(string userId, int limit, ILambdaContext context);

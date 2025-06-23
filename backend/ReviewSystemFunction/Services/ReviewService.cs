@@ -11,17 +11,18 @@ using System.Threading.Tasks;
 namespace ReviewSystemFunction.Services
 {
     /// <summary>
-    /// Priority-based review service that uses LastReviewDate with priority calculations 
-    /// based on elapsed time, level priority, and performance factors
+    /// Priority-based review orchestrator for the 3-level review system
+    /// Uses LastReviewDate with priority calculations based on elapsed time, level priority, and performance factors
+    /// Selects atoms for review across Level 1, Level 2, and Level 3
     /// </summary>
-    public class ReviewService : IReviewService
+    public class ThreeLevelReviewService : IThreeLevelReviewService
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly string _atomsTableName;
         private readonly IPriorityCalculationService _priorityCalculationService;
         private readonly IReviewQuotaService _reviewQuotaService;
 
-        public ReviewService(
+        public ThreeLevelReviewService(
             IAmazonDynamoDB dynamoDbClient,
             IPriorityCalculationService priorityCalculationService,
             IReviewQuotaService reviewQuotaService)

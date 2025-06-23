@@ -6,7 +6,11 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
 {
-    public class SuperMemoService : ISuperMemoService
+    /// <summary>
+    /// SuperMemo-2 algorithm implementation for the 3-level review system
+    /// Provides spaced repetition interval calculations for atoms across all levels
+    /// </summary>
+    public class ThreeLevelSuperMemoService : IThreeLevelSuperMemoService
     {
         // SuperMemo-2 Algorithm Constants
         private const double DEFAULT_EASE_FACTOR = 2.5;

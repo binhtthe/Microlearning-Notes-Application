@@ -13,11 +13,11 @@ namespace ReviewSystemFunction.Handlers
 {
     public class GetDueReviewsHandler
     {
-        private readonly IReviewService _reviewService;
+        private readonly IThreeLevelReviewService _threeLevelReviewService;
 
-        public GetDueReviewsHandler(IReviewService reviewService)
+        public GetDueReviewsHandler(IThreeLevelReviewService threeLevelReviewService)
         {
-            _reviewService = reviewService;
+            _threeLevelReviewService = threeLevelReviewService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -68,7 +68,7 @@ namespace ReviewSystemFunction.Handlers
             context.Logger.LogInformation($"Getting due atoms for user: {userId}, limit: {limit}");
 
             // Delegate to service layer for business logic and data operations
-            var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, limit, context);
+            var reviewData = await _threeLevelReviewService.GetDueReviewsDataAsync(userId, limit, context);
 
             // Calculate level counts for frontend display
             var level1Count = reviewData.SortedAtoms.Count(atom => atom.ReviewLevel == 1);

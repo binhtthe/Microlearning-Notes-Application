@@ -4,7 +4,7 @@ using Common.Requests;
 using Common.Responses;
 using System.Threading.Tasks;
 
-namespace ReviewSystemFunction.Handlers
+namespace ReviewSystemFunction.Handlers.Level2
 {
     /// <summary>
     /// Interface for Level 2 (Rephrasing Feedback) review session handler

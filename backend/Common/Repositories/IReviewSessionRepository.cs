@@ -59,6 +59,33 @@ namespace Common.Repositories
         /// </summary>
         Task<Level1SessionAnalyticsResponse> GetLevel1SessionAnalyticsAsync(string sessionId, ILambdaContext context);
 
+        // Level 2 Session Management
+
+        /// <summary>
+        /// Create a new Level 2 session
+        /// </summary>
+        Task CreateLevel2SessionAsync(object session, ILambdaContext context);
+
+        /// <summary>
+        /// Update session progress for Level 2 sessions
+        /// </summary>
+        Task UpdateLevel2SessionProgressAsync(string sessionId, Level2SessionProgress progress, ILambdaContext context);
+
+        /// <summary>
+        /// Get session progress for Level 2 sessions
+        /// </summary>
+        Task<Level2SessionProgress> GetLevel2SessionProgressAsync(string sessionId, ILambdaContext context);
+
+        /// <summary>
+        /// Save Level 2 response data
+        /// </summary>
+        Task SaveLevel2ResponseAsync(string sessionId, string atomId, SubmitLevel2ResponseRequest response, ILambdaContext context);
+
+        /// <summary>
+        /// Get Level 2 session analytics
+        /// </summary>
+        Task<Level2SessionAnalyticsResponse> GetLevel2SessionAnalyticsAsync(string sessionId, ILambdaContext context);
+
         // Strategy 3 Implementation - Attempt Tracking
 
         /// <summary>

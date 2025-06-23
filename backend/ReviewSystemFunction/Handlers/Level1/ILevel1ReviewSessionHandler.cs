@@ -4,7 +4,7 @@ using Common.Requests;
 using Common.Responses;
 using System.Threading.Tasks;
 
-namespace ReviewSystemFunction.Handlers
+namespace ReviewSystemFunction.Handlers.Level1
 {
     /// <summary>
     /// Interface for Level 1 (Recognition) review session handler

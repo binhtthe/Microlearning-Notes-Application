@@ -24,7 +24,7 @@ namespace ReviewSystemFunction.Services.Level1
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly ILevel1EvaluationService _level1EvaluationService;
         private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
-        private readonly IReviewService _reviewService;
+        private readonly IThreeLevelReviewService _threeLevelReviewService;
         private readonly string _atomsTableName;
         private readonly string _reviewSessionsTableName;
         private readonly string _level1ResponsesTableName;
@@ -33,12 +33,12 @@ namespace ReviewSystemFunction.Services.Level1
             IAmazonDynamoDB dynamoDbClient,
             ILevel1EvaluationService level1EvaluationService,
             ILevel1QuestionGenerationService level1QuestionGenerationService,
-            IReviewService reviewService)
+            IThreeLevelReviewService threeLevelReviewService)
         {
             _dynamoDbClient = dynamoDbClient;
             _level1EvaluationService = level1EvaluationService;
             _level1QuestionGenerationService = level1QuestionGenerationService;
-            _reviewService = reviewService;
+            _threeLevelReviewService = threeLevelReviewService;
             
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
             _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";

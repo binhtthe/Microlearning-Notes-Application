@@ -2,6 +2,8 @@ using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using ReviewSystemFunction.Handlers;
+using ReviewSystemFunction.Handlers.Level1;
+using ReviewSystemFunction.Handlers.Level2;
 using ReviewSystemFunction.Services;
 using ReviewSystemFunction.Services.Level1;
 using ReviewSystemFunction.Services.Level2;
@@ -22,10 +24,7 @@ namespace ReviewSystemFunction
     public class Function
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
-        private readonly IReviewService _reviewService;
-        private readonly IReviewSessionService _reviewSessionService;
-        private readonly ILevelEvaluationService _levelEvaluationService;
-        private readonly ILevelReviewSessionService _levelReviewSessionService;
+        private readonly IThreeLevelReviewService _threeLevelReviewService;
         private readonly ILevel1ReviewSessionService _level1ReviewSessionService;
         private readonly ILevel1EvaluationService _level1EvaluationService;
         private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
@@ -33,7 +32,6 @@ namespace ReviewSystemFunction
         private readonly ILevel2EvaluationService _level2EvaluationService;
         private readonly ILevel2QuestionGenerationService _level2QuestionGenerationService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
-        private readonly ReviewSessionHandler _reviewSessionHandler;
         private readonly Level1ReviewSessionHandler _level1ReviewSessionHandler;
         private readonly Level2ReviewSessionHandler _level2ReviewSessionHandler;
 
@@ -53,37 +51,31 @@ namespace ReviewSystemFunction
             // Initialize the new priority-based services
             var priorityCalculationService = new PriorityCalculationService();
             var reviewQuotaService = new ReviewQuotaService();
-            var atomUpdateService = new AtomUpdateService(_dynamoDbClient, priorityCalculationService);
 
             // Initialize the Services with new priority-based logic
-            _reviewService = new ReviewService(_dynamoDbClient, priorityCalculationService, reviewQuotaService);
-            var superMemoService = new SuperMemoService(); // Still used by other services
-            _reviewSessionService = new ReviewSessionService(_dynamoDbClient, superMemoService, _reviewService);
-            _levelEvaluationService = new LevelEvaluationService(superMemoService);
-            var questionGenerationService = new QuestionGenerationService();
-            _levelReviewSessionService = new LevelReviewSessionService(_dynamoDbClient, _levelEvaluationService, _reviewService, questionGenerationService);
-
-            // Initialize Level 1 specific services
-            _level1EvaluationService = new Level1EvaluationService();
-            _level1QuestionGenerationService = new Level1QuestionGenerationService();
-            _level1ReviewSessionService = new Level1ReviewSessionService(_dynamoDbClient, _level1EvaluationService, _level1QuestionGenerationService, _reviewService);
+            _threeLevelReviewService = new ThreeLevelReviewService(_dynamoDbClient, priorityCalculationService, reviewQuotaService);
+            var threeLevelSuperMemoService = new ThreeLevelSuperMemoService(); // Used by Level1/Level2 services for spaced repetition
 
             // Initialize repositories
             var atomRepository = new AtomRepository(_dynamoDbClient);
             var reviewSessionRepository = new ReviewSessionRepository(_dynamoDbClient);
 
+            // Initialize Level 1 specific services
+            _level1EvaluationService = new Level1EvaluationService();
+            _level1QuestionGenerationService = new Level1QuestionGenerationService();
+            _level1ReviewSessionService = new Level1ReviewSessionService(_dynamoDbClient, _level1EvaluationService, _level1QuestionGenerationService, _threeLevelReviewService);
+
             // Initialize Level 2 specific services
             _level2EvaluationService = new Level2EvaluationService();
             _level2QuestionGenerationService = new Level2QuestionGenerationService();
-            _level2ReviewSessionService = new Level2ReviewSessionService(_dynamoDbClient, _level2EvaluationService, _level2QuestionGenerationService, _levelReviewSessionService, atomRepository, reviewSessionRepository);
+            _level2ReviewSessionService = new Level2ReviewSessionService(_dynamoDbClient, _level2EvaluationService, _level2QuestionGenerationService, atomRepository, reviewSessionRepository);
 
 
 
             // Initialize the Handlers with their dependencies
-            _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
-            _reviewSessionHandler = new ReviewSessionHandler(_reviewSessionService, _levelReviewSessionService);
-            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, questionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
-            _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, _levelReviewSessionService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _getDueReviewsHandler = new GetDueReviewsHandler(_threeLevelReviewService);
+            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, _level1QuestionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -100,22 +92,6 @@ namespace ReviewSystemFunction
                 {
                     // Individual endpoints
                     "GET" when path == "/reviews/due" => await _getDueReviewsHandler.HandleAsync(request, context),
-                    
-                    // Review session endpoints
-                    "POST" when path == "/reviews/sessions" => await _reviewSessionHandler.HandleAsync(request, context),
-                    "GET" when path.StartsWith("/reviews/sessions/") => await _reviewSessionHandler.HandleAsync(request, context),
-                    "POST" when path.Contains("/reviews/sessions/") && path.EndsWith("/responses") =>
-                        await _reviewSessionHandler.HandleAsync(request, context),
-                    "PUT" when path.Contains("/reviews/sessions/") && path.EndsWith("/end") =>
-                        await _reviewSessionHandler.HandleAsync(request, context),
-
-                    // Level-based review session endpoints
-                    "POST" when path == "/reviews/level-sessions" => await _reviewSessionHandler.HandleAsync(request, context),
-                    "GET" when path.StartsWith("/reviews/level-sessions/") => await _reviewSessionHandler.HandleAsync(request, context),
-                    "POST" when path.Contains("/reviews/level-sessions/") && path.EndsWith("/level-responses") =>
-                        await _reviewSessionHandler.HandleAsync(request, context),
-                    "PUT" when path.Contains("/reviews/level-sessions/") && path.EndsWith("/end") =>
-                        await _reviewSessionHandler.HandleAsync(request, context),
 
                     // Level 1 specific review session endpoints
                     "POST" when path == "/reviews/level1/sessions" => await HandleStartLevel1Session(request, context),

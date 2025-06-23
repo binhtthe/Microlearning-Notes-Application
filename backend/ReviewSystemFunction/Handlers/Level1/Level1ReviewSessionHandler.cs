@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 
-namespace ReviewSystemFunction.Handlers
+namespace ReviewSystemFunction.Handlers.Level1
 {
     /// <summary>
     /// Level 1 (Basic Recognition) review session handler
@@ -29,7 +29,7 @@ namespace ReviewSystemFunction.Handlers
     public class Level1ReviewSessionHandler : ILevel1ReviewSessionHandler
     {
         private readonly ILevel1ReviewSessionService _level1ReviewSessionService;
-        private readonly IQuestionGenerationService _questionGenerationService;
+        private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
         private readonly IAmazonDynamoDB _dynamoDbClient;
@@ -59,13 +59,13 @@ namespace ReviewSystemFunction.Handlers
 
         public Level1ReviewSessionHandler(
             ILevel1ReviewSessionService level1ReviewSessionService,
-            IQuestionGenerationService questionGenerationService,
+            ILevel1QuestionGenerationService level1QuestionGenerationService,
             IAtomRepository atomRepository,
             IReviewSessionRepository reviewSessionRepository,
             IAmazonDynamoDB dynamoDbClient)
         {
             _level1ReviewSessionService = level1ReviewSessionService ?? throw new ArgumentNullException(nameof(level1ReviewSessionService));
-            _questionGenerationService = questionGenerationService ?? throw new ArgumentNullException(nameof(questionGenerationService));
+            _level1QuestionGenerationService = level1QuestionGenerationService ?? throw new ArgumentNullException(nameof(level1QuestionGenerationService));
             _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
             _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
@@ -809,33 +809,33 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogInformation($"[Level1Idea] Generating Level 1 question for atom {atomId} using QuestionGenerationService");
 
-                // Try to call the Python-based QuestionGenerationService (idea3.md & idea4.md)
-                if (_questionGenerationService != null)
+                // Use the Level1QuestionGenerationService
+                context.Logger.LogInformation($"[Level1Enhanced] Calling Level1QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+
+                var level1Preferences = new Level1QuestionPreferences
                 {
-                    context.Logger.LogInformation($"[Level1Enhanced] Calling Python QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+                    PreferredQuestionTypes = preferences?.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = preferences?.DisabledQuestionTypes ?? new List<string>(),
+                    LastQuestionType = lastQuestionType,
+                    ShowHints = preferences?.ShowHints ?? true,
+                    AvoidRepetition = true
+                };
 
-                    var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
-                        atomId,
-                        atomContent,
-                        lastQuestionType,
-                        preferences?.PreferredQuestionTypes,
-                        context);
+                var generatedQuestion = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
+                    atomId,
+                    atomContent,
+                    level1Preferences,
+                    context);
 
-                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question type: '{generatedQuestion.QuestionType}'");
-                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+                context.Logger.LogInformation($"[Level1Enhanced] Level1 service returned question type: '{generatedQuestion.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Enhanced] Level1 service returned question text: '{generatedQuestion.Question?.Substring(0, Math.Min(50, generatedQuestion.Question?.Length ?? 0))}...'");
 
-                    // Convert GeneratedQuestionData to Level1QuestionResponse
-                    var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
+                // Convert LevelQuestionData to Level1QuestionResponse
+                var level1Question = ConvertLevelQuestionDataToLevel1Response(generatedQuestion, context);
 
-                    context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
-                    context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
-                    return level1Question;
-                }
-                else
-                {
-                    context.Logger.LogWarning($"[Level1Idea] QuestionGenerationService not available, using local generation");
-                    return await GenerateLocalLevel1Question(atomId, atomContent, lastQuestionType, preferences, context);
-                }
+                context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
+                return level1Question;
             }
             catch (Exception ex)
             {
@@ -848,19 +848,19 @@ namespace ReviewSystemFunction.Handlers
         }
 
         /// <summary>
-        /// Convert GeneratedQuestionData to Level1QuestionResponse
+        /// Convert LevelQuestionData to Level1QuestionResponse
         /// </summary>
-        private Level1QuestionResponse ConvertToLevel1QuestionResponse(GeneratedQuestionData generatedQuestion, ILambdaContext context)
+        private Level1QuestionResponse ConvertLevelQuestionDataToLevel1Response(LevelQuestionData generatedQuestion, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Question?.Substring(0, Math.Min(50, generatedQuestion.Question?.Length ?? 0))}...'");
 
                 var response = new Level1QuestionResponse
                 {
                     AtomId = generatedQuestion.AtomId,
                     QuestionType = generatedQuestion.QuestionType,
-                    QuestionText = generatedQuestion.Text,
+                    QuestionText = generatedQuestion.Question,
                     CorrectAnswer = generatedQuestion.CorrectAnswer,
                     Options = generatedQuestion.Options ?? new List<string>(),
                     Explanation = $"🎯 {(string.IsNullOrEmpty(generatedQuestion.Guidance) ? "Great job!" : generatedQuestion.Guidance)}",
@@ -869,39 +869,11 @@ namespace ReviewSystemFunction.Handlers
 
                 context.Logger.LogInformation($"[Level1Enhanced] Converted question - Output type: '{response.QuestionType}', Output text: '{response.QuestionText?.Substring(0, Math.Min(50, response.QuestionText?.Length ?? 0))}...'");
 
-                // Handle flashcard-specific fields
-                if (generatedQuestion.QuestionType == "flashcard")
-                {
-                    response.Front = generatedQuestion.Front ?? generatedQuestion.Text;
-                    response.Back = generatedQuestion.Back ?? generatedQuestion.CorrectAnswer;
-                    response.QuestionText = response.Front;
-                    response.CorrectAnswer = response.Back;
-                }
-
-                // Handle matching-specific fields
-                if (generatedQuestion.QuestionType == "matching" && generatedQuestion.Pairs?.Any() == true)
-                {
-                    var pairs = new Dictionary<string, string>();
-                    foreach (var pair in generatedQuestion.Pairs)
-                    {
-                        pairs[pair.Term] = pair.Description;
-                    }
-                    response.CorrectAnswer = JsonConvert.SerializeObject(pairs);
-                    response.Options = generatedQuestion.Pairs.Select(p => p.Term).Concat(generatedQuestion.Pairs.Select(p => p.Description)).ToList();
-
-                    // Convert pairs to response format
-                    response.Pairs = generatedQuestion.Pairs.Select(p => new Common.Responses.QuestionPair
-                    {
-                        Term = p.Term,
-                        Description = p.Description
-                    }).ToList();
-                }
-
                 return response;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"Error converting GeneratedQuestionData: {ex.Message}");
+                context.Logger.LogError($"Error converting LevelQuestionData: {ex.Message}");
                 // Return a basic fallback question
                 return GenerateBasicFallbackQuestion(generatedQuestion?.AtomId ?? "unknown", "Default content");
             }

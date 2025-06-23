@@ -6,7 +6,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
-using ReviewSystemFunction.Handlers;
+using ReviewSystemFunction.Handlers.Level1;
 using ReviewSystemFunction.Services;
 using ReviewSystemFunction.Services.Level1;
 using System;
@@ -23,7 +23,7 @@ namespace ReviewSystemFunction.Tests
     {
         private readonly ITestOutputHelper _output;
         private readonly Mock<ILevel1ReviewSessionService> _mockLevel1ReviewSessionService;
-        private readonly Mock<IQuestionGenerationService> _mockQuestionGenerationService;
+        private readonly Mock<ILevel1QuestionGenerationService> _mockLevel1QuestionGenerationService;
         private readonly Mock<IAtomRepository> _mockAtomRepository;
         private readonly Mock<IReviewSessionRepository> _mockReviewSessionRepository;
         private readonly Mock<IAmazonDynamoDB> _mockDynamoDbClient;
@@ -38,7 +38,7 @@ namespace ReviewSystemFunction.Tests
             Environment.SetEnvironmentVariable("AWS_REGION", "ap-southeast-1");
 
             _mockLevel1ReviewSessionService = new Mock<ILevel1ReviewSessionService>();
-            _mockQuestionGenerationService = new Mock<IQuestionGenerationService>();
+            _mockLevel1QuestionGenerationService = new Mock<ILevel1QuestionGenerationService>();
             _mockAtomRepository = new Mock<IAtomRepository>();
             _mockReviewSessionRepository = new Mock<IReviewSessionRepository>();
             _mockDynamoDbClient = new Mock<IAmazonDynamoDB>();
@@ -50,7 +50,7 @@ namespace ReviewSystemFunction.Tests
 
             _handler = new Level1ReviewSessionHandler(
                 _mockLevel1ReviewSessionService.Object,
-                _mockQuestionGenerationService.Object,
+                _mockLevel1QuestionGenerationService.Object,
                 _mockAtomRepository.Object,
                 _mockReviewSessionRepository.Object,
                 _mockDynamoDbClient.Object
@@ -73,12 +73,12 @@ namespace ReviewSystemFunction.Tests
                 NoteId = "test-note"
             };
 
-            var generatedQuestion = new GeneratedQuestionData
+            var generatedQuestion = new LevelQuestionData
             {
                 AtomId = atomId,
                 Level = 1,
                 QuestionType = "multiple_choice",
-                Text = "What function displays output in Python?",
+                Question = "What function displays output in Python?",
                 CorrectAnswer = "print()",
                 Options = new List<string> { "print()", "input()", "len()", "write()" },
                 Hint = "Think about displaying output"
@@ -93,8 +93,8 @@ namespace ReviewSystemFunction.Tests
             _mockReviewSessionRepository.Setup(x => x.GetLastQuestionTypeAsync(atomId, 1, _mockContext.Object))
                 .ReturnsAsync((string)null);
 
-            _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, null, It.IsAny<List<string>>(), _mockContext.Object))
+            _mockLevel1QuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
+                atomId, atomContent, It.IsAny<Level1QuestionPreferences>(), _mockContext.Object))
                 .ReturnsAsync(generatedQuestion);
 
             // Act
@@ -109,8 +109,8 @@ namespace ReviewSystemFunction.Tests
             Assert.Contains("Think about displaying output", result.Hint);
 
             // Verify service was called
-            _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, null, It.IsAny<List<string>>(), _mockContext.Object), Times.Once);
+            _mockLevel1QuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
+                atomId, atomContent, It.IsAny<Level1QuestionPreferences>(), _mockContext.Object), Times.Once);
         }
 
         [Fact]
@@ -130,12 +130,12 @@ namespace ReviewSystemFunction.Tests
                 NoteId = "test-note"
             };
 
-            var generatedQuestion = new GeneratedQuestionData
+            var generatedQuestion = new LevelQuestionData
             {
                 AtomId = atomId,
                 Level = 1,
                 QuestionType = "multiple_choice", // Different from last type
-                Text = "What function displays output in Python?",
+                Question = "What function displays output in Python?",
                 CorrectAnswer = "print()",
                 Options = new List<string> { "print()", "input()", "len()", "write()" }
             };
@@ -149,8 +149,8 @@ namespace ReviewSystemFunction.Tests
             _mockReviewSessionRepository.Setup(x => x.GetLastQuestionTypeAsync(atomId, 1, _mockContext.Object))
                 .ReturnsAsync(lastQuestionType);
 
-            _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, lastQuestionType, It.IsAny<List<string>>(), _mockContext.Object))
+            _mockLevel1QuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
+                atomId, atomContent, It.IsAny<Level1QuestionPreferences>(), _mockContext.Object))
                 .ReturnsAsync(generatedQuestion);
 
             // Act
@@ -165,9 +165,9 @@ namespace ReviewSystemFunction.Tests
             _mockReviewSessionRepository.Verify(x => x.GetLastQuestionTypeAsync(
                 atomId, 1, _mockContext.Object), Times.Once);
 
-            // Verify service was called with last question type
-            _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                atomId, atomContent, lastQuestionType, It.IsAny<List<string>>(), _mockContext.Object), Times.Once);
+            // Verify service was called with preferences
+            _mockLevel1QuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
+                atomId, atomContent, It.IsAny<Level1QuestionPreferences>(), _mockContext.Object), Times.Once);
         }
 
         [Fact]
@@ -196,8 +196,8 @@ namespace ReviewSystemFunction.Tests
                 .ReturnsAsync((string)null);
 
             // Make the service throw an exception
-            _mockQuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<string>>(), It.IsAny<ILambdaContext>()))
+            _mockLevel1QuestionGenerationService.Setup(x => x.GenerateLevel1QuestionAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Level1QuestionPreferences>(), It.IsAny<ILambdaContext>()))
                 .ThrowsAsync(new Exception("Service unavailable"));
 
             // Act
@@ -210,8 +210,8 @@ namespace ReviewSystemFunction.Tests
             Assert.NotNull(result.CorrectAnswer);
 
             // Verify service was attempted
-            _mockQuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<string>>(), It.IsAny<ILambdaContext>()), Times.Once);
+            _mockLevel1QuestionGenerationService.Verify(x => x.GenerateLevel1QuestionAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Level1QuestionPreferences>(), It.IsAny<ILambdaContext>()), Times.Once);
         }
 
         [Fact]
@@ -385,7 +385,7 @@ namespace ReviewSystemFunction.Tests
             // Create handler with the Level1ReviewSessionService (not LevelReviewSessionService)
             var handler = new Level1ReviewSessionHandler(
                 mockLevel1Service.Object,
-                _mockQuestionGenerationService.Object,
+                _mockLevel1QuestionGenerationService.Object,
                 _mockAtomRepository.Object,
                 _mockReviewSessionRepository.Object,
                 _mockDynamoDbClient.Object

@@ -16,12 +16,12 @@ namespace AtomManagementFunction.Services
     public class AtomService
     {
         private readonly IAtomRepository _atomRepository;
-        private readonly ISuperMemoService _superMemoService;
+        private readonly IThreeLevelSuperMemoService _threeLevelSuperMemoService;
 
-        public AtomService(IAtomRepository atomRepository, ISuperMemoService superMemoService = null)
+        public AtomService(IAtomRepository atomRepository, IThreeLevelSuperMemoService threeLevelSuperMemoService = null)
         {
             _atomRepository = atomRepository;
-            _superMemoService = superMemoService ?? new SuperMemoService();
+            _threeLevelSuperMemoService = threeLevelSuperMemoService ?? new ThreeLevelSuperMemoService();
         }
 
         /// <summary>
@@ -64,7 +64,7 @@ namespace AtomManagementFunction.Services
 
             try
             {
-                var result = await _superMemoService.CalculateNextReviewIntervalAsync(
+                var result = await _threeLevelSuperMemoService.CalculateNextReviewIntervalAsync(
                     reviewAtom,
                     neutralSuccessRating,
                     neutralResponseTime,
