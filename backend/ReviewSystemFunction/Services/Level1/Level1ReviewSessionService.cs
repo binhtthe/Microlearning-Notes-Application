@@ -600,28 +600,67 @@ namespace ReviewSystemFunction.Services.Level1
         {
             try
             {
+                // Handle AtomsToReview - could be stored as SS (string set) or S (JSON string)
+                var atomsToReview = new List<string>();
+                var atomsAttribute = item.GetValueOrDefault("AtomsToReview");
+                if (atomsAttribute != null)
+                {
+                    if (atomsAttribute.SS != null && atomsAttribute.SS.Any())
+                    {
+                        // Legacy format: string set
+                        atomsToReview = atomsAttribute.SS.ToList();
+                    }
+                    else if (!string.IsNullOrEmpty(atomsAttribute.S))
+                    {
+                        // New format: JSON string
+                        try
+                        {
+                            atomsToReview = JsonConvert.DeserializeObject<List<string>>(atomsAttribute.S) ?? new List<string>();
+                        }
+                        catch
+                        {
+                            atomsToReview = new List<string>();
+                        }
+                    }
+                }
+
                 var session = new Level1ReviewSession
                 {
-                    SessionId = item["SessionId"].S,
-                    UserId = item["UserId"].S,
-                    SessionType = item["SessionType"].S,
-                    Status = item["Status"].S,
-                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
-                    TotalAtoms = int.Parse(item["TotalAtoms"].N),
-                    CompletedAtoms = int.Parse(item["CompletedAtoms"].N),
-                    CurrentAtomIndex = int.Parse(item["CurrentAtomIndex"].N),
-                    AtomsToReview = item["AtomsToReview"].SS.ToList()
+                    SessionId = item.GetValueOrDefault("SessionId")?.S ?? "",
+                    UserId = item.GetValueOrDefault("UserId")?.S ?? "",
+                    SessionType = item.GetValueOrDefault("SessionType")?.S ?? "level1_review",
+                    Status = item.GetValueOrDefault("Status")?.S ?? "active",
+                    CreatedAt = DateTime.TryParse(item.GetValueOrDefault("CreatedAt")?.S, out var createdAt) ? createdAt : DateTime.UtcNow,
+                    TotalAtoms = int.TryParse(item.GetValueOrDefault("TotalAtoms")?.N, out var totalAtoms) ? totalAtoms : 0,
+                    CompletedAtoms = int.TryParse(item.GetValueOrDefault("CompletedAtoms")?.N, out var completedAtoms) ? completedAtoms : 0,
+                    CurrentAtomIndex = int.TryParse(item.GetValueOrDefault("CurrentAtomIndex")?.N, out var currentIndex) ? currentIndex : 0,
+                    AtomsToReview = atomsToReview
                 };
 
                 // Parse optional fields
-                if (item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S))
+                if (item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item.GetValueOrDefault("EndedAt")?.S))
                 {
-                    session.EndedAt = DateTime.Parse(item["EndedAt"].S);
+                    session.EndedAt = DateTime.TryParse(item["EndedAt"].S, out var endedAt) ? endedAt : null;
                 }
 
-                if (item.ContainsKey("SessionSettings") && !string.IsNullOrEmpty(item["SessionSettings"].S))
+                if (item.ContainsKey("SessionSettings") && !string.IsNullOrEmpty(item.GetValueOrDefault("SessionSettings")?.S))
                 {
-                    session.Settings = JsonConvert.DeserializeObject<Level1SessionSettings>(item["SessionSettings"].S);
+                    try
+                    {
+                        session.Settings = JsonConvert.DeserializeObject<Level1SessionSettings>(item["SessionSettings"].S);
+                    }
+                    catch
+                    {
+                        // Default settings if deserialization fails
+                        session.Settings = new Level1SessionSettings
+                        {
+                            ShowHints = true,
+                            PreferredQuestionTypes = new List<string>(),
+                            DisabledQuestionTypes = new List<string>(),
+                            MaxAttemptsPerAtom = 3,
+                            AutoProgressOnCorrect = true
+                        };
+                    }
                 }
                 else
                 {

@@ -1753,21 +1753,48 @@ namespace ReviewSystemFunction.Handlers.Level1
 
             try
             {
+                // Use the Level1ReviewSessionService to get the full session data
+                var sessionData = await _level1ReviewSessionService.GetLevel1SessionAsync(sessionId, context);
+
+                if (sessionData == null)
+                {
+                    context.Logger.LogWarning($"[Level1Strategy3] Session {sessionId} not found");
+                    throw new KeyNotFoundException($"Session {sessionId} not found");
+                }
+
                 // Get current session progress
                 var progress = await CalculateSessionProgress(sessionId, context);
 
-                // Create a status response based on current progress
+                // Get the atoms for this session
+                var atomsToReview = new List<AtomForLevelReview>();
+                if (sessionData.CurrentAtomId != null)
+                {
+                    // For now, create a basic atom entry - in a full implementation,
+                    // we would retrieve all atoms from the session data
+                    atomsToReview.Add(new AtomForLevelReview
+                    {
+                        AtomId = sessionData.CurrentAtomId,
+                        Title = "Current Atom",
+                        Content = "Loading...",
+                        CurrentLevel = 1,
+                        Level1Status = Common.Enums.AtomLevelStatus.Active,
+                        Level2Status = Common.Enums.AtomLevelStatus.Locked,
+                        Level3Status = Common.Enums.AtomLevelStatus.Locked
+                    });
+                }
+
+                // Create a complete status response
                 return new StartLevel1ReviewSessionResponse
                 {
                     SessionId = sessionId,
-                    AtomsToReview = new List<AtomForLevelReview>(), // Would need to retrieve from session data
+                    AtomsToReview = atomsToReview,
                     TotalAtoms = progress.TotalAtoms,
                     EstimatedTimeMinutes = (progress.TotalAtoms - progress.CompletedAtoms) * 2,
-                    CurrentAtomId = "", // Would need to retrieve from session data
-                    CurrentQuestion = null, // Would need to retrieve current question
+                    CurrentAtomId = sessionData.CurrentAtomId,
+                    CurrentQuestion = null, // Would need to retrieve current question if needed
                     Message = $"Session in progress: {progress.CompletedAtoms}/{progress.TotalAtoms} atoms completed",
                     Progress = progress,
-                    Settings = new Level1SessionSettings
+                    Settings = sessionData.Settings ?? new Level1SessionSettings
                     {
                         ShowHints = true,
                         MaxAttemptsPerAtom = 3,

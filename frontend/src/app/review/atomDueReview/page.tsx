@@ -148,7 +148,11 @@ export default function ReviewPage() {
   const handleStartReview = async () => {
     setStartingSession(true);
     try {
-      // const userId = getCurrentUserId(); // Not needed for navigation
+      const userId = getCurrentUserId();
+      if (!userId) {
+        throw new Error('User not authenticated');
+      }
+
       console.log('🚀 Starting Level 1 review session...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
@@ -157,10 +161,16 @@ export default function ReviewPage() {
         throw new Error('No atoms available for review');
       }
 
-      console.log('🎯 Starting Level 1 session with due atoms');
+      console.log('🎯 Creating Level 1 session with due atoms');
 
-      // Navigate directly to Level 1 session - the Level 1 session will handle getting due atoms
-      const level1Url = `/review/session/level1`;
+      // Create the session first, then navigate with the session ID
+      const { level1ApiService } = await import('@/services/level1ApiService');
+      const sessionResponse = await level1ApiService.startSession(userId);
+
+      console.log('✅ Session created:', sessionResponse.sessionId);
+
+      // Navigate to Level 1 session with the session ID
+      const level1Url = `/review/session/level1?sessionId=${sessionResponse.sessionId}`;
       console.log('🔗 Navigating to Level 1 session:', level1Url);
       router.push(level1Url);
 

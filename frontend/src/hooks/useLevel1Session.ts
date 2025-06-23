@@ -61,6 +61,12 @@ export function useLevel1Session() {
 
   // Initialize session
   const initializeSession = useCallback(async () => {
+    // Prevent multiple initializations
+    if (state.sessionId || state.isLoading) {
+      console.log('🔄 Session already exists or is loading, skipping initialization');
+      return;
+    }
+
     try {
       updateState({ isLoading: true, error: null });
 
@@ -95,7 +101,46 @@ export function useLevel1Session() {
     } finally {
       updateState({ isLoading: false });
     }
-  }, [updateState]);
+  }, [state.sessionId, state.isLoading, updateState]);
+
+  // Load existing session by ID
+  const loadExistingSession = useCallback(async (sessionId: string) => {
+    // Prevent multiple loads
+    if (state.sessionId === sessionId || state.isLoading) {
+      console.log('🔄 Session already loaded or is loading, skipping load');
+      return;
+    }
+
+    try {
+      updateState({ isLoading: true, error: null });
+
+      console.log('🔄 Loading existing Level 1 session:', sessionId);
+      const sessionResponse = await level1ApiService.getSession(sessionId);
+
+      updateState({
+        sessionId: sessionResponse.sessionId,
+        sessionData: sessionResponse
+      });
+
+      if (sessionResponse.atomsToReview && sessionResponse.atomsToReview.length > 0) {
+        updateState({
+          currentAtom: sessionResponse.atomsToReview[0],
+          currentAttempt: 1,
+          attemptedQuestionTypes: new Set(),
+          hasCorrectAnswer: false
+        });
+      }
+
+      console.log('✅ Existing Level 1 session loaded:', sessionResponse);
+    } catch (err) {
+      console.error('Failed to load existing Level 1 session:', err);
+      updateState({
+        error: err instanceof Error ? err.message : 'Failed to load session'
+      });
+    } finally {
+      updateState({ isLoading: false });
+    }
+  }, [state.sessionId, state.isLoading, updateState]);
 
   // Generate question with specific type
   const generateQuestionWithType = useCallback(async (questionType: QuestionType): Promise<void> => {
@@ -578,6 +623,7 @@ export function useLevel1Session() {
     state,
     updateState,
     initializeSession,
+    loadExistingSession,
     generateQuestionWithType,
     handleQuestionTypeSelect,
     handleSubmitAnswer,

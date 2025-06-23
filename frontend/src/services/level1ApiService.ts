@@ -56,6 +56,34 @@ export const level1ApiService = {
     return apiResponse.data;
   },
 
+  async getSession(sessionId: string): Promise<StartLevel1ReviewSessionResponse> {
+    console.log('🔄 Getting Level 1 session:', sessionId);
+
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}`, {
+      method: 'GET',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ Frontend: Get session failed:', response.status, errorText);
+      throw new Error(`Failed to get Level 1 session: ${response.status} - ${errorText}`);
+    }
+
+    const apiResponse: ApiResponse<StartLevel1ReviewSessionResponse> = await response.json();
+    console.log('✅ Frontend: Received session data:', apiResponse);
+
+    if (!apiResponse.success || !apiResponse.data) {
+      throw new Error(apiResponse.error || 'Failed to get Level 1 session');
+    }
+
+    console.log('✅ Level 1 session loaded:', apiResponse.data);
+    return apiResponse.data;
+  },
+
   async generateQuestion(
     sessionId: string,
     atomId: string,

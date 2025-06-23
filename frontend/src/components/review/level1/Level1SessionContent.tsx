@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag, SkipForward } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { QuestionRenderer } from './QuestionRenderer';
@@ -21,10 +22,12 @@ const getIconComponent = (iconName: string) => {
 };
 
 export function Level1SessionContent() {
+  const searchParams = useSearchParams();
   const {
     state,
     updateState,
     initializeSession,
+    loadExistingSession,
     handleQuestionTypeSelect,
     handleSubmitAnswer,
     handleFlashcardAnswer,
@@ -36,10 +39,33 @@ export function Level1SessionContent() {
     handleRequestHint
   } = useLevel1Session();
 
+  // Ref to prevent multiple initializations
+  const initializationRef = useRef(false);
+
   // Initialize session on component mount
   useEffect(() => {
-    initializeSession();
-  }, [initializeSession]);
+    if (!initializationRef.current) {
+      initializationRef.current = true;
+
+      // Check if we have a session ID in the URL
+      const sessionId = searchParams.get('sessionId');
+
+      if (sessionId) {
+        console.log('🔄 Loading existing session:', sessionId);
+        // If we have a session ID, load the existing session instead of creating a new one
+        if (loadExistingSession) {
+          loadExistingSession(sessionId);
+        } else {
+          // Fallback to initialize if loadExistingSession is not available
+          initializeSession();
+        }
+      } else {
+        console.log('🚀 No session ID provided, creating new session');
+        // No session ID provided, create a new session
+        initializeSession();
+      }
+    }
+  }, [searchParams, initializeSession, loadExistingSession]);
 
   // Loading state
   if (state.isLoading) {
