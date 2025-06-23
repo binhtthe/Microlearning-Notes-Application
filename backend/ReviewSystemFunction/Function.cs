@@ -82,7 +82,7 @@ namespace ReviewSystemFunction
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_reviewService);
             _reviewSessionHandler = new ReviewSessionHandler(_reviewSessionService, _levelReviewSessionService);
-            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_levelReviewSessionService, questionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, questionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
             _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, _levelReviewSessionService, atomRepository, reviewSessionRepository, _dynamoDbClient);
         }
 

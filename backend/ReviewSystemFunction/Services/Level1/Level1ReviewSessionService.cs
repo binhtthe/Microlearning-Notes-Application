@@ -301,14 +301,17 @@ namespace ReviewSystemFunction.Services.Level1
         public async Task<AtomForLevel1Review[]> GetAtomsForLevel1ReviewAsync(
             string userId, int maxAtoms, ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review for user: {userId}");
+            context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review for user: {userId}, maxAtoms: {maxAtoms}");
 
             // Get atoms directly from database that are ready for Level 1 review
             var level1ReadyAtoms = await GetLevel1ReadyAtomsFromDatabaseAsync(userId, maxAtoms * 2, context);
+            context.Logger.LogInformation($"[Level1] Retrieved {level1ReadyAtoms.Count} atoms from database");
 
             // Filter and map to Level 1 review format
-            var level1Atoms = level1ReadyAtoms
-                .Where(atom => IsAtomReadyForLevel1Review(atom))
+            var filteredAtoms = level1ReadyAtoms.Where(atom => IsAtomReadyForLevel1Review(atom)).ToList();
+            context.Logger.LogInformation($"[Level1] After filtering, {filteredAtoms.Count} atoms are ready for Level 1 review");
+
+            var level1Atoms = filteredAtoms
                 .Take(maxAtoms)
                 .Select(atom => new AtomForLevel1Review
                 {
@@ -324,7 +327,24 @@ namespace ReviewSystemFunction.Services.Level1
                 })
                 .ToArray();
 
-            context.Logger.LogInformation($"[Level1] Found {level1Atoms.Length} atoms for Level 1 review");
+            context.Logger.LogInformation($"[Level1] Final result: {level1Atoms.Length} atoms for Level 1 review (requested: {maxAtoms})");
+
+            // Log details about the filtering if we're getting fewer atoms than expected
+            if (level1Atoms.Length < maxAtoms)
+            {
+                context.Logger.LogWarning($"[Level1] Expected {maxAtoms} atoms but only found {level1Atoms.Length}. Database returned {level1ReadyAtoms.Count}, filtered to {filteredAtoms.Count}");
+
+                // Log details about filtered out atoms
+                var filteredOutAtoms = level1ReadyAtoms.Where(atom => !IsAtomReadyForLevel1Review(atom)).ToList();
+                context.Logger.LogInformation($"[Level1] {filteredOutAtoms.Count} atoms were filtered out:");
+                foreach (var atom in filteredOutAtoms.Take(5)) // Log first 5 filtered out atoms
+                {
+                    var status = GetLevel1Status(atom);
+                    var nextReviewDate = GetNextLevel1ReviewDate(atom);
+                    context.Logger.LogInformation($"[Level1] Filtered out: {atom.AtomId}, Status: {status}, NextReviewDate: {nextReviewDate}");
+                }
+            }
+
             return level1Atoms;
         }
 
@@ -379,9 +399,13 @@ namespace ReviewSystemFunction.Services.Level1
             // 1. Never attempted Level 1 (Active), OR
             // 2. Failed Level 1 and review date has passed, OR
             // 3. Completed Level 1 but needs periodic review
+
+            // Use TryParse to safely handle date parsing - if parsing fails, assume the atom is ready for review
+            var isDateDue = !DateTime.TryParse(nextReviewDate, out var reviewDate) || reviewDate <= DateTime.UtcNow;
+
             return level1Status == Common.Enums.AtomLevelStatus.Active ||
-                   (level1Status == Common.Enums.AtomLevelStatus.Failed && DateTime.Parse(nextReviewDate) <= DateTime.UtcNow) ||
-                   (level1Status == Common.Enums.AtomLevelStatus.Completed && DateTime.Parse(nextReviewDate) <= DateTime.UtcNow);
+                   (level1Status == Common.Enums.AtomLevelStatus.Failed && isDateDue) ||
+                   (level1Status == Common.Enums.AtomLevelStatus.Completed && isDateDue);
         }
 
         public async Task UpdateAtomLevel1StatusAsync(string atomId, Level1ReviewResult result, ILambdaContext context)

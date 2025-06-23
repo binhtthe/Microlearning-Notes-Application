@@ -28,7 +28,7 @@ namespace ReviewSystemFunction.Handlers
     /// </summary>
     public class Level1ReviewSessionHandler : ILevel1ReviewSessionHandler
     {
-        private readonly ILevelReviewSessionService _levelReviewSessionService;
+        private readonly ILevel1ReviewSessionService _level1ReviewSessionService;
         private readonly IQuestionGenerationService _questionGenerationService;
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
@@ -58,13 +58,13 @@ namespace ReviewSystemFunction.Handlers
         };
 
         public Level1ReviewSessionHandler(
-            ILevelReviewSessionService levelReviewSessionService,
+            ILevel1ReviewSessionService level1ReviewSessionService,
             IQuestionGenerationService questionGenerationService,
             IAtomRepository atomRepository,
             IReviewSessionRepository reviewSessionRepository,
             IAmazonDynamoDB dynamoDbClient)
         {
-            _levelReviewSessionService = levelReviewSessionService ?? throw new ArgumentNullException(nameof(levelReviewSessionService));
+            _level1ReviewSessionService = level1ReviewSessionService ?? throw new ArgumentNullException(nameof(level1ReviewSessionService));
             _questionGenerationService = questionGenerationService ?? throw new ArgumentNullException(nameof(questionGenerationService));
             _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
@@ -80,50 +80,15 @@ namespace ReviewSystemFunction.Handlers
 
         public async Task<StartLevel1ReviewSessionResponse> StartLevel1SessionAsync(StartLevel1ReviewSessionRequest request, ILambdaContext context)
         {
-            context.Logger.LogInformation($"Starting Level 1 session for user: {request.UserId}");
+            context.Logger.LogInformation($"[Level1] Starting Level 1 session for user: {request.UserId}");
 
-            // Convert to level review session request
-            var levelRequest = new StartLevelReviewSessionRequest
-            {
-                UserId = request.UserId,
-                SessionType = request.SessionType,
-                MaxAtoms = request.MaxAtoms,
-                ShuffleOrder = request.ShuffleOrder,
-                ShowHints = request.ShowHints
-            };
+            // Use the injected Level1ReviewSessionService directly
+            // This prevents creating duplicate sessions by avoiding the LevelReviewSessionService
+            var response = await _level1ReviewSessionService.StartLevel1SessionAsync(request, context);
 
-            var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
+            context.Logger.LogInformation($"[Level1] Session started successfully with {response.TotalAtoms} atoms. Session ID: {response.SessionId}");
 
-            // Session start no longer generates questions automatically
-            // Questions will be generated via separate POST /reviews/level1/sessions/{sessionId}/questions endpoint
-            LevelQuestionData currentQuestion = null;
-            context.Logger.LogInformation($"[Level1Enhanced] Session started successfully. Questions will be generated via separate endpoint.");
-
-            // Convert to Level 1 specific response
-            return new StartLevel1ReviewSessionResponse
-            {
-                SessionId = levelResponse.SessionId,
-                AtomsToReview = levelResponse.AtomsToReview,
-                TotalAtoms = levelResponse.TotalAtoms,
-                EstimatedTimeMinutes = levelResponse.EstimatedTimeMinutes,
-                CurrentAtomId = levelResponse.CurrentAtomId,
-                CurrentQuestion = currentQuestion,
-                Message = levelResponse.Message,
-                Progress = new Level1SessionProgress
-                {
-                    CompletedAtoms = 0,
-                    TotalAtoms = levelResponse.TotalAtoms,
-                    CurrentAtomIndex = 0,
-                    CorrectAnswers = 0,
-                    TotalAnswers = 0
-                },
-                Settings = new Level1SessionSettings
-                {
-                    ShowHints = request.ShowHints,
-                    PreferredQuestionTypes = request.PreferredQuestionTypes,
-                    DisabledQuestionTypes = request.DisabledQuestionTypes
-                }
-            };
+            return response;
         }
 
         public async Task<Level1QuestionResponse> GetLevel1QuestionAsync(string sessionId, string atomId, Level1QuestionPreferencesRequest preferences, ILambdaContext context)
@@ -235,105 +200,18 @@ namespace ReviewSystemFunction.Handlers
                 // Strategy 3: Record this attempt
                 await RecordAttempt(sessionId, request.AtomId, request.UserAnswer, context);
 
-                context.Logger.LogInformation($"[Level1Strategy3] Response saved. Creating level request...");
+                context.Logger.LogInformation($"[Level1Strategy3] Response saved. Calling Level 1 review session service...");
 
-                // Convert to level response request
-                var levelRequest = new SubmitLevelResponseRequest
-                {
-                    AtomId = request.AtomId,
-                    Level = 1,
-                    ResponseData = new LevelResponseData
-                    {
-                        ResponseTimeMs = request.ResponseTimeMs,
-                        UserAnswer = request.UserAnswer,
-                        SelectedOption = request.SelectedOption,
-                        RequestedHint = request.RequestedHint,
-                        Notes = request.Notes
-                    }
-                };
+                // Use the dedicated Level1ReviewSessionService instead of the general LevelReviewSessionService
+                var levelResponse = await _level1ReviewSessionService.SubmitLevel1ResponseAsync(sessionId, request, context);
 
-                context.Logger.LogInformation($"[Level1Strategy3] Calling level review session service...");
+                context.Logger.LogInformation($"[Level1Strategy3] Level 1 response received. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
 
-                var levelResponse = await _levelReviewSessionService.SubmitLevelResponseAsync(sessionId, levelRequest, context);
+                // The Level1ReviewSessionService already handles all the logic we need
+                // Just return the response directly
+                context.Logger.LogInformation($"[Level1] Level 1 response processed successfully. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
 
-                context.Logger.LogInformation($"[Level1Strategy3] Level response received. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
-
-                // Strategy 3: Determine next action based on correctness and attempt count
-                var newAttemptCount = currentAttempts + 1;
-                var nextAction = DetermineStrategy3NextAction(levelResponse.IsCorrect, newAttemptCount, maxAttempts);
-                var reviewInterval = CalculateStrategy3ReviewInterval(levelResponse.IsCorrect, newAttemptCount);
-
-                // No automatic retry question generation - user will choose question type manually
-                Level1QuestionResponse retryQuestion = null;
-                bool hasRetryQuestion = false;
-
-                // Handle incorrect answers with remaining attempts
-                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
-                {
-                    var remainingAttempts = maxAttempts - newAttemptCount;
-                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. {remainingAttempts} attempts remaining.");
-
-                    // Store remaining attempts for this atom (will be used if user exits session)
-                    await StoreRemainingAttempts(sessionId, request.AtomId, remainingAttempts, context);
-                }
-                else if (!levelResponse.IsCorrect)
-                {
-                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. No attempts remaining.");
-
-                    // Clear any remaining attempts record since all attempts are used
-                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
-                }
-                else if (levelResponse.IsCorrect)
-                {
-                    // Clear any remaining attempts record since the atom is now correct
-                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
-
-                    // Update next review date for Level 1 and unlock Level 2
-                    await UpdateAtomForCorrectLevel1Answer(request.AtomId, context);
-                }
-
-                // Update session progress
-                var currentProgress = await CalculateSessionProgress(sessionId, context);
-                currentProgress.TotalAnswers++;
-                if (levelResponse.IsCorrect)
-                {
-                    currentProgress.CorrectAnswers++;
-                }
-                await _reviewSessionRepository.UpdateLevel1SessionProgressAsync(sessionId, currentProgress, context);
-
-                var response = new SubmitLevel1ResponseResponse
-                {
-                    IsCorrect = levelResponse.IsCorrect,
-                    Feedback = GenerateStrategy3Feedback(levelResponse.IsCorrect, newAttemptCount, maxAttempts),
-                    Score = (int)levelResponse.Score,
-                    CorrectAnswer = levelResponse.NextQuestion?.CorrectAnswer ?? "Answer not available",
-                    Explanation = levelResponse.Feedback,
-                    NextAction = nextAction,
-                    HasNextQuestion = levelResponse.NextQuestion != null && levelResponse.IsCorrect,
-                    NextAtomId = levelResponse.NextQuestion?.AtomId,
-                    RetryQuestion = retryQuestion,
-                    HasRetryQuestion = hasRetryQuestion,
-                    Performance = new Level1PerformanceMetrics
-                    {
-                        TotalQuestions = currentProgress.TotalAnswers,
-                        CorrectAnswers = currentProgress.CorrectAnswers,
-                        AverageResponseTime = request.ResponseTimeMs
-                    },
-                    NextReviewDate = DateTime.UtcNow.Add(reviewInterval),
-                    ReviewInterval = FormatReviewInterval(reviewInterval),
-                    Progress = currentProgress
-                };
-
-                // For incorrect answers with remaining attempts, just show remaining attempts count
-                // No choice modal - user continues in same session
-                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
-                {
-                    var remainingAttempts = maxAttempts - newAttemptCount;
-                    response.RemainingAttempts = remainingAttempts;
-                    response.ShowContinueChoice = false; // No choice modal for incorrect answers
-                }
-
-                return response;
+                return levelResponse;
             }
             catch (Exception ex)
             {
@@ -1351,17 +1229,18 @@ namespace ReviewSystemFunction.Handlers
                 // If no progress found in repository, try to get from level review session service
                 if (progress.TotalAtoms == 0)
                 {
-                    var sessionResponse = await _levelReviewSessionService.GetLevelReviewSessionAsync(sessionId, context);
+                    // Use Level1ReviewSessionService to get session data
+                    var sessionResponse = await _level1ReviewSessionService.GetLevel1SessionAsync(sessionId, context);
                     if (sessionResponse != null)
                     {
                         // Extract session data from the response and update progress
                         progress = new Level1SessionProgress
                         {
-                            CurrentAtomIndex = 0, // Default value since GetSessionResponse doesn't have this
+                            CurrentAtomIndex = sessionResponse.CurrentAtomIndex,
                             TotalAtoms = sessionResponse.TotalAtoms,
-                            CompletedAtoms = sessionResponse.CompletedAtoms,
-                            CorrectAnswers = 0, // Default value since GetSessionResponse doesn't have this
-                            TotalAnswers = 0 // Default value since GetSessionResponse doesn't have this
+                            CompletedAtoms = sessionResponse.Progress?.CompletedAtoms ?? 0,
+                            CorrectAnswers = sessionResponse.Progress?.CorrectAnswers ?? 0,
+                            TotalAnswers = sessionResponse.Progress?.TotalAnswers ?? 0
                         };
 
                         // Save the progress to repository for future use
