@@ -118,6 +118,7 @@ namespace NoteManagementFunction
                 var response = method switch
                 {
                     // Specific endpoint patterns first (most specific to least specific)
+                    "POST" when path.EndsWith("/notes/import-from-google-docs") => await new ImportFromGoogleDocsHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/extract-text") => await new ExtractTextFromImageHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
@@ -129,6 +130,7 @@ namespace NoteManagementFunction
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/upload-image") => await new UploadImageHandler().Handle(request, context),
+                    "POST" when path.EndsWith("/notes/extract-text-from-document") => await new ExtractTextFromDocumentHandler().Handle(request, context),
 
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),

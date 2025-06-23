@@ -19,6 +19,7 @@ public class Function
     private readonly GetAtomsByUserHandler _getAtomsByUserHandler;
     private readonly GetAtomByIdHandler _getAtomByIdHandler;
     private readonly GetAtomsByNoteHandler _getAtomsByNoteHandler;
+    private readonly GetAtomTagsHandler _getAtomTagsHandler;
     private readonly CreateAtomHandler _createAtomHandler;
     private readonly UpdateAtomHandler _updateAtomHandler;
     private readonly DeleteAtomHandler _deleteAtomHandler;
@@ -50,6 +51,7 @@ public class Function
         _getAtomsByUserHandler = new GetAtomsByUserHandler(_atomService);
         _getAtomByIdHandler = new GetAtomByIdHandler(_atomService);
         _getAtomsByNoteHandler = new GetAtomsByNoteHandler(_atomService);
+        _getAtomTagsHandler = new GetAtomTagsHandler(_atomService);
         _createAtomHandler = new CreateAtomHandler(_atomService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
         _deleteAtomHandler = new DeleteAtomHandler(_atomService);
@@ -103,6 +105,12 @@ public class Function
                     // Otherwise, get all atoms
                     response = await _getAllAtomsHandler.HandleAsync(request, context);
                 }
+            }
+            else if (method == "GET" && path.StartsWith("/atoms/") && path.EndsWith("/tags") && path.Split('/').Length == 4)
+            {
+                // This is for getting tags for a specific atom: /atoms/{atomId}/tags
+                context.Logger.LogInformation($"Routing to GetAtomTagsHandler for path: {path}");
+                response = await _getAtomTagsHandler.HandleAsync(request, context);
             }
             else if (method == "GET" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {

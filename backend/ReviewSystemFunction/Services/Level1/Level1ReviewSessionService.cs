@@ -326,7 +326,7 @@ namespace ReviewSystemFunction.Services.Level1
                 {
                     var atom = MapDynamoDbItemToReviewAtom(item);
                     atoms.Add(atom);
-                    context.Logger.LogInformation($"[Level1] Mapped atom: {atom.AtomId}, Level1Status: {atom.Level1Status}, NextLevel1ReviewDate: {atom.NextLevel1ReviewDate}");
+                    context.Logger.LogInformation($"[Level1] Mapped atom: {atom.AtomId}, Level1Status: {atom.Level1Status}, Priority: {atom.Priority}, Level: {atom.Level}");
                 }
                 catch (Exception ex)
                 {
@@ -360,17 +360,18 @@ namespace ReviewSystemFunction.Services.Level1
             var currentAtom = await GetAtomForLevel1ReviewAsync(atomId, context);
             var earliestReviewDate = CalculateEarliestReviewDateForLevel1(currentAtom, result.NextReviewDate, context);
 
-            // Method 4: Update both NextLevel1ReviewDate AND NextReviewDate
-            var updateExpression = "SET Level1Status = :status, NextLevel1ReviewDate = :nextDate, NextReviewDate = :earliestDate, LastLevel1Date = :lastDate, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
+            // Priority-based update: Update Level1Status and priority-based fields
+            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, Level = :level, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
 
             var correctIncrement = result.IsCorrect ? 1 : 0;
 
             var expressionAttributeValues = new Dictionary<string, AttributeValue>
             {
                 [":status"] = new AttributeValue { S = result.IsCorrect ? "completed" : "failed" },
-                [":nextDate"] = new AttributeValue { S = result.NextReviewDate },
-                [":earliestDate"] = new AttributeValue { S = earliestReviewDate }, // Method 4: Set NextReviewDate to earliest among all levels
                 [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                [":priority"] = new AttributeValue { N = "0.5" }, // Default priority
+                [":level"] = new AttributeValue { N = "1" }, // Level 1
                 [":correctInc"] = new AttributeValue { N = correctIncrement.ToString() },
                 [":attemptInc"] = new AttributeValue { N = "1" },
                 [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
@@ -468,7 +469,13 @@ namespace ReviewSystemFunction.Services.Level1
 
         private string GetNextLevel1ReviewDate(ReviewAtom atom)
         {
-            return atom.NextLevel1ReviewDate ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            // Priority-based calculation: Use last review date + interval based on priority
+            var lastReview = DateTime.TryParse(atom.LastReviewDate, out var lastReviewDate)
+                ? lastReviewDate
+                : DateTime.UtcNow;
+
+            var intervalDays = CalculateIntervalFromPriority(atom.Priority, 1);
+            return lastReview.AddDays(intervalDays).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
         }
 
         private string GetLastLevel1Date(ReviewAtom atom)
@@ -595,7 +602,6 @@ namespace ReviewSystemFunction.Services.Level1
                 Type = item.TryGetValue("Type", out var type) ? type.S : "concept",
                 CreatedAt = item.TryGetValue("CreatedAt", out var createdAt) ? createdAt.S : null,
                 UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,
-                NextReviewDate = item.TryGetValue("NextReviewDate", out var nextReviewDate) ? nextReviewDate.S : null,
                 LastReviewDate = item.TryGetValue("LastReviewDate", out var lastReviewDate) ? lastReviewDate.S : null,
                 ReviewCount = ParseInt(item.TryGetValue("ReviewCount", out var reviewCount) ? reviewCount : null),
                 DifficultyScore = ParseDecimal(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
@@ -620,9 +626,12 @@ namespace ReviewSystemFunction.Services.Level1
                 LastLevel1Date = item.TryGetValue("LastLevel1Date", out var lastLevel1Date) ? lastLevel1Date.S : null,
                 LastLevel2Date = item.TryGetValue("LastLevel2Date", out var lastLevel2Date) ? lastLevel2Date.S : null,
                 LastLevel3Date = item.TryGetValue("LastLevel3Date", out var lastLevel3Date) ? lastLevel3Date.S : null,
-                NextLevel1ReviewDate = item.TryGetValue("NextLevel1ReviewDate", out var nextLevel1ReviewDate) ? nextLevel1ReviewDate.S : null,
-                NextLevel2ReviewDate = item.TryGetValue("NextLevel2ReviewDate", out var nextLevel2ReviewDate) ? nextLevel2ReviewDate.S : null,
-                NextLevel3ReviewDate = item.TryGetValue("NextLevel3ReviewDate", out var nextLevel3ReviewDate) ? nextLevel3ReviewDate.S : null,
+                // New priority-based fields
+                Level1AttemptsUsed = ParseNullableInt(item.TryGetValue("Level1AttemptsUsed", out var level1AttemptsUsed) ? level1AttemptsUsed : null),
+                Level2Mastery = ParseNullableDouble(item.TryGetValue("Level2Mastery", out var level2Mastery) ? level2Mastery : null),
+                Level3Mastery = ParseNullableDouble(item.TryGetValue("Level3Mastery", out var level3Mastery) ? level3Mastery : null),
+                Priority = ParseDouble(item.TryGetValue("Priority", out var priority) ? priority : null),
+                Level = ParseInt(item.TryGetValue("Level", out var level) ? level : null) > 0 ? ParseInt(item.TryGetValue("Level", out var levelCheck) ? levelCheck : null) : 1,
                 MasteryStatus = ParseEnum<Common.Enums.AtomMasteryStatus>(item.TryGetValue("MasteryStatus", out var masteryStatus) ? masteryStatus.S : null),
 
                 // Initialize default objects
@@ -672,6 +681,55 @@ namespace ReviewSystemFunction.Services.Level1
                 return 0;
 
             return int.TryParse(attributeValue.N, out var result) ? result : 0;
+        }
+
+        // Helper methods for parsing new priority-based fields
+        private int? ParseNullableInt(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return null;
+
+            return int.TryParse(attributeValue.N, out var result) ? result : null;
+        }
+
+        private double ParseDouble(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return 0.0;
+
+            return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
+                : 0.0;
+        }
+
+        private double? ParseNullableDouble(AttributeValue attributeValue)
+        {
+            if (attributeValue?.N == null)
+                return null;
+
+            return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+                ? result
+                : null;
+        }
+
+        private double CalculateIntervalFromPriority(double priority, int level)
+        {
+            // Calculate review interval based on priority and level
+            // Higher priority = shorter intervals (more frequent reviews)
+            // Higher level = longer intervals (less frequent reviews)
+
+            var baseDays = level switch
+            {
+                1 => 1.0,  // Level 1: 1 day base
+                2 => 3.0,  // Level 2: 3 days base
+                3 => 7.0,  // Level 3: 7 days base
+                _ => 1.0
+            };
+
+            // Priority factor: 0.0 = immediate review, 1.0 = maximum interval
+            var priorityMultiplier = Math.Max(0.1, 1.0 - priority); // Invert priority so higher priority = shorter interval
+
+            return baseDays * priorityMultiplier;
         }
     }
 

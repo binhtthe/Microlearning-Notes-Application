@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
@@ -171,7 +172,6 @@ public class AtomRepository : IAtomRepository
             CurrentInterval = ParseInt(item.GetValueOrDefault("CurrentInterval")),
             EaseFactor = ParseDecimal(item.GetValueOrDefault("EaseFactor")) ?? 2.5m,
             ReviewCount = ParseInt(item.GetValueOrDefault("ReviewCount")),
-            NextReviewDate = item.GetValueOrDefault("NextReviewDate")?.S,
             LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S,
             Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
@@ -191,9 +191,12 @@ public class AtomRepository : IAtomRepository
             LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
             LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
             LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,
-            NextLevel1ReviewDate = item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
-            NextLevel2ReviewDate = item.GetValueOrDefault("NextLevel2ReviewDate")?.S,
-            NextLevel3ReviewDate = item.GetValueOrDefault("NextLevel3ReviewDate")?.S,
+            // New priority-based fields
+            Level1AttemptsUsed = ParseNullableInt(item.GetValueOrDefault("Level1AttemptsUsed")),
+            Level2Mastery = ParseNullableDouble(item.GetValueOrDefault("Level2Mastery")),
+            Level3Mastery = ParseNullableDouble(item.GetValueOrDefault("Level3Mastery")),
+            Priority = ParseDouble(item.GetValueOrDefault("Priority")),
+            Level = ParseInt(item.GetValueOrDefault("Level")) > 0 ? ParseInt(item.GetValueOrDefault("Level")) : 1,
             MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
             LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S)
         };
@@ -233,10 +236,7 @@ public class AtomRepository : IAtomRepository
             item["DifficultyScore"] = new AttributeValue { N = atom.DifficultyScore.Value.ToString() };
         }
 
-        if (!string.IsNullOrEmpty(atom.NextReviewDate))
-        {
-            item["NextReviewDate"] = new AttributeValue { S = atom.NextReviewDate };
-        }
+
 
         if (!string.IsNullOrEmpty(atom.LastReviewDate))
         {
@@ -266,12 +266,15 @@ public class AtomRepository : IAtomRepository
             item["LastLevel2Date"] = new AttributeValue { S = atom.LastLevel2Date };
         if (!string.IsNullOrEmpty(atom.LastLevel3Date))
             item["LastLevel3Date"] = new AttributeValue { S = atom.LastLevel3Date };
-        if (!string.IsNullOrEmpty(atom.NextLevel1ReviewDate))
-            item["NextLevel1ReviewDate"] = new AttributeValue { S = atom.NextLevel1ReviewDate };
-        if (!string.IsNullOrEmpty(atom.NextLevel2ReviewDate))
-            item["NextLevel2ReviewDate"] = new AttributeValue { S = atom.NextLevel2ReviewDate };
-        if (!string.IsNullOrEmpty(atom.NextLevel3ReviewDate))
-            item["NextLevel3ReviewDate"] = new AttributeValue { S = atom.NextLevel3ReviewDate };
+        // New priority-based fields
+        if (atom.Level1AttemptsUsed.HasValue)
+            item["Level1AttemptsUsed"] = new AttributeValue { N = atom.Level1AttemptsUsed.Value.ToString() };
+        if (atom.Level2Mastery.HasValue)
+            item["Level2Mastery"] = new AttributeValue { N = atom.Level2Mastery.Value.ToString() };
+        if (atom.Level3Mastery.HasValue)
+            item["Level3Mastery"] = new AttributeValue { N = atom.Level3Mastery.Value.ToString() };
+        item["Priority"] = new AttributeValue { N = atom.Priority.ToString() };
+        item["Level"] = new AttributeValue { N = atom.Level.ToString() };
 
         if (atom.LevelContent != null)
             item["LevelContent"] = new AttributeValue { S = JsonHelper.Serialize(atom.LevelContent) };
@@ -324,5 +327,33 @@ public class AtomRepository : IAtomRepository
         {
             return new AtomLevelContent();
         }
+    }
+
+    private static int? ParseNullableInt(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N == null)
+            return null;
+
+        return int.TryParse(attributeValue.N, out var result) ? result : null;
+    }
+
+    private static double ParseDouble(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N == null)
+            return 0.0;
+
+        return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+            ? result
+            : 0.0;
+    }
+
+    private static double? ParseNullableDouble(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N == null)
+            return null;
+
+        return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
+            ? result
+            : null;
     }
 }

@@ -25,6 +25,7 @@ public class Function
     private readonly IHandler _createUserPreferenceHandler;
     private readonly IHandler _updateUserPreferenceHandler;
     private readonly IHandler _deleteUserPreferenceHandler;
+    private readonly UploadUserAvatarHandler _uploadUserAvatarHandler;
 
     private static IAmazonDynamoDB _dynamoDbClient;
 
@@ -57,6 +58,8 @@ public class Function
         _createUserPreferenceHandler = new CreateUserPreferenceHandler(userPreferenceService);
         _updateUserPreferenceHandler = new UpdateUserPreferenceHandler(userPreferenceService);
         _deleteUserPreferenceHandler = new DeleteUserPreferenceHandler(userPreferenceService);
+
+        _uploadUserAvatarHandler = new UploadUserAvatarHandler();
     }
 
     // Constructor for testing with dependency injection
@@ -78,6 +81,8 @@ public class Function
         _createUserPreferenceHandler = new CreateUserPreferenceHandler(userPreferenceService);
         _updateUserPreferenceHandler = new UpdateUserPreferenceHandler(userPreferenceService);
         _deleteUserPreferenceHandler = new DeleteUserPreferenceHandler(userPreferenceService);
+
+        _uploadUserAvatarHandler = new UploadUserAvatarHandler();
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -101,6 +106,9 @@ public class Function
             "POST /users/preferences" => await _createUserPreferenceHandler.HandleAsync(request),
             "PUT /users/preferences/{userId}" => await _updateUserPreferenceHandler.HandleAsync(request),
             "DELETE /users/preferences/{userId}" => await _deleteUserPreferenceHandler.HandleAsync(request),
+
+            // Avatar upload route
+            "POST /users/profile/{userId}/avatar" => await _uploadUserAvatarHandler.HandleAsync(request, context),
 
             _ => new APIGatewayHttpApiV2ProxyResponse
             {

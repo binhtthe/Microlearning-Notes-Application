@@ -185,7 +185,6 @@ export default function NotesListPage() {
       return;
     }
 
-
     // Debounce search requests - wait 500ms after user stops typing
     const timeout = setTimeout(async () => {
       setLoading(true);
@@ -196,12 +195,9 @@ export default function NotesListPage() {
           return;
         }
 
-
         // Extract userId from token (assuming token contains userId)
-        // You might need to adjust this based on how your token is structured
         let userId = '';
         try {
-          // If token is JWT, decode it to get userId
           const tokenPayload = JSON.parse(atob(token.split('.')[1]));
           userId = tokenPayload.userId || tokenPayload.sub || '';
         } catch {
@@ -209,25 +205,35 @@ export default function NotesListPage() {
           userId = token;
         }
 
+        // Helper function to call search API with a given searchType
+        const searchWithType = async (searchType: string) => {
+          const response = await axios.get(`${API_URL}/notes/search`, {
+            params: {
+              query: term,
+              userId: userId,
+              searchType: searchType,
+              page: currentPage,
+              pageSize: notesPerPage,
+              includeArchived: false
+            },
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          });
+          return response.data?.data?.notes || [];
+        };
 
-        const response = await axios.get(`${API_URL}/notes/search`, {
-          params: {
-            query: term,
-            userId: userId,
-            searchType: 'fulltext',
-            page: currentPage,
-            pageSize: notesPerPage,
-            includeArchived: false
-          },
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        // 1. Try basic search
+        let searchResults = await searchWithType('basic');
+        if (!searchResults || searchResults.length === 0) {
+          // 2. Try fulltext search
+          searchResults = await searchWithType('fulltext');
+        }
+        if (!searchResults || searchResults.length === 0) {
+          // 3. Try phonetic search
+          searchResults = await searchWithType('phonetic');
+        }
 
-
-        // The search response has notes nested in data.notes (lowercase)
-        const searchResults = response.data?.data?.notes || [];
-       
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
           title: note.title,
@@ -236,11 +242,9 @@ export default function NotesListPage() {
           createdAt: note.createdAt,
           tags: note.tags
         }));
-       
         setFilteredNotes(mapped);
       } catch (error: unknown) {
         console.error('Failed to search notes', error);
-       
         // Handle specific error cases
         if (error && typeof error === 'object' && 'response' in error) {
           const axiosError = error as { response?: { status?: number } };
@@ -254,7 +258,6 @@ export default function NotesListPage() {
         } else {
           toast.error('Failed to search notes. Please try again.');
         }
-       
         // Fallback to local search if API fails
         const localResults = notes.filter(note =>
           note.title.toLowerCase().includes(term.toLowerCase()) ||
@@ -265,7 +268,6 @@ export default function NotesListPage() {
         setLoading(false);
       }
     }, 500); // 500ms debounce
-
 
     setSearchTimeout(timeout);
   };

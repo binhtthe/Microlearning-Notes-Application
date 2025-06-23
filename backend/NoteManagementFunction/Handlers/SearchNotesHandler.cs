@@ -4,6 +4,11 @@ using Common.Requests;
 using Common.Models;
 using Common.Helpers;
 using NoteManagementFunction.Services;
+using Lucene.Net.Analysis.Phonetic;
+using Lucene.Net.Analysis;
+using Lucene.Net.Analysis.TokenAttributes;
+using Lucene.Net.Util;
+using System.IO;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -135,7 +140,8 @@ namespace NoteManagementFunction.Handlers
                             searchRequest.UserId,  // Use userId from request
                             searchRequest.IncludeArchived,
                             searchRequest.Page,
-                            searchRequest.PageSize
+                            searchRequest.PageSize,
+                            "fulltext"
                         );
                         searchMethod = "Full text";
                     }
@@ -145,7 +151,7 @@ namespace NoteManagementFunction.Handlers
                         Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                         
                         // Fallback to basic search
-                        var allUserNotes = await _noteService.GetAllNotesAsync();
+                        var allUserNotes = await _noteService.GetAllNotesAsync(searchRequest.UserId);
                         if (!searchRequest.IncludeArchived)
                         {
                             allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
@@ -165,10 +171,71 @@ namespace NoteManagementFunction.Handlers
                         searchMethod = "Basic (fallback)";
                     }
                 }
+                else if (searchRequest.SearchType == "phonetic")
+                {
+                    try
+                    {
+                        // Chuyển từng từ trong query sang mã DoubleMetaphone
+                        string ToDoubleMetaphone(string word)
+                        {
+                            var analyzer = Analyzer.NewAnonymous((fieldName, reader) =>
+                            {
+                                var tokenizer = new Lucene.Net.Analysis.Standard.StandardTokenizer(LuceneVersion.LUCENE_48, reader);
+                                TokenStream tokenStream = tokenizer;
+                                tokenStream = new DoubleMetaphoneFilter(tokenStream, 4, true);
+                                return new TokenStreamComponents(tokenizer, tokenStream);
+                            });
+                            using (var reader = new StringReader(word))
+                            using (var tokenStream = analyzer.GetTokenStream("field", reader))
+                            {
+                                tokenStream.Reset();
+                                var termAttr = tokenStream.AddAttribute<ICharTermAttribute>();
+                                var result = new List<string>();
+                                while (tokenStream.IncrementToken())
+                                {
+                                    result.Add(termAttr.ToString());
+                                }
+                                tokenStream.End();
+                                return string.Join(" ", result);
+                            }
+                        }
+                        // Tách query thành các từ, chuyển từng từ sang mã phonetic
+                        var phoneticQuery = string.Join(" ", searchRequest.Query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(ToDoubleMetaphone));
+                        searchResults = await _luceneSearchService.SearchAsync(
+                            phoneticQuery,
+                            searchRequest.UserId,
+                            searchRequest.IncludeArchived,
+                            searchRequest.Page,
+                            searchRequest.PageSize,
+                            "phonetic"
+                        );
+                        searchMethod = "Phonetic";
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] Phonetic search failed: {ex.Message}");
+                        Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
+                        // Fallback to basic search
+                        var allUserNotes = await _noteService.GetAllNotesAsync(searchRequest.UserId);
+                        if (!searchRequest.IncludeArchived)
+                        {
+                            allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();
+                        }
+                        var query = searchRequest.Query.ToLowerInvariant();
+                        var filteredNotes = allUserNotes.Where(note =>
+                            (note.Title.ToLowerInvariant().Contains(query) ||
+                             note.Content.ToLowerInvariant().Contains(query) ||
+                             note.Tags.Any(tag => tag.ToLowerInvariant().Contains(query)))
+                        ).ToList();
+                        var skip = (searchRequest.Page - 1) * searchRequest.PageSize;
+                        searchResults = filteredNotes.Skip(skip).Take(searchRequest.PageSize).ToList();
+                        searchMethod = "Basic (fallback)";
+                    }
+                }
                 else
                 {
                     // Perform basic search using NoteService
-                    var allUserNotes = await _noteService.GetAllNotesAsync();
+                    var allUserNotes = await _noteService.GetAllNotesAsync(searchRequest.UserId);
                     if (!searchRequest.IncludeArchived)
                     {
                         allUserNotes = allUserNotes.Where(n => !n.IsArchived).ToList();

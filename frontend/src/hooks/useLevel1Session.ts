@@ -490,6 +490,47 @@ export function useLevel1Session() {
     router.push('/review');
   }, [state.currentAtom, state.currentAtomForChoice, state.remainingAttempts, updateState, router]);
 
+  // Handle skip atom
+  const handleSkipAtom = useCallback(async () => {
+    if (!state.sessionId || !state.currentAtom) return;
+
+    try {
+      updateState({ isLoading: true, error: null });
+
+      const response = await level1ApiService.skipAtom(state.sessionId, state.currentAtom.atomId);
+
+      updateState({
+        error: '⏭️ Atom skipped and scheduled for later review...',
+        selectedQuestionType: null,
+        currentQuestion: null,
+        selectedAnswer: '',
+        hasAnswered: false,
+        feedback: null,
+        showFlashcardBack: false,
+        showHint: false,
+        currentAttempt: 1,
+        attemptedQuestionTypes: new Set()
+      });
+
+      // Navigate based on response
+      setTimeout(() => {
+        if (response.nextAction === 'complete') {
+          updateState({ error: '🎉 Session completed! Returning to review...' });
+          setTimeout(() => router.push('/review'), 1500);
+        } else {
+          router.push('/review');
+        }
+      }, 2000);
+
+    } catch (err) {
+      console.error('Failed to skip atom:', err);
+      updateState({ error: 'Failed to skip atom. Please try again.' });
+      setTimeout(() => updateState({ error: null }), AUTO_CLEAR_TIMEOUT);
+    } finally {
+      updateState({ isLoading: false });
+    }
+  }, [state.sessionId, state.currentAtom, updateState, router]);
+
   // Handle next level
   const handleNextLevel = useCallback(() => {
     // Navigate to Level 2 page (symbolic page as mentioned in requirements)
@@ -543,6 +584,7 @@ export function useLevel1Session() {
     handleMaxAttemptsChoice,
     handleBackToReview,
     handleNextLevel,
+    handleSkipAtom,
     handleEndSession,
     handleRequestHint
   };

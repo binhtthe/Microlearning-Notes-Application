@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react"
 import Sidebar from '@/components/Sidebar'
-import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle } from 'lucide-react'
+import { Send, Bot, User, Plus, MessageSquare, Clock, ChevronLeft, Search, BookOpen, Lightbulb, FileText, MessageCircle, Save, HelpCircle } from 'lucide-react'
 import { jwtDecode } from 'jwt-decode'
 import axios from 'axios'
 
@@ -11,11 +11,34 @@ interface JwtPayload {
   sub: string;
 }
 
-// ✅ Chat message display type
+// ✅ Smart suggestion interface for approval workflow
+interface SmartSuggestion {
+  text: string;
+  action: string;
+  icon: string;
+}
+
+// ✅ Approval request interface
+interface ApprovalRequest {
+  type: string;
+  message: string;
+  research_preview: string;
+  full_research_content?: string;
+  smart_suggestions: SmartSuggestion[];
+  requires_user_input: boolean;
+  query?: string;
+  user_id?: string;
+  sources_used?: unknown[];
+  search_intent?: string;
+}
+
+// ✅ Enhanced chat message with approval support
 interface ChatMessage {
-  role: 'user' | 'agent';
+  role: 'user' | 'agent' | 'approval';
   content: string;
   timestamp?: Date;
+  approval_data?: ApprovalRequest;
+  message_id?: string;
 }
 
 // ✅ Chat session type from API
@@ -28,17 +51,21 @@ interface ChatSession {
   createdAt: string;
 }
 
-// ✅ Updated LangGraph Agent response interface
+// ✅ Enhanced LangGraph Agent response interface with approval
 interface LangGraphToolResults {
-  response?: string;           // Main response from LangGraph
-  research_result?: string;    // Research tool
-  summary_result?: string;     // Summarize tool  
-  examples_result?: string;    // Examples tool
-  search_result?: unknown[];   // Search tool
-  external_answer?: string;    // Fallback external answer
-  chitchat_result?: string;    // Chitchat tool
-  error_message?: string;      // Error from LangGraph
-  full_messages?: unknown[];   // Full message history
+  response?: string;
+  research_result?: string;
+  summary_result?: string;
+  examples_result?: string;
+  search_result?: unknown[];
+  external_answer?: string;
+  chitchat_result?: string;
+  error_message?: string;
+  full_messages?: unknown[];
+  requires_approval?: boolean;
+  approval_request?: ApprovalRequest;
+  action_taken?: string;
+  context_notes_count?: number;
 }
 
 interface LangGraphResponse {
@@ -48,16 +75,19 @@ interface LangGraphResponse {
   tool_results: LangGraphToolResults;
   error?: string;
   next_action: string;
+  conversation_id?: string;
 }
 
 export default function ChatAIPage() {
   const [userId, setUserId] = useState<string | null>(null)
   const [currentChatId, setCurrentChatId] = useState<string>('')
+  const [conversationId, setConversationId] = useState<string>('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [showChatHistory, setShowChatHistory] = useState(true)
+  const [waitingForApproval, setWaitingForApproval] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   // ✅ Generate new GUID for chat session
@@ -69,20 +99,36 @@ export default function ChatAIPage() {
     });
   }
 
-  // ✅ Clean greeting message
+  // ✅ Generate conversation ID for LangGraph
+  const generateConversationId = (): string => {
+    return 'conv_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  }
+
+  // ✅ Enhanced greeting message
   const getGreetingMessage = (): ChatMessage => ({
     role: 'agent',
-    content: `Hello! I'm your AI Assistant.
+    content: `Hello! I'm your AI Assistant with enhanced approval workflow.
+
+I can help you with:
+🔍 **Smart Research** - Find information and create notes with your approval
+📝 **Note Quality Analysis** - Evaluate your learning materials  
+📚 **Content Summarization** - Distill key insights
+💡 **Examples & Illustrations** - Concrete explanations
+🗂️ **Smart Search** - Find relevant notes in your knowledge base
 
 How can I help you today?`,
-    timestamp: new Date()
+    timestamp: new Date(),
+    message_id: 'greeting'
   })
 
   // ✅ Start new chat session
   const startNewChat = useCallback(() => {
     const newChatId = generateChatId()
+    const newConversationId = generateConversationId()
     setCurrentChatId(newChatId)
+    setConversationId(newConversationId)
     setMessages([getGreetingMessage()])
+    setWaitingForApproval(false)
   }, [])
 
   // ✅ Load chat sessions from API
@@ -110,20 +156,24 @@ How can I help you today?`,
           chatMessages.push({
             role: 'user',
             content: item.userMessage,
-            timestamp: new Date(item.timestamp)
+            timestamp: new Date(item.timestamp),
+            message_id: `user_${item.timestamp}`
           })
         }
         if (item.agentReply) {
           chatMessages.push({
             role: 'agent',
             content: item.agentReply,
-            timestamp: new Date(item.timestamp)
+            timestamp: new Date(item.timestamp),
+            message_id: `agent_${item.timestamp}`
           })
         }
       })
       
       setMessages(chatMessages)
       setCurrentChatId(chatId)
+      setConversationId(generateConversationId()) // New conversation for LangGraph
+      setWaitingForApproval(false)
     } catch (error) {
       console.error('Error loading chat history:', error)
     }
@@ -152,6 +202,157 @@ How can I help you today?`,
     }
   }
 
+  // ✅ Handle quick reply suggestions for approval workflow
+  // ✅ UPDATED: Handle quick reply - Convert approval to research preview message
+  const handleQuickReply = async (suggestionText: string, action: string) => {
+    if (!userId || !conversationId || isLoading) return
+
+    console.log('Quick reply clicked:', { text: suggestionText, action })
+
+    // Get the approval context from the last approval message
+    const lastApprovalMessage = messages.findLast(msg => msg.role === 'approval')
+    if (!lastApprovalMessage || !lastApprovalMessage.approval_data) {
+      console.error('No approval context found')
+      return
+    }
+
+    // ✅ KEY CHANGE: Convert approval box to research preview message
+    setWaitingForApproval(false)
+    setMessages(prev => {
+      // Remove approval message and replace with research preview
+      const messagesWithoutApproval = prev.filter(msg => msg.role !== 'approval')
+      
+      // Add research preview as normal agent message
+      const researchPreviewMessage: ChatMessage = {
+        role: 'agent',
+        content: `**Research Preview:**\n\n${lastApprovalMessage.approval_data?.research_preview || ''}`,
+        timestamp: new Date(),
+        message_id: `research_preview_${Date.now()}`
+      }
+      
+      // Add user choice
+      const userChoiceMessage: ChatMessage = {
+        role: 'user',
+        content: suggestionText,
+        timestamp: new Date(),
+        message_id: `quickreply_${Date.now()}`
+      }
+      
+      return [...messagesWithoutApproval, researchPreviewMessage, userChoiceMessage]
+    })
+
+    setIsLoading(true)
+
+    try {
+      // ✅ Send with approval context
+      const requestPayload = {
+        query: suggestionText,
+        user_id: userId,
+        conversation_id: conversationId,
+        confirmed: true,
+        approval_context: {
+          ...lastApprovalMessage.approval_data,
+          action: action
+        }
+      }
+
+      console.log('Sending approval response:', requestPayload)
+
+      const response = await axios.post<LangGraphResponse>(
+        'http://localhost:8000/agent/query',
+        requestPayload,
+        {
+          timeout: 60000,
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+
+      console.log('Quick reply response:', response.data)
+      handleAgentResponse(response.data, suggestionText)
+
+    } catch (error) {
+      console.error('Error handling quick reply:', error)
+      handleError(error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // ✅ Enhanced agent response handler with approval support
+  const handleAgentResponse = (responseData: LangGraphResponse, userMessage: string) => {
+    const { tool_results } = responseData
+
+    // ✅ Check if requires approval
+    if (tool_results.requires_approval && tool_results.approval_request) {
+      console.log('Approval required:', tool_results.approval_request)
+      
+      // Add approval message
+      const approvalMessage: ChatMessage = {
+        role: 'approval',
+        content: tool_results.approval_request.message,
+        approval_data: tool_results.approval_request,
+        timestamp: new Date(),
+        message_id: `approval_${Date.now()}`
+      }
+      
+      setMessages(prev => [...prev, approvalMessage])
+      setWaitingForApproval(true)
+      
+      // Don't save to backend yet - wait for approval
+      return
+    }
+
+    // ✅ Normal response - parse and display
+    const replyContent = parseResponse(tool_results)
+    
+    const agentMessage: ChatMessage = {
+      role: 'agent',
+      content: replyContent,
+      timestamp: new Date(),
+      message_id: `agent_${Date.now()}`
+    }
+    
+    setMessages(prev => [...prev, agentMessage])
+    
+    // Save to backend for completed conversations
+    if (userMessage && replyContent) {
+      saveMessageToBackend(userMessage, replyContent)
+    }
+  }
+
+  // ✅ Enhanced error handler
+  const handleError = (error: unknown) => {
+    console.error('Error calling LangGraph Agent:', error)
+    
+    let errorMessage = '**Connection Error:** '
+    
+    if (error && typeof error === 'object' && 'response' in error) {
+      const axiosError = error as { response?: { status?: number }; code?: string; message?: string }
+      if (axiosError.response?.status === 500) {
+        errorMessage += 'Server error. Please try again later.'
+      } else if (axiosError.response?.status === 422) {
+        errorMessage += 'Invalid data. Please check request format.'
+      } else if (axiosError.code === 'ECONNREFUSED') {
+        errorMessage += 'Cannot connect to server. Please check if server is running.'
+      } else if (axiosError.code === 'ECONNABORTED') {
+        errorMessage += 'Request timeout. Try again with a shorter question.'
+      } else {
+        errorMessage += axiosError.message || 'Unknown error.'
+      }
+    } else {
+      errorMessage += 'Unknown error.'
+    }
+
+    const errorAgentMessage: ChatMessage = {
+      role: 'agent',
+      content: errorMessage,
+      timestamp: new Date(),
+      message_id: `error_${Date.now()}`
+    }
+    
+    setMessages(prev => [...prev, errorAgentMessage])
+  }
+
   // ✅ Decode token
   useEffect(() => {
     const token = localStorage.getItem('token')
@@ -173,7 +374,6 @@ How can I help you today?`,
     if (userId) {
       const loadInitialData = async () => {
         await loadChatSessions()
-        // Start new chat by default
         startNewChat()
       }
       loadInitialData()
@@ -185,14 +385,36 @@ How can I help you today?`,
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // ✅ Enhanced response parser for LangGraph
+  // ✅ Enhanced response parser with action feedback
   const parseResponse = (toolResults: LangGraphToolResults): string => {
-    // Prioritize main response from LangGraph
+    // Priority 1: Main response from LangGraph
     if (toolResults.response) {
       return toolResults.response
     }
 
-    // Handle specific tool responses
+    // Priority 2: Action feedback (for approval responses)
+    if (toolResults.action_taken) {
+      const actionMessages = {
+        'complete_success': '✅ Note created and atoms extracted successfully!',
+        'note_created_atoms_failed': '✅ Note created but failed to extract atoms',
+        'cancelled': '❌ Research cancelled by user',
+        'modification_error': '❌ Error during content modification',
+        'timeout_error': '⏱️ Request timeout during processing',
+        'general_error': '❌ An error occurred during processing'
+      }
+      
+      // If we have both action feedback and research result, show both
+      if (toolResults.research_result) {
+        return toolResults.research_result
+      }
+      
+      const actionFeedback = actionMessages[toolResults.action_taken as keyof typeof actionMessages]
+      if (actionFeedback) {
+        return actionFeedback
+      }
+    }
+
+    // Priority 3: Tool-specific results
     if (toolResults.research_result) {
       return `**Research Results:**\n\n${toolResults.research_result}`
     }
@@ -207,7 +429,7 @@ How can I help you today?`,
     
     if (toolResults.search_result && toolResults.search_result.length > 0) {
       const results = toolResults.search_result
-        .slice(0, 3) // Show max 3 results
+        .slice(0, 3)
         .map((item: unknown, idx: number) => {
           const searchItem = item as { snippet?: string; content?: string }
           return `**${idx + 1}.** ${searchItem.snippet || searchItem.content || 'No content'}`
@@ -231,92 +453,82 @@ How can I help you today?`,
     return 'Sorry, I couldn\'t process this request. Please try rephrasing!'
   }
 
+  // ✅ Enhanced main send handler
+  // ✅ Enhanced main send handler
   const handleSend = async () => {
-    if (!input.trim() || !userId || isLoading || !currentChatId) return
+    if (!input.trim() || !userId || isLoading || !currentChatId || !conversationId) return
 
     const userMessageContent = input.trim()
     const userMessage: ChatMessage = { 
       role: 'user', 
       content: userMessageContent,
-      timestamp: new Date()
+      timestamp: new Date(),
+      message_id: `user_${Date.now()}`
     }
     
     setMessages(prev => [...prev, userMessage])
     setInput('')
     setIsLoading(true)
+    setWaitingForApproval(false)
 
     try {
       console.log('Sending request to LangGraph Agent...', {
         query: userMessageContent,
-        user_id: userId
+        user_id: userId,
+        conversation_id: conversationId
       })
+
+      // ✅ Check for approval context from previous approval messages
+      const lastApprovalMessage = messages.findLast(msg => msg.role === 'approval')
+      
+      // ✅ FIXED: Proper type instead of any
+      interface RequestPayload {
+        query: string;
+        user_id: string;
+        conversation_id: string;
+        confirmed: boolean;
+        approval_context?: ApprovalRequest;
+      }
+      
+      const requestPayload: RequestPayload = {
+        query: userMessageContent,
+        user_id: userId,
+        conversation_id: conversationId,
+        confirmed: true
+      }
+
+      // If this is a response to an approval request, include approval context
+      if (lastApprovalMessage && lastApprovalMessage.approval_data && waitingForApproval) {
+        requestPayload.approval_context = lastApprovalMessage.approval_data
+        console.log('Including approval context:', lastApprovalMessage.approval_data.type)
+      }
 
       const response = await axios.post<LangGraphResponse>(
         'http://localhost:8000/agent/query',
+        requestPayload,
         {
-          query: userMessageContent,
-          user_id: userId,
-          confirmed: true
-        },
-        {
-          timeout: 30000, // 30 second timeout
-          headers: {
-            'Content-Type': 'application/json'
-          }
+          timeout: 60000,  // Increased timeout for note creation processes
+          headers: { 'Content-Type': 'application/json' }
         }
       )
 
       console.log('LangGraph response:', response.data)
 
-      let replyContent = ''
-
-      // Check for API errors
+      // Handle response (could be approval request or normal response)
       if (response.data.error) {
-        replyContent = `**System Error:** ${response.data.error}`
+        const errorMessage: ChatMessage = {
+          role: 'agent',
+          content: `**System Error:** ${response.data.error}`,
+          timestamp: new Date(),
+          message_id: `error_${Date.now()}`
+        }
+        setMessages(prev => [...prev, errorMessage])
       } else {
-        replyContent = parseResponse(response.data.tool_results)
+        handleAgentResponse(response.data, userMessageContent)
       }
-
-      const agentMessage: ChatMessage = { 
-        role: 'agent', 
-        content: replyContent,
-        timestamp: new Date()
-      }
-      
-      setMessages(prev => [...prev, agentMessage])
-
-      // Save to backend
-      await saveMessageToBackend(userMessageContent, replyContent)
 
     } catch (error: unknown) {
-      console.error('Error calling LangGraph Agent:', error)
-      
-      let errorMessage = '**Connection Error:** '
-      
-      if (error && typeof error === 'object' && 'response' in error) {
-        const axiosError = error as { response?: { status?: number }; code?: string; message?: string }
-        if (axiosError.response?.status === 500) {
-          errorMessage += 'Server error. Please try again later.'
-        } else if (axiosError.response?.status === 422) {
-          errorMessage += 'Invalid data. Please check request format.'
-        } else if (axiosError.code === 'ECONNREFUSED') {
-          errorMessage += 'Cannot connect to server. Please check if server is running.'
-        } else if (axiosError.code === 'ECONNABORTED') {
-          errorMessage += 'Request timeout. Try again with a shorter question.'
-        } else {
-          errorMessage += axiosError.message || 'Unknown error.'
-        }
-      } else {
-        errorMessage += 'Unknown error.'
-      }
-
-      const errorAgentMessage: ChatMessage = { 
-        role: 'agent', 
-        content: errorMessage,
-        timestamp: new Date()
-      }
-      
-      setMessages(prev => [...prev, errorAgentMessage])
+      handleError(error)
     } finally {
       setIsLoading(false)
     }
@@ -356,6 +568,84 @@ How can I help you today?`,
     
     return Array.from(uniqueSessions.values())
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  }
+
+  // ✅ Render icon for suggestions
+  const renderSuggestionIcon = (iconName: string) => {
+    switch(iconName) {
+      case '💾': return <Save size={16} />
+      case '📝': return <FileText size={16} />
+      case '❓': return <HelpCircle size={16} />
+      case '🔍': return <Search size={16} />
+      case '✂️': return <FileText size={16} />
+      case '🎯': return <Lightbulb size={16} />
+      case '💡': return <Lightbulb size={16} />
+      case '🔄': return <MessageCircle size={16} />
+      case '↶': return <MessageCircle size={16} />
+      default: return <MessageCircle size={16} />
+    }
+  }
+
+  // ✅ FINAL: Render approval message với chỉ 2 smart buttons
+  const renderApprovalMessage = (message: ChatMessage) => {
+    if (!message.approval_data) return null
+
+    const { approval_data } = message
+    
+    return (
+      <div className="flex justify-start mb-6">
+        <div className="flex items-start gap-3 max-w-[90%]">
+          <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+            <Bot size={18} />
+          </div>
+          
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+            {/* Approval message */}
+            <div className="text-sm text-gray-900 mb-3 font-medium">
+              {approval_data.message}
+            </div>
+            
+            {/* Research preview */}
+            <div className="bg-white border border-amber-200 rounded-lg p-3 mb-4">
+              <div className="text-xs font-medium text-amber-700 mb-2 flex items-center gap-1">
+                <BookOpen size={11} />
+                Research Preview:
+              </div>
+              <div className="text-sm text-gray-700 whitespace-pre-wrap max-h-96 overflow-y-auto">
+                {approval_data.research_preview}
+              </div>
+            </div>
+            
+            {/* ✅ ONLY Smart suggestions - NO Yes/No buttons */}
+            <div className="mb-4">
+              <div className="text-xs font-medium text-amber-700 mb-3 flex items-center gap-1">
+                <Lightbulb size={12} />
+                Quick Actions:
+              </div>
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {approval_data.smart_suggestions.map((suggestion, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleQuickReply(suggestion.text, suggestion.action)}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left justify-start"
+                  >
+                    {renderSuggestionIcon(suggestion.icon)}
+                    <span className="truncate">{suggestion.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            <div className="text-xs text-amber-600 flex items-center gap-1">
+              <MessageCircle size={12} />
+              You can also type a custom response below
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -471,10 +761,15 @@ How can I help you today?`,
                   <h1 className="text-3xl font-bold text-gray-900">
                     MicroNote AI
                   </h1>
+                  {waitingForApproval && (
+                    <div className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-medium animate-pulse">
+                      Waiting for approval
+                    </div>
+                  )}
                 </div>
                 
                 <p className="text-lg text-gray-600 mb-8">
-                  Powered by LangGraph Intelligence
+                  Powered by LangGraph Intelligence with Human-in-the-Loop
                 </p>
 
                 {/* Features Grid */}
@@ -488,7 +783,7 @@ How can I help you today?`,
                   ].map((feature, idx) => (
                     <div key={idx} className="text-center p-4">
                       <div className="inline-flex p-3 rounded-lg bg-gray-100 mb-3">
-                        <feature.icon size={20} className="text-gray-600" />
+                        <feature.icon size={10} className="text-gray-600" />
                       </div>
                       <div className="font-medium text-sm mb-1 text-gray-900">
                         {feature.title}
@@ -505,38 +800,46 @@ How can I help you today?`,
             {/* Chat messages */}
             <div className="flex-1 overflow-y-auto p-8">
               <div className="max-w-4xl mx-auto space-y-6">
-                {messages.map((msg, idx) => (
-                  <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`flex items-start gap-3 max-w-[80%] ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                      {/* Avatar */}
-                      <div className={`flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center ${
-                        msg.role === 'user' 
-                          ? 'bg-blue-600 text-white' 
-                          : 'bg-gray-100 text-gray-600'
-                      }`}>
-                        {msg.role === 'user' ? <User size={18} /> : <Bot size={18} />}
-                      </div>
-                      
-                      {/* Message content */}
-                      <div className={`px-4 py-3 rounded-lg ${
-                        msg.role === 'user' 
-                          ? 'bg-blue-600 text-white' 
-                          : 'bg-gray-100 text-gray-900'
-                      }`}>
-                        <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                          {msg.content}
+                {messages.map((msg, idx) => {
+                  // Handle approval messages specially
+                  if (msg.role === 'approval') {
+                    return <div key={msg.message_id || idx}>{renderApprovalMessage(msg)}</div>
+                  }
+
+                  // Normal messages
+                  return (
+                    <div key={msg.message_id || idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`flex items-start gap-3 max-w-[80%] ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                        {/* Avatar */}
+                        <div className={`flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center ${
+                          msg.role === 'user' 
+                            ? 'bg-blue-600 text-white' 
+                            : 'bg-gray-100 text-gray-600'
+                        }`}>
+                          {msg.role === 'user' ? <User size={18} /> : <Bot size={18} />}
                         </div>
-                        {msg.timestamp && (
-                          <div className={`text-xs mt-2 opacity-75 ${
-                            msg.role === 'user' ? 'text-blue-100' : 'text-gray-500'
-                          }`}>
-                            {formatTime(msg.timestamp)}
+                        
+                        {/* Message content */}
+                        <div className={`px-4 py-3 rounded-lg ${
+                          msg.role === 'user' 
+                            ? 'bg-blue-600 text-white' 
+                            : 'bg-gray-100 text-gray-900'
+                        }`}>
+                          <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                            {msg.content}
                           </div>
-                        )}
+                          {msg.timestamp && (
+                            <div className={`text-xs mt-2 opacity-75 ${
+                              msg.role === 'user' ? 'text-blue-100' : 'text-gray-500'
+                            }`}>
+                              {formatTime(msg.timestamp)}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
 
                 {isLoading && (
                   <div className="flex justify-start">
@@ -547,7 +850,9 @@ How can I help you today?`,
                       <div className="bg-gray-100 px-4 py-3 rounded-lg">
                         <div className="flex items-center gap-3">
                           <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-600 border-t-transparent"></div>
-                          <span className="text-sm text-gray-700">AI is thinking...</span>
+                          <span className="text-sm text-gray-700">
+                            {waitingForApproval ? 'Processing your choice...' : 'AI is thinking...'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -561,6 +866,15 @@ How can I help you today?`,
             {/* Input box */}
             <div className="border-t border-gray-200 bg-white p-6">
               <div className="max-w-4xl mx-auto">
+                {waitingForApproval && (
+                  <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-center">
+                    <p className="text-sm text-amber-700 font-medium flex items-center justify-center gap-2">
+                      <Clock size={16} />
+                      Waiting for your approval above, or type a custom response below
+                    </p>
+                  </div>
+                )}
+                
                 <div className="flex w-full border border-gray-300 rounded-lg overflow-hidden bg-white focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500">
                   <input
                     type="text"
@@ -572,21 +886,22 @@ How can I help you today?`,
                         handleSend()
                       }
                     }}
-                    placeholder="Type your message... (Enter to send)"
+                    placeholder={waitingForApproval ? "Type custom response or use buttons above..." : "Type your message... (Enter to send)"}
                     className="flex-1 px-4 py-3 text-gray-900 focus:outline-none placeholder-gray-500 text-sm"
                     disabled={isLoading || !currentChatId}
                   />
                   <button
                     onClick={handleSend}
                     disabled={isLoading || !input.trim() || !currentChatId}
-                    className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white px-6 flex items-center gap-2 font-medium transition-colors"
+                    className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white px-6 flex items-center gap-2 font-medium transition-colors"
                   >
                     <Send size={16} />
                     {isLoading ? 'Sending...' : 'Send'}
                   </button>
                 </div>
+                
                 <div className="text-sm text-gray-500 mt-3 text-center">
-                  Powered by LangGraph AI Agent
+                  Powered by LangGraph AI Agent with Human-in-the-loop approval
                 </div>
               </div>
             </div>

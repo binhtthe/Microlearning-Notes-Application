@@ -15,6 +15,12 @@ export default function EditProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -41,20 +47,67 @@ export default function EditProfilePage() {
     }
   }, [userId]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     if (!profile) return;
 
     try {
       const response = await userProfileService.updateUserProfile(userId, profile);
       if (response.success) {
-        router.push(`/users/${userId}/profile`);
+        setSuccessMessage('Profile updated successfully!');
+        setError(null);
+        setToastMessage('Profile updated successfully!');
+        setToastType('success');
+        setShowToast(true);
+        setTimeout(() => {
+          setShowToast(false);
+          router.push(`/users/${userId}/profile`);
+        }, 1500);
       } else {
         setError(response.message || 'Failed to update profile');
+        setSuccessMessage(null);
+        setToastMessage(response.message || 'Failed to update profile');
+        setToastType('error');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 1500);
       }
-    } catch (error) {
-      console.error('Error updating profile:', error);
+    } catch {
       setError('An error occurred while updating the profile');
+      setSuccessMessage(null);
+      setToastMessage('An error occurred while updating the profile');
+      setToastType('error');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 1500);
+    }
+  };
+
+  const handleAvatarChangeClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !profile) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const response = await userProfileService.uploadUserAvatar(userId, file);
+      if (response.success && response.data?.url) {
+        const newAvatarUrl = response.data.url;
+        setProfile({ ...profile, avatar: newAvatarUrl });
+        setAvatarLoadError(false);
+        // Gọi tiếp API update profile để lưu avatar vào DynamoDB
+        try {
+          await userProfileService.updateUserProfile(userId, { ...profile, avatar: newAvatarUrl });
+        } catch {
+          setError('Uploaded avatar but failed to save to profile');
+        }
+      } else {
+        setError(response.message || 'Failed to upload avatar');
+      }
+    } catch {
+      setError('An error occurred while uploading avatar');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -120,7 +173,27 @@ export default function EditProfilePage() {
 
       {/* Main Content */}
       <div className="max-w-6xl mx-auto px-4 py-8">
-        <form onSubmit={handleSubmit}>
+        {/* Toast notification */}
+        {showToast && (
+          <div
+            className={`fixed top-6 right-6 z-50 px-6 py-4 rounded-xl shadow-lg font-semibold text-white transition-all duration-300
+              ${toastType === 'success' ? 'bg-green-600' : 'bg-red-600'}`}
+          >
+            {toastMessage}
+          </div>
+        )}
+        {/* Success/Error message */}
+        {successMessage && (
+          <div className="mb-4 p-4 rounded-xl bg-green-100 text-green-800 font-semibold text-center shadow">
+            {successMessage}
+          </div>
+        )}
+        {error && (
+          <div className="mb-4 p-4 rounded-xl bg-red-100 text-red-800 font-semibold text-center shadow">
+            {error}
+          </div>
+        )}
+        <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
           {/* Profile Hero Section */}
           <div className="bg-white/60 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/20 overflow-hidden mb-8">
             {/* Avatar Section */}
@@ -147,10 +220,19 @@ export default function EditProfilePage() {
                   <button
                     type="button"
                     className="flex items-center px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-all duration-200"
+                    onClick={handleAvatarChangeClick}
+                    disabled={uploading}
                   >
                     <Camera className="w-4 h-4 mr-2" />
-                    Change Avatar
+                    {uploading ? 'Uploading...' : 'Change Avatar'}
                   </button>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    ref={fileInputRef}
+                    style={{ display: 'none' }}
+                    onChange={handleAvatarFileChange}
+                  />
                 </div>
               </div>
             </div>
