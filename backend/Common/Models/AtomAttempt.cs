@@ -10,6 +10,7 @@ namespace Common.Models
     [DynamoDBTable("AtomAttempts")]
     public class AtomAttempt
     {
+        //test
         [DynamoDBHashKey("AttemptId")]
         public string AttemptId { get; set; }
 
