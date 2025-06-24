@@ -196,8 +196,9 @@ namespace ReviewSystemFunction.Handlers.Level1
                 // Save the Level 1 response data using repository
                 await _reviewSessionRepository.SaveLevel1ResponseAsync(sessionId, request.AtomId, request, context);
 
-                // Strategy 3: Record this attempt
-                await RecordAttempt(sessionId, request.AtomId, request.UserAnswer, context);
+                // NOTE: Attempt tracking is now handled by Level1ReviewSessionService.SaveAttemptWithEvaluationAsync
+                // to ensure correct evaluation results are saved (IsCorrect, QuestionType, ResponseTimeMs)
+                // await RecordAttempt(sessionId, request.AtomId, request.UserAnswer, context);
 
                 context.Logger.LogInformation($"[Level1Strategy3] Response saved. Calling Level 1 review session service...");
 
@@ -1586,9 +1587,23 @@ namespace ReviewSystemFunction.Handlers.Level1
                     ["IsCorrect"] = new AttributeValue { BOOL = attempt.IsCorrect },
                     ["ResponseTimeMs"] = new AttributeValue { N = attempt.ResponseTimeMs.ToString() },
                     ["AttemptNumber"] = new AttributeValue { N = attempt.AttemptNumber.ToString() },
-                    ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ") },
-                    ["SessionDate"] = new AttributeValue { S = attempt.SessionDate }
+                    ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }, // Fixed: Use consistent ISO format
+                    ["SessionDate"] = new AttributeValue { S = attempt.SessionDate },
+                    ["TTL"] = new AttributeValue { S = attempt.Timestamp.AddDays(30).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") } // Fixed: Use ISO 8601 format for TTL
                 };
+
+                // Add optional fields if they exist
+                if (!string.IsNullOrEmpty(attempt.UserAnswer))
+                {
+                    item["UserAnswer"] = new AttributeValue { S = attempt.UserAnswer };
+                }
+
+                if (!string.IsNullOrEmpty(attempt.Notes))
+                {
+                    item["Notes"] = new AttributeValue { S = attempt.Notes };
+                }
+
+                item["RequestedHint"] = new AttributeValue { BOOL = attempt.RequestedHint };
 
                 var putRequest = new PutItemRequest
                 {
@@ -1597,7 +1612,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                 };
 
                 await _dynamoDbClient.PutItemAsync(putRequest);
-                context.Logger.LogInformation($"[Level1Attempt] Saved attempt {attempt.AttemptId} to database");
+                context.Logger.LogInformation($"[Level1Attempt] Saved attempt {attempt.AttemptId} to database with IsCorrect={attempt.IsCorrect}, QuestionType={attempt.QuestionType}, ResponseTimeMs={attempt.ResponseTimeMs}");
             }
             catch (Exception ex)
             {

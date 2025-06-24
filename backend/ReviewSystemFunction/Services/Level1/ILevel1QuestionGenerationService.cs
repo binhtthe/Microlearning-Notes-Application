@@ -58,6 +58,7 @@ namespace ReviewSystemFunction.Services.Level1
         public List<string> PreferredQuestionTypes { get; set; } = new List<string>();
         public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
         public string LastQuestionType { get; set; }
+        public List<string> PreviousQuestionTypes { get; set; } = new List<string>(); // For session-specific repetition avoidance
         public bool ShowHints { get; set; } = true;
         public bool AvoidRepetition { get; set; } = true;
         public int MaxOptionsForMultipleChoice { get; set; } = 4;

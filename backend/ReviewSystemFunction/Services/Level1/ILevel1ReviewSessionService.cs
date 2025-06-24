@@ -52,11 +52,19 @@ namespace ReviewSystemFunction.Services.Level1
         // IsAtomReadyForLevel1Review method removed - no longer needed with priority-based system
 
         /// <summary>
-        /// Update atom Level 1 status after review
+        /// Update atom Level 1 status after review completion (3-attempt system)
         /// </summary>
         Task UpdateAtomLevel1StatusAsync(
             string atomId,
-            Level1ReviewResult result,
+            Level1AtomResult result,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Handle user choice when atom fails at any level
+        /// </summary>
+        Task<HandleAtomFailureChoiceResponse> HandleAtomFailureChoiceAsync(
+            string sessionId,
+            HandleAtomFailureChoiceRequest request,
             ILambdaContext context);
 
         /// <summary>
@@ -135,5 +143,37 @@ namespace ReviewSystemFunction.Services.Level1
         public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
         public int MaxAttemptsPerAtom { get; set; } = 3;
         public bool AutoProgressOnCorrect { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Result of Level 1 atom completion check (3-attempt system)
+    /// </summary>
+    public class Level1AtomResult
+    {
+        public bool IsAtomComplete { get; set; }
+        public bool PassedLevel1 { get; set; }
+        public int AttemptsUsed { get; set; }
+        public int CorrectAttempts { get; set; }
+    }
+
+    /// <summary>
+    /// Request for handling atom failure choice
+    /// </summary>
+    public class HandleAtomFailureChoiceRequest
+    {
+        public string AtomId { get; set; } = "";
+        public int Level { get; set; } // Which level failed (1, 2, or 3)
+        public string Choice { get; set; } = ""; // "back_to_home" or "continue_next_atom"
+    }
+
+    /// <summary>
+    /// Response for handling atom failure choice
+    /// </summary>
+    public class HandleAtomFailureChoiceResponse
+    {
+        public string Action { get; set; } = "";
+        public string? NextAtomId { get; set; }
+        public string Message { get; set; } = "";
+        public bool SessionEnded { get; set; }
     }
 }

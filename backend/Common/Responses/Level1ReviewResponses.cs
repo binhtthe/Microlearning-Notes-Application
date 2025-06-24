@@ -52,6 +52,12 @@ namespace Common.Responses
         // Attempt management for Strategy 3
         public int? RemainingAttempts { get; set; }
         public bool ShowContinueChoice { get; set; } = false;
+
+        // 3-attempt system fields
+        public int CurrentAttempt { get; set; }
+        public int MaxAttempts { get; set; } = 3;
+        public bool AtomComplete { get; set; }
+        public bool PassedLevel1 { get; set; }
     }
 
     /// <summary>

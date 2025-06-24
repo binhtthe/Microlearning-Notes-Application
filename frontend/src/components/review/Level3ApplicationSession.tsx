@@ -1,14 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   ArrowLeft,
   Trophy,
-  XCircle,
-  RotateCcw,
-  Send,
-  AlertCircle,
-  Award
+  Award,
+  Sparkles,
+  Crown,
+  CheckCircle,
+  Home,
+  Star
 } from 'lucide-react'
 
 import { ExtractedAtom } from '@/types/atom'
@@ -31,254 +32,43 @@ export default function Level3ApplicationSession({
   atomIndex,
   totalAtoms
 }: Level3ApplicationSessionProps) {
-  const [userResponse, setUserResponse] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [showFeedback, setShowFeedback] = useState(false)
-  const [evaluation, setEvaluation] = useState<{
-    score: number
-    feedback: string
-    criteriaScores: { criteria: string; score: number; maxScore: number }[]
-    passed: boolean
-  } | null>(null)
-  const [startTime] = useState(Date.now())
-  const [attempts, setAttempts] = useState(1)
+  const [countdown, setCountdown] = useState(5)
 
-  const generateScenario = (atom: ExtractedAtom): { scenario: string; question: string } => {
-    // Generate a real-world scenario based on the atom content
-    return {
-      scenario: `You are working on a project where you need to apply the concept of "${atom.title}". Your team is facing a challenge that requires practical application of this knowledge.`,
-      question: `How would you apply "${atom.title}" to solve this problem? Provide a specific, actionable solution with examples.`
-    }
-  }
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          // Auto-complete Level 3 and mark atom as mastered
+          const result: LevelResult = {
+            level: 3,
+            score: 1.0,
+            timeSpent: 5,
+            attempts: 1,
+            passed: true,
+            gaveUp: false
+          }
+          onLevelComplete(result)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
 
-  const evaluateResponse = async (response: string): Promise<{
-    score: number
-    feedback: string
-    criteriaScores: { criteria: string; score: number; maxScore: number }[]
-    passed: boolean
-  }> => {
-    // Simulate AI evaluation - in production this would call an AI service
-    await new Promise(resolve => setTimeout(resolve, 2500))
+    return () => clearInterval(timer)
+  }, [onLevelComplete])
 
-    const responseLength = response.trim().length
-    const hasSpecificExamples = response.toLowerCase().includes('example') || response.toLowerCase().includes('for instance')
-    const hasActionableSteps = response.toLowerCase().includes('step') || response.toLowerCase().includes('first') || response.toLowerCase().includes('then')
-    
-    // Evaluate against criteria
-    const criteria = [
-      { criteria: 'Understanding of concept', maxScore: 25 },
-      { criteria: 'Practical application', maxScore: 25 },
-      { criteria: 'Specific examples', maxScore: 25 },
-      { criteria: 'Actionable solution', maxScore: 25 }
-    ]
-
-    const criteriaScores = criteria.map(criterion => {
-      let score = Math.floor(Math.random() * 15) + 10 // Base score 10-25
-      
-      // Adjust based on response quality
-      if (responseLength > 150) score += 5
-      if (hasSpecificExamples && criterion.criteria.includes('examples')) score += 10
-      if (hasActionableSteps && criterion.criteria.includes('Actionable')) score += 10
-      
-      return {
-        ...criterion,
-        score: Math.min(score, criterion.maxScore)
-      }
-    })
-
-    const totalScore = criteriaScores.reduce((sum, c) => sum + c.score, 0)
-    const maxTotalScore = criteriaScores.reduce((sum, c) => sum + c.maxScore, 0)
-    const normalizedScore = totalScore / maxTotalScore
-    
-    const passed = normalizedScore >= 0.8
-
-    return {
-      score: normalizedScore,
-      passed,
-      criteriaScores,
-      feedback: passed 
-        ? "Excellent application! You've demonstrated a strong understanding of how to use this concept in practice."
-        : "Good effort, but your solution could be more specific and actionable. Try to include more concrete examples and step-by-step approaches."
-    }
-  }
-
-  const handleSubmit = async () => {
-    if (!userResponse.trim()) return
-
-    setIsSubmitting(true)
-    try {
-      const evalResult = await evaluateResponse(userResponse)
-      setEvaluation(evalResult)
-      setShowFeedback(true)
-    } catch (error) {
-      console.error('Error evaluating response:', error)
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const handleContinue = () => {
-    if (!evaluation) return
-
-    const timeSpent = Math.round((Date.now() - startTime) / 1000)
+  const handleCompleteNow = () => {
     const result: LevelResult = {
       level: 3,
-      score: evaluation.score,
-      timeSpent,
-      attempts,
-      passed: evaluation.passed,
+      score: 1.0,
+      timeSpent: 2,
+      attempts: 1,
+      passed: true,
       gaveUp: false
     }
-
     onLevelComplete(result)
   }
 
-  const handleRetry = () => {
-    setUserResponse('')
-    setShowFeedback(false)
-    setEvaluation(null)
-    setAttempts(prev => prev + 1)
-  }
-
-  const handleGiveUp = () => {
-    const timeSpent = Math.round((Date.now() - startTime) / 1000)
-    const result: LevelResult = {
-      level: 3,
-      score: 0,
-      timeSpent,
-      attempts,
-      passed: false,
-      gaveUp: true
-    }
-
-    onLevelComplete(result)
-  }
-
-  const scenario = generateScenario(atom)
-
-  if (showFeedback && evaluation) {
-    return (
-      <div className="max-w-4xl mx-auto p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={onBackToReview}
-              className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div>
-              <h1 className="text-xl font-semibold text-[var(--foreground)]">
-                Level 3: Application - Atom {atomIndex + 1} of {totalAtoms}
-              </h1>
-              <p className="text-sm text-[var(--foreground-secondary)]">
-                Attempt {attempts} - Evaluation Complete
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Evaluation Results */}
-        <div className="space-y-6">
-          {/* Overall Score */}
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-            <div className="flex items-center space-x-4 mb-4">
-              {evaluation.passed ? (
-                <Award className="w-8 h-8 text-pink-500" />
-              ) : (
-                <Trophy className="w-8 h-8 text-purple-500" />
-              )}
-              <div>
-                <h3 className="text-lg font-semibold text-[var(--foreground)]">
-                  {evaluation.passed ? 'Excellent Application!' : 'Good Effort!'}
-                </h3>
-                <p className="text-[var(--foreground-secondary)]">
-                  Overall Score: {Math.round(evaluation.score * 100)}%
-                </p>
-              </div>
-            </div>
-            
-            <div className="w-full bg-gray-200 rounded-full h-2 mb-4">
-              <div
-                className={`h-2 rounded-full transition-all duration-500 ${
-                  evaluation.passed ? 'bg-pink-500' : 'bg-purple-500'
-                }`}
-                style={{ width: `${evaluation.score * 100}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Detailed Criteria Scores */}
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Detailed Evaluation</h3>
-            <div className="space-y-4">
-              {evaluation.criteriaScores.map((criterion, index) => (
-                <div key={index} className="flex items-center justify-between">
-                  <span className="text-[var(--foreground-secondary)]">{criterion.criteria}</span>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-24 bg-gray-200 rounded-full h-2">
-                      <div
-                        className="bg-pink-500 h-2 rounded-full transition-all duration-500"
-                        style={{ width: `${(criterion.score / criterion.maxScore) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-sm font-medium text-[var(--foreground)] w-12 text-right">
-                      {criterion.score}/{criterion.maxScore}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Your Response */}
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Your Solution</h3>
-            <div className="bg-gray-50 rounded-lg p-4 text-[var(--foreground-secondary)]">
-              {userResponse}
-            </div>
-          </div>
-
-          {/* Feedback */}
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-            <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Feedback</h3>
-            <p className="text-[var(--foreground-secondary)]">{evaluation.feedback}</p>
-          </div>
-
-          {/* Actions */}
-          <div className="flex justify-center space-x-4">
-            {evaluation.passed ? (
-              <button
-                onClick={handleContinue}
-                className="bg-gradient-to-r from-pink-500 to-pink-600 text-white font-medium py-3 px-8 rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-lg hover:shadow-xl"
-              >
-                <Award className="w-5 h-5" />
-                <span>Complete Atom Review</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={handleRetry}
-                  className="bg-gradient-to-r from-purple-500 to-purple-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center space-x-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Try Again</span>
-                </button>
-                <button
-                  onClick={handleGiveUp}
-                  className="bg-gradient-to-r from-red-500 to-red-600 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center space-x-2"
-                >
-                  <XCircle className="w-4 h-4" />
-                  <span>Give Up & Reschedule</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="max-w-4xl mx-auto p-6">
@@ -296,93 +86,110 @@ export default function Level3ApplicationSession({
               Level 3: Application - Atom {atomIndex + 1} of {totalAtoms}
             </h1>
             <p className="text-sm text-[var(--foreground-secondary)]">
-              Attempt {attempts} - Apply to real-world scenarios
+              🏆 Final Level - You're Almost There!
             </p>
           </div>
         </div>
       </div>
 
-      {/* Level Info */}
-      <div className="bg-pink-50 border border-pink-200 rounded-xl p-6 mb-6">
-        <div className="flex items-start space-x-3">
-          <Trophy className="w-6 h-6 text-pink-600 flex-shrink-0 mt-1" />
-          <div>
-            <h3 className="font-semibold text-pink-800 mb-2">Level 3: Application</h3>
-            <p className="text-pink-700 text-sm">
-              Apply your knowledge to solve real-world problems. Provide specific, actionable solutions with examples.
+      {/* Mastery Celebration */}
+      <div className="text-center space-y-8">
+        {/* Success Animation */}
+        <div className="relative">
+          <div className="mx-auto w-40 h-40 bg-gradient-to-r from-pink-500 via-purple-500 to-yellow-500 rounded-full flex items-center justify-center animate-pulse">
+            <Crown className="w-20 h-20 text-white" />
+          </div>
+          <div className="absolute -top-6 -right-6 animate-bounce">
+            <Sparkles className="w-10 h-10 text-yellow-500" />
+          </div>
+          <div className="absolute -bottom-6 -left-6 animate-bounce delay-300">
+            <Award className="w-8 h-8 text-pink-500" />
+          </div>
+          <div className="absolute top-0 left-0 animate-bounce delay-500">
+            <Star className="w-6 h-6 text-purple-500" />
+          </div>
+        </div>
+
+        {/* Congratulations Message */}
+        <div className="space-y-4">
+          <h2 className="text-4xl font-bold text-[var(--foreground)] bg-gradient-to-r from-pink-600 via-purple-600 to-yellow-600 bg-clip-text text-transparent">
+            Incredible Achievement! 🎉
+          </h2>
+          <p className="text-xl text-[var(--foreground-secondary)] max-w-2xl mx-auto">
+            You've reached the final level for "<strong>{atom.title}</strong>"!
+            You're about to master this concept completely.
+          </p>
+        </div>
+
+        {/* Level 3 Preview */}
+        <div className="bg-gradient-to-r from-pink-50 via-purple-50 to-yellow-50 border border-pink-200 rounded-xl p-8 max-w-2xl mx-auto">
+          <div className="flex items-center justify-center space-x-3 mb-4">
+            <Trophy className="w-8 h-8 text-pink-600" />
+            <h3 className="text-xl font-semibold text-pink-800">Level 3: Application</h3>
+          </div>
+          <p className="text-pink-700 mb-6">
+            In Level 3, you'll apply your knowledge to real-world scenarios, solve complex problems,
+            and demonstrate mastery through practical application and creative thinking.
+          </p>
+          <div className="bg-white/50 rounded-lg p-4 border border-pink-100">
+            <p className="text-sm text-pink-600 font-medium">🚀 Coming Soon!</p>
+            <p className="text-sm text-pink-700 mt-1">
+              Level 3 reviews are currently in development. For now, you'll automatically achieve mastery!
             </p>
           </div>
         </div>
-      </div>
 
-      {/* Scenario */}
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 mb-6">
-        <h3 className="font-semibold text-[var(--foreground)] mb-4">Scenario</h3>
-        <p className="text-[var(--foreground-secondary)] mb-4">{scenario.scenario}</p>
-        <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-          <h4 className="font-medium text-purple-800 mb-2">Your Challenge:</h4>
-          <p className="text-purple-700">{scenario.question}</p>
+        {/* Mastery Achievement */}
+        <div className="bg-gradient-to-r from-yellow-50 to-orange-50 border border-yellow-200 rounded-xl p-6 max-w-xl mx-auto">
+          <div className="flex items-center justify-center space-x-2 mb-3">
+            <Crown className="w-6 h-6 text-yellow-600" />
+            <span className="font-bold text-yellow-800">Achieving Mastery in {countdown} seconds...</span>
+          </div>
+          <p className="text-sm text-yellow-700">
+            Congratulations! You've completed all 3 levels and mastered this concept!
+          </p>
         </div>
-      </div>
 
-      {/* Reference Material */}
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 mb-6">
-        <h3 className="font-semibold text-[var(--foreground)] mb-4">Reference: {atom.title}</h3>
-        <div className="prose prose-sm max-w-none text-[var(--foreground-secondary)]">
-          <p>{atom.content}</p>
+        {/* Action Buttons */}
+        <div className="flex justify-center space-x-4">
+          <button
+            onClick={handleCompleteNow}
+            className="bg-gradient-to-r from-pink-500 via-purple-500 to-yellow-500 text-white font-bold py-4 px-10 rounded-lg transition-all duration-200 flex items-center space-x-3 shadow-xl hover:shadow-2xl transform hover:scale-105"
+          >
+            <Crown className="w-6 h-6" />
+            <span>Achieve Mastery Now!</span>
+          </button>
+
+          <button
+            onClick={onBackToReview}
+            className="text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors flex items-center space-x-2 py-4 px-6"
+          >
+            <Home className="w-4 h-4" />
+            <span>Back to Review</span>
+          </button>
         </div>
-      </div>
 
-      {/* Response Area */}
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 mb-6">
-        <h3 className="font-semibold text-[var(--foreground)] mb-4">Your Solution</h3>
-        <textarea
-          value={userResponse}
-          onChange={(e) => setUserResponse(e.target.value)}
-          placeholder="Describe your solution with specific steps and examples..."
-          className="w-full h-48 p-4 border border-[var(--border)] rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-transparent"
-          disabled={isSubmitting}
-        />
-        <div className="flex justify-between items-center mt-2">
-          <span className="text-sm text-[var(--foreground-secondary)]">
-            {userResponse.length} characters
-          </span>
-          {userResponse.length < 100 && (
-            <span className="text-sm text-amber-600 flex items-center space-x-1">
-              <AlertCircle className="w-3 h-3" />
-              <span>Try to write at least 100 characters for a complete solution</span>
-            </span>
-          )}
+        {/* Progress Indicator */}
+        <div className="max-w-md mx-auto">
+          <div className="flex items-center justify-between text-sm text-[var(--foreground-secondary)] mb-2">
+            <span>Level 1</span>
+            <span>Level 2</span>
+            <span>Level 3</span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-3">
+            <div className="bg-gradient-to-r from-green-500 via-purple-500 to-pink-500 h-3 rounded-full animate-pulse" style={{ width: '100%' }} />
+          </div>
+          <p className="text-sm font-bold text-[var(--foreground)] mt-2 text-center">
+            🎯 All 3 levels completed - Mastery achieved!
+          </p>
         </div>
-      </div>
 
-      {/* Actions */}
-      <div className="flex justify-center space-x-4">
-        <button
-          onClick={handleSubmit}
-          disabled={!userResponse.trim() || isSubmitting}
-          className="bg-gradient-to-r from-pink-500 to-pink-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-8 rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-lg hover:shadow-xl"
-        >
-          {isSubmitting ? (
-            <>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-              <span>Evaluating...</span>
-            </>
-          ) : (
-            <>
-              <Send className="w-4 h-4" />
-              <span>Submit Solution</span>
-            </>
-          )}
-        </button>
-        
-        <button
-          onClick={onGiveUp}
-          className="text-[var(--foreground-secondary)] hover:text-red-500 transition-colors flex items-center space-x-1"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>Give up & reschedule</span>
-        </button>
+        {/* Achievement Badge */}
+        <div className="inline-flex items-center space-x-2 bg-gradient-to-r from-yellow-100 to-orange-100 border border-yellow-300 rounded-full px-6 py-3">
+          <Award className="w-5 h-5 text-yellow-600" />
+          <span className="font-semibold text-yellow-800">Concept Master</span>
+          <Sparkles className="w-4 h-4 text-yellow-500" />
+        </div>
       </div>
     </div>
   )

@@ -41,11 +41,19 @@ namespace ReviewSystemFunction.Services.Level1
             context.Logger.LogInformation($"[Level1] Atom content: {atomContent}");
 
             var keywords = ExtractKeywordsFromAtom(atomContent);
-            var questionType = SelectLevel1QuestionType(
-                _availableQuestionTypes,
-                preferences.LastQuestionType,
-                preferences.PreferredQuestionTypes,
-                preferences.DisabledQuestionTypes);
+
+            // Use session history if available, otherwise fall back to simple selection
+            var questionType = preferences.PreviousQuestionTypes.Any() ?
+                SelectLevel1QuestionTypeWithSessionHistory(
+                    _availableQuestionTypes,
+                    preferences.PreviousQuestionTypes,
+                    preferences.PreferredQuestionTypes,
+                    preferences.DisabledQuestionTypes) :
+                SelectLevel1QuestionType(
+                    _availableQuestionTypes,
+                    preferences.LastQuestionType,
+                    preferences.PreferredQuestionTypes,
+                    preferences.DisabledQuestionTypes);
 
             context.Logger.LogInformation($"[Level1] Selected question type: {questionType}");
             context.Logger.LogInformation($"[Level1] Extracted keywords: {string.Join(", ", keywords)}");
@@ -94,6 +102,55 @@ namespace ReviewSystemFunction.Services.Level1
                 if (withoutLast.Any())
                 {
                     filteredTypes = withoutLast;
+                }
+            }
+
+            // Fallback to all available if no options left
+            if (!filteredTypes.Any())
+            {
+                filteredTypes = availableTypes;
+            }
+
+            // Random selection
+            var random = new Random();
+            return filteredTypes[random.Next(filteredTypes.Count)];
+        }
+
+        /// <summary>
+        /// Enhanced question type selection that avoids session-specific repetition
+        /// </summary>
+        public string SelectLevel1QuestionTypeWithSessionHistory(
+            List<string> availableTypes,
+            List<string> previousQuestionTypes,
+            List<string> preferredTypes,
+            List<string> disabledTypes)
+        {
+            // Filter out disabled types
+            var filteredTypes = availableTypes.Where(t => !disabledTypes.Contains(t)).ToList();
+
+            // Apply preferred types filter if specified
+            if (preferredTypes.Any())
+            {
+                filteredTypes = filteredTypes.Where(t => preferredTypes.Contains(t)).ToList();
+            }
+
+            // Avoid repetition by removing previously used question types in this session
+            if (previousQuestionTypes.Any())
+            {
+                var withoutPrevious = filteredTypes.Where(t => !previousQuestionTypes.Contains(t)).ToList();
+                if (withoutPrevious.Any())
+                {
+                    filteredTypes = withoutPrevious;
+                }
+                // If all types have been used, allow repetition but avoid the most recent one
+                else if (previousQuestionTypes.Count > 0)
+                {
+                    var lastType = previousQuestionTypes.Last();
+                    var withoutLast = filteredTypes.Where(t => t != lastType).ToList();
+                    if (withoutLast.Any())
+                    {
+                        filteredTypes = withoutLast;
+                    }
                 }
             }
 
