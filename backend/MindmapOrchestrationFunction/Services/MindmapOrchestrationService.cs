@@ -38,6 +38,24 @@ namespace MindmapOrchestrationFunction.Services
             _aiExtractionFunctionName = aiExtractionFunctionName;
             _mindmapWorkerFunctionName = mindmapWorkerFunctionName;
         }
+        public async Task<string> CallMindmapPipelineAsync(string noteContent)
+        {
+            var payloadJson = JsonHelper.Serialize(new { note = noteContent });
+            var payloadStream = new MemoryStream(Encoding.UTF8.GetBytes(payloadJson));
+
+            var request = new InvokeRequest
+            {
+                FunctionName = "MindmapPipelineFunction",
+                PayloadStream = payloadStream
+            };
+
+            var response = await _lambdaClient.InvokeAsync(request);
+            using var reader = new StreamReader(response.Payload);
+            var raw = await reader.ReadToEndAsync();
+
+            _logger.LogInformation("[DEBUG] Pipeline response: {0}", raw);
+            return raw;
+        }
         public async Task<string> FullOrchestrationAsync(Note note)
         {
             // 1. Save Note to DynamoDB
