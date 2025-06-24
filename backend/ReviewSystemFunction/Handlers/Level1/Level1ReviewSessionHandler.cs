@@ -1246,14 +1246,16 @@ namespace ReviewSystemFunction.Handlers.Level1
         {
             var mainKeyword = ExtractMainKeyword(atomContent, keywords);
 
-            // Create generic question templates
+            // Create specific question templates that avoid "main concept"
             var questionTemplates = new[]
             {
-                $"What is the main concept related to {mainKeyword}?",
-                $"Which term best describes {mainKeyword}?",
-                $"What is the primary focus of this content about {mainKeyword}?",
-                $"Which concept is most closely associated with {mainKeyword}?",
-                $"What is the key idea involving {mainKeyword}?"
+                $"Which term is specifically mentioned in this content?",
+                $"What key term appears in the provided content?",
+                $"Which of these terms is referenced in the content?",
+                $"What specific concept is discussed in the material?",
+                $"Which term best represents what is described?",
+                $"What is the primary term used in this content?",
+                $"Which concept is specifically addressed in the text?"
             };
 
             var random = new Random();
@@ -1274,7 +1276,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                 CorrectAnswer = correctAnswer,
                 Options = options,
                 Explanation = $"🎯 Correct! {correctAnswer} is the key concept in this content.",
-                Hint = "Look for the main concept or term mentioned in the content 💡"
+                Hint = "Look for specific terms or concepts mentioned in the content 💡"
             };
         }
         
@@ -1337,11 +1339,11 @@ namespace ReviewSystemFunction.Handlers.Level1
 
             var templates = new[]
             {
-                $"The main concept discussed in this content is ______.",
+                $"The content specifically mentions ______.",
                 $"This material focuses on explaining ______.",
-                $"The key term that best describes this topic is ______.",
-                $"According to this content, ______ is an important concept.",
-                $"The primary subject of this material is ______."
+                $"The key term that appears in this content is ______.",
+                $"According to this content, ______ is discussed.",
+                $"The specific term referenced in this material is ______."
             };
 
             var random = new Random();
@@ -1420,8 +1422,8 @@ namespace ReviewSystemFunction.Handlers.Level1
             else
             {
                 // Fallback to generic pairs
-                pairs[mainKeyword] = "Main concept in this content";
-                pairs["Alternative concept"] = "Secondary idea";
+                pairs[mainKeyword] = "Term mentioned in the content";
+                pairs["Alternative concept"] = "Different idea";
                 pairs["Related term"] = "Supporting concept";
             }
 
@@ -1434,7 +1436,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                 QuestionText = "Match each concept with its description:",
                 CorrectAnswer = JsonConvert.SerializeObject(pairs),
                 Options = shuffledKeys.Concat(shuffledValues).ToList(),
-                Explanation = $"🎯 Great matching! {mainKeyword} is the main concept, while others are related ideas.",
+                Explanation = $"🎯 Great matching! {mainKeyword} is specifically mentioned in the content, while others are related ideas.",
                 Hint = "Think about how each concept relates to the content 🤔"
             };
         }

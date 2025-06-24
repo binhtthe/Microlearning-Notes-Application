@@ -370,31 +370,69 @@ export function Level1SessionContent() {
                     onFlashcardAnswer={handleFlashcardAnswer}
                   />
 
-                  {/* Feedback Section */}
+                  {/* Enhanced Feedback Section */}
                   {state.feedback && (
-                    <div className={`mt-6 p-4 rounded-lg border-2 ${
+                    <div className={`mt-6 p-5 rounded-xl border-2 ${
                       state.feedback.isCorrect
                         ? 'bg-[var(--success-light)] border-[var(--success)]'
                         : 'bg-[var(--error-light)] border-[var(--error)]'
                     }`}>
-                      <div className="flex items-start space-x-3">
+                      <div className="flex items-start space-x-4">
                         {state.feedback.isCorrect ? (
-                          <CheckCircle className="w-5 h-5 text-[var(--success)] mt-0.5" />
+                          <div className="w-8 h-8 bg-[var(--success)] rounded-full flex items-center justify-center flex-shrink-0">
+                            <CheckCircle className="w-5 h-5 text-white" />
+                          </div>
                         ) : (
-                          <XCircle className="w-5 h-5 text-[var(--error)] mt-0.5" />
+                          <div className="w-8 h-8 bg-[var(--error)] rounded-full flex items-center justify-center flex-shrink-0">
+                            <XCircle className="w-5 h-5 text-white" />
+                          </div>
                         )}
-                        <div>
-                          <p className={`font-semibold mb-1 text-sm ${
+                        <div className="flex-1">
+                          {/* Main feedback message */}
+                          <p className={`font-semibold mb-2 text-sm ${
                             state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                           }`}>
                             {state.feedback.message}
                           </p>
+
+                          {/* Detailed explanation */}
                           {state.feedback.explanation && (
-                            <p className={`text-xs ${
+                            <div className={`text-xs leading-relaxed ${
                               state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                             }`}>
-                              {state.feedback.explanation}
-                            </p>
+                              {/* Parse and render explanation with formatting */}
+                              {state.feedback.explanation.split('**').map((part, index) => {
+                                if (index % 2 === 1) {
+                                  // Bold text between **
+                                  return <strong key={index} className="font-semibold">{part}</strong>;
+                                }
+                                return <span key={index}>{part}</span>;
+                              })}
+                            </div>
+                          )}
+
+                          {/* Show correct answer prominently for incorrect responses */}
+                          {!state.feedback.isCorrect && state.currentQuestion?.correctAnswer && (
+                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                              <p className="text-xs font-medium text-[var(--error)] mb-1">
+                                💡 Correct Answer:
+                              </p>
+                              <p className="text-sm font-semibold text-[var(--error)]">
+                                {state.currentQuestion.correctAnswer}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Learning tip for correct answers */}
+                          {state.feedback.isCorrect && state.currentQuestion?.hint && (
+                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                              <p className="text-xs font-medium text-[var(--success)] mb-1">
+                                🎯 Keep Learning:
+                              </p>
+                              <p className="text-xs text-[var(--success)]">
+                                {state.currentQuestion.hint}
+                              </p>
+                            </div>
                           )}
                         </div>
                       </div>

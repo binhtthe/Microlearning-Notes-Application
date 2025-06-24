@@ -105,10 +105,10 @@ namespace ReviewSystemFunction.Services.Level1
                 }
             }
 
-            // Fallback to all available if no options left
+            // Throw error if no options left after filtering
             if (!filteredTypes.Any())
             {
-                filteredTypes = availableTypes;
+                throw new InvalidOperationException("No valid question types available after applying preferences and repetition avoidance");
             }
 
             // Random selection
@@ -154,10 +154,10 @@ namespace ReviewSystemFunction.Services.Level1
                 }
             }
 
-            // Fallback to all available if no options left
+            // Throw error if no options left after filtering
             if (!filteredTypes.Any())
             {
-                filteredTypes = availableTypes;
+                throw new InvalidOperationException("No valid question types available after applying preferences and repetition avoidance");
             }
 
             // Random selection
@@ -290,7 +290,11 @@ namespace ReviewSystemFunction.Services.Level1
         private LevelQuestionData GenerateMultipleChoiceQuestion(
             string atomId, string atomContent, List<string> keywords, Level1QuestionPreferences preferences)
         {
-            var mainKeyword = keywords.FirstOrDefault() ?? "concept";
+            var mainKeyword = keywords.FirstOrDefault();
+            if (string.IsNullOrEmpty(mainKeyword))
+            {
+                throw new InvalidOperationException("No keywords could be extracted from the atom content for question generation");
+            }
             var distractors = GenerateDistractors(mainKeyword, atomContent, 3);
 
             var options = new List<string> { mainKeyword };
@@ -313,16 +317,19 @@ namespace ReviewSystemFunction.Services.Level1
                 options = options.OrderBy(x => Guid.NewGuid()).ToList();
             }
 
+            // Generate more specific question based on content and keywords
+            var questionText = GenerateSpecificQuestion(atomContent, mainKeyword);
+
             return new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
                 QuestionType = "multiple_choice",
-                Question = $"Which is the main concept mentioned in this content?",
+                Question = questionText,
                 CorrectAnswer = mainKeyword,
                 Options = options,
-                Hint = preferences.ShowHints ? "Look for the key term or function name" : "",
-                Guidance = $"The correct answer is '{mainKeyword}' as it's the main concept in the content."
+                Hint = preferences.ShowHints ? $"Look for the term '{mainKeyword}' in the content" : "",
+                Guidance = $"The correct answer is '{mainKeyword}' based on the specific content provided."
             };
         }
 
@@ -342,7 +349,11 @@ namespace ReviewSystemFunction.Services.Level1
             else
             {
                 // Create a false statement by changing a key word
-                var mainKeyword = keywords.FirstOrDefault() ?? "concept";
+                var mainKeyword = keywords.FirstOrDefault();
+                if (string.IsNullOrEmpty(mainKeyword))
+                {
+                    throw new InvalidOperationException("No keywords could be extracted from the atom content for question generation");
+                }
                 var synonym = GetRandomSynonym(mainKeyword);
                 questionText = atomContent.Replace(mainKeyword, synonym, StringComparison.OrdinalIgnoreCase);
             }
@@ -362,7 +373,11 @@ namespace ReviewSystemFunction.Services.Level1
         private LevelQuestionData GenerateFillInBlankQuestion(
             string atomId, string atomContent, List<string> keywords, Level1QuestionPreferences preferences)
         {
-            var mainKeyword = keywords.FirstOrDefault() ?? "concept";
+            var mainKeyword = keywords.FirstOrDefault();
+            if (string.IsNullOrEmpty(mainKeyword))
+            {
+                throw new InvalidOperationException("No keywords could be extracted from the atom content for question generation");
+            }
             var questionText = atomContent.Replace(mainKeyword, "______", StringComparison.OrdinalIgnoreCase);
             var distractors = GenerateDistractors(mainKeyword, atomContent, 2);
 
@@ -401,7 +416,11 @@ namespace ReviewSystemFunction.Services.Level1
         private LevelQuestionData GenerateMatchingQuestion(
             string atomId, string atomContent, List<string> keywords, Level1QuestionPreferences preferences)
         {
-            var mainKeyword = keywords.FirstOrDefault() ?? "concept";
+            var mainKeyword = keywords.FirstOrDefault();
+            if (string.IsNullOrEmpty(mainKeyword))
+            {
+                throw new InvalidOperationException("No keywords could be extracted from the atom content for question generation");
+            }
             var description = ExtractDescriptionForKeyword(atomContent, mainKeyword);
 
             return new LevelQuestionData
@@ -420,19 +439,26 @@ namespace ReviewSystemFunction.Services.Level1
         private LevelQuestionData GenerateFlashcardQuestion(
             string atomId, string atomContent, List<string> keywords, Level1QuestionPreferences preferences)
         {
-            var mainKeyword = keywords.FirstOrDefault() ?? "concept";
+            var mainKeyword = keywords.FirstOrDefault();
+            if (string.IsNullOrEmpty(mainKeyword))
+            {
+                throw new InvalidOperationException("No keywords could be extracted from the atom content for question generation");
+            }
+
+            // Generate specific flashcard questions instead of "main concept"
+            var (frontText, backText) = GenerateSpecificFlashcard(atomContent, mainKeyword);
 
             return new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
                 QuestionType = "flashcard",
-                Question = $"What is the main concept in this content?",
-                CorrectAnswer = mainKeyword,
-                Front = $"What is the main concept in this content?",
-                Back = mainKeyword,
-                Hint = preferences.ShowHints ? "Think about the key term or function mentioned" : "",
-                Guidance = $"The main concept is '{mainKeyword}' as described in the content."
+                Question = frontText,
+                CorrectAnswer = backText,
+                Front = frontText,
+                Back = backText,
+                Hint = preferences.ShowHints ? $"Think about '{mainKeyword}' and its role in the content" : "",
+                Guidance = $"The answer is '{backText}' based on the content provided."
             };
         }
 
@@ -454,7 +480,104 @@ namespace ReviewSystemFunction.Services.Level1
             var relevantSentence = sentences.FirstOrDefault(s =>
                 s.Contains(keyword, StringComparison.OrdinalIgnoreCase));
 
-            return relevantSentence?.Trim() ?? $"Description for {keyword}";
+            if (string.IsNullOrEmpty(relevantSentence))
+            {
+                throw new InvalidOperationException($"Could not extract description for keyword '{keyword}' from the content");
+            }
+            return relevantSentence.Trim();
+        }
+
+        private string GenerateSpecificQuestion(string content, string keyword)
+        {
+            // Generate more specific questions instead of "main concept" questions
+            var questionTemplates = new[]
+            {
+                $"Which term is specifically mentioned in the content?",
+                $"What is the key term that appears in this content?",
+                $"Which of these terms is referenced in the content?",
+                $"What specific concept is discussed?",
+                $"Which term best represents what is described?",
+                $"What is the primary term used in this content?",
+                $"Which concept is specifically addressed?"
+            };
+
+            // If the keyword appears to be a function or method, use more specific templates
+            if (keyword.Contains("()") || content.Contains($"{keyword}()"))
+            {
+                var functionTemplates = new[]
+                {
+                    $"Which function is mentioned in the content?",
+                    $"What function is being described?",
+                    $"Which method is referenced?",
+                    $"What function call is shown?"
+                };
+                var random = new Random();
+                return functionTemplates[random.Next(functionTemplates.Length)];
+            }
+
+            // If content seems to be about a process or action
+            if (content.Contains("process") || content.Contains("step") || content.Contains("method"))
+            {
+                var processTemplates = new[]
+                {
+                    $"What process is being described?",
+                    $"Which method is explained?",
+                    $"What procedure is outlined?",
+                    $"Which approach is discussed?"
+                };
+                var random = new Random();
+                return processTemplates[random.Next(processTemplates.Length)];
+            }
+
+            // Default to general but specific templates
+            var random2 = new Random();
+            return questionTemplates[random2.Next(questionTemplates.Length)];
+        }
+
+        private (string front, string back) GenerateSpecificFlashcard(string content, string keyword)
+        {
+            // Generate specific flashcard questions instead of "main concept" questions
+
+            // If the keyword appears to be a function or method
+            if (keyword.Contains("()") || content.Contains($"{keyword}()"))
+            {
+                var front = $"What is '{keyword.Replace("()", "")}'?";
+                var back = ExtractDescriptionForKeyword(content, keyword);
+                return (front, back);
+            }
+
+            // If content seems to define or explain the keyword
+            var sentences = content.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            var definitionSentence = sentences.FirstOrDefault(s =>
+                s.Contains(keyword, StringComparison.OrdinalIgnoreCase) &&
+                (s.Contains("is") || s.Contains("are") || s.Contains("means") || s.Contains("refers")));
+
+            if (!string.IsNullOrEmpty(definitionSentence))
+            {
+                var front = $"Define '{keyword}'";
+                var back = definitionSentence.Trim();
+                return (front, back);
+            }
+
+            // If content describes a process or procedure
+            if (content.Contains("step") || content.Contains("process") || content.Contains("method"))
+            {
+                var front = $"What does '{keyword}' involve?";
+                var back = ExtractDescriptionForKeyword(content, keyword);
+                return (front, back);
+            }
+
+            // Default specific question
+            var defaultFront = $"What is '{keyword}'?";
+            var defaultBack = ExtractDescriptionForKeyword(content, keyword);
+
+            // If the extracted description is too generic, use the keyword itself
+            if (defaultBack == $"Description for {keyword}" || defaultBack.Length < 10)
+            {
+                defaultBack = keyword;
+            }
+
+            return (defaultFront, defaultBack);
         }
     }
 }

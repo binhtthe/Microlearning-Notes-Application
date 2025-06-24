@@ -138,21 +138,65 @@ class OpenAIQuestionGenerator:
             raise
 
     def _create_prompt(self, content: str, question_type: str) -> str:
-        """Create a prompt for the specific question type."""
-        base_prompt = f"Based on this content: '{content}'\n\n"
+        """Create a prompt for the specific question type with diversity enhancement."""
+        # Add randomization to encourage variety
+        import random
+        import time
+
+        # Use current time and random seed to encourage different responses
+        random_seed = int(time.time() * 1000) % 10000
+        diversity_instruction = self._get_diversity_instruction(random_seed)
+
+        base_prompt = f"Based on this content: '{content}'\n\n{diversity_instruction}\n\n"
 
         if question_type == "multiple_choice":
-            return base_prompt + """Generate a multiple choice question with 4 options.
+            # Add specific variation prompt for multiple choice
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a multiple choice question with 4 options.
 
 CRITICAL REQUIREMENTS:
 1. The correct_answer MUST be exactly one of the options in the options array
 2. Generate distractors that are plausible but incorrect alternatives from the same domain/topic
 3. Avoid obviously wrong or unrelated options
 4. Make distractors challenging but fair
+5. DO NOT ask about "main concept" or "this content" - be specific about what you're testing
+6. Focus on specific facts, terms, processes, or relationships mentioned in the content
+7. Ask about WHO, WHAT, WHERE, WHEN, HOW, or WHY rather than vague "main concept" questions
+
+DIVERSITY REQUIREMENTS (VERY IMPORTANT):
+8. Use VARIED question structures and approaches - avoid repetitive patterns
+9. Explore DIFFERENT aspects of the content (definition, purpose, process, example, comparison, etc.)
+10. Use DIFFERENT question starters: "Which", "What", "How", "When", "Where", "Why"
+11. Focus on DIFFERENT elements: terms, processes, examples, relationships, characteristics
+12. Create UNIQUE phrasings - avoid similar wording patterns
+
+AVOID these question patterns:
+- "What is the main concept in this content?"
+- "Which is the main concept mentioned in this content?"
+- "What is this content about?"
+- Repetitive question structures like always starting with "What"
+
+PREFER these VARIED question patterns:
+- "What process is described when [specific process]?"
+- "Which term refers to [specific definition]?"
+- "How does [specific thing] work according to the content?"
+- "When is [specific term] used?"
+- "Why is [specific concept] important?"
+- "Where would you typically find [specific thing]?"
+- "Which characteristic best describes [specific term]?"
+- "What happens as a result of [specific action]?"
+
+QUESTION VARIETY STRATEGIES:
+- Definition questions: "What is [term]?" or "Which term means [definition]?"
+- Purpose questions: "Why is [thing] used?" or "What is the purpose of [thing]?"
+- Process questions: "How does [process] work?" or "What steps are involved in [process]?"
+- Example questions: "Which example demonstrates [concept]?" or "What illustrates [idea]?"
+- Comparison questions: "How does [A] differ from [B]?" or "Which is true about [comparison]?"
+- Application questions: "When would you use [tool/method]?" or "Where is [concept] applied?"
 
 Format your response as JSON:
 {
-  "question": "Your question here",
+  "question": "Your specific and varied question here",
   "correct_answer": "The correct option",
   "options": ["The correct option", "Plausible wrong option 1", "Plausible wrong option 2", "Plausible wrong option 3"],
   "hint": "A helpful hint",
@@ -160,16 +204,44 @@ Format your response as JSON:
 }
 
 Example for nuclear fusion content:
-- If correct answer is "Nuclear fusion", good distractors might be "Nuclear fusion", "Chemical bonding", "Radioactive decay"
-- Avoid unrelated options like "Photosynthesis" unless the content is comparing biological vs physical processes
+- GOOD: "What process combines light atomic nuclei to form heavier nuclei?"
+- ALSO GOOD: "Why does nuclear fusion release energy?"
+- ALSO GOOD: "Where does nuclear fusion naturally occur?"
+- BAD: "What is the main concept in this content about nuclear fusion?"
 
 Make sure the correct_answer exactly matches one of the items in the options array."""
 
         elif question_type == "true_false":
-            return base_prompt + """Generate a true/false question.
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a true/false question.
+
+DIVERSITY REQUIREMENTS (VERY IMPORTANT):
+1. Use VARIED statement structures and approaches
+2. Test DIFFERENT aspects: facts, processes, characteristics, relationships, examples
+3. Use DIFFERENT statement types: positive, negative, comparative, conditional
+4. Explore DIFFERENT elements of the content each time
+5. Create UNIQUE phrasings - avoid repetitive patterns
+
+STATEMENT VARIETY STRATEGIES:
+- Factual statements: "[Specific fact] is true/false"
+- Process statements: "[Process] involves [specific steps]"
+- Characteristic statements: "[Thing] has the property of [characteristic]"
+- Relationship statements: "[A] is related to [B] in [specific way]"
+- Negative statements: "[Thing] does not [action/property]"
+- Comparative statements: "[A] is more/less [property] than [B]"
+- Conditional statements: "If [condition], then [result]"
+- Example statements: "[Example] demonstrates [concept]"
+
+EXAMPLES of varied true/false questions for programming content:
+- "Functions in Python are defined using the 'def' keyword" (factual)
+- "Variables cannot store different types of data" (negative factual)
+- "The print() function converts arguments to strings before displaying them" (process)
+- "Loops are only used for mathematical calculations" (limitation/scope)
+- "Python requires semicolons at the end of each line" (syntax rule)
+
 Format your response as JSON:
 {
-  "question": "Your true/false statement here",
+  "question": "Your varied true/false statement here",
   "correct_answer": "True" or "False",
   "hint": "A helpful hint",
   "guidance": "Explanation of why the answer is correct"
@@ -186,11 +258,48 @@ Format your response as JSON:
 }"""
 
         elif question_type == "flashcard":
-            return base_prompt + """Generate a flashcard with front and back.
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a flashcard with front and back.
+
+REQUIREMENTS:
+1. DO NOT ask "What is the main concept?" or "What is this content about?"
+2. Focus on specific terms, definitions, processes, or facts from the content
+3. Make the front side test specific knowledge, not general understanding
+
+DIVERSITY REQUIREMENTS (VERY IMPORTANT):
+4. Use VARIED question types and approaches on the front
+5. Test DIFFERENT aspects: definitions, purposes, examples, processes, characteristics
+6. Use DIFFERENT question formats: direct questions, fill-in-the-blank, scenario-based
+7. Explore DIFFERENT elements of the content each time
+8. Create UNIQUE phrasings - avoid repetitive patterns
+
+AVOID these front-side patterns:
+- "What is the main concept in this content?"
+- "What is this content about?"
+- Always using the same question starter
+
+FLASHCARD VARIETY STRATEGIES:
+- Definition cards: "What is [term]?" → "Definition of [term]"
+- Purpose cards: "Why is [thing] used?" → "Purpose and benefits of [thing]"
+- Process cards: "How does [process] work?" → "Steps and mechanism of [process]"
+- Example cards: "Give an example of [concept]" → "Example: [specific example]"
+- Characteristic cards: "What are the properties of [thing]?" → "Key characteristics of [thing]"
+- Application cards: "When would you use [tool/method]?" → "Use cases and applications"
+- Comparison cards: "How does [A] differ from [B]?" → "Key differences between [A] and [B]"
+- Syntax cards: "What is the syntax for [operation]?" → "Syntax: [code/format]"
+
+EXAMPLES of varied flashcard fronts for programming content:
+- "What is a variable?" (definition)
+- "Why are functions useful in programming?" (purpose)
+- "How do you create a function in Python?" (process)
+- "Give an example of a loop" (example)
+- "What happens when you call print()?" (behavior)
+- "When would you use a while loop instead of a for loop?" (application)
+
 Format your response as JSON:
 {
-  "front": "Question or term on front of card",
-  "back": "Answer or definition on back of card",
+  "front": "Specific and varied question or term on front of card",
+  "back": "Detailed answer or definition on back of card",
   "hint": "A helpful hint",
   "guidance": "Additional context or explanation"
 }"""
@@ -210,8 +319,99 @@ Format your response as JSON:
 }"""
 
         else:
-            # Fallback to multiple choice
-            return self._create_prompt(content, "multiple_choice")
+            # Unknown question type
+            raise ValueError(f"Unsupported question type: {question_type}")
+
+    def _get_diversity_instruction(self, random_seed: int) -> str:
+        """Generate randomized diversity instructions to encourage varied question generation."""
+        import random
+        random.seed(random_seed)
+
+        # Randomized focus areas
+        focus_areas = [
+            "Focus on DEFINITIONS and terminology",
+            "Focus on PROCESSES and how things work",
+            "Focus on PURPOSES and why things are used",
+            "Focus on EXAMPLES and practical applications",
+            "Focus on CHARACTERISTICS and properties",
+            "Focus on RELATIONSHIPS and connections",
+            "Focus on COMPARISONS and differences",
+            "Focus on SYNTAX and structure",
+            "Focus on BEHAVIOR and what happens",
+            "Focus on CONDITIONS and when things apply"
+        ]
+
+        # Randomized question starters
+        question_starters = [
+            "Use question starters like: What, Which, How, Why, When, Where",
+            "Vary your question beginnings: How does, What happens, Which term, Why is",
+            "Start with different words: What, How, Which, Why, When, Where, Who",
+            "Use diverse openings: What process, How does, Which characteristic, Why would"
+        ]
+
+        # Randomized approach instructions
+        approaches = [
+            "Take a TECHNICAL approach focusing on specific details",
+            "Take a PRACTICAL approach focusing on real-world usage",
+            "Take a CONCEPTUAL approach focusing on understanding",
+            "Take a COMPARATIVE approach focusing on differences",
+            "Take a PROCEDURAL approach focusing on steps and processes",
+            "Take an ANALYTICAL approach focusing on components and parts"
+        ]
+
+        selected_focus = random.choice(focus_areas)
+        selected_starter = random.choice(question_starters)
+        selected_approach = random.choice(approaches)
+
+        return f"""DIVERSITY INSTRUCTION #{random_seed}:
+{selected_focus}
+{selected_starter}
+{selected_approach}
+
+IMPORTANT: Create a UNIQUE question that is DIFFERENT from typical patterns. Be creative and explore the content from a fresh angle."""
+
+    def _get_question_type_variation(self, question_type: str, random_seed: int) -> str:
+        """Generate specific variation instructions for each question type."""
+        import random
+        random.seed(random_seed + 1000)  # Different seed for type-specific variations
+
+        if question_type == "multiple_choice":
+            variations = [
+                "Create a DEFINITION-focused question asking what a specific term means.\n",
+                "Create a PURPOSE-focused question asking why something is used or important.\n",
+                "Create a PROCESS-focused question asking how something works or happens.\n",
+                "Create an EXAMPLE-focused question asking for a specific instance or case.\n",
+                "Create a CHARACTERISTIC-focused question asking about properties or features.\n",
+                "Create a COMPARISON-focused question asking about differences or similarities.\n",
+                "Create an APPLICATION-focused question asking when or where something is used.\n",
+                "Create a SYNTAX-focused question asking about structure or format.\n"
+            ]
+        elif question_type == "true_false":
+            variations = [
+                "Create a FACTUAL statement about a specific detail from the content.\n",
+                "Create a NEGATIVE statement using 'does not' or 'cannot' or 'is not'.\n",
+                "Create a PROCESS statement about how something works or what it does.\n",
+                "Create a COMPARATIVE statement comparing two things.\n",
+                "Create a CONDITIONAL statement using 'if...then' logic.\n",
+                "Create a SCOPE statement about limitations or boundaries.\n",
+                "Create a CHARACTERISTIC statement about properties or features.\n",
+                "Create an EXAMPLE statement about a specific case or instance.\n"
+            ]
+        elif question_type == "flashcard":
+            variations = [
+                "Create a DEFINITION flashcard: Front asks 'What is [term]?'\n",
+                "Create a PURPOSE flashcard: Front asks 'Why is [thing] used?'\n",
+                "Create a PROCESS flashcard: Front asks 'How does [process] work?'\n",
+                "Create an EXAMPLE flashcard: Front asks 'Give an example of [concept]'\n",
+                "Create a SYNTAX flashcard: Front asks 'What is the syntax for [operation]?'\n",
+                "Create a BEHAVIOR flashcard: Front asks 'What happens when [action]?'\n",
+                "Create an APPLICATION flashcard: Front asks 'When would you use [tool]?'\n",
+                "Create a COMPARISON flashcard: Front asks 'How does [A] differ from [B]?'\n"
+            ]
+        else:
+            variations = ["Create a varied and unique question.\n"]
+
+        return random.choice(variations)
 
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""
@@ -278,78 +478,16 @@ Format your response as JSON:
                     guidance=data.get("guidance", "")
                 )
 
-        except json.JSONDecodeError:
-            logger.warning(f"Failed to parse JSON response, creating fallback question")
-            return self._create_fallback_question(atom_id, question_type, content)
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse JSON response from OpenAI: {response_text}")
+            raise ValueError(f"OpenAI returned invalid JSON response: {str(e)}")
 
 
-    def _create_fallback_question(self, atom_id: str, question_type: str, content: str) -> GeneratedQuestion:
-        """Create a fallback question when OpenAI parsing fails."""
-        content_preview = content[:100] + "..." if len(content) > 100 else content
 
-        if question_type == "multiple_choice":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"What is the main concept in: {content_preview}?",
-                correct_answer="The main concept described",
-                options=[
-                    "The main concept described",
-                    "A different concept",
-                    "An unrelated topic",
-                    "None of the above"
-                ],
-                hint="Look for the key idea in the content",
-                guidance="Choose the option that best represents the main concept"
-            )
 
-        elif question_type == "true_false":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"The content describes a specific concept or idea.",
-                correct_answer="True",
-                hint="Consider what the content is about",
-                guidance="The statement is true if the content has a clear main concept"
-            )
 
-        elif question_type == "fill_in_blank":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"The main concept discussed is _____.",
-                correct_answer="the key idea",
-                hint="What is the central theme?",
-                guidance="Fill in with the main concept from the content"
-            )
 
-        elif question_type == "flashcard":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text="What is this content about?",
-                correct_answer=content_preview,
-                front="What is this content about?",
-                back=content_preview,
-                hint="Review the content carefully",
-                guidance="This is the main content being studied"
-            )
 
-        else:  # matching or unknown
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type="multiple_choice",
-                question_text=f"What is the main concept in: {content_preview}?",
-                correct_answer="The main concept described",
-                options=[
-                    "The main concept described",
-                    "A different concept",
-                    "An unrelated topic",
-                    "None of the above"
-                ],
-                hint="Look for the key idea in the content",
-                guidance="Choose the option that best represents the main concept"
-            )
 
 
 class OpenAIQuestionGenerationService:
@@ -450,11 +588,11 @@ class OpenAIQuestionGenerationService:
         if last_question_type and last_question_type in available_types and len(available_types) > 1:
             available_types = [qt for qt in available_types if qt != last_question_type]
 
-        # Return random choice or fallback
+        # Return random choice or raise error if no types available
         if available_types:
             return random.choice(available_types)
         else:
-            return 'multiple_choice'  # Fallback
+            raise ValueError("No valid question types available after filtering preferences and repetition avoidance")
     
 
 
@@ -551,8 +689,29 @@ def lambda_handler(event, context):
             'body': json.dumps(result)
         }
 # test
+    except ValueError as e:
+        # Handle specific validation errors (invalid question type, parsing errors, etc.)
+        logger.error(f"Validation error in lambda_handler: {str(e)}")
+        logger.error(f"Traceback: {traceback.format_exc()}")
+
+        return {
+            'statusCode': 400,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps({
+                'error': 'Question generation failed',
+                'message': str(e),
+                'type': 'validation_error'
+            })
+        }
+
     except Exception as e:
-        logger.error(f"Error in lambda_handler: {str(e)}")
+        # Handle unexpected errors
+        logger.error(f"Unexpected error in lambda_handler: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
 
         return {
@@ -564,8 +723,9 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
             'body': json.dumps({
-                'error': 'Internal server error',
-                'message': str(e)
+                'error': 'Question generation failed due to an unexpected error',
+                'message': str(e),
+                'type': 'internal_error'
             })
         }
 #test 

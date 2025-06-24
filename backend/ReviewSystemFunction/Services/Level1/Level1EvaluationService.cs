@@ -1,6 +1,7 @@
 using Amazon.Lambda.Core;
 using Common.Responses;
 using System;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Level1
@@ -22,6 +23,7 @@ namespace ReviewSystemFunction.Services.Level1
             var isCorrect = EvaluateAnswer(question, userAnswer, context);
             var score = CalculateLevel1Score(isCorrect);
             var feedback = GenerateLevel1Feedback(isCorrect, question.CorrectAnswer, question.QuestionType);
+            var detailedExplanation = GenerateDetailedExplanation(question, userAnswer, isCorrect);
 
             context.Logger.LogInformation($"[Level1] Evaluation result - IsCorrect: {isCorrect}, Score: {score}");
 
@@ -30,7 +32,7 @@ namespace ReviewSystemFunction.Services.Level1
                 IsCorrect = isCorrect,
                 Score = score,
                 Feedback = feedback,
-                Explanation = question.Guidance,
+                Explanation = detailedExplanation,
                 CorrectAnswer = question.CorrectAnswer,
                 NextAction = DetermineLevel1NextAction(isCorrect, 1, isCorrect ? 1 : 0),
                 ShouldRetry = !isCorrect,
@@ -60,8 +62,81 @@ namespace ReviewSystemFunction.Services.Level1
             }
             else
             {
-                return $"❌ Incorrect. The correct answer is: {correctAnswer}. Try to remember this key concept!";
+                return questionType switch
+                {
+                    "multiple_choice" => $"❌ Not quite right. The correct answer is '{correctAnswer}'. Take a moment to understand why this is the right choice.",
+                    "true_false" => $"❌ Incorrect. The statement is actually {correctAnswer.ToLower()}. Review the content to understand the concept better.",
+                    "fill_in_the_blank" => $"❌ Close, but not quite. The correct term is '{correctAnswer}'. This is an important concept to remember.",
+                    "matching" => $"❌ That's not the right match. '{correctAnswer}' is the correct connection. Try to understand the relationship.",
+                    "flashcard" => $"❌ Don't worry, this takes practice. The answer is '{correctAnswer}'. Review this concept and try again.",
+                    _ => $"❌ Incorrect. The correct answer is '{correctAnswer}'. Take time to understand this concept."
+                };
             }
+        }
+
+        /// <summary>
+        /// Generate detailed explanation for educational purposes
+        /// </summary>
+        public string GenerateDetailedExplanation(LevelQuestionData question, string userAnswer, bool isCorrect)
+        {
+            var explanation = new StringBuilder();
+
+            if (isCorrect)
+            {
+                explanation.Append("🎓 **Why this is correct:** ");
+                explanation.Append(question.Guidance ?? "You successfully identified the key concept from the content.");
+
+                if (!string.IsNullOrEmpty(question.Hint))
+                {
+                    explanation.Append($" 💡 **Learning tip:** {question.Hint}");
+                }
+            }
+            else
+            {
+                explanation.Append("📚 **Learning opportunity:** ");
+
+                switch (question.QuestionType)
+                {
+                    case "multiple_choice":
+                        explanation.Append($"You selected '{userAnswer}', but the correct answer is '{question.CorrectAnswer}'. ");
+                        if (question.Options != null && question.Options.Count > 1)
+                        {
+                            explanation.Append("Review the content and look for specific terms or concepts that match the question. ");
+                        }
+                        break;
+
+                    case "true_false":
+                        explanation.Append($"You answered '{userAnswer}', but the correct answer is '{question.CorrectAnswer}'. ");
+                        explanation.Append("Carefully read the statement and compare it with what you learned from the content. ");
+                        break;
+
+                    case "fill_in_the_blank":
+                        explanation.Append($"You entered '{userAnswer}', but the correct term is '{question.CorrectAnswer}'. ");
+                        explanation.Append("This term is key to understanding the concept. ");
+                        break;
+
+                    case "flashcard":
+                        explanation.Append("Take time to review this concept. ");
+                        explanation.Append("Flashcards help with memorization - try reading the content again and focus on the key terms. ");
+                        break;
+
+                    default:
+                        explanation.Append($"The correct answer is '{question.CorrectAnswer}'. ");
+                        break;
+                }
+
+                if (!string.IsNullOrEmpty(question.Guidance))
+                {
+                    explanation.Append($"📖 **Remember:** {question.Guidance}");
+                }
+
+                if (!string.IsNullOrEmpty(question.Hint))
+                {
+                    explanation.Append($" 💡 **Hint for next time:** {question.Hint}");
+                }
+            }
+
+            return explanation.ToString();
         }
 
         public string DetermineLevel1NextAction(bool isCorrect, int attemptCount, int correctCount)
