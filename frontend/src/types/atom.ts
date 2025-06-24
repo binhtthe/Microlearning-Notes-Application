@@ -19,7 +19,7 @@ export interface ExtractedAtom {
   currentInterval?: number;
   easeFactor?: number;
   reviewCount: number;
-  nextReviewDate?: string;
+  // nextReviewDate removed - using priority-based system
   lastReviewDate?: string;
   tags: string[];
   createdAt?: string;

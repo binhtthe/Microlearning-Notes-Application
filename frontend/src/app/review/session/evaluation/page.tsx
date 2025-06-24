@@ -56,8 +56,8 @@ function EvaluationSessionContent() {
         { level: 3, score: 0.85, timeSpent: 90, attempts: 1, passed: true, gaveUp: false }
       ],
       selfEvaluation: evaluation,
-      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered',
-      nextReviewDate: new Date(Date.now() + (evaluation.wantsEarlierReview ? 1 : 7) * 24 * 60 * 60 * 1000).toISOString()
+      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered'
+      // nextReviewDate removed - using priority-based system
     };
 
     // Complete atom in session state

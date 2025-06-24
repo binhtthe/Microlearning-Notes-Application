@@ -68,8 +68,8 @@ export default function AtomReviewFlow({
       atomId: atom.atomId,
       levelResults,
       selfEvaluation: evaluation,
-      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered',
-      nextReviewDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered'
+      // nextReviewDate removed - using priority-based system
     }
     onAtomComplete(atomResult)
   }

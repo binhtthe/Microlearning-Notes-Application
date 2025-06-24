@@ -51,15 +51,31 @@ namespace ReviewSystemFunction.Services
                 atom.Priority = _priorityCalculationService.CalculateAtomPriority(atom, currentDate);
             }
 
-            // CRITICAL FIX: Sort ALL atoms globally by priority (highest first)
-            var allAtomsSortedByPriority = allAtoms.OrderByDescending(a => a.Priority).ToList();
-            context.Logger.LogInformation($"Sorted {allAtomsSortedByPriority.Count} atoms by priority globally");
+            // BALANCED SELECTION: Use quota service to ensure balanced level distribution
+            var quotaDistribution = _reviewQuotaService.CalculateQuotas(allAtoms, limit);
+            context.Logger.LogInformation($"Quota distribution - L1: {quotaDistribution.Level1Quota}, L2: {quotaDistribution.Level2Quota}, L3: {quotaDistribution.Level3Quota}");
 
-            // Take the top atoms by priority (this is the correct approach for 15 atoms per day)
-            var selectedAtoms = allAtomsSortedByPriority.Take(limit).ToList();
+            // Sort atoms by level and priority within each level
+            var level1Atoms = allAtoms.Where(a => a.Level == 1).OrderByDescending(a => a.Priority).ToList();
+            var level2Atoms = allAtoms.Where(a => a.Level == 2).OrderByDescending(a => a.Priority).ToList();
+            var level3Atoms = allAtoms.Where(a => a.Level == 3).OrderByDescending(a => a.Priority).ToList();
 
-            // Log priority verification for debugging
-            context.Logger.LogInformation($"Selected top {selectedAtoms.Count} atoms by priority:");
+            // Select atoms according to quotas
+            var selectedAtoms = new List<ReviewAtom>();
+            selectedAtoms.AddRange(level1Atoms.Take(quotaDistribution.Level1Quota));
+            selectedAtoms.AddRange(level2Atoms.Take(quotaDistribution.Level2Quota));
+            selectedAtoms.AddRange(level3Atoms.Take(quotaDistribution.Level3Quota));
+
+            // Sort the final selection by priority for display order
+            selectedAtoms = selectedAtoms.OrderByDescending(a => a.Priority).ToList();
+
+            // Log balanced selection for debugging
+            context.Logger.LogInformation($"Selected {selectedAtoms.Count} atoms with balanced distribution:");
+            var actualL1 = selectedAtoms.Count(a => a.Level == 1);
+            var actualL2 = selectedAtoms.Count(a => a.Level == 2);
+            var actualL3 = selectedAtoms.Count(a => a.Level == 3);
+            context.Logger.LogInformation($"Actual distribution - L1: {actualL1}, L2: {actualL2}, L3: {actualL3}");
+
             for (int i = 0; i < Math.Min(5, selectedAtoms.Count); i++)
             {
                 var atom = selectedAtoms[i];

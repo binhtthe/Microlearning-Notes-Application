@@ -370,7 +370,7 @@ namespace ReviewSystemFunction.Tests
                     CorrectAnswers = 0,
                     TotalAnswers = 0
                 },
-                Settings = new Level1SessionSettings
+                Settings = new Common.Responses.Level1SessionSettings
                 {
                     ShowHints = true,
                     PreferredQuestionTypes = new List<string>(),

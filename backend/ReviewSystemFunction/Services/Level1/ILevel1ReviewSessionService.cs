@@ -49,10 +49,7 @@ namespace ReviewSystemFunction.Services.Level1
             int maxAtoms,
             ILambdaContext context);
 
-        /// <summary>
-        /// Check if an atom is ready for Level 1 review
-        /// </summary>
-        bool IsAtomReadyForLevel1Review(ReviewAtom atom);
+        // IsAtomReadyForLevel1Review method removed - no longer needed with priority-based system
 
         /// <summary>
         /// Update atom Level 1 status after review
@@ -60,6 +57,13 @@ namespace ReviewSystemFunction.Services.Level1
         Task UpdateAtomLevel1StatusAsync(
             string atomId,
             Level1ReviewResult result,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Get Level 1 session from database
+        /// </summary>
+        Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(
+            string sessionId,
             ILambdaContext context);
     }
 
@@ -69,14 +73,25 @@ namespace ReviewSystemFunction.Services.Level1
     public class AtomForLevel1Review
     {
         public string AtomId { get; set; }
+        public string UserId { get; set; }
         public string Title { get; set; }
         public string Content { get; set; }
+        public string Type { get; set; } = "concept";
+        public int CurrentLevel { get; set; } = 1;
+        public int MaxLevel { get; set; } = 3;
+        public int AttemptCount { get; set; }
+        public int MaxAttempts { get; set; } = 3;
+        public string LastReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
+        public double Priority { get; set; } = 0.5;
         public string Level1Status { get; set; } = "not_started"; // not_started, in_progress, completed
         public int Level1AttemptCount { get; set; }
         public int Level1CorrectCount { get; set; }
         public string LastLevel1QuestionType { get; set; }
-        public string NextLevel1ReviewDate { get; set; }
+        // NextLevel1ReviewDate removed - using priority-based system
         public string LastLevel1Date { get; set; }
+        public Common.Enums.AtomLevelStatus Level2Status { get; set; } = Common.Enums.AtomLevelStatus.Locked;
+        public Common.Enums.AtomLevelStatus Level3Status { get; set; } = Common.Enums.AtomLevelStatus.Locked;
     }
 
     /// <summary>
@@ -88,7 +103,37 @@ namespace ReviewSystemFunction.Services.Level1
         public int Score { get; set; }
         public string Feedback { get; set; }
         public string NextAction { get; set; } // continue, retry, complete
-        public string NextReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
         public int NewInterval { get; set; }
+    }
+
+    /// <summary>
+    /// Level 1 review session data
+    /// </summary>
+    public class Level1ReviewSession
+    {
+        public string SessionId { get; set; }
+        public string UserId { get; set; }
+        public string SessionType { get; set; }
+        public string Status { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? EndedAt { get; set; }
+        public List<string> AtomsToReview { get; set; } = new List<string>();
+        public int TotalAtoms { get; set; }
+        public int CurrentAtomIndex { get; set; }
+        public int CompletedAtoms { get; set; }
+        public Level1SessionSettings Settings { get; set; }
+    }
+
+    /// <summary>
+    /// Level 1 session settings
+    /// </summary>
+    public class Level1SessionSettings
+    {
+        public bool ShowHints { get; set; } = true;
+        public List<string> PreferredQuestionTypes { get; set; } = new List<string>();
+        public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+        public int MaxAttemptsPerAtom { get; set; } = 3;
+        public bool AutoProgressOnCorrect { get; set; } = true;
     }
 }

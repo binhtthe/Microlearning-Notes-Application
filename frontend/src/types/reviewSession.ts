@@ -50,7 +50,7 @@ export interface AtomReviewResult {
   levelResults: LevelResult[];
   selfEvaluation?: SelfEvaluationData;
   finalStatus: 'mastered' | 'needs-review' | 'failed';
-  nextReviewDate: string;
+  // nextReviewDate removed - using priority-based system
 }
 
 export interface ReviewSessionResult {

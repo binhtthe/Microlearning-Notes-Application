@@ -55,8 +55,7 @@ namespace ReviewSystemFunction.Services
                     difficultyScore
                 );
 
-                // Calculate next review date
-                var nextReviewDate = DateTime.UtcNow.AddDays(newInterval);
+                // NextReviewDate calculation removed - using priority-based system
 
                 // Determine performance category
                 var performanceCategory = GetPerformanceCategory(successRating);
@@ -74,7 +73,7 @@ namespace ReviewSystemFunction.Services
                     AtomId = atomData.Id ?? throw new InvalidOperationException("AtomId cannot be null"),
                     NewIntervalDays = newInterval,
                     EaseFactor = newEaseFactor,
-                    NextReviewDate = nextReviewDate,
+                    // NextReviewDate removed - using priority-based system
                     PerformanceCategory = performanceCategory,
                     RetentionProbability = retentionProbability,
                     NewDifficultyScore = newDifficultyScore,

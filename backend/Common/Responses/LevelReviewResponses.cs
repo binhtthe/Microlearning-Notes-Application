@@ -26,6 +26,7 @@ public class StartLevelReviewSessionResponse
 public class AtomForLevelReview
 {
     public string AtomId { get; set; }
+    public string UserId { get; set; }
     public string Title { get; set; }
     public string Content { get; set; }
     public string Type { get; set; }
@@ -35,6 +36,12 @@ public class AtomForLevelReview
     public AtomLevelStatus Level2Status { get; set; }
     public AtomLevelStatus Level3Status { get; set; }
     public int CurrentLevel { get; set; }
+    public int MaxLevel { get; set; } = 3;
+    public int AttemptCount { get; set; }
+    public int MaxAttempts { get; set; } = 3;
+    public string LastReviewDate { get; set; }
+    // NextReviewDate removed - using priority-based system
+    public double Priority { get; set; } = 0.5;
 }
 
 /// <summary>
@@ -101,7 +108,7 @@ public class LevelResult
     public int TimeSpentMs { get; set; }
     public bool GaveUp { get; set; }
     public string Status { get; set; } // "completed", "failed", "partially_completed", "gave_up"
-    public string NextReviewDate { get; set; }
+    // NextReviewDate removed - using priority-based system
 }
 
 /// <summary>

@@ -220,7 +220,7 @@ namespace ReviewSystemFunction.Services.Level2
                         AccuracyRate = progress.TotalAnswers > 0 ? (double)progress.CorrectAnswers / progress.TotalAnswers * 100 : 0,
                         AverageScore = progress.AverageScore
                     },
-                    NextReviewDate = nextReviewDate,
+                    // NextReviewDate removed - using priority-based system
                     ReviewInterval = evaluation.ReviewIntervalDescription,
                     Progress = progress
                 };

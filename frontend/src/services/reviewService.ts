@@ -445,7 +445,7 @@ export const reviewService = {
 
       // Calculate stats from real API data
       const now = new Date();
-      const overdue = metadata.dueAtoms.filter(atom => {
+      const overdue = metadata.dueAtoms.filter(() => {
         // Using priority-based algorithm - all atoms in due list are ready for review
         const dueDate = new Date(); // Current date since atoms are already filtered to be due
         return dueDate < now;

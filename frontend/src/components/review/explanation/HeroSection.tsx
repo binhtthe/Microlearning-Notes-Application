@@ -125,26 +125,14 @@ export default function AtomReviewFlow({
       levelResults,
       selfEvaluation: evaluation,
       finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered',
-      nextReviewDate: calculateNextReviewDate(levelResults, evaluation)
+      // nextReviewDate removed - using priority-based system
     }
 
     onAtomComplete(atomResult)
   }
 
-  const calculateNextReviewDate = (results: LevelResult[], evaluation: SelfEvaluationData): string => {
-    // Simple calculation - in production this would use spaced repetition algorithm
-    const now = new Date()
-    let daysToAdd = 7 // Default 7 days for mastered
-
-    if (evaluation.wantsEarlierReview || evaluation.overallConfidence < 4) {
-      daysToAdd = 1 // Review tomorrow
-    } else if (evaluation.overallConfidence === 5 && results.every(r => r.score >= 0.9)) {
-      daysToAdd = 14 // Review in 2 weeks
-    }
-
-    now.setDate(now.getDate() + daysToAdd)
-    return now.toISOString()
-  }
+  // calculateNextReviewDate removed - using priority-based system
+  // Next review scheduling is now handled by the priority calculation service
 
   const getStatusIcon = (status: string) => {
     switch (status) {

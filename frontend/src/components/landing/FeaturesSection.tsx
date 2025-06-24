@@ -28,8 +28,8 @@ export default function FeaturesSection() {
     },
     {
       icon: Target,
-      title: "Smart Review System",
-      description: "Never forget what you've learned with our scientifically-backed review scheduling system."
+      title: "Smart Priority-Based Review System",
+      description: "Never forget what you've learned with our intelligent priority-based review system that adapts to your performance."
     },
     {
       icon: TrendingUp,

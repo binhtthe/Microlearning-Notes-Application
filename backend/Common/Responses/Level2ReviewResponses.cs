@@ -48,8 +48,7 @@ namespace Common.Responses
         // Performance metrics
         public Level2PerformanceMetrics Performance { get; set; } = new();
 
-        // Scheduling information
-        public DateTime? NextReviewDate { get; set; }
+        // Scheduling information - NextReviewDate removed (using priority-based system)
         public string ReviewInterval { get; set; }
 
         // Session progress
@@ -151,7 +150,7 @@ namespace Common.Responses
         public List<string> MissedKeywords { get; set; } = new();
         public string UserAnswer { get; set; }
         public bool UnlockedLevel3 { get; set; }
-        public DateTime? NextReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
         public string ReviewInterval { get; set; }
     }
 

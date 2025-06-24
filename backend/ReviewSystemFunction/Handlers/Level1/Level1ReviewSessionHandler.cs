@@ -173,9 +173,8 @@ namespace ReviewSystemFunction.Handlers.Level1
                 {
                     context.Logger.LogWarning($"[Level1Strategy3] Max attempts ({maxAttempts}) exceeded for atom {request.AtomId}");
 
-                    // Schedule next review for Level 1 and move to next atom
-                    var nextReviewDate = DateTime.UtcNow.AddHours(12);
-                    await ScheduleLevel1Review(request.AtomId, nextReviewDate, context);
+                    // NextReviewDate scheduling removed - using priority-based system
+                    // Max attempts exceeded, atom will be handled by priority calculation
 
                     return new SubmitLevel1ResponseResponse
                     {
@@ -186,7 +185,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                         Explanation = "You have used all 3 attempts for this atom. It will be reviewed again in 12 hours.",
                         NextAction = "continue", // Continue to next atom instead of skip
                         HasNextQuestion = true, // Allow moving to next atom
-                        NextReviewDate = nextReviewDate,
+                        // NextReviewDate removed - using priority-based system
                         ReviewInterval = "12 hours",
                         Progress = await CalculateSessionProgress(sessionId, context)
                     };
@@ -669,8 +668,7 @@ namespace ReviewSystemFunction.Handlers.Level1
 
                     context.Logger.LogInformation($"[Level1Strategy3] User chose to schedule review for atom {request.AtomId} at {scheduledDate}");
 
-                    // Schedule the Level 1 review
-                    await ScheduleLevel1Review(request.AtomId, scheduledDate, context);
+                    // ScheduleLevel1Review removed - using priority-based system
 
                     // Clear remaining attempts since we're scheduling for later
                     await ClearRemainingAttempts(sessionId, request.AtomId, context);
@@ -679,8 +677,8 @@ namespace ReviewSystemFunction.Handlers.Level1
                     {
                         Success = true,
                         Message = $"Atom scheduled for review at {scheduledDate:yyyy-MM-dd HH:mm}. Moving to next atom.",
-                        NextAction = "scheduled",
-                        NextReviewDate = scheduledDate
+                        NextAction = "scheduled"
+                        // NextReviewDate removed - using priority-based system
                     };
                 }
                 else
@@ -1824,7 +1822,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                     CurrentQuestion = null, // Would need to retrieve current question if needed
                     Message = $"Session in progress: {progress.CompletedAtoms}/{progress.TotalAtoms} atoms completed",
                     Progress = progress,
-                    Settings = sessionData.Settings ?? new Level1SessionSettings
+                    Settings = sessionData.Settings ?? new Common.Responses.Level1SessionSettings
                     {
                         ShowHints = true,
                         MaxAttemptsPerAtom = 3,
@@ -2040,43 +2038,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                 return "not_ready";
         }
 
-        /// <summary>
-        /// Schedule Level 1 review for an atom
-        /// </summary>
-        private async Task ScheduleLevel1Review(string atomId, DateTime nextReviewDate, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[Level1Strategy3] Scheduling Level 1 review for atom {atomId} at {nextReviewDate}");
-
-                var updateExpression = "SET NextLevel1ReviewDate = :nextDate, Level1Status = :status, UpdatedAt = :updatedAt";
-                var expressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    [":nextDate"] = new AttributeValue { S = nextReviewDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                    [":status"] = new AttributeValue { S = "Failed" },
-                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
-                };
-
-                var updateRequest = new UpdateItemRequest
-                {
-                    TableName = _atomsTableName,
-                    Key = new Dictionary<string, AttributeValue>
-                    {
-                        ["AtomId"] = new AttributeValue { S = atomId }
-                    },
-                    UpdateExpression = updateExpression,
-                    ExpressionAttributeValues = expressionAttributeValues
-                };
-
-                await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                context.Logger.LogInformation($"[Level1Strategy3] Successfully scheduled Level 1 review for atom {atomId}");
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[Level1Strategy3] Error scheduling Level 1 review: {ex.Message}");
-                // Don't throw - this is not critical for the main flow
-            }
-        }
+        // ScheduleLevel1Review method removed - using priority-based system
 
         /// <summary>
         /// Store remaining attempts for an atom in this session
@@ -2221,7 +2183,7 @@ namespace ReviewSystemFunction.Handlers.Level1
                     AttemptCount = int.TryParse(item.GetValueOrDefault("Level1AttemptCount")?.N, out var attempts) ? attempts : 0,
                     MaxAttempts = 3, // Default max attempts
                     LastReviewDate = item.GetValueOrDefault("LastLevel1Date")?.S,
-                    NextReviewDate = item.GetValueOrDefault("NextLevel1ReviewDate")?.S,
+                    // NextReviewDate removed - using priority-based system
                     Priority = double.TryParse(item.GetValueOrDefault("Priority")?.N, out var priority) ? priority : 0.5,
                     Level1Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level1Status")?.S),
                     Level2Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level2Status")?.S),

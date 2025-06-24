@@ -13,7 +13,7 @@ export interface AtomForLevelReview {
   attemptCount: number;
   maxAttempts: number;
   lastReviewDate?: string;
-  nextReviewDate?: string;
+  // nextReviewDate removed - using priority-based system
   priority?: number;
 }
 
@@ -137,7 +137,7 @@ export interface Level1ContinueChoiceResponse {
   success: boolean;
   message: string;
   nextAction: string; // "continue_to_next", "scheduled", "error"
-  nextReviewDate?: string;
+  // nextReviewDate removed - using priority-based system
   remainingAttempts?: number;
 }
 

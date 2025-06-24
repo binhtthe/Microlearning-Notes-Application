@@ -43,8 +43,7 @@ namespace Common.Responses
         // Performance metrics
         public Level1PerformanceMetrics Performance { get; set; } = new();
 
-        // Scheduling information
-        public DateTime? NextReviewDate { get; set; }
+        // Scheduling information - NextReviewDate removed (using priority-based system)
         public string ReviewInterval { get; set; }
 
         // Session progress
@@ -246,7 +245,7 @@ namespace Common.Responses
         public bool Success { get; set; }
         public string Message { get; set; }
         public string NextAction { get; set; } // "continue_to_next", "scheduled", "error"
-        public DateTime? NextReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
         public int? RemainingAttempts { get; set; }
     }
 }

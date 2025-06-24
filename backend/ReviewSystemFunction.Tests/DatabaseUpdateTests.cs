@@ -202,7 +202,6 @@ namespace ReviewSystemFunction.Tests
                                  "Level1AttemptCount = Level1AttemptCount + :inc, " +
                                  "Level1CorrectCount = Level1CorrectCount + :inc, " +
                                  "LastReviewDate = :reviewDate, " +
-                                 "NextLevel1ReviewDate = :nextReviewDate, " +
                                  "Level1Status = :level1Status, " +
                                  "Level2Status = :level2Status, " +
                                  "#level = :newLevel, " +
@@ -216,7 +215,7 @@ namespace ReviewSystemFunction.Tests
                 {
                     { ":inc", new AttributeValue { N = "1" } },
                     { ":reviewDate", new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ") } },
-                    { ":nextReviewDate", new AttributeValue { S = DateTime.UtcNow.AddDays(2).ToString("yyyy-MM-ddTHH:mm:ssZ") } },
+                    // :nextReviewDate removed - using priority-based system
                     { ":level1Status", new AttributeValue { S = "Completed" } },
                     { ":level2Status", new AttributeValue { S = "Active" } },
                     { ":newLevel", new AttributeValue { N = "2" } },
@@ -295,7 +294,7 @@ namespace ReviewSystemFunction.Tests
             // Verify all required review fields exist
             var requiredFields = new[]
             {
-                "ReviewCount", "Level", "Priority", "LastReviewDate", "NextLevel1ReviewDate",
+                "ReviewCount", "Level", "Priority", "LastReviewDate",
                 "Level1Status", "Level2Status", "Level3Status", "Level1AttemptCount",
                 "Level2AttemptCount", "Level3AttemptCount", "Level1CorrectCount",
                 "Level2CorrectCount", "Level3CorrectCount", "MasteryStatus"

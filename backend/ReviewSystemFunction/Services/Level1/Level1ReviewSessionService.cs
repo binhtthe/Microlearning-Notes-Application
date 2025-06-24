@@ -24,7 +24,7 @@ namespace ReviewSystemFunction.Services.Level1
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly ILevel1EvaluationService _level1EvaluationService;
         private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
-        private readonly IThreeLevelReviewService _threeLevelReviewService;
+        private readonly IThreeLevelReviewService _reviewService;
         private readonly string _atomsTableName;
         private readonly string _reviewSessionsTableName;
         private readonly string _level1ResponsesTableName;
@@ -33,12 +33,12 @@ namespace ReviewSystemFunction.Services.Level1
             IAmazonDynamoDB dynamoDbClient,
             ILevel1EvaluationService level1EvaluationService,
             ILevel1QuestionGenerationService level1QuestionGenerationService,
-            IThreeLevelReviewService threeLevelReviewService)
+            IThreeLevelReviewService reviewService)
         {
             _dynamoDbClient = dynamoDbClient;
             _level1EvaluationService = level1EvaluationService;
             _level1QuestionGenerationService = level1QuestionGenerationService;
-            _threeLevelReviewService = threeLevelReviewService;
+            _reviewService = reviewService;
             
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
             _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
@@ -79,7 +79,7 @@ namespace ReviewSystemFunction.Services.Level1
                     CurrentQuestion = null, // Will be generated when needed
                     Message = $"Continuing today's Level 1 review session with {existingAtoms.Length} atoms",
                     Progress = await CalculateLevel1SessionProgressAsync(existingSession.SessionId, context),
-                    Settings = existingSession.Settings
+                    Settings = ConvertToResponseSettings(existingSession.Settings)
                 };
             }
 
@@ -169,7 +169,7 @@ namespace ReviewSystemFunction.Services.Level1
                     TotalAnswers = 0,
                     Status = "in_progress"
                 },
-                Settings = session.Settings
+                Settings = ConvertToResponseSettings(session.Settings)
             };
         }
 
@@ -217,7 +217,7 @@ namespace ReviewSystemFunction.Services.Level1
                 Score = evaluation.Score,
                 Feedback = evaluation.Feedback,
                 NextAction = evaluation.NextAction,
-                NextReviewDate = CalculateNextReviewDate(evaluation.IsCorrect, currentAtom.Level1CorrectCount),
+                // NextReviewDate removed - using priority-based system
                 NewInterval = CalculateNewInterval(evaluation.IsCorrect, currentAtom.Level1CorrectCount)
             };
 
@@ -264,7 +264,7 @@ namespace ReviewSystemFunction.Services.Level1
                 SessionId = session.SessionId,
                 Status = session.Status,
                 Progress = await CalculateLevel1SessionProgressAsync(sessionId, context),
-                Settings = session.Settings,
+                Settings = ConvertToResponseSettings(session.Settings),
                 CurrentAtomId = session.CurrentAtomIndex < session.AtomsToReview.Count ?
                     session.AtomsToReview[session.CurrentAtomIndex] : null
             };
@@ -303,15 +303,13 @@ namespace ReviewSystemFunction.Services.Level1
         {
             context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review for user: {userId}, maxAtoms: {maxAtoms}");
 
-            // Get atoms directly from database that are ready for Level 1 review
-            var level1ReadyAtoms = await GetLevel1ReadyAtomsFromDatabaseAsync(userId, maxAtoms * 2, context);
-            context.Logger.LogInformation($"[Level1] Retrieved {level1ReadyAtoms.Count} atoms from database");
+            // Use the new priority-based system to get atoms ready for Level 1 review
+            var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
+            context.Logger.LogInformation($"[Level1] Retrieved {reviewData.SortedAtoms.Count} atoms from priority-based system");
 
-            // Filter and map to Level 1 review format
-            var filteredAtoms = level1ReadyAtoms.Where(atom => IsAtomReadyForLevel1Review(atom)).ToList();
-            context.Logger.LogInformation($"[Level1] After filtering, {filteredAtoms.Count} atoms are ready for Level 1 review");
-
-            var level1Atoms = filteredAtoms
+            // Filter for Level 1 atoms only and map to Level 1 review format
+            var level1Atoms = reviewData.SortedAtoms
+                .Where(atom => atom.Level == 1) // Only Level 1 atoms
                 .Take(maxAtoms)
                 .Select(atom => new AtomForLevel1Review
                 {
@@ -322,116 +320,65 @@ namespace ReviewSystemFunction.Services.Level1
                     Level1AttemptCount = GetLevel1AttemptCount(atom),
                     Level1CorrectCount = GetLevel1CorrectCount(atom),
                     LastLevel1QuestionType = GetLastLevel1QuestionType(atom),
-                    NextLevel1ReviewDate = GetNextLevel1ReviewDate(atom),
+                    // NextLevel1ReviewDate removed - using priority-based system
                     LastLevel1Date = GetLastLevel1Date(atom)
                 })
                 .ToArray();
 
-            context.Logger.LogInformation($"[Level1] Final result: {level1Atoms.Length} atoms for Level 1 review (requested: {maxAtoms})");
+            context.Logger.LogInformation($"[Level1] Returning {level1Atoms.Length} Level 1 atoms from priority-based selection");
 
-            // Log details about the filtering if we're getting fewer atoms than expected
             if (level1Atoms.Length < maxAtoms)
             {
-                context.Logger.LogWarning($"[Level1] Expected {maxAtoms} atoms but only found {level1Atoms.Length}. Database returned {level1ReadyAtoms.Count}, filtered to {filteredAtoms.Count}");
-
-                // Log details about filtered out atoms
-                var filteredOutAtoms = level1ReadyAtoms.Where(atom => !IsAtomReadyForLevel1Review(atom)).ToList();
-                context.Logger.LogInformation($"[Level1] {filteredOutAtoms.Count} atoms were filtered out:");
-                foreach (var atom in filteredOutAtoms.Take(5)) // Log first 5 filtered out atoms
-                {
-                    var status = GetLevel1Status(atom);
-                    var nextReviewDate = GetNextLevel1ReviewDate(atom);
-                    context.Logger.LogInformation($"[Level1] Filtered out: {atom.AtomId}, Status: {status}, NextReviewDate: {nextReviewDate}");
-                }
+                var totalLevel1Available = reviewData.SortedAtoms.Count(atom => atom.Level == 1);
+                context.Logger.LogInformation($"[Level1] Only {totalLevel1Available} Level 1 atoms available out of {reviewData.SortedAtoms.Count} total atoms");
             }
 
             return level1Atoms;
         }
 
-        private async Task<List<ReviewAtom>> GetLevel1ReadyAtomsFromDatabaseAsync(string userId, int limit, ILambdaContext context)
-        {
-            context.Logger.LogInformation($"[Level1] Querying database for Level 1 ready atoms for user: {userId}");
-
-            // Scan the Atoms table for this user and filter for Level 1 ready atoms
-            var request = new ScanRequest
-            {
-                TableName = _atomsTableName,
-                FilterExpression = "UserId = :userId AND (attribute_not_exists(Level1Status) OR Level1Status = :activeStatus OR (Level1Status = :failedStatus AND NextLevel1ReviewDate <= :currentTime) OR (Level1Status = :completedStatus AND NextLevel1ReviewDate <= :currentTime))",
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    [":userId"] = new AttributeValue { S = userId },
-                    [":activeStatus"] = new AttributeValue { S = "Active" },
-                    [":failedStatus"] = new AttributeValue { S = "Failed" },
-                    [":completedStatus"] = new AttributeValue { S = "Completed" },
-                    [":currentTime"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
-                },
-                Limit = limit
-            };
-
-            var response = await _dynamoDbClient.ScanAsync(request);
-            context.Logger.LogInformation($"[Level1] Database scan returned {response.Items.Count} items");
-
-            var atoms = new List<ReviewAtom>();
-            foreach (var item in response.Items)
-            {
-                try
-                {
-                    var atom = MapDynamoDbItemToReviewAtom(item);
-                    atoms.Add(atom);
-                    context.Logger.LogInformation($"[Level1] Mapped atom: {atom.AtomId}, Level1Status: {atom.Level1Status}, Priority: {atom.Priority}, Level: {atom.Level}");
-                }
-                catch (Exception ex)
-                {
-                    context.Logger.LogError($"[Level1] Error mapping atom: {ex.Message}");
-                }
-            }
-
-            return atoms;
-        }
-
-        public bool IsAtomReadyForLevel1Review(ReviewAtom atom)
-        {
-            // Check if atom needs Level 1 review
-            var level1Status = GetLevel1Status(atom);
-            var nextReviewDate = GetNextLevel1ReviewDate(atom);
-
-            // Atom is ready if:
-            // 1. Never attempted Level 1 (Active), OR
-            // 2. Failed Level 1 and review date has passed, OR
-            // 3. Completed Level 1 but needs periodic review
-
-            // Use TryParse to safely handle date parsing - if parsing fails, assume the atom is ready for review
-            var isDateDue = !DateTime.TryParse(nextReviewDate, out var reviewDate) || reviewDate <= DateTime.UtcNow;
-
-            return level1Status == Common.Enums.AtomLevelStatus.Active ||
-                   (level1Status == Common.Enums.AtomLevelStatus.Failed && isDateDue) ||
-                   (level1Status == Common.Enums.AtomLevelStatus.Completed && isDateDue);
-        }
+        // Old database query method removed - now using priority-based system via ReviewService
+        // Old IsAtomReadyForLevel1Review method removed - now using priority-based filtering
 
         public async Task UpdateAtomLevel1StatusAsync(string atomId, Level1ReviewResult result, ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level1Method4Fix] Updating Level 1 status for atom: {atomId} with hybrid NextReviewDate approach");
+            context.Logger.LogInformation($"[Level1Priority] Updating Level 1 status for atom: {atomId} with priority-based approach");
 
-            // Get current atom to calculate earliest review date (Method 4: Hybrid approach)
+            // Get current atom to calculate new priority
             var currentAtom = await GetAtomForLevel1ReviewAsync(atomId, context);
-            var earliestReviewDate = CalculateEarliestReviewDateForLevel1(currentAtom, result.NextReviewDate, context);
 
-            // Priority-based update: Update Level1Status and priority-based fields
-            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, #level = :level, UpdatedAt = :updatedAt ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
+            // Calculate new priority based on performance
+            var newPriority = CalculateNewPriorityAfterLevel1Review(result.IsCorrect, context);
+
+            // Update atom with Level 1 completion status and new priority
+            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, #level = :level, UpdatedAt = :updatedAt";
+
+            // Add attempt tracking
+            if (result.IsCorrect)
+            {
+                updateExpression += " ADD Level1CorrectCount :correctInc, Level1AttemptCount :attemptInc";
+            }
+            else
+            {
+                updateExpression += " ADD Level1AttemptCount :attemptInc";
+            }
 
             var correctIncrement = result.IsCorrect ? 1 : 0;
 
             var expressionAttributeValues = new Dictionary<string, AttributeValue>
             {
-                [":status"] = new AttributeValue { S = result.IsCorrect ? "completed" : "failed" },
+                [":status"] = new AttributeValue { S = result.IsCorrect ? "Completed" : "Failed" },
                 [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                 [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                [":priority"] = new AttributeValue { N = "0.5" }, // Default priority
+                [":priority"] = new AttributeValue { N = newPriority.ToString("F3") },
                 [":level"] = new AttributeValue { N = "1" }, // Level 1
-                [":correctInc"] = new AttributeValue { N = correctIncrement.ToString() },
                 [":attemptInc"] = new AttributeValue { N = "1" },
                 [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
             };
+
+            if (result.IsCorrect)
+            {
+                expressionAttributeValues[":correctInc"] = new AttributeValue { N = "1" };
+            }
 
             var updateRequest = new UpdateItemRequest
             {
@@ -449,61 +396,25 @@ namespace ReviewSystemFunction.Services.Level1
             };
 
             await _dynamoDbClient.UpdateItemAsync(updateRequest);
-            context.Logger.LogInformation($"[Level1Method4Fix] Updated atom {atomId}: NextReviewDate = {earliestReviewDate}, NextLevel1ReviewDate = {result.NextReviewDate}");
+            context.Logger.LogInformation($"[Level1Priority] Updated atom {atomId}: Status = {(result.IsCorrect ? "Completed" : "Failed")}, Priority = {newPriority:F3}");
         }
 
         /// <summary>
-        /// Method 4: Calculate earliest review date among all levels for Level 1 service
+        /// Calculate new priority after Level 1 review completion
         /// </summary>
-        private string CalculateEarliestReviewDateForLevel1(AtomForLevel1Review atom, string newLevel1ReviewDate, ILambdaContext context)
+        private double CalculateNewPriorityAfterLevel1Review(bool isCorrect, ILambdaContext context)
         {
-            try
-            {
-                context.Logger.LogInformation($"[Level1Method4Fix] Calculating earliest review date for Level 1 completion");
+            // Priority calculation based on performance:
+            // - Correct answer: Lower priority (less urgent for next review)
+            // - Incorrect answer: Higher priority (more urgent for next review)
 
-                var reviewDates = new List<string>();
+            var newPriority = isCorrect ? 0.1 : 0.8; // Correct = low priority, incorrect = high priority
 
-                // Add the new Level 1 review date
-                if (!string.IsNullOrEmpty(newLevel1ReviewDate))
-                {
-                    reviewDates.Add(newLevel1ReviewDate);
-                }
-
-                // Note: Level1ReviewSessionService typically only handles Level 1,
-                // so we primarily use the Level 1 date, but this maintains compatibility
-                // with the hybrid approach if other level dates exist in the atom
-
-                // Filter valid dates and find the earliest
-                var validDates = reviewDates
-                    .Where(d => !string.IsNullOrEmpty(d) && DateTime.TryParse(d, out _))
-                    .Select(d => DateTime.Parse(d))
-                    .OrderBy(d => d)
-                    .ToList();
-
-                if (validDates.Any())
-                {
-                    var earliestDate = validDates.First().ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-                    context.Logger.LogInformation($"[Level1Method4Fix] Earliest review date: {earliestDate}");
-                    return earliestDate;
-                }
-
-                // Fallback: use the new level review date or current date + 1 day
-                var fallbackDate = !string.IsNullOrEmpty(newLevel1ReviewDate)
-                    ? newLevel1ReviewDate
-                    : DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-
-                context.Logger.LogInformation($"[Level1Method4Fix] Using fallback date: {fallbackDate}");
-                return fallbackDate;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[Level1Method4Fix] Error calculating earliest review date: {ex.Message}");
-                // Fallback to new level review date or tomorrow
-                return !string.IsNullOrEmpty(newLevel1ReviewDate)
-                    ? newLevel1ReviewDate
-                    : DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-            }
+            context.Logger.LogInformation($"[Level1Priority] Calculated new priority: {newPriority:F3} (isCorrect: {isCorrect})");
+            return newPriority;
         }
+
+        // CalculateEarliestReviewDateForLevel1 method removed - no longer needed with priority-based system
 
         // Helper methods
         private Common.Enums.AtomLevelStatus GetLevel1Status(ReviewAtom atom)
@@ -527,27 +438,14 @@ namespace ReviewSystemFunction.Services.Level1
             return "";
         }
 
-        private string GetNextLevel1ReviewDate(ReviewAtom atom)
-        {
-            // Priority-based calculation: Use last review date + interval based on priority
-            var lastReview = DateTime.TryParse(atom.LastReviewDate, out var lastReviewDate)
-                ? lastReviewDate
-                : DateTime.UtcNow;
-
-            var intervalDays = CalculateIntervalFromPriority(atom.Priority, 1);
-            return lastReview.AddDays(intervalDays).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-        }
+        // GetNextLevel1ReviewDate method removed - no longer needed with priority-based system
 
         private string GetLastLevel1Date(ReviewAtom atom)
         {
             return atom.LastLevel1Date ?? "";
         }
 
-        private string CalculateNextReviewDate(bool isCorrect, int correctCount)
-        {
-            var baseInterval = isCorrect ? Math.Pow(2, correctCount) : 0.5; // Exponential backoff for correct, quick retry for incorrect
-            return DateTime.UtcNow.AddDays(baseInterval).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-        }
+        // CalculateNextReviewDate method removed - using priority-based system
 
         private int CalculateNewInterval(bool isCorrect, int correctCount)
         {
@@ -569,6 +467,35 @@ namespace ReviewSystemFunction.Services.Level1
                 "completed" => Common.Enums.AtomLevelStatus.Completed,
                 "failed" => Common.Enums.AtomLevelStatus.Failed,
                 _ => Common.Enums.AtomLevelStatus.Active
+            };
+        }
+
+        /// <summary>
+        /// Convert service-level settings to response settings
+        /// </summary>
+        private Common.Responses.Level1SessionSettings ConvertToResponseSettings(Level1SessionSettings serviceSettings)
+        {
+            if (serviceSettings == null)
+            {
+                return new Common.Responses.Level1SessionSettings
+                {
+                    ShowHints = true,
+                    MaxAttemptsPerAtom = 3,
+                    AutoProgressOnCorrect = true
+                };
+            }
+
+            return new Common.Responses.Level1SessionSettings
+            {
+                ShowHints = serviceSettings.ShowHints,
+                AllowQuestionRegeneration = true,
+                AvoidRepeatingQuestionTypes = true,
+                PreferredQuestionTypes = serviceSettings.PreferredQuestionTypes ?? new List<string>(),
+                DisabledQuestionTypes = serviceSettings.DisabledQuestionTypes ?? new List<string>(),
+                MaxAttemptsPerAtom = serviceSettings.MaxAttemptsPerAtom,
+                TimeoutPerQuestionMs = 120000,
+                AutoProgressOnCorrect = serviceSettings.AutoProgressOnCorrect,
+                ShowExplanations = true
             };
         }
 
@@ -1013,40 +940,7 @@ namespace ReviewSystemFunction.Services.Level1
                 : null;
         }
 
-        private double CalculateIntervalFromPriority(double priority, int level)
-        {
-            // Calculate review interval based on priority and level
-            // Higher priority = shorter intervals (more frequent reviews)
-            // Higher level = longer intervals (less frequent reviews)
-
-            var baseDays = level switch
-            {
-                1 => 1.0,  // Level 1: 1 day base
-                2 => 3.0,  // Level 2: 3 days base
-                3 => 7.0,  // Level 3: 7 days base
-                _ => 1.0
-            };
-
-            // Priority factor: 0.0 = immediate review, 1.0 = maximum interval
-            var priorityMultiplier = Math.Max(0.1, 1.0 - priority); // Invert priority so higher priority = shorter interval
-
-            return baseDays * priorityMultiplier;
-        }
+        // CalculateIntervalFromPriority method removed - no longer needed with priority-based system
     }
 
-    // Supporting classes
-    public class Level1ReviewSession
-    {
-        public string SessionId { get; set; }
-        public string UserId { get; set; }
-        public string SessionType { get; set; }
-        public string Status { get; set; }
-        public DateTime CreatedAt { get; set; }
-        public DateTime? EndedAt { get; set; }
-        public List<string> AtomsToReview { get; set; } = new List<string>();
-        public int TotalAtoms { get; set; }
-        public int CurrentAtomIndex { get; set; }
-        public int CompletedAtoms { get; set; }
-        public Level1SessionSettings Settings { get; set; }
-    }
 }

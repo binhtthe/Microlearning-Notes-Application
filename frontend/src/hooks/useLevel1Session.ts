@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   QuestionType,
   Level1SessionState,
@@ -14,7 +14,6 @@ import { formatErrorMessage, AUTO_CLEAR_TIMEOUT } from '@/utils/level1Utils';
 
 export function useLevel1Session() {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   // Initialize state
   const [state, setState] = useState<Level1SessionState>({
@@ -494,7 +493,7 @@ export function useLevel1Session() {
             showContinueChoice: false,
             remainingAttempts: null,
             currentAtomForChoice: null,
-            error: `📅 Scheduled for review at ${new Date(response.nextReviewDate!).toLocaleString()}. Exiting...`
+            error: `📅 Scheduled for review. Exiting...`
           });
 
           setTimeout(() => {
