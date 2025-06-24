@@ -138,76 +138,85 @@ class OpenAIQuestionGenerator:
             raise
 
     def _create_prompt(self, content: str, question_type: str) -> str:
-        """Create a prompt for the specific question type with diversity enhancement."""
+        """Create a prompt for the specific question type with enhanced knowledge focus."""
         # Add randomization to encourage variety
         import random
         import time
 
         # Use current time and random seed to encourage different responses
         random_seed = int(time.time() * 1000) % 10000
-        diversity_instruction = self._get_diversity_instruction(random_seed)
 
-        base_prompt = f"Based on this content: '{content}'\n\n{diversity_instruction}\n\n"
+        # Extract key concepts and knowledge elements from content
+        knowledge_analysis = self._analyze_content_for_knowledge(content)
+        diversity_instruction = self._get_diversity_instruction(random_seed)
+        knowledge_focus = self._get_knowledge_focus_instruction(knowledge_analysis, random_seed)
+
+        base_prompt = f"""CONTENT TO ANALYZE: '{content}'
+
+KNOWLEDGE ANALYSIS:
+{knowledge_analysis}
+
+{knowledge_focus}
+
+{diversity_instruction}
+
+CRITICAL REQUIREMENTS FOR MEANINGFUL QUESTIONS:
+1. Questions must test UNDERSTANDING, not just recognition
+2. Focus on WHY, HOW, and WHAT IF scenarios when possible
+3. Include specific details and concepts from the content
+4. Avoid generic questions like "What is the main topic?"
+5. Create questions that require knowledge application or analysis
+6. Use precise terminology from the content
+
+"""
 
         if question_type == "multiple_choice":
             # Add specific variation prompt for multiple choice
             variation_prompt = self._get_question_type_variation(question_type, random_seed)
-            return base_prompt + variation_prompt + """Generate a multiple choice question with 4 options.
+            return base_prompt + variation_prompt + """Generate a multiple choice question with 4 options that tests DEEP UNDERSTANDING.
 
-CRITICAL REQUIREMENTS:
+CRITICAL REQUIREMENTS FOR MEANINGFUL QUESTIONS:
 1. The correct_answer MUST be exactly one of the options in the options array
-2. Generate distractors that are plausible but incorrect alternatives from the same domain/topic
-3. Avoid obviously wrong or unrelated options
-4. Make distractors challenging but fair
-5. DO NOT ask about "main concept" or "this content" - be specific about what you're testing
-6. Focus on specific facts, terms, processes, or relationships mentioned in the content
-7. Ask about WHO, WHAT, WHERE, WHEN, HOW, or WHY rather than vague "main concept" questions
+2. Test UNDERSTANDING, not just recognition or recall
+3. Focus on HOW, WHY, WHEN, or WHAT IF scenarios
+4. Use specific concepts and terminology from the content
+5. Create questions that require knowledge application or analysis
+6. Generate distractors that are plausible but clearly wrong to someone who understands
 
-DIVERSITY REQUIREMENTS (VERY IMPORTANT):
-8. Use VARIED question structures and approaches - avoid repetitive patterns
-9. Explore DIFFERENT aspects of the content (definition, purpose, process, example, comparison, etc.)
-10. Use DIFFERENT question starters: "Which", "What", "How", "When", "Where", "Why"
-11. Focus on DIFFERENT elements: terms, processes, examples, relationships, characteristics
-12. Create UNIQUE phrasings - avoid similar wording patterns
+QUESTION QUALITY STANDARDS:
+- Test conceptual understanding, not just memorization
+- Require reasoning or analysis to answer correctly
+- Focus on practical applications or implications
+- Examine cause-and-effect relationships
+- Test knowledge of processes, methods, or procedures
+- Evaluate understanding of advantages, limitations, or trade-offs
 
-AVOID these question patterns:
-- "What is the main concept in this content?"
-- "Which is the main concept mentioned in this content?"
-- "What is this content about?"
-- Repetitive question structures like always starting with "What"
+EXAMPLES OF KNOWLEDGE-RICH QUESTIONS:
+- EXCELLENT: "What is the primary advantage of Unity Physics' constraint system for creating realistic joint behaviors in 3D simulations?"
+- EXCELLENT: "How does Unity Physics handle collision detection to ensure accurate physical interactions between complex geometries?"
+- EXCELLENT: "When would Unity Physics' force application methods be most effective for simulating realistic object movement?"
+- EXCELLENT: "What happens when Unity Physics encounters conflicting constraints in a complex multi-body simulation?"
 
-PREFER these VARIED question patterns:
-- "What process is described when [specific process]?"
-- "Which term refers to [specific definition]?"
-- "How does [specific thing] work according to the content?"
-- "When is [specific term] used?"
-- "Why is [specific concept] important?"
-- "Where would you typically find [specific thing]?"
-- "Which characteristic best describes [specific term]?"
-- "What happens as a result of [specific action]?"
+AVOID THESE GENERIC PATTERNS:
+- "What is the main topic/concept/idea?"
+- "What does this content discuss?"
+- "Which term is mentioned?"
+- Simple definition recall without context
 
-QUESTION VARIETY STRATEGIES:
-- Definition questions: "What is [term]?" or "Which term means [definition]?"
-- Purpose questions: "Why is [thing] used?" or "What is the purpose of [thing]?"
-- Process questions: "How does [process] work?" or "What steps are involved in [process]?"
-- Example questions: "Which example demonstrates [concept]?" or "What illustrates [idea]?"
-- Comparison questions: "How does [A] differ from [B]?" or "Which is true about [comparison]?"
-- Application questions: "When would you use [tool/method]?" or "Where is [concept] applied?"
+DISTRACTOR GUIDELINES:
+- Use related concepts from the same domain
+- Include common misconceptions or alternatives
+- Make them plausible but clearly incorrect
+- Avoid obviously wrong or unrelated options
 
 Format your response as JSON:
 {
-  "question": "Your specific and varied question here",
+  "question": "Your knowledge-rich question here",
   "correct_answer": "The correct option",
   "options": ["The correct option", "Plausible wrong option 1", "Plausible wrong option 2", "Plausible wrong option 3"],
   "hint": "A helpful hint",
   "guidance": "Explanation of why the answer is correct"
 }
-
-Example for nuclear fusion content:
-- GOOD: "What process combines light atomic nuclei to form heavier nuclei?"
-- ALSO GOOD: "Why does nuclear fusion release energy?"
-- ALSO GOOD: "Where does nuclear fusion naturally occur?"
-- BAD: "What is the main concept in this content about nuclear fusion?"
 
 Make sure the correct_answer exactly matches one of the items in the options array."""
 
@@ -323,52 +332,52 @@ Format your response as JSON:
             raise ValueError(f"Unsupported question type: {question_type}")
 
     def _get_diversity_instruction(self, random_seed: int) -> str:
-        """Generate randomized diversity instructions to encourage varied question generation."""
+        """Generate educational diversity instructions focused on meaningful learning."""
         import random
         random.seed(random_seed)
 
-        # Randomized focus areas
-        focus_areas = [
-            "Focus on DEFINITIONS and terminology",
-            "Focus on PROCESSES and how things work",
-            "Focus on PURPOSES and why things are used",
-            "Focus on EXAMPLES and practical applications",
-            "Focus on CHARACTERISTICS and properties",
-            "Focus on RELATIONSHIPS and connections",
-            "Focus on COMPARISONS and differences",
-            "Focus on SYNTAX and structure",
-            "Focus on BEHAVIOR and what happens",
-            "Focus on CONDITIONS and when things apply"
+        # Educational focus areas that promote deep learning
+        educational_focuses = [
+            "Focus on CONCEPTUAL UNDERSTANDING - test why concepts matter and how they connect",
+            "Focus on PRACTICAL APPLICATION - test how knowledge is used in real scenarios",
+            "Focus on PROBLEM-SOLVING - test ability to apply concepts to solve challenges",
+            "Focus on CRITICAL ANALYSIS - test evaluation of concepts' strengths and limitations",
+            "Focus on CAUSE-AND-EFFECT - test understanding of relationships and consequences",
+            "Focus on IMPLEMENTATION - test knowledge of how concepts work in practice",
+            "Focus on CONTEXTUAL UNDERSTANDING - test when and where concepts apply",
+            "Focus on COMPARATIVE ANALYSIS - test understanding through meaningful comparisons",
+            "Focus on SYNTHESIS - test ability to combine multiple concepts meaningfully",
+            "Focus on EVALUATION - test judgment about effectiveness and importance"
         ]
 
-        # Randomized question starters
-        question_starters = [
-            "Use question starters like: What, Which, How, Why, When, Where",
-            "Vary your question beginnings: How does, What happens, Which term, Why is",
-            "Start with different words: What, How, Which, Why, When, Where, Who",
-            "Use diverse openings: What process, How does, Which characteristic, Why would"
+        # Knowledge-rich question approaches
+        knowledge_approaches = [
+            "Create questions that require REASONING and logical thinking",
+            "Generate questions that test COMPREHENSION beyond memorization",
+            "Design questions that require KNOWLEDGE TRANSFER to new situations",
+            "Build questions that test UNDERSTANDING of underlying principles",
+            "Craft questions that require ANALYSIS of components and relationships",
+            "Develop questions that test SYNTHESIS of multiple concepts together"
         ]
 
-        # Randomized approach instructions
-        approaches = [
-            "Take a TECHNICAL approach focusing on specific details",
-            "Take a PRACTICAL approach focusing on real-world usage",
-            "Take a CONCEPTUAL approach focusing on understanding",
-            "Take a COMPARATIVE approach focusing on differences",
-            "Take a PROCEDURAL approach focusing on steps and processes",
-            "Take an ANALYTICAL approach focusing on components and parts"
+        # Meaningful question starters that promote deeper thinking
+        meaningful_starters = [
+            "Use analytical starters: 'How does...', 'Why would...', 'What happens when...', 'Which approach...'",
+            "Use evaluative starters: 'What makes...', 'How effective...', 'What advantage...', 'Which benefit...'",
+            "Use application starters: 'In what situation...', 'When would you...', 'How could...', 'What would happen if...'",
+            "Use comparative starters: 'How does X differ from...', 'What distinguishes...', 'Which is better for...'"
         ]
 
-        selected_focus = random.choice(focus_areas)
-        selected_starter = random.choice(question_starters)
-        selected_approach = random.choice(approaches)
+        selected_focus = random.choice(educational_focuses)
+        selected_approach = random.choice(knowledge_approaches)
+        selected_starter = random.choice(meaningful_starters)
 
-        return f"""DIVERSITY INSTRUCTION #{random_seed}:
+        return f"""EDUCATIONAL DIVERSITY INSTRUCTION #{random_seed}:
 {selected_focus}
-{selected_starter}
 {selected_approach}
+{selected_starter}
 
-IMPORTANT: Create a UNIQUE question that is DIFFERENT from typical patterns. Be creative and explore the content from a fresh angle."""
+LEARNING OBJECTIVE: Create questions that test genuine understanding and knowledge application, not just recognition or recall. The question should help learners demonstrate they truly comprehend the material."""
 
     def _get_question_type_variation(self, question_type: str, random_seed: int) -> str:
         """Generate specific variation instructions for each question type."""
@@ -377,41 +386,224 @@ IMPORTANT: Create a UNIQUE question that is DIFFERENT from typical patterns. Be 
 
         if question_type == "multiple_choice":
             variations = [
-                "Create a DEFINITION-focused question asking what a specific term means.\n",
-                "Create a PURPOSE-focused question asking why something is used or important.\n",
-                "Create a PROCESS-focused question asking how something works or happens.\n",
-                "Create an EXAMPLE-focused question asking for a specific instance or case.\n",
-                "Create a CHARACTERISTIC-focused question asking about properties or features.\n",
-                "Create a COMPARISON-focused question asking about differences or similarities.\n",
-                "Create an APPLICATION-focused question asking when or where something is used.\n",
-                "Create a SYNTAX-focused question asking about structure or format.\n"
+                "Create a DEEP UNDERSTANDING question that tests WHY concepts work the way they do.\n",
+                "Create an APPLICATION question that tests HOW concepts are used in practice.\n",
+                "Create a PROBLEM-SOLVING question that tests ability to apply knowledge to scenarios.\n",
+                "Create a CAUSE-AND-EFFECT question that tests understanding of relationships.\n",
+                "Create an ADVANTAGE/LIMITATION question that tests evaluation of trade-offs.\n",
+                "Create a COMPARISON question that tests understanding through contrasts.\n",
+                "Create a CONSEQUENCE question that tests 'what happens when' scenarios.\n",
+                "Create an IMPLEMENTATION question that tests knowledge of how things work.\n"
             ]
         elif question_type == "true_false":
             variations = [
-                "Create a FACTUAL statement about a specific detail from the content.\n",
-                "Create a NEGATIVE statement using 'does not' or 'cannot' or 'is not'.\n",
-                "Create a PROCESS statement about how something works or what it does.\n",
-                "Create a COMPARATIVE statement comparing two things.\n",
-                "Create a CONDITIONAL statement using 'if...then' logic.\n",
-                "Create a SCOPE statement about limitations or boundaries.\n",
-                "Create a CHARACTERISTIC statement about properties or features.\n",
-                "Create an EXAMPLE statement about a specific case or instance.\n"
+                "Create a CAUSAL statement testing understanding of cause-and-effect relationships.\n",
+                "Create a FUNCTIONAL statement testing knowledge of how things work in practice.\n",
+                "Create a CONDITIONAL statement testing 'if-then' logical understanding.\n",
+                "Create a LIMITATION statement testing knowledge of boundaries and constraints.\n",
+                "Create a COMPARISON statement testing understanding of differences.\n",
+                "Create an APPLICATION statement testing when/where concepts are used.\n",
+                "Create a CONSEQUENCE statement testing what happens in specific scenarios.\n",
+                "Create an ADVANTAGE statement testing understanding of benefits or drawbacks.\n"
             ]
         elif question_type == "flashcard":
             variations = [
-                "Create a DEFINITION flashcard: Front asks 'What is [term]?'\n",
-                "Create a PURPOSE flashcard: Front asks 'Why is [thing] used?'\n",
-                "Create a PROCESS flashcard: Front asks 'How does [process] work?'\n",
-                "Create an EXAMPLE flashcard: Front asks 'Give an example of [concept]'\n",
-                "Create a SYNTAX flashcard: Front asks 'What is the syntax for [operation]?'\n",
-                "Create a BEHAVIOR flashcard: Front asks 'What happens when [action]?'\n",
-                "Create an APPLICATION flashcard: Front asks 'When would you use [tool]?'\n",
-                "Create a COMPARISON flashcard: Front asks 'How does [A] differ from [B]?'\n"
+                "Create a CONCEPTUAL flashcard: Front asks 'Why is [concept] important?' Back explains significance.\n",
+                "Create a PRACTICAL flashcard: Front asks 'How would you use [tool/method]?' Back gives application.\n",
+                "Create a PROBLEM-SOLVING flashcard: Front asks 'What would happen if [scenario]?' Back explains consequences.\n",
+                "Create a COMPARISON flashcard: Front asks 'What's the key difference between [A] and [B]?' Back contrasts.\n",
+                "Create an ADVANTAGE flashcard: Front asks 'What makes [concept] effective?' Back explains benefits.\n",
+                "Create a TROUBLESHOOTING flashcard: Front asks 'When would [method] fail?' Back explains limitations.\n",
+                "Create an IMPLEMENTATION flashcard: Front asks 'How does [process] actually work?' Back explains mechanism.\n",
+                "Create an EVALUATION flashcard: Front asks 'When is [approach] the best choice?' Back explains criteria.\n"
             ]
         else:
             variations = ["Create a varied and unique question.\n"]
 
         return random.choice(variations)
+
+    def _analyze_content_for_knowledge(self, content: str) -> str:
+        """Analyze content to extract key knowledge elements for meaningful question generation."""
+        import re
+
+        analysis_parts = []
+
+        # Extract key terms and concepts
+        key_terms = self._extract_key_terms(content)
+        if key_terms:
+            analysis_parts.append(f"KEY TERMS: {', '.join(key_terms)}")
+
+        # Identify processes, methods, or procedures
+        processes = self._extract_processes(content)
+        if processes:
+            analysis_parts.append(f"PROCESSES/METHODS: {', '.join(processes)}")
+
+        # Find relationships and connections
+        relationships = self._extract_relationships(content)
+        if relationships:
+            analysis_parts.append(f"RELATIONSHIPS: {', '.join(relationships)}")
+
+        # Identify purposes and functions
+        purposes = self._extract_purposes(content)
+        if purposes:
+            analysis_parts.append(f"PURPOSES/FUNCTIONS: {', '.join(purposes)}")
+
+        # Find examples or applications
+        examples = self._extract_examples(content)
+        if examples:
+            analysis_parts.append(f"EXAMPLES/APPLICATIONS: {', '.join(examples)}")
+
+        # Identify characteristics or properties
+        characteristics = self._extract_characteristics(content)
+        if characteristics:
+            analysis_parts.append(f"CHARACTERISTICS: {', '.join(characteristics)}")
+
+        if not analysis_parts:
+            analysis_parts.append("GENERAL CONTENT: Focus on the main concepts and their significance")
+
+        return "\n".join(analysis_parts)
+
+    def _extract_key_terms(self, content: str) -> List[str]:
+        """Extract key technical terms and important concepts."""
+        import re
+
+        # Look for capitalized terms, technical terms, and important concepts
+        patterns = [
+            r'\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b',  # Capitalized terms
+            r'\b\w+(?:ing|tion|sion|ment|ness|ity|ism)\b',  # Terms with common suffixes
+            r'\b(?:system|method|process|technique|approach|framework|model|theory)\b',  # Technical terms
+        ]
+
+        key_terms = set()
+        for pattern in patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            key_terms.update([match.strip() for match in matches if len(match.strip()) > 2])
+
+        # Filter out common words
+        common_words = {'the', 'and', 'for', 'are', 'with', 'this', 'that', 'from', 'they', 'have', 'been', 'will', 'can', 'all', 'any', 'may', 'use', 'used', 'using'}
+        key_terms = [term for term in key_terms if term.lower() not in common_words]
+
+        return list(key_terms)[:5]  # Return top 5 key terms
+
+    def _extract_processes(self, content: str) -> List[str]:
+        """Extract processes, methods, or procedures mentioned in content."""
+        import re
+
+        process_indicators = [
+            r'(?:provides?|enables?|allows?|performs?|executes?|implements?|processes?)\s+([^.]+)',
+            r'(?:how|when|where)\s+([^.]+)',
+            r'(?:step|process|method|procedure|technique|approach)\s+(?:of|for|to)\s+([^.]+)',
+        ]
+
+        processes = []
+        for pattern in process_indicators:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            processes.extend([match.strip() for match in matches if len(match.strip()) > 5])
+
+        return processes[:3]  # Return top 3 processes
+
+    def _extract_relationships(self, content: str) -> List[str]:
+        """Extract relationships and connections between concepts."""
+        import re
+
+        relationship_patterns = [
+            r'(\w+)\s+(?:includes?|contains?|consists? of|comprises?)\s+([^.]+)',
+            r'(\w+)\s+(?:is|are)\s+(?:part of|component of|element of)\s+([^.]+)',
+            r'(\w+)\s+(?:works? with|interacts? with|connects? to)\s+([^.]+)',
+        ]
+
+        relationships = []
+        for pattern in relationship_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            for match in matches:
+                if len(match) == 2:
+                    relationships.append(f"{match[0]} → {match[1]}")
+
+        return relationships[:3]  # Return top 3 relationships
+
+    def _extract_purposes(self, content: str) -> List[str]:
+        """Extract purposes, functions, or goals mentioned in content."""
+        import re
+
+        purpose_patterns = [
+            r'(?:for|to)\s+([^.]+?)(?:\.|,|$)',
+            r'(?:purpose|goal|aim|objective|function)\s+(?:is|of)\s+([^.]+)',
+            r'(?:used|designed|intended)\s+(?:for|to)\s+([^.]+)',
+        ]
+
+        purposes = []
+        for pattern in purpose_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            purposes.extend([match.strip() for match in matches if len(match.strip()) > 5])
+
+        return purposes[:3]  # Return top 3 purposes
+
+    def _extract_examples(self, content: str) -> List[str]:
+        """Extract examples or applications mentioned in content."""
+        import re
+
+        example_patterns = [
+            r'(?:such as|including|like|for example|e\.g\.)\s+([^.]+)',
+            r'(?:examples?|instances?|cases?)\s+(?:of|include)\s+([^.]+)',
+        ]
+
+        examples = []
+        for pattern in example_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            examples.extend([match.strip() for match in matches if len(match.strip()) > 3])
+
+        return examples[:3]  # Return top 3 examples
+
+    def _extract_characteristics(self, content: str) -> List[str]:
+        """Extract characteristics, properties, or features mentioned in content."""
+        import re
+
+        characteristic_patterns = [
+            r'(?:is|are)\s+((?:very|highly|extremely)?\s*\w+(?:ly)?)',
+            r'(?:has|have|features?|properties?|characteristics?)\s+([^.]+)',
+            r'(?:realistic|accurate|efficient|effective|powerful|advanced|simple|complex)\s+(\w+)',
+        ]
+
+        characteristics = []
+        for pattern in characteristic_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            characteristics.extend([match.strip() for match in matches if len(match.strip()) > 3])
+
+        return characteristics[:3]  # Return top 3 characteristics
+
+    def _get_knowledge_focus_instruction(self, knowledge_analysis: str, random_seed: int) -> str:
+        """Generate knowledge-focused instructions based on content analysis."""
+        import random
+        random.seed(random_seed + 2000)
+
+        focus_strategies = [
+            "Focus on testing DEEP UNDERSTANDING of the concepts and their practical implications.",
+            "Create questions that require ANALYTICAL THINKING about the relationships between concepts.",
+            "Generate questions that test COMPREHENSION of how the concepts work in practice.",
+            "Focus on CONCEPTUAL UNDERSTANDING rather than simple memorization.",
+            "Create questions that require KNOWLEDGE APPLICATION to new scenarios.",
+            "Test CRITICAL THINKING about the significance and impact of the concepts.",
+            "Focus on SYNTHESIS of multiple concepts and their interconnections.",
+            "Generate questions that require EVALUATION of the concepts' effectiveness or importance."
+        ]
+
+        knowledge_types = [
+            "Test understanding of CAUSE-AND-EFFECT relationships",
+            "Focus on PROBLEM-SOLVING applications of the concepts",
+            "Examine the CONTEXT and CONDITIONS where concepts apply",
+            "Test knowledge of ADVANTAGES and LIMITATIONS",
+            "Focus on COMPARISON with alternative approaches or concepts",
+            "Test understanding of IMPLEMENTATION details and requirements"
+        ]
+
+        selected_strategy = random.choice(focus_strategies)
+        selected_type = random.choice(knowledge_types)
+
+        return f"""KNOWLEDGE FOCUS INSTRUCTION:
+{selected_strategy}
+{selected_type}
+
+DEPTH REQUIREMENT: Create questions that go beyond surface-level recognition to test genuine understanding and knowledge application."""
 
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""

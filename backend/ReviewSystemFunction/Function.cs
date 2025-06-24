@@ -62,7 +62,7 @@ namespace ReviewSystemFunction
 
             // Initialize Level 1 specific services
             _level1EvaluationService = new Level1EvaluationService();
-            _level1QuestionGenerationService = new Level1QuestionGenerationService();
+            _level1QuestionGenerationService = new Level1OpenAIQuestionGenerationService(); // Use OpenAI service instead of fallback
             _level1ReviewSessionService = new Level1ReviewSessionService(_dynamoDbClient, _level1EvaluationService, _level1QuestionGenerationService, _threeLevelReviewService);
 
             // Initialize Level 2 specific services
