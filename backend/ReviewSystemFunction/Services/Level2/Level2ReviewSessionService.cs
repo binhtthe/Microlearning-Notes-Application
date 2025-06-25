@@ -21,7 +21,6 @@ namespace ReviewSystemFunction.Services.Level2
         private readonly IAmazonDynamoDB _dynamoDbClient;
         private readonly ILevel2EvaluationService _level2EvaluationService;
         private readonly ILevel2QuestionGenerationService _level2QuestionGenerationService;
-        private readonly ILevelReviewSessionService _levelReviewSessionService;
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
         private readonly string _atomsTableName;
@@ -32,14 +31,12 @@ namespace ReviewSystemFunction.Services.Level2
             IAmazonDynamoDB dynamoDbClient,
             ILevel2EvaluationService level2EvaluationService,
             ILevel2QuestionGenerationService level2QuestionGenerationService,
-            ILevelReviewSessionService levelReviewSessionService,
             IAtomRepository atomRepository,
             IReviewSessionRepository reviewSessionRepository)
         {
             _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
             _level2EvaluationService = level2EvaluationService ?? throw new ArgumentNullException(nameof(level2EvaluationService));
             _level2QuestionGenerationService = level2QuestionGenerationService ?? throw new ArgumentNullException(nameof(level2QuestionGenerationService));
-            _levelReviewSessionService = levelReviewSessionService ?? throw new ArgumentNullException(nameof(levelReviewSessionService));
             _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
 
@@ -69,22 +66,35 @@ namespace ReviewSystemFunction.Services.Level2
                     };
                 }
 
-                // Create session using level review session service
-                var levelRequest = new StartLevelReviewSessionRequest
+                // Create new Level 2 session
+                var sessionId = Guid.NewGuid().ToString();
+                var session = new Level2ReviewSession
                 {
+                    SessionId = sessionId,
                     UserId = request.UserId,
-                    SessionType = request.SessionType,
-                    MaxAtoms = request.MaxAtoms,
-                    ShuffleOrder = request.ShuffleOrder,
-                    ShowHints = request.ShowHints
+                    SessionType = "level2_review",
+                    Status = "active",
+                    CreatedAt = DateTime.UtcNow,
+                    AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
+                    TotalAtoms = atomsForReview.Length,
+                    CurrentAtomIndex = 0,
+                    CompletedAtoms = 0,
+                    Settings = new Level2SessionSettings
+                    {
+                        ShowHints = request.ShowHints,
+                        MaxCharacters = 1000,
+                        MinWords = 50,
+                        UseAIEvaluation = true
+                    }
                 };
 
-                var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
-                var sessionId = levelResponse.SessionId;
+                // Store session in repository
+                await _reviewSessionRepository.CreateLevel2SessionAsync(session, context);
 
                 // Generate first Level 2 question
                 LevelQuestionData currentQuestion = null;
-                if (!string.IsNullOrEmpty(levelResponse.CurrentAtomId))
+                var firstAtom = atomsForReview.FirstOrDefault();
+                if (firstAtom != null)
                 {
                     var preferences = new Level2QuestionPreferences
                     {
@@ -92,10 +102,10 @@ namespace ReviewSystemFunction.Services.Level2
                     };
 
                     // Get note paragraph for the atom
-                    var noteParagraph = await GetNoteParagraphForAtom(levelResponse.CurrentAtomId, context);
+                    var noteParagraph = await GetNoteParagraphForAtom(firstAtom.AtomId, context);
 
                     var level2Question = await _level2QuestionGenerationService.GenerateLevel2QuestionAsync(
-                        levelResponse.CurrentAtomId,
+                        firstAtom.AtomId,
                         noteParagraph,
                         preferences,
                         context);
@@ -118,7 +128,7 @@ namespace ReviewSystemFunction.Services.Level2
                     }).ToList(),
                     TotalAtoms = atomsForReview.Length,
                     EstimatedTimeMinutes = atomsForReview.Length * 5, // 5 minutes per atom for Level 2
-                    CurrentAtomId = levelResponse.CurrentAtomId,
+                    CurrentAtomId = firstAtom?.AtomId,
                     CurrentQuestion = currentQuestion,
                     Message = $"Level 2 review session started with {atomsForReview.Length} atoms",
                     Progress = new Level2SessionProgress
@@ -210,7 +220,7 @@ namespace ReviewSystemFunction.Services.Level2
                         AccuracyRate = progress.TotalAnswers > 0 ? (double)progress.CorrectAnswers / progress.TotalAnswers * 100 : 0,
                         AverageScore = progress.AverageScore
                     },
-                    NextReviewDate = nextReviewDate,
+                    // NextReviewDate removed - using priority-based system
                     ReviewInterval = evaluation.ReviewIntervalDescription,
                     Progress = progress
                 };
@@ -414,5 +424,21 @@ namespace ReviewSystemFunction.Services.Level2
             // Implementation would update atom to unlock Level 3
             context.Logger.LogInformation($"[Level2] Unlocking Level 3 for atom {atomId}");
         }
+    }
+
+    // Supporting classes
+    public class Level2ReviewSession
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+        public string SessionType { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public DateTime? EndedAt { get; set; }
+        public List<string> AtomsToReview { get; set; } = new List<string>();
+        public int TotalAtoms { get; set; }
+        public int CurrentAtomIndex { get; set; }
+        public int CompletedAtoms { get; set; }
+        public Level2SessionSettings Settings { get; set; } = new Level2SessionSettings();
     }
 }

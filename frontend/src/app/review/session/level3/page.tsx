@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LevelResult } from '../../../../types/reviewSession';
-import Level3ApplicationSession from '../../../../components/review/Level3ApplicationSession';
+import Level3ApplicationSession from '../../../../components/review/level3/Level3ApplicationSession';
 import { useReviewSession, ReviewSessionProvider } from '../../../../contexts/ReviewSessionContext';
 import {
   RefreshCw,

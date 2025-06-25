@@ -16,10 +16,15 @@ namespace ReviewSystemFunction.Services
         /// </summary>
         public double CalculateAtomPriority(ReviewAtom atom, DateTime currentDate, int maxInterval = 14)
         {
-            // Calculate elapsed time
-            var elapsedTime = CalculateElapsedTime(
-                string.IsNullOrEmpty(atom.LastReviewDate) ? null : DateTime.Parse(atom.LastReviewDate), 
-                currentDate);
+            // Calculate elapsed time - parse LastReviewDate as UTC to avoid timezone issues
+            DateTime? lastReviewDate = null;
+            if (!string.IsNullOrEmpty(atom.LastReviewDate))
+            {
+                // Parse as UTC and ensure it stays UTC
+                lastReviewDate = DateTime.Parse(atom.LastReviewDate, null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+            }
+
+            var elapsedTime = CalculateElapsedTime(lastReviewDate, currentDate);
 
             // Get level priority
             var levelPriority = GetLevelPriority(atom.Level);
@@ -50,7 +55,16 @@ namespace ReviewSystemFunction.Services
                 return 7.0; // New atom - default to 7 days
             }
 
-            return (currentDate - lastReviewDate.Value).TotalDays;
+            // Ensure both dates are in UTC for accurate calculation
+            var lastReviewUtc = lastReviewDate.Value.Kind == DateTimeKind.Utc
+                ? lastReviewDate.Value
+                : DateTime.SpecifyKind(lastReviewDate.Value, DateTimeKind.Utc);
+
+            var currentUtc = currentDate.Kind == DateTimeKind.Utc
+                ? currentDate
+                : DateTime.SpecifyKind(currentDate, DateTimeKind.Utc);
+
+            return (currentUtc - lastReviewUtc).TotalDays;
         }
 
         /// <summary>
@@ -73,6 +87,7 @@ namespace ReviewSystemFunction.Services
         /// <summary>
         /// Calculate performance factor based on atom level and historical performance
         /// Higher values indicate worse performance (need more review)
+        /// Uses the current level's performance factor primarily
         /// </summary>
         public double CalculatePerformanceFactor(ReviewAtom atom)
         {
@@ -82,20 +97,36 @@ namespace ReviewSystemFunction.Services
             }
             else if (atom.Level == 2)
             {
-                var pfLevel1 = CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
+                // For Level 2, use Level 2 performance factor if available, otherwise Level 1
                 var pfLevel2 = CalculateLevel2PerformanceFactor(atom.Level2Mastery);
-                
-                // Return the highest (worst) performance factor
-                return Math.Max(pfLevel1, pfLevel2);
+                if (atom.Level2Mastery.HasValue)
+                {
+                    return pfLevel2;
+                }
+                else
+                {
+                    // Fall back to Level 1 performance if Level 2 data not available
+                    return CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
+                }
             }
             else // Level 3
             {
-                var pfLevel1 = CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
-                var pfLevel2 = CalculateLevel2PerformanceFactor(atom.Level2Mastery);
+                // For Level 3, use Level 3 performance factor if available, otherwise fall back
                 var pfLevel3 = CalculateLevel3PerformanceFactor(atom.Level3Mastery);
-                
-                // Return the highest (worst) performance factor from all levels
-                return Math.Max(Math.Max(pfLevel1, pfLevel2), pfLevel3);
+                if (atom.Level3Mastery.HasValue)
+                {
+                    return pfLevel3;
+                }
+                else if (atom.Level2Mastery.HasValue)
+                {
+                    // Fall back to Level 2 performance if Level 3 data not available
+                    return CalculateLevel2PerformanceFactor(atom.Level2Mastery);
+                }
+                else
+                {
+                    // Fall back to Level 1 performance if no higher level data available
+                    return CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
+                }
             }
         }
 

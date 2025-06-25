@@ -5,6 +5,6 @@ namespace Common.Models
     {
         public List<ReviewAtom> SortedAtoms { get; set; }
         public int EstimatedTimeMinutes { get; set; }
-        public string NextReviewTime { get; set; }
+        // NextReviewTime removed - using priority-based algorithm
     }
 }

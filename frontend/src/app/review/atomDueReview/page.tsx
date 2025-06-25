@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 import { reviewService, GetDueReviewsResponse } from '@/services/reviewService'
 import { getCurrentUserId } from '@/utils/auth'
-import { debugTimezone } from '@/utils/timezone'
+// import { debugTimezone } from '@/utils/timezone' // Removed - using priority-based algorithm
 import { Atom, convertReviewAtomToAtom } from '@/utils/atomConversion'
 
 // Import review components
@@ -86,8 +86,6 @@ export default function ReviewPage() {
           console.log('📊 Level 3 Count:', metadata.level3Count);
 
           if (metadata.dueAtoms && metadata.dueAtoms.length > 0) {
-            debugTimezone(metadata.dueAtoms[0].nextReviewDate || '');
-
             // Debug: Check if title field is present in the API response
             console.log('🔍 Sample ReviewAtom from API:', metadata.dueAtoms[0]);
             console.log('🔍 title field present:', !!metadata.dueAtoms[0].title);
@@ -151,66 +149,34 @@ export default function ReviewPage() {
     setStartingSession(true);
     try {
       const userId = getCurrentUserId();
-      console.log('🚀 Starting review session from main review page...');
+      if (!userId) {
+        throw new Error('User not authenticated');
+      }
+
+      console.log('🚀 Starting Level 1 review session...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
-      // Get the first atom to review
+      // Check if we have atoms available for review
       if (reviewAtoms.length === 0) {
         throw new Error('No atoms available for review');
       }
 
-      const firstAtom = reviewAtoms[0];
-      console.log('🎯 First atom to review:', firstAtom);
+      console.log('🎯 Creating Level 1 session with due atoms');
 
-      // Check if we're in development mode to avoid CORS errors
-      const isDevelopment = process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost';
-      
-      if (isDevelopment) {
-        console.log('🔧 Development mode detected, using local session to avoid CORS issues');
-        
-        // Create a local session ID for development
-        const localSessionId = `local-session-${Date.now()}`;
-        console.log('🔧 Using local session ID for development:', localSessionId);
+      // Create the session first, then navigate with the session ID
+      const { level1ApiService } = await import('@/services/level1ApiService');
+      const sessionResponse = await level1ApiService.startSession(userId);
 
-        // Navigate to Level 1 with local session ID
-        const level1Url = `/review/session/level1?sessionId=${localSessionId}&atomId=${firstAtom.id}`;
-        console.log('🔗 Navigating to Level 1 with local session:', level1Url);
-        router.push(level1Url);
-      } else {
-        try {
-          // Try to start a review session with the backend (production only)
-          const sessionData = await reviewService.startReviewSession(userId, 20);
-          console.log('✅ Session started successfully:', sessionData.sessionId);
-          console.log('📋 Session data:', sessionData);
+      console.log('✅ Session created:', sessionResponse.sessionId);
 
-          // Ensure we have a valid session ID
-          if (!sessionData.sessionId) {
-            throw new Error('No session ID returned from server');
-          }
-
-          // Navigate to Level 1 with the session ID from backend
-          const level1Url = `/review/session/level1?sessionId=${sessionData.sessionId}&atomId=${firstAtom.id}`;
-          console.log('🔗 Navigating to Level 1 with backend session:', level1Url);
-          router.push(level1Url);
-        } catch (apiError) {
-          console.warn('⚠️ Backend session creation failed, using local session:', apiError);
-          
-          // Fallback: Create a local session ID for production errors
-          const localSessionId = `local-session-${Date.now()}`;
-          console.log('🔧 Using local session ID as fallback:', localSessionId);
-
-          // Navigate to Level 1 with local session ID
-          const level1Url = `/review/session/level1?sessionId=${localSessionId}&atomId=${firstAtom.id}`;
-          console.log('🔗 Navigating to Level 1 with local session:', level1Url);
-          router.push(level1Url);
-        }
-      }
+      // Navigate to Level 1 session with the session ID
+      const level1Url = `/review/session/level1?sessionId=${sessionResponse.sessionId}`;
+      console.log('🔗 Navigating to Level 1 session:', level1Url);
+      router.push(level1Url);
 
       console.log('✅ Navigation initiated');
     } catch (error) {
       console.error('❌ Error starting review session:', error);
-
-      // Show error to user instead of silently falling back
       setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setStartingSession(false);

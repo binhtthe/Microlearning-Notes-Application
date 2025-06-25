@@ -41,7 +41,8 @@ public class ReviewAtom
     public string LastLevel2Date { get; set; }
     public string LastLevel3Date { get; set; }
 
-
+    // Daily review tracking - tracks if atom was reviewed today (completed or failed)
+    public string LastReviewedToday { get; set; } // ISO date string (YYYY-MM-DD) when atom was last reviewed
 
     // New priority-based review fields
     public int? Level1AttemptsUsed { get; set; } // Number of attempts used when Level 1 was completed

@@ -16,7 +16,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 
-namespace ReviewSystemFunction.Handlers
+namespace ReviewSystemFunction.Handlers.Level2
 {
     /// <summary>
     /// Level 2 (Rephrasing Feedback) review session handler
@@ -27,7 +27,6 @@ namespace ReviewSystemFunction.Handlers
         private readonly ILevel2ReviewSessionService _level2ReviewSessionService;
         private readonly ILevel2QuestionGenerationService _level2QuestionGenerationService;
         private readonly ILevel2EvaluationService _level2EvaluationService;
-        private readonly ILevelReviewSessionService _levelReviewSessionService;
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
         private readonly IAmazonDynamoDB _dynamoDbClient;
@@ -38,7 +37,6 @@ namespace ReviewSystemFunction.Handlers
             ILevel2ReviewSessionService level2ReviewSessionService,
             ILevel2QuestionGenerationService level2QuestionGenerationService,
             ILevel2EvaluationService level2EvaluationService,
-            ILevelReviewSessionService levelReviewSessionService,
             IAtomRepository atomRepository,
             IReviewSessionRepository reviewSessionRepository,
             IAmazonDynamoDB dynamoDbClient)
@@ -46,7 +44,6 @@ namespace ReviewSystemFunction.Handlers
             _level2ReviewSessionService = level2ReviewSessionService ?? throw new ArgumentNullException(nameof(level2ReviewSessionService));
             _level2QuestionGenerationService = level2QuestionGenerationService ?? throw new ArgumentNullException(nameof(level2QuestionGenerationService));
             _level2EvaluationService = level2EvaluationService ?? throw new ArgumentNullException(nameof(level2EvaluationService));
-            _levelReviewSessionService = levelReviewSessionService ?? throw new ArgumentNullException(nameof(levelReviewSessionService));
             _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
             _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));

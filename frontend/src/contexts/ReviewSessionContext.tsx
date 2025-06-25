@@ -66,7 +66,7 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
       difficulty: Math.round((reviewAtom.difficultyScore || 0.5) * 5),
       masteryLevel: Math.round((reviewAtom.easeFactor || 2.5) * 20),
       lastReviewed: reviewAtom.lastReviewDate || null,
-      nextReview: reviewAtom.nextReviewDate || null,
+      nextReview: null, // Using priority-based algorithm instead of fixed dates
       reviewCount: reviewAtom.reviewCount || 0
     };
   };
@@ -103,7 +103,7 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
             difficulty: Math.round((atom.difficultyScore || 0.5) * 5),
             masteryLevel: Math.round((atom.easeFactor || 2.5) * 20),
             lastReviewed: atom.lastReviewDate || null,
-            nextReview: atom.nextReviewDate || null,
+            nextReview: null, // Using priority-based algorithm instead of fixed dates
             reviewCount: atom.reviewCount || 0
           }));
         } else {

@@ -11,21 +11,28 @@ export default function NotesLayout() {
           headerShown: false,
         }}
       >
-        <Stack.Screen 
-          name="create" 
+        <Stack.Screen
+          name="create"
           options={{
             headerShown: false,
             presentation: 'modal',
           }}
         />
-        <Stack.Screen 
-          name="[noteId]" 
+        <Stack.Screen
+          name="atoms-manager"
+          options={{
+            headerShown: false,
+            presentation: 'modal',
+          }}
+        />
+        <Stack.Screen
+          name="[noteId]"
           options={{
             headerShown: false,
           }}
         />
-        <Stack.Screen 
-          name="[noteId]/edit" 
+        <Stack.Screen
+          name="[noteId]/edit"
           options={{
             headerShown: false,
             presentation: 'modal',

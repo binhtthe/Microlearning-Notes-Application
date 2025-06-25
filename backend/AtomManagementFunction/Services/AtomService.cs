@@ -16,12 +16,12 @@ namespace AtomManagementFunction.Services
     public class AtomService
     {
         private readonly IAtomRepository _atomRepository;
-        private readonly ISuperMemoService _superMemoService;
+        private readonly IThreeLevelSuperMemoService _threeLevelSuperMemoService;
 
-        public AtomService(IAtomRepository atomRepository, ISuperMemoService superMemoService = null)
+        public AtomService(IAtomRepository atomRepository, IThreeLevelSuperMemoService threeLevelSuperMemoService = null)
         {
             _atomRepository = atomRepository;
-            _superMemoService = superMemoService ?? new SuperMemoService();
+            _threeLevelSuperMemoService = threeLevelSuperMemoService ?? new ThreeLevelSuperMemoService();
         }
 
         /// <summary>
@@ -64,14 +64,16 @@ namespace AtomManagementFunction.Services
 
             try
             {
-                var result = await _superMemoService.CalculateNextReviewIntervalAsync(
+                var result = await _threeLevelSuperMemoService.CalculateNextReviewIntervalAsync(
                     reviewAtom,
                     neutralSuccessRating,
                     neutralResponseTime,
                     context
                 );
 
-                return result.NextReviewDate;
+                // NextReviewDate removed - using priority-based system
+                // Return a default date for backward compatibility
+                return DateTime.UtcNow.AddDays(result.NewIntervalDays);
             }
             catch (Exception)
             {
@@ -114,14 +116,12 @@ namespace AtomManagementFunction.Services
         /// <param name="atomId">The atom to update</param>
         /// <param name="newIntervalDays">New interval in days</param>
         /// <param name="newEaseFactor">New ease factor</param>
-        /// <param name="nextReviewDate">Next review date</param>
         /// <param name="incrementReviewCount">Whether to increment review count</param>
         /// <returns>Updated atom response</returns>
         public async Task<UpdateAtomResponse> UpdateReviewScheduleAsync(
-            string atomId, 
-            int newIntervalDays, 
-            double newEaseFactor, 
-            DateTime nextReviewDate,
+            string atomId,
+            int newIntervalDays,
+            double newEaseFactor,
             bool incrementReviewCount = true)
         {
             // Get the existing atom

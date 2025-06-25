@@ -10,6 +10,7 @@ namespace Common.Models
     [DynamoDBTable("AtomAttempts")]
     public class AtomAttempt
     {
+        //test
         [DynamoDBHashKey("AttemptId")]
         public string AttemptId { get; set; }
 
@@ -18,6 +19,12 @@ namespace Common.Models
 
         [DynamoDBProperty("AtomId")]
         public string AtomId { get; set; }
+
+        [DynamoDBProperty("UserId")]
+        public string UserId { get; set; }
+
+        [DynamoDBProperty("Level")]
+        public int Level { get; set; }
 
         [DynamoDBProperty("AttemptNumber")]
         public int AttemptNumber { get; set; }
@@ -39,6 +46,9 @@ namespace Common.Models
 
         [DynamoDBProperty("Timestamp")]
         public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+
+        [DynamoDBProperty("SessionDate")]
+        public string SessionDate { get; set; }
 
         [DynamoDBProperty("Notes")]
         public string Notes { get; set; }

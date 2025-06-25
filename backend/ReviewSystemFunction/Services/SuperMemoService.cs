@@ -6,7 +6,11 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
 {
-    public class SuperMemoService : ISuperMemoService
+    /// <summary>
+    /// SuperMemo-2 algorithm implementation for the 3-level review system
+    /// Provides spaced repetition interval calculations for atoms across all levels
+    /// </summary>
+    public class ThreeLevelSuperMemoService : IThreeLevelSuperMemoService
     {
         // SuperMemo-2 Algorithm Constants
         private const double DEFAULT_EASE_FACTOR = 2.5;
@@ -51,8 +55,7 @@ namespace ReviewSystemFunction.Services
                     difficultyScore
                 );
 
-                // Calculate next review date
-                var nextReviewDate = DateTime.UtcNow.AddDays(newInterval);
+                // NextReviewDate calculation removed - using priority-based system
 
                 // Determine performance category
                 var performanceCategory = GetPerformanceCategory(successRating);
@@ -70,7 +73,7 @@ namespace ReviewSystemFunction.Services
                     AtomId = atomData.Id ?? throw new InvalidOperationException("AtomId cannot be null"),
                     NewIntervalDays = newInterval,
                     EaseFactor = newEaseFactor,
-                    NextReviewDate = nextReviewDate,
+                    // NextReviewDate removed - using priority-based system
                     PerformanceCategory = performanceCategory,
                     RetentionProbability = retentionProbability,
                     NewDifficultyScore = newDifficultyScore,

@@ -43,8 +43,7 @@ namespace Common.Responses
         // Performance metrics
         public Level1PerformanceMetrics Performance { get; set; } = new();
 
-        // Scheduling information
-        public DateTime? NextReviewDate { get; set; }
+        // Scheduling information - NextReviewDate removed (using priority-based system)
         public string ReviewInterval { get; set; }
 
         // Session progress
@@ -53,6 +52,12 @@ namespace Common.Responses
         // Attempt management for Strategy 3
         public int? RemainingAttempts { get; set; }
         public bool ShowContinueChoice { get; set; } = false;
+
+        // 3-attempt system fields
+        public int CurrentAttempt { get; set; }
+        public int MaxAttempts { get; set; } = 3;
+        public bool AtomComplete { get; set; }
+        public bool PassedLevel1 { get; set; }
     }
 
     /// <summary>
@@ -246,7 +251,7 @@ namespace Common.Responses
         public bool Success { get; set; }
         public string Message { get; set; }
         public string NextAction { get; set; } // "continue_to_next", "scheduled", "error"
-        public DateTime? NextReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
         public int? RemainingAttempts { get; set; }
     }
 }

@@ -1,7 +1,6 @@
 import { API_URL } from '@/API/URIB';
 import { getAuthHeaders } from '@/utils/auth';
 import {
-  StartLevel1ReviewSessionRequest,
   StartLevel1ReviewSessionResponse,
   SubmitLevel1ResponseRequest,
   SubmitLevel1ResponseResponse,
@@ -14,21 +13,22 @@ import {
 
 // API service functions for Level 1 sessions
 export const level1ApiService = {
-  async startSession(userId: string, preferences: { 
-    preferredQuestionTypes?: string[], 
-    disabledQuestionTypes?: string[], 
-    questionType?: string 
+  async startSession(userId: string, preferences: {
+    preferredQuestionTypes?: string[],
+    disabledQuestionTypes?: string[],
+    questionType?: string
   } = {}): Promise<StartLevel1ReviewSessionResponse> {
-    const requestBody: StartLevel1ReviewSessionRequest = {
+    console.log('🚀 Starting Level 1 session for user:', userId);
+
+    // Call the backend to create a proper Level 1 session
+    const sessionRequest = {
       userId,
-      sessionType: "level1_focused",
-      maxAtoms: 15,
-      shuffleOrder: false,
       showHints: true,
       preferredQuestionTypes: preferences.preferredQuestionTypes || [],
-      disabledQuestionTypes: preferences.disabledQuestionTypes || [],
-      questionType: preferences.questionType
+      disabledQuestionTypes: preferences.disabledQuestionTypes || []
     };
+
+    console.log('📤 Frontend: Creating Level 1 session:', sessionRequest);
 
     const response = await fetch(`${API_URL}/reviews/level1/sessions`, {
       method: 'POST',
@@ -36,30 +36,61 @@ export const level1ApiService = {
         ...getAuthHeaders(),
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(sessionRequest)
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Failed to start Level 1 session: ${response.status} - ${errorText}`);
+      console.error('❌ Frontend: Session creation failed:', response.status, errorText);
+      throw new Error(`Failed to create Level 1 session: ${response.status} - ${errorText}`);
     }
 
     const apiResponse: ApiResponse<StartLevel1ReviewSessionResponse> = await response.json();
+    console.log('✅ Frontend: Received session creation response:', apiResponse);
 
     if (!apiResponse.success || !apiResponse.data) {
-      throw new Error(apiResponse.error || 'Failed to start Level 1 session');
+      throw new Error(apiResponse.error || 'Failed to create Level 1 session');
     }
 
+    console.log('✅ Level 1 session created:', apiResponse.data);
+    return apiResponse.data;
+  },
+
+  async getSession(sessionId: string): Promise<StartLevel1ReviewSessionResponse> {
+    console.log('🔄 Getting Level 1 session:', sessionId);
+
+    const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}`, {
+      method: 'GET',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ Frontend: Get session failed:', response.status, errorText);
+      throw new Error(`Failed to get Level 1 session: ${response.status} - ${errorText}`);
+    }
+
+    const apiResponse: ApiResponse<StartLevel1ReviewSessionResponse> = await response.json();
+    console.log('✅ Frontend: Received session data:', apiResponse);
+
+    if (!apiResponse.success || !apiResponse.data) {
+      throw new Error(apiResponse.error || 'Failed to get Level 1 session');
+    }
+
+    console.log('✅ Level 1 session loaded:', apiResponse.data);
     return apiResponse.data;
   },
 
   async generateQuestion(
-    sessionId: string, 
-    atomId: string, 
-    questionType?: string, 
-    preferences: { 
-      preferredQuestionTypes?: string[], 
-      disabledQuestionTypes?: string[] 
+    sessionId: string,
+    atomId: string,
+    questionType?: string,
+    preferences: {
+      preferredQuestionTypes?: string[],
+      disabledQuestionTypes?: string[]
     } = {}
   ): Promise<Level1QuestionResponse> {
     const requestBody = {
@@ -76,6 +107,7 @@ export const level1ApiService = {
     console.log('🎯 Frontend: Requested question type:', questionType);
     console.log('📋 Frontend: Preferred question types:', preferences.preferredQuestionTypes);
 
+    // Use the Level1ReviewSessionHandler endpoint with correct path format
     const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/questions`, {
       method: 'POST',
       headers: {
@@ -107,6 +139,9 @@ export const level1ApiService = {
   },
 
   async submitResponse(sessionId: string, request: SubmitLevel1ResponseRequest): Promise<SubmitLevel1ResponseResponse> {
+    console.log('📤 Frontend: Submitting Level 1 response:', request);
+
+    // Use the Level1ReviewSessionHandler endpoint for submitting responses
     const response = await fetch(`${API_URL}/reviews/level1/sessions/${sessionId}/responses`, {
       method: 'POST',
       headers: {
@@ -118,10 +153,12 @@ export const level1ApiService = {
 
     if (!response.ok) {
       const errorText = await response.text();
+      console.error('❌ Frontend: Response submission failed:', response.status, errorText);
       throw new Error(`Failed to submit Level 1 response: ${response.status} - ${errorText}`);
     }
 
     const apiResponse: ApiResponse<SubmitLevel1ResponseResponse> = await response.json();
+    console.log('✅ Frontend: Response submitted successfully:', apiResponse);
 
     if (!apiResponse.success || !apiResponse.data) {
       throw new Error(apiResponse.error || 'Failed to submit Level 1 response');

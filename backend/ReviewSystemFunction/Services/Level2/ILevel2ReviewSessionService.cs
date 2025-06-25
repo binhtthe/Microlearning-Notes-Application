@@ -78,7 +78,7 @@ namespace ReviewSystemFunction.Services.Level2
         public int Level2CorrectCount { get; set; }
         public int Level2PartialCount { get; set; }
         public string LastLevel2QuestionType { get; set; } // "free_text" or "multiple_choice"
-        public string NextLevel2ReviewDate { get; set; }
+        // NextLevel2ReviewDate removed - using priority-based system
         public string LastLevel2Date { get; set; }
         public int BestLevel2Score { get; set; }
         public bool Level3Unlocked { get; set; } = false;

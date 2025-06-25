@@ -11,17 +11,20 @@ import {
 } from '@/types/reviewSession'
 import { reviewService } from '@/services/reviewService'
 import { SingleAtomLevel1Session } from './explanation/StartSession'
-import Level2ExpressionSession from './Level2ExpressionSession'
-import Level3ApplicationSession from './Level3ApplicationSession'
+import Level2ExpressionSession from './level2/Level2ExpressionSession'
+import Level3ApplicationSession from './level3/Level3ApplicationSession'
 import SelfEvaluationForm from './SelfEvaluationForm'
+import AtomFailureChoice from './AtomFailureChoice'
 
 interface AtomReviewFlowProps {
   atom: ExtractedAtom
   onAtomComplete: (result: AtomReviewResult) => void
   onGiveUp: (atomId: string, level: ReviewLevel) => void
   onBackToReview: () => void
+  onFailureChoice: (choice: 'back_to_home' | 'continue_next_atom') => void
   atomIndex: number
   totalAtoms: number
+  hasNextAtom: boolean
   sessionId?: string | null
 }
 
@@ -30,13 +33,17 @@ export default function AtomReviewFlow({
   onAtomComplete,
   onGiveUp,
   onBackToReview,
+  onFailureChoice,
   atomIndex,
   totalAtoms,
+  hasNextAtom,
   sessionId
 }: AtomReviewFlowProps) {
-  const [currentLevel, setCurrentLevel] = useState<ReviewLevel>(1)
+  const [currentLevel, setCurrentLevel] = useState<ReviewLevel>((atom.reviewLevel as ReviewLevel) || 1)
   const [levelResults, setLevelResults] = useState<LevelResult[]>([])
   const [showSelfEvaluation, setShowSelfEvaluation] = useState(false)
+  const [showFailureChoice, setShowFailureChoice] = useState(false)
+  const [failedLevel, setFailedLevel] = useState<ReviewLevel>(1)
 
   const handleLevelComplete = async (result: LevelResult) => {
     const newResults = [...levelResults, result]
@@ -58,9 +65,19 @@ export default function AtomReviewFlow({
         const nextLevel = (result.level + 1) as ReviewLevel
         setCurrentLevel(nextLevel)
       } else {
+        // Completed all 3 levels - atom is mastered
         setShowSelfEvaluation(true)
       }
+    } else {
+      // Level failed - show user choice
+      setFailedLevel(result.level)
+      setShowFailureChoice(true)
     }
+  }
+
+  const handleFailureChoice = (choice: 'back_to_home' | 'continue_next_atom') => {
+    setShowFailureChoice(false)
+    onFailureChoice(choice)
   }
 
   const handleSelfEvaluationComplete = (evaluation: SelfEvaluationData) => {
@@ -68,10 +85,24 @@ export default function AtomReviewFlow({
       atomId: atom.atomId,
       levelResults,
       selfEvaluation: evaluation,
-      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered',
-      nextReviewDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      finalStatus: evaluation.wantsEarlierReview ? 'needs-review' : 'mastered'
+      // nextReviewDate removed - using priority-based system
     }
     onAtomComplete(atomResult)
+  }
+
+  if (showFailureChoice) {
+    return (
+      <AtomFailureChoice
+        atom={atom}
+        level={failedLevel}
+        onChoice={handleFailureChoice}
+        onBackToReview={onBackToReview}
+        atomIndex={atomIndex}
+        totalAtoms={totalAtoms}
+        hasNextAtom={hasNextAtom}
+      />
+    )
   }
 
   if (showSelfEvaluation) {

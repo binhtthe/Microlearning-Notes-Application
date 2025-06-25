@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag, SkipForward } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { QuestionRenderer } from './QuestionRenderer';
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
@@ -21,10 +22,12 @@ const getIconComponent = (iconName: string) => {
 };
 
 export function Level1SessionContent() {
+  const searchParams = useSearchParams();
   const {
     state,
     updateState,
     initializeSession,
+    loadExistingSession,
     handleQuestionTypeSelect,
     handleSubmitAnswer,
     handleFlashcardAnswer,
@@ -36,10 +39,33 @@ export function Level1SessionContent() {
     handleRequestHint
   } = useLevel1Session();
 
+  // Ref to prevent multiple initializations
+  const initializationRef = useRef(false);
+
   // Initialize session on component mount
   useEffect(() => {
-    initializeSession();
-  }, [initializeSession]);
+    if (!initializationRef.current) {
+      initializationRef.current = true;
+
+      // Check if we have a session ID in the URL
+      const sessionId = searchParams.get('sessionId');
+
+      if (sessionId) {
+        console.log('🔄 Loading existing session:', sessionId);
+        // If we have a session ID, load the existing session instead of creating a new one
+        if (loadExistingSession) {
+          loadExistingSession(sessionId);
+        } else {
+          // Fallback to initialize if loadExistingSession is not available
+          initializeSession();
+        }
+      } else {
+        console.log('🚀 No session ID provided, creating new session');
+        // No session ID provided, create a new session
+        initializeSession();
+      }
+    }
+  }, [searchParams, initializeSession, loadExistingSession]);
 
   // Loading state
   if (state.isLoading) {
@@ -310,9 +336,11 @@ export function Level1SessionContent() {
                           }
                         }}
                         disabled={state.isLoading}
-                        className="px-3 py-1.5 text-xs font-medium text-[var(--muted)] border border-[var(--border)] rounded-lg hover:bg-[var(--accent)] transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--error)] border border-[var(--error)] rounded-lg hover:bg-[var(--error-light)] transition-colors disabled:opacity-50 flex items-center space-x-1"
+                        title="Skip this atom"
                       >
-                        Skip Atom
+                        <SkipForward className="w-3 h-3" />
+                        <span>Skip Atom</span>
                       </button>
                     </div>
                   </div>
@@ -321,9 +349,12 @@ export function Level1SessionContent() {
                 {/* Question Content */}
                 <div className="p-6">
                   <div className="text-center mb-6">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3 leading-relaxed">
-                      {state.currentQuestion.question}
-                    </h2>
+                    {/* Only show question header for non-flashcard types */}
+                    {state.currentQuestion.questionType !== 'flashcard' && (
+                      <h2 className="text-xl font-bold text-[var(--foreground)] mb-3 leading-relaxed">
+                        {state.currentQuestion.question}
+                      </h2>
+                    )}
                     {state.currentQuestion.guidance && (
                       <p className="text-[var(--foreground-secondary)] text-sm">{state.currentQuestion.guidance}</p>
                     )}
@@ -342,31 +373,69 @@ export function Level1SessionContent() {
                     onFlashcardAnswer={handleFlashcardAnswer}
                   />
 
-                  {/* Feedback Section */}
+                  {/* Enhanced Feedback Section */}
                   {state.feedback && (
-                    <div className={`mt-6 p-4 rounded-lg border-2 ${
+                    <div className={`mt-6 p-5 rounded-xl border-2 ${
                       state.feedback.isCorrect
                         ? 'bg-[var(--success-light)] border-[var(--success)]'
                         : 'bg-[var(--error-light)] border-[var(--error)]'
                     }`}>
-                      <div className="flex items-start space-x-3">
+                      <div className="flex items-start space-x-4">
                         {state.feedback.isCorrect ? (
-                          <CheckCircle className="w-5 h-5 text-[var(--success)] mt-0.5" />
+                          <div className="w-8 h-8 bg-[var(--success)] rounded-full flex items-center justify-center flex-shrink-0">
+                            <CheckCircle className="w-5 h-5 text-white" />
+                          </div>
                         ) : (
-                          <XCircle className="w-5 h-5 text-[var(--error)] mt-0.5" />
+                          <div className="w-8 h-8 bg-[var(--error)] rounded-full flex items-center justify-center flex-shrink-0">
+                            <XCircle className="w-5 h-5 text-white" />
+                          </div>
                         )}
-                        <div>
-                          <p className={`font-semibold mb-1 text-sm ${
+                        <div className="flex-1">
+                          {/* Main feedback message */}
+                          <p className={`font-semibold mb-2 text-sm ${
                             state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                           }`}>
                             {state.feedback.message}
                           </p>
+
+                          {/* Detailed explanation */}
                           {state.feedback.explanation && (
-                            <p className={`text-xs ${
+                            <div className={`text-xs leading-relaxed ${
                               state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
                             }`}>
-                              {state.feedback.explanation}
-                            </p>
+                              {/* Parse and render explanation with formatting */}
+                              {state.feedback.explanation.split('**').map((part, index) => {
+                                if (index % 2 === 1) {
+                                  // Bold text between **
+                                  return <strong key={index} className="font-semibold">{part}</strong>;
+                                }
+                                return <span key={index}>{part}</span>;
+                              })}
+                            </div>
+                          )}
+
+                          {/* Show correct answer prominently for incorrect responses */}
+                          {!state.feedback.isCorrect && state.currentQuestion?.correctAnswer && (
+                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                              <p className="text-xs font-medium text-[var(--error)] mb-1">
+                                💡 Correct Answer:
+                              </p>
+                              <p className="text-sm font-semibold text-[var(--error)]">
+                                {state.currentQuestion.correctAnswer}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Learning tip for correct answers */}
+                          {state.feedback.isCorrect && state.currentQuestion?.hint && (
+                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                              <p className="text-xs font-medium text-[var(--success)] mb-1">
+                                🎯 Keep Learning:
+                              </p>
+                              <p className="text-xs text-[var(--success)]">
+                                {state.currentQuestion.hint}
+                              </p>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -388,7 +457,7 @@ export function Level1SessionContent() {
                     </div>
 
                     <div className="flex space-x-2">
-                      {!state.hasAnswered && state.selectedAnswer && state.currentQuestion.questionType !== 'flashcard' && (
+                      {!state.hasAnswered && state.selectedAnswer && state.currentQuestion.questionType !== 'flashcard' && state.currentQuestion.questionType !== 'matching' && (
                         <button
                           onClick={handleSubmitAnswer}
                           disabled={state.isLoading}

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   QuestionType,
   Level1SessionState,
@@ -14,7 +14,6 @@ import { formatErrorMessage, AUTO_CLEAR_TIMEOUT } from '@/utils/level1Utils';
 
 export function useLevel1Session() {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   // Initialize state
   const [state, setState] = useState<Level1SessionState>({
@@ -22,7 +21,7 @@ export function useLevel1Session() {
     sessionId: null,
     sessionData: null,
     currentAtom: null,
-    isLoading: true,
+    isLoading: false,
     error: null,
 
     // Question state
@@ -61,23 +60,21 @@ export function useLevel1Session() {
 
   // Initialize session
   const initializeSession = useCallback(async () => {
+    // Prevent multiple initializations
+    if (state.sessionId || state.isLoading) {
+      console.log('🔄 Session already exists or is loading, skipping initialization');
+      return;
+    }
+
     try {
       updateState({ isLoading: true, error: null });
-
-      // Check if we have an existing session from URL parameters
-      const existingSessionId = searchParams.get('sessionId');
-
-      if (existingSessionId) {
-        console.log('Using existing session from URL:', existingSessionId);
-        updateState({ sessionId: existingSessionId });
-      }
 
       const userId = getCurrentUserId();
       if (!userId) {
         throw new Error('User not authenticated');
       }
 
-      console.log('Starting Level 1 session for user:', userId);
+      console.log('🚀 Starting Level 1 session for user:', userId);
       const sessionResponse = await level1ApiService.startSession(userId);
 
       updateState({
@@ -97,13 +94,52 @@ export function useLevel1Session() {
       console.log('Level 1 session initialized:', sessionResponse);
     } catch (err) {
       console.error('Failed to initialize Level 1 session:', err);
-      updateState({ 
-        error: err instanceof Error ? err.message : 'Failed to start session' 
+      updateState({
+        error: err instanceof Error ? err.message : 'Failed to start session'
       });
     } finally {
       updateState({ isLoading: false });
     }
-  }, [searchParams, updateState]);
+  }, [state.sessionId, state.isLoading, updateState]);
+
+  // Load existing session by ID
+  const loadExistingSession = useCallback(async (sessionId: string) => {
+    // Prevent multiple loads
+    if (state.sessionId === sessionId || state.isLoading) {
+      console.log('🔄 Session already loaded or is loading, skipping load');
+      return;
+    }
+
+    try {
+      updateState({ isLoading: true, error: null });
+
+      console.log('🔄 Loading existing Level 1 session:', sessionId);
+      const sessionResponse = await level1ApiService.getSession(sessionId);
+
+      updateState({
+        sessionId: sessionResponse.sessionId,
+        sessionData: sessionResponse
+      });
+
+      if (sessionResponse.atomsToReview && sessionResponse.atomsToReview.length > 0) {
+        updateState({
+          currentAtom: sessionResponse.atomsToReview[0],
+          currentAttempt: 1,
+          attemptedQuestionTypes: new Set(),
+          hasCorrectAnswer: false
+        });
+      }
+
+      console.log('✅ Existing Level 1 session loaded:', sessionResponse);
+    } catch (err) {
+      console.error('Failed to load existing Level 1 session:', err);
+      updateState({
+        error: err instanceof Error ? err.message : 'Failed to load session'
+      });
+    } finally {
+      updateState({ isLoading: false });
+    }
+  }, [state.sessionId, state.isLoading, updateState]);
 
   // Generate question with specific type
   const generateQuestionWithType = useCallback(async (questionType: QuestionType): Promise<void> => {
@@ -216,9 +252,14 @@ export function useLevel1Session() {
       });
 
       // Update session progress if available
-      if (response.progress) {
+      if (response.progress && state.sessionData) {
+        const updatedProgress = {
+          ...state.sessionData.progress,
+          completedAtoms: response.progress.completedAtoms || state.sessionData.progress.completedAtoms,
+          currentAtomIndex: response.progress.currentAtomIndex || state.sessionData.progress.currentAtomIndex
+        };
         updateState({
-          sessionData: state.sessionData ? { ...state.sessionData, progress: response.progress } : null
+          sessionData: { ...state.sessionData, progress: updatedProgress }
         });
       }
 
@@ -343,9 +384,14 @@ export function useLevel1Session() {
       });
 
       // Update session progress if available
-      if (response.progress) {
+      if (response.progress && state.sessionData) {
+        const updatedProgress = {
+          ...state.sessionData.progress,
+          completedAtoms: response.progress.completedAtoms || state.sessionData.progress.completedAtoms,
+          currentAtomIndex: response.progress.currentAtomIndex || state.sessionData.progress.currentAtomIndex
+        };
         updateState({
-          sessionData: state.sessionData ? { ...state.sessionData, progress: response.progress } : null
+          sessionData: { ...state.sessionData, progress: updatedProgress }
         });
       }
 
@@ -447,7 +493,7 @@ export function useLevel1Session() {
             showContinueChoice: false,
             remainingAttempts: null,
             currentAtomForChoice: null,
-            error: `📅 Scheduled for review at ${new Date(response.nextReviewDate!).toLocaleString()}. Exiting...`
+            error: `📅 Scheduled for review. Exiting...`
           });
 
           setTimeout(() => {
@@ -576,6 +622,7 @@ export function useLevel1Session() {
     state,
     updateState,
     initializeSession,
+    loadExistingSession,
     generateQuestionWithType,
     handleQuestionTypeSelect,
     handleSubmitAnswer,

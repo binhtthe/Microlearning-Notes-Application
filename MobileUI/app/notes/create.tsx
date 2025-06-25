@@ -14,7 +14,6 @@ import {
   CreateNoteHeader,
   NoteContentInput,
   FormattingBottomToolbar,
-  AtomsModal,
   MoreActionsModal,
 } from '@/src/components/notes';
 
@@ -66,6 +65,8 @@ export default function CreateNoteScreen() {
     onContentChanged: () => markContentSaved(),
   });
 
+
+
   // Formatting actions hook
   const formattingActions = useFormattingActions({
     content,
@@ -75,7 +76,6 @@ export default function CreateNoteScreen() {
   });
 
   // UI state
-  const [activeTab, setActiveTab] = useState<'create' | 'atoms'>('create');
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   // Handle content changes to reset atoms when needed
@@ -86,11 +86,31 @@ export default function CreateNoteScreen() {
       atomExtraction.clearAllAtoms();
     }
   }, [content, hasContent]);
-  // Handle extract atoms and switch to atoms tab
+  // Handle extract atoms and navigate to atoms manager
   const handleExtractAtoms = async () => {
     await atomExtraction.handleExtractAtoms();
     if (atomExtraction.extractedAtoms.length > 0) {
-      setActiveTab('atoms');
+      // Navigate to dedicated atoms manager screen
+      router.push({
+        pathname: '/notes/atoms-manager',
+        params: {
+          atoms: JSON.stringify(atomExtraction.extractedAtoms),
+          noteId: savedNoteId || '',
+        }
+      });
+    }
+  };
+
+  // Handle view atoms (when atoms already exist)
+  const handleViewAtoms = () => {
+    if (atomExtraction.extractedAtoms.length > 0) {
+      router.push({
+        pathname: '/notes/atoms-manager',
+        params: {
+          atoms: JSON.stringify(atomExtraction.extractedAtoms),
+          noteId: savedNoteId || '',
+        }
+      });
     }
   };
   // Handle more actions
@@ -135,8 +155,10 @@ export default function CreateNoteScreen() {
         hasContent={hasContent}
         hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
         isExtracting={atomExtraction.isExtracting}
+        extractedAtomsCount={atomExtraction.extractedAtoms.length}
         saveStatus={saveStatus}
         onExtractAtoms={handleExtractAtoms}
+        onViewAtoms={handleViewAtoms}
         onShowMoreMenu={() => setShowMoreMenu(true)}
         onBack={handleBack}
       />
@@ -162,33 +184,15 @@ export default function CreateNoteScreen() {
 
       {/* Bottom Toolbar */}
       <FormattingBottomToolbar
-        hasContent={hasContent}
-        hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
-        extractedAtomsCount={atomExtraction.extractedAtoms.length}
-        activeTab={activeTab}
         isRecording={formattingActions.isRecording}
         showFormattingToolbar={formattingActions.showFormattingToolbar}
         isFormattingActive={formattingActions.isFormattingActive}
         onFormatting={formattingActions.handleFormatting}
-        onExtractAtoms={handleExtractAtoms}
-        onToggleAtomView={() => setActiveTab(activeTab === 'atoms' ? 'create' : 'atoms')}
         onToggleRecording={formattingActions.toggleRecording}
         onToggleFormattingToolbar={formattingActions.toggleFormattingToolbar}
       />
 
-      {/* Atoms Modal */}
-      <AtomsModal
-        visible={activeTab === 'atoms' && atomExtraction.extractedAtoms.length > 0}
-        extractedAtoms={atomExtraction.extractedAtoms}
-        editingAtomId={atomExtraction.editingAtomId}
-        isSaving={atomExtraction.isSaving}
-        isAllSaved={atomExtraction.isAllSaved}
-        onClose={() => setActiveTab('create')}
-        onEditAtom={atomExtraction.handleEditAtom}
-        onDeleteAtom={atomExtraction.handleDeleteAtom}
-        onToggleAtomEdit={atomExtraction.handleToggleAtomEdit}
-        onSaveAllAtoms={atomExtraction.handleSaveAllAtoms}
-      />
+
 
       {/* More Actions Modal */}
       <MoreActionsModal

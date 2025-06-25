@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 
-namespace ReviewSystemFunction.Handlers
+namespace ReviewSystemFunction.Handlers.Level1
 {
     /// <summary>
     /// Level 1 (Basic Recognition) review session handler
@@ -28,8 +28,8 @@ namespace ReviewSystemFunction.Handlers
     /// </summary>
     public class Level1ReviewSessionHandler : ILevel1ReviewSessionHandler
     {
-        private readonly ILevelReviewSessionService _levelReviewSessionService;
-        private readonly IQuestionGenerationService _questionGenerationService;
+        private readonly ILevel1ReviewSessionService _level1ReviewSessionService;
+        private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
         private readonly IAmazonDynamoDB _dynamoDbClient;
@@ -58,14 +58,14 @@ namespace ReviewSystemFunction.Handlers
         };
 
         public Level1ReviewSessionHandler(
-            ILevelReviewSessionService levelReviewSessionService,
-            IQuestionGenerationService questionGenerationService,
+            ILevel1ReviewSessionService level1ReviewSessionService,
+            ILevel1QuestionGenerationService level1QuestionGenerationService,
             IAtomRepository atomRepository,
             IReviewSessionRepository reviewSessionRepository,
             IAmazonDynamoDB dynamoDbClient)
         {
-            _levelReviewSessionService = levelReviewSessionService ?? throw new ArgumentNullException(nameof(levelReviewSessionService));
-            _questionGenerationService = questionGenerationService ?? throw new ArgumentNullException(nameof(questionGenerationService));
+            _level1ReviewSessionService = level1ReviewSessionService ?? throw new ArgumentNullException(nameof(level1ReviewSessionService));
+            _level1QuestionGenerationService = level1QuestionGenerationService ?? throw new ArgumentNullException(nameof(level1QuestionGenerationService));
             _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
             _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
@@ -80,50 +80,15 @@ namespace ReviewSystemFunction.Handlers
 
         public async Task<StartLevel1ReviewSessionResponse> StartLevel1SessionAsync(StartLevel1ReviewSessionRequest request, ILambdaContext context)
         {
-            context.Logger.LogInformation($"Starting Level 1 session for user: {request.UserId}");
+            context.Logger.LogInformation($"[Level1] Starting Level 1 session for user: {request.UserId}");
 
-            // Convert to level review session request
-            var levelRequest = new StartLevelReviewSessionRequest
-            {
-                UserId = request.UserId,
-                SessionType = request.SessionType,
-                MaxAtoms = request.MaxAtoms,
-                ShuffleOrder = request.ShuffleOrder,
-                ShowHints = request.ShowHints
-            };
+            // Use the injected Level1ReviewSessionService directly
+            // This prevents creating duplicate sessions by avoiding the LevelReviewSessionService
+            var response = await _level1ReviewSessionService.StartLevel1SessionAsync(request, context);
 
-            var levelResponse = await _levelReviewSessionService.StartLevelReviewSessionAsync(levelRequest, context);
+            context.Logger.LogInformation($"[Level1] Session started successfully with {response.TotalAtoms} atoms. Session ID: {response.SessionId}");
 
-            // Session start no longer generates questions automatically
-            // Questions will be generated via separate POST /reviews/level1/sessions/{sessionId}/questions endpoint
-            LevelQuestionData currentQuestion = null;
-            context.Logger.LogInformation($"[Level1Enhanced] Session started successfully. Questions will be generated via separate endpoint.");
-
-            // Convert to Level 1 specific response
-            return new StartLevel1ReviewSessionResponse
-            {
-                SessionId = levelResponse.SessionId,
-                AtomsToReview = levelResponse.AtomsToReview,
-                TotalAtoms = levelResponse.TotalAtoms,
-                EstimatedTimeMinutes = levelResponse.EstimatedTimeMinutes,
-                CurrentAtomId = levelResponse.CurrentAtomId,
-                CurrentQuestion = currentQuestion,
-                Message = levelResponse.Message,
-                Progress = new Level1SessionProgress
-                {
-                    CompletedAtoms = 0,
-                    TotalAtoms = levelResponse.TotalAtoms,
-                    CurrentAtomIndex = 0,
-                    CorrectAnswers = 0,
-                    TotalAnswers = 0
-                },
-                Settings = new Level1SessionSettings
-                {
-                    ShowHints = request.ShowHints,
-                    PreferredQuestionTypes = request.PreferredQuestionTypes,
-                    DisabledQuestionTypes = request.DisabledQuestionTypes
-                }
-            };
+            return response;
         }
 
         public async Task<Level1QuestionResponse> GetLevel1QuestionAsync(string sessionId, string atomId, Level1QuestionPreferencesRequest preferences, ILambdaContext context)
@@ -208,9 +173,8 @@ namespace ReviewSystemFunction.Handlers
                 {
                     context.Logger.LogWarning($"[Level1Strategy3] Max attempts ({maxAttempts}) exceeded for atom {request.AtomId}");
 
-                    // Schedule next review for Level 1 and move to next atom
-                    var nextReviewDate = DateTime.UtcNow.AddHours(12);
-                    await ScheduleLevel1Review(request.AtomId, nextReviewDate, context);
+                    // NextReviewDate scheduling removed - using priority-based system
+                    // Max attempts exceeded, atom will be handled by priority calculation
 
                     return new SubmitLevel1ResponseResponse
                     {
@@ -221,7 +185,7 @@ namespace ReviewSystemFunction.Handlers
                         Explanation = "You have used all 3 attempts for this atom. It will be reviewed again in 12 hours.",
                         NextAction = "continue", // Continue to next atom instead of skip
                         HasNextQuestion = true, // Allow moving to next atom
-                        NextReviewDate = nextReviewDate,
+                        // NextReviewDate removed - using priority-based system
                         ReviewInterval = "12 hours",
                         Progress = await CalculateSessionProgress(sessionId, context)
                     };
@@ -232,108 +196,22 @@ namespace ReviewSystemFunction.Handlers
                 // Save the Level 1 response data using repository
                 await _reviewSessionRepository.SaveLevel1ResponseAsync(sessionId, request.AtomId, request, context);
 
-                // Strategy 3: Record this attempt
-                await RecordAttempt(sessionId, request.AtomId, request.UserAnswer, context);
+                // NOTE: Attempt tracking is now handled by Level1ReviewSessionService.SaveAttemptWithEvaluationAsync
+                // to ensure correct evaluation results are saved (IsCorrect, QuestionType, ResponseTimeMs)
+                // await RecordAttempt(sessionId, request.AtomId, request.UserAnswer, context);
 
-                context.Logger.LogInformation($"[Level1Strategy3] Response saved. Creating level request...");
+                context.Logger.LogInformation($"[Level1Strategy3] Response saved. Calling Level 1 review session service...");
 
-                // Convert to level response request
-                var levelRequest = new SubmitLevelResponseRequest
-                {
-                    AtomId = request.AtomId,
-                    Level = 1,
-                    ResponseData = new LevelResponseData
-                    {
-                        ResponseTimeMs = request.ResponseTimeMs,
-                        UserAnswer = request.UserAnswer,
-                        SelectedOption = request.SelectedOption,
-                        RequestedHint = request.RequestedHint,
-                        Notes = request.Notes
-                    }
-                };
+                // Use the dedicated Level1ReviewSessionService instead of the general LevelReviewSessionService
+                var levelResponse = await _level1ReviewSessionService.SubmitLevel1ResponseAsync(sessionId, request, context);
 
-                context.Logger.LogInformation($"[Level1Strategy3] Calling level review session service...");
+                context.Logger.LogInformation($"[Level1Strategy3] Level 1 response received. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
 
-                var levelResponse = await _levelReviewSessionService.SubmitLevelResponseAsync(sessionId, levelRequest, context);
+                // The Level1ReviewSessionService already handles all the logic we need
+                // Just return the response directly
+                context.Logger.LogInformation($"[Level1] Level 1 response processed successfully. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
 
-                context.Logger.LogInformation($"[Level1Strategy3] Level response received. IsCorrect: {levelResponse.IsCorrect}, Score: {levelResponse.Score}");
-
-                // Strategy 3: Determine next action based on correctness and attempt count
-                var newAttemptCount = currentAttempts + 1;
-                var nextAction = DetermineStrategy3NextAction(levelResponse.IsCorrect, newAttemptCount, maxAttempts);
-                var reviewInterval = CalculateStrategy3ReviewInterval(levelResponse.IsCorrect, newAttemptCount);
-
-                // No automatic retry question generation - user will choose question type manually
-                Level1QuestionResponse retryQuestion = null;
-                bool hasRetryQuestion = false;
-
-                // Handle incorrect answers with remaining attempts
-                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
-                {
-                    var remainingAttempts = maxAttempts - newAttemptCount;
-                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. {remainingAttempts} attempts remaining.");
-
-                    // Store remaining attempts for this atom (will be used if user exits session)
-                    await StoreRemainingAttempts(sessionId, request.AtomId, remainingAttempts, context);
-                }
-                else if (!levelResponse.IsCorrect)
-                {
-                    context.Logger.LogInformation($"[Level1Strategy3] Incorrect answer for atom {request.AtomId}, attempt {newAttemptCount}. No attempts remaining.");
-
-                    // Clear any remaining attempts record since all attempts are used
-                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
-                }
-                else if (levelResponse.IsCorrect)
-                {
-                    // Clear any remaining attempts record since the atom is now correct
-                    await ClearRemainingAttempts(sessionId, request.AtomId, context);
-
-                    // Update next review date for Level 1 and unlock Level 2
-                    await UpdateAtomForCorrectLevel1Answer(request.AtomId, context);
-                }
-
-                // Update session progress
-                var currentProgress = await CalculateSessionProgress(sessionId, context);
-                currentProgress.TotalAnswers++;
-                if (levelResponse.IsCorrect)
-                {
-                    currentProgress.CorrectAnswers++;
-                }
-                await _reviewSessionRepository.UpdateLevel1SessionProgressAsync(sessionId, currentProgress, context);
-
-                var response = new SubmitLevel1ResponseResponse
-                {
-                    IsCorrect = levelResponse.IsCorrect,
-                    Feedback = GenerateStrategy3Feedback(levelResponse.IsCorrect, newAttemptCount, maxAttempts),
-                    Score = (int)levelResponse.Score,
-                    CorrectAnswer = levelResponse.NextQuestion?.CorrectAnswer ?? "Answer not available",
-                    Explanation = levelResponse.Feedback,
-                    NextAction = nextAction,
-                    HasNextQuestion = levelResponse.NextQuestion != null && levelResponse.IsCorrect,
-                    NextAtomId = levelResponse.NextQuestion?.AtomId,
-                    RetryQuestion = retryQuestion,
-                    HasRetryQuestion = hasRetryQuestion,
-                    Performance = new Level1PerformanceMetrics
-                    {
-                        TotalQuestions = currentProgress.TotalAnswers,
-                        CorrectAnswers = currentProgress.CorrectAnswers,
-                        AverageResponseTime = request.ResponseTimeMs
-                    },
-                    NextReviewDate = DateTime.UtcNow.Add(reviewInterval),
-                    ReviewInterval = FormatReviewInterval(reviewInterval),
-                    Progress = currentProgress
-                };
-
-                // For incorrect answers with remaining attempts, just show remaining attempts count
-                // No choice modal - user continues in same session
-                if (!levelResponse.IsCorrect && newAttemptCount < maxAttempts)
-                {
-                    var remainingAttempts = maxAttempts - newAttemptCount;
-                    response.RemainingAttempts = remainingAttempts;
-                    response.ShowContinueChoice = false; // No choice modal for incorrect answers
-                }
-
-                return response;
+                return levelResponse;
             }
             catch (Exception ex)
             {
@@ -573,31 +451,116 @@ namespace ReviewSystemFunction.Handlers
                 if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
                 {
                     var claims = request.RequestContext.Authorizer.Jwt.Claims;
+                    context.Logger.LogInformation($"JWT claims available: {string.Join(", ", claims.Keys)}");
 
-                    // Try common claim names for user ID
-                    if (claims.TryGetValue("sub", out var sub))
+                    // Try common claim names for user ID in order of preference
+                    if (claims.TryGetValue("userid", out var userid) && !string.IsNullOrEmpty(userid))
+                    {
+                        context.Logger.LogInformation($"Found userid claim: {userid}");
+                        return userid;
+                    }
+                    if (claims.TryGetValue("sub", out var sub) && !string.IsNullOrEmpty(sub))
+                    {
+                        context.Logger.LogInformation($"Found sub claim: {sub}");
                         return sub;
-                    if (claims.TryGetValue("user_id", out var userId))
+                    }
+                    if (claims.TryGetValue("user_id", out var userId) && !string.IsNullOrEmpty(userId))
+                    {
+                        context.Logger.LogInformation($"Found user_id claim: {userId}");
                         return userId;
-                    if (claims.TryGetValue("username", out var username))
+                    }
+                    if (claims.TryGetValue("username", out var username) && !string.IsNullOrEmpty(username))
+                    {
+                        context.Logger.LogInformation($"Found username claim: {username}");
                         return username;
+                    }
+                    if (claims.TryGetValue("email", out var email) && !string.IsNullOrEmpty(email))
+                    {
+                        context.Logger.LogInformation($"Found email claim: {email}");
+                        return email;
+                    }
                 }
 
-                // Check Authorization header for manual JWT parsing if needed
+                // Check Authorization header for manual JWT parsing
                 if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
                 {
                     if (authHeader.StartsWith("Bearer "))
                     {
-                        // Could implement JWT parsing here if needed
-                        context.Logger.LogInformation("JWT token found in Authorization header");
+                        var token = authHeader.Substring(7);
+                        context.Logger.LogInformation($"JWT token found in Authorization header, length: {token.Length}");
+
+                        // Try to decode JWT manually (basic implementation)
+                        var userId = TryDecodeJwtUserId(token, context);
+                        if (!string.IsNullOrEmpty(userId))
+                        {
+                            context.Logger.LogInformation($"Extracted user ID from JWT token: {userId}");
+                            return userId;
+                        }
                     }
                 }
 
+                context.Logger.LogWarning("No user ID found in JWT claims or Authorization header");
                 return null;
             }
             catch (Exception ex)
             {
                 context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Try to decode user ID from JWT token manually
+        /// </summary>
+        private string TryDecodeJwtUserId(string token, ILambdaContext context)
+        {
+            try
+            {
+                var parts = token.Split('.');
+                if (parts.Length != 3)
+                {
+                    context.Logger.LogWarning("Invalid JWT token format");
+                    return null;
+                }
+
+                // Decode payload (second part)
+                var payload = parts[1];
+
+                // Add padding if needed for base64 decoding
+                while (payload.Length % 4 != 0)
+                {
+                    payload += "=";
+                }
+
+                var payloadBytes = Convert.FromBase64String(payload);
+                var payloadJson = System.Text.Encoding.UTF8.GetString(payloadBytes);
+
+                context.Logger.LogInformation($"JWT payload: {payloadJson}");
+
+                // Parse JSON to extract user ID
+                var payloadObj = JsonConvert.DeserializeObject<Dictionary<string, object>>(payloadJson);
+
+                // Try different claim names
+                var claimNames = new[] { "userid", "sub", "user_id", "username", "email" };
+                foreach (var claimName in claimNames)
+                {
+                    if (payloadObj.TryGetValue(claimName, out var value) && value != null)
+                    {
+                        var userIdValue = value.ToString();
+                        if (!string.IsNullOrEmpty(userIdValue))
+                        {
+                            context.Logger.LogInformation($"Found {claimName} in JWT payload: {userIdValue}");
+                            return userIdValue;
+                        }
+                    }
+                }
+
+                context.Logger.LogWarning("No user ID claims found in JWT payload");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error decoding JWT token: {ex.Message}");
                 return null;
             }
         }
@@ -706,8 +669,7 @@ namespace ReviewSystemFunction.Handlers
 
                     context.Logger.LogInformation($"[Level1Strategy3] User chose to schedule review for atom {request.AtomId} at {scheduledDate}");
 
-                    // Schedule the Level 1 review
-                    await ScheduleLevel1Review(request.AtomId, scheduledDate, context);
+                    // ScheduleLevel1Review removed - using priority-based system
 
                     // Clear remaining attempts since we're scheduling for later
                     await ClearRemainingAttempts(sessionId, request.AtomId, context);
@@ -716,8 +678,8 @@ namespace ReviewSystemFunction.Handlers
                     {
                         Success = true,
                         Message = $"Atom scheduled for review at {scheduledDate:yyyy-MM-dd HH:mm}. Moving to next atom.",
-                        NextAction = "scheduled",
-                        NextReviewDate = scheduledDate
+                        NextAction = "scheduled"
+                        // NextReviewDate removed - using priority-based system
                     };
                 }
                 else
@@ -846,33 +808,33 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogInformation($"[Level1Idea] Generating Level 1 question for atom {atomId} using QuestionGenerationService");
 
-                // Try to call the Python-based QuestionGenerationService (idea3.md & idea4.md)
-                if (_questionGenerationService != null)
+                // Use the Level1QuestionGenerationService
+                context.Logger.LogInformation($"[Level1Enhanced] Calling Level1QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+
+                var level1Preferences = new Level1QuestionPreferences
                 {
-                    context.Logger.LogInformation($"[Level1Enhanced] Calling Python QuestionGenerationService with preferences: [{string.Join(", ", preferences?.PreferredQuestionTypes ?? new List<string>())}]");
+                    PreferredQuestionTypes = preferences?.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = preferences?.DisabledQuestionTypes ?? new List<string>(),
+                    LastQuestionType = lastQuestionType,
+                    ShowHints = preferences?.ShowHints ?? true,
+                    AvoidRepetition = true
+                };
 
-                    var generatedQuestion = await _questionGenerationService.GenerateLevel1QuestionAsync(
-                        atomId,
-                        atomContent,
-                        lastQuestionType,
-                        preferences?.PreferredQuestionTypes,
-                        context);
+                var generatedQuestion = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
+                    atomId,
+                    atomContent,
+                    level1Preferences,
+                    context);
 
-                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question type: '{generatedQuestion.QuestionType}'");
-                    context.Logger.LogInformation($"[Level1Enhanced] Python service returned question text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+                context.Logger.LogInformation($"[Level1Enhanced] Level1 service returned question type: '{generatedQuestion.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Enhanced] Level1 service returned question text: '{generatedQuestion.Question?.Substring(0, Math.Min(50, generatedQuestion.Question?.Length ?? 0))}...'");
 
-                    // Convert GeneratedQuestionData to Level1QuestionResponse
-                    var level1Question = ConvertToLevel1QuestionResponse(generatedQuestion, context);
+                // Convert LevelQuestionData to Level1QuestionResponse
+                var level1Question = ConvertLevelQuestionDataToLevel1Response(generatedQuestion, context);
 
-                    context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
-                    context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
-                    return level1Question;
-                }
-                else
-                {
-                    context.Logger.LogWarning($"[Level1Idea] QuestionGenerationService not available, using local generation");
-                    return await GenerateLocalLevel1Question(atomId, atomContent, lastQuestionType, preferences, context);
-                }
+                context.Logger.LogInformation($"[Level1Enhanced] After conversion, question type: '{level1Question.QuestionType}'");
+                context.Logger.LogInformation($"[Level1Idea] Generated {generatedQuestion.QuestionType} question with variety for atom {atomId}");
+                return level1Question;
             }
             catch (Exception ex)
             {
@@ -885,60 +847,35 @@ namespace ReviewSystemFunction.Handlers
         }
 
         /// <summary>
-        /// Convert GeneratedQuestionData to Level1QuestionResponse
+        /// Convert LevelQuestionData to Level1QuestionResponse
         /// </summary>
-        private Level1QuestionResponse ConvertToLevel1QuestionResponse(GeneratedQuestionData generatedQuestion, ILambdaContext context)
+        private Level1QuestionResponse ConvertLevelQuestionDataToLevel1Response(LevelQuestionData generatedQuestion, ILambdaContext context)
         {
             try
             {
-                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Text?.Substring(0, Math.Min(50, generatedQuestion.Text?.Length ?? 0))}...'");
+                context.Logger.LogInformation($"[Level1Enhanced] Converting question - Input type: '{generatedQuestion.QuestionType}', Input text: '{generatedQuestion.Question?.Substring(0, Math.Min(50, generatedQuestion.Question?.Length ?? 0))}...'");
 
                 var response = new Level1QuestionResponse
                 {
                     AtomId = generatedQuestion.AtomId,
                     QuestionType = generatedQuestion.QuestionType,
-                    QuestionText = generatedQuestion.Text,
+                    QuestionText = generatedQuestion.Question,
                     CorrectAnswer = generatedQuestion.CorrectAnswer,
                     Options = generatedQuestion.Options ?? new List<string>(),
                     Explanation = $"🎯 {(string.IsNullOrEmpty(generatedQuestion.Guidance) ? "Great job!" : generatedQuestion.Guidance)}",
-                    Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content."
+                    Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content.",
+                    Front = generatedQuestion.Front,
+                    Back = generatedQuestion.Back,
+                    Pairs = generatedQuestion.Pairs ?? new List<QuestionPair>()
                 };
 
                 context.Logger.LogInformation($"[Level1Enhanced] Converted question - Output type: '{response.QuestionType}', Output text: '{response.QuestionText?.Substring(0, Math.Min(50, response.QuestionText?.Length ?? 0))}...'");
-
-                // Handle flashcard-specific fields
-                if (generatedQuestion.QuestionType == "flashcard")
-                {
-                    response.Front = generatedQuestion.Front ?? generatedQuestion.Text;
-                    response.Back = generatedQuestion.Back ?? generatedQuestion.CorrectAnswer;
-                    response.QuestionText = response.Front;
-                    response.CorrectAnswer = response.Back;
-                }
-
-                // Handle matching-specific fields
-                if (generatedQuestion.QuestionType == "matching" && generatedQuestion.Pairs?.Any() == true)
-                {
-                    var pairs = new Dictionary<string, string>();
-                    foreach (var pair in generatedQuestion.Pairs)
-                    {
-                        pairs[pair.Term] = pair.Description;
-                    }
-                    response.CorrectAnswer = JsonConvert.SerializeObject(pairs);
-                    response.Options = generatedQuestion.Pairs.Select(p => p.Term).Concat(generatedQuestion.Pairs.Select(p => p.Description)).ToList();
-
-                    // Convert pairs to response format
-                    response.Pairs = generatedQuestion.Pairs.Select(p => new Common.Responses.QuestionPair
-                    {
-                        Term = p.Term,
-                        Description = p.Description
-                    }).ToList();
-                }
 
                 return response;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"Error converting GeneratedQuestionData: {ex.Message}");
+                context.Logger.LogError($"Error converting LevelQuestionData: {ex.Message}");
                 // Return a basic fallback question
                 return GenerateBasicFallbackQuestion(generatedQuestion?.AtomId ?? "unknown", "Default content");
             }
@@ -1266,17 +1203,18 @@ namespace ReviewSystemFunction.Handlers
                 // If no progress found in repository, try to get from level review session service
                 if (progress.TotalAtoms == 0)
                 {
-                    var sessionResponse = await _levelReviewSessionService.GetLevelReviewSessionAsync(sessionId, context);
+                    // Use Level1ReviewSessionService to get session data
+                    var sessionResponse = await _level1ReviewSessionService.GetLevel1SessionAsync(sessionId, context);
                     if (sessionResponse != null)
                     {
                         // Extract session data from the response and update progress
                         progress = new Level1SessionProgress
                         {
-                            CurrentAtomIndex = 0, // Default value since GetSessionResponse doesn't have this
+                            CurrentAtomIndex = sessionResponse.CurrentAtomIndex,
                             TotalAtoms = sessionResponse.TotalAtoms,
-                            CompletedAtoms = sessionResponse.CompletedAtoms,
-                            CorrectAnswers = 0, // Default value since GetSessionResponse doesn't have this
-                            TotalAnswers = 0 // Default value since GetSessionResponse doesn't have this
+                            CompletedAtoms = sessionResponse.Progress?.CompletedAtoms ?? 0,
+                            CorrectAnswers = sessionResponse.Progress?.CorrectAnswers ?? 0,
+                            TotalAnswers = sessionResponse.Progress?.TotalAnswers ?? 0
                         };
 
                         // Save the progress to repository for future use
@@ -1311,14 +1249,16 @@ namespace ReviewSystemFunction.Handlers
         {
             var mainKeyword = ExtractMainKeyword(atomContent, keywords);
 
-            // Create generic question templates
+            // Create specific question templates that avoid "main concept"
             var questionTemplates = new[]
             {
-                $"What is the main concept related to {mainKeyword}?",
-                $"Which term best describes {mainKeyword}?",
-                $"What is the primary focus of this content about {mainKeyword}?",
-                $"Which concept is most closely associated with {mainKeyword}?",
-                $"What is the key idea involving {mainKeyword}?"
+                $"Which term is specifically mentioned in this content?",
+                $"What key term appears in the provided content?",
+                $"Which of these terms is referenced in the content?",
+                $"What specific concept is discussed in the material?",
+                $"Which term best represents what is described?",
+                $"What is the primary term used in this content?",
+                $"Which concept is specifically addressed in the text?"
             };
 
             var random = new Random();
@@ -1339,7 +1279,7 @@ namespace ReviewSystemFunction.Handlers
                 CorrectAnswer = correctAnswer,
                 Options = options,
                 Explanation = $"🎯 Correct! {correctAnswer} is the key concept in this content.",
-                Hint = "Look for the main concept or term mentioned in the content 💡"
+                Hint = "Look for specific terms or concepts mentioned in the content 💡"
             };
         }
         
@@ -1402,11 +1342,11 @@ namespace ReviewSystemFunction.Handlers
 
             var templates = new[]
             {
-                $"The main concept discussed in this content is ______.",
+                $"The content specifically mentions ______.",
                 $"This material focuses on explaining ______.",
-                $"The key term that best describes this topic is ______.",
-                $"According to this content, ______ is an important concept.",
-                $"The primary subject of this material is ______."
+                $"The key term that appears in this content is ______.",
+                $"According to this content, ______ is discussed.",
+                $"The specific term referenced in this material is ______."
             };
 
             var random = new Random();
@@ -1485,8 +1425,8 @@ namespace ReviewSystemFunction.Handlers
             else
             {
                 // Fallback to generic pairs
-                pairs[mainKeyword] = "Main concept in this content";
-                pairs["Alternative concept"] = "Secondary idea";
+                pairs[mainKeyword] = "Term mentioned in the content";
+                pairs["Alternative concept"] = "Different idea";
                 pairs["Related term"] = "Supporting concept";
             }
 
@@ -1499,7 +1439,7 @@ namespace ReviewSystemFunction.Handlers
                 QuestionText = "Match each concept with its description:",
                 CorrectAnswer = JsonConvert.SerializeObject(pairs),
                 Options = shuffledKeys.Concat(shuffledValues).ToList(),
-                Explanation = $"🎯 Great matching! {mainKeyword} is the main concept, while others are related ideas.",
+                Explanation = $"🎯 Great matching! {mainKeyword} is specifically mentioned in the content, while others are related ideas.",
                 Hint = "Think about how each concept relates to the content 🤔"
             };
         }
@@ -1555,6 +1495,134 @@ namespace ReviewSystemFunction.Handlers
             {
                 context.Logger.LogError($"[Level1Idea] Failed to save question history: {ex.Message}");
                 // Continue execution - history tracking is not critical for core functionality
+            }
+        }
+
+        /// <summary>
+        /// Track atom attempt for Level 1 (3 attempts max, 1 correct needed to pass)
+        /// </summary>
+        private async Task<AtomAttempt> SaveAtomAttempt(string sessionId, string atomId, string userId, bool isCorrect, string questionType, int responseTimeMs, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Attempt] Saving attempt for atom {atomId}, correct: {isCorrect}");
+
+                var attemptId = Guid.NewGuid().ToString();
+                var timestamp = DateTime.UtcNow;
+
+                var atomAttempt = new AtomAttempt
+                {
+                    AttemptId = attemptId,
+                    SessionId = sessionId,
+                    AtomId = atomId,
+                    UserId = userId,
+                    Level = 1,
+                    QuestionType = questionType,
+                    IsCorrect = isCorrect,
+                    ResponseTimeMs = responseTimeMs,
+                    AttemptNumber = await GetNextAttemptNumber(sessionId, atomId, context),
+                    Timestamp = timestamp,
+                    SessionDate = timestamp.ToString("yyyy-MM-dd")
+                };
+
+                // Save attempt to DynamoDB
+                await SaveAttemptToDatabase(atomAttempt, context);
+
+                context.Logger.LogInformation($"[Level1Attempt] Successfully saved attempt {attemptId} for atom {atomId}");
+                return atomAttempt;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Failed to save atom attempt: {ex.Message}");
+                throw; // This is critical for tracking progress
+            }
+        }
+
+        /// <summary>
+        /// Get the next attempt number for an atom in this session
+        /// </summary>
+        private async Task<int> GetNextAttemptNumber(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                // Query existing attempts for this atom in this session
+                var existingAttempts = await GetAtomAttemptsInSession(sessionId, atomId, context);
+                return existingAttempts.Count + 1;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error getting attempt number: {ex.Message}");
+                return 1; // Default to first attempt
+            }
+        }
+
+        /// <summary>
+        /// Get all attempts for an atom in a specific session
+        /// </summary>
+        private async Task<List<AtomAttempt>> GetAtomAttemptsInSession(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                // This would query the AtomAttempts table
+                // For now, return empty list - implement based on your repository pattern
+                return new List<AtomAttempt>();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error getting atom attempts: {ex.Message}");
+                return new List<AtomAttempt>();
+            }
+        }
+
+        /// <summary>
+        /// Save attempt to DynamoDB AtomAttempts table
+        /// </summary>
+        private async Task SaveAttemptToDatabase(AtomAttempt attempt, ILambdaContext context)
+        {
+            try
+            {
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["AttemptId"] = new AttributeValue { S = attempt.AttemptId },
+                    ["SessionId"] = new AttributeValue { S = attempt.SessionId },
+                    ["AtomId"] = new AttributeValue { S = attempt.AtomId },
+                    ["UserId"] = new AttributeValue { S = attempt.UserId },
+                    ["Level"] = new AttributeValue { N = attempt.Level.ToString() },
+                    ["QuestionType"] = new AttributeValue { S = attempt.QuestionType },
+                    ["IsCorrect"] = new AttributeValue { BOOL = attempt.IsCorrect },
+                    ["ResponseTimeMs"] = new AttributeValue { N = attempt.ResponseTimeMs.ToString() },
+                    ["AttemptNumber"] = new AttributeValue { N = attempt.AttemptNumber.ToString() },
+                    ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }, // Fixed: Use consistent ISO format
+                    ["SessionDate"] = new AttributeValue { S = attempt.SessionDate },
+                    ["TTL"] = new AttributeValue { S = attempt.Timestamp.AddDays(30).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") } // Fixed: Use ISO 8601 format for TTL
+                };
+
+                // Add optional fields if they exist
+                if (!string.IsNullOrEmpty(attempt.UserAnswer))
+                {
+                    item["UserAnswer"] = new AttributeValue { S = attempt.UserAnswer };
+                }
+
+                if (!string.IsNullOrEmpty(attempt.Notes))
+                {
+                    item["Notes"] = new AttributeValue { S = attempt.Notes };
+                }
+
+                item["RequestedHint"] = new AttributeValue { BOOL = attempt.RequestedHint };
+
+                var putRequest = new PutItemRequest
+                {
+                    TableName = "AtomAttempts",
+                    Item = item
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level1Attempt] Saved attempt {attempt.AttemptId} to database with IsCorrect={attempt.IsCorrect}, QuestionType={attempt.QuestionType}, ResponseTimeMs={attempt.ResponseTimeMs}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Attempt] Error saving attempt to database: {ex.Message}");
+                throw;
             }
         }
 
@@ -1703,21 +1771,78 @@ namespace ReviewSystemFunction.Handlers
 
             try
             {
+                // Use the Level1ReviewSessionService to get the full session data
+                var sessionData = await _level1ReviewSessionService.GetLevel1SessionAsync(sessionId, context);
+
+                if (sessionData == null)
+                {
+                    context.Logger.LogWarning($"[Level1Strategy3] Session {sessionId} not found");
+                    throw new KeyNotFoundException($"Session {sessionId} not found");
+                }
+
                 // Get current session progress
                 var progress = await CalculateSessionProgress(sessionId, context);
 
-                // Create a status response based on current progress
+                // Get the actual session from database to retrieve all atoms
+                var fullSession = await _level1ReviewSessionService.GetLevel1SessionFromDbAsync(sessionId, context);
+                var atomsToReview = new List<AtomForLevelReview>();
+
+                if (fullSession != null && fullSession.AtomsToReview != null && fullSession.AtomsToReview.Any())
+                {
+                    context.Logger.LogInformation($"[Level1Strategy3] Retrieving {fullSession.AtomsToReview.Count} atoms for session {sessionId}");
+
+                    // Retrieve actual atom details for all atoms in the session
+                    foreach (var atomId in fullSession.AtomsToReview)
+                    {
+                        try
+                        {
+                            var atomDetails = await GetAtomDetailsAsync(atomId, context);
+                            if (atomDetails != null)
+                            {
+                                atomsToReview.Add(atomDetails);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger.LogError($"[Level1Strategy3] Error retrieving atom {atomId}: {ex.Message}");
+                            // Add a placeholder if we can't retrieve the atom
+                            atomsToReview.Add(new AtomForLevelReview
+                            {
+                                AtomId = atomId,
+                                Title = "Atom",
+                                Content = "Content loading...",
+                                CurrentLevel = 1,
+                                Level1Status = Common.Enums.AtomLevelStatus.Active,
+                                Level2Status = Common.Enums.AtomLevelStatus.Locked,
+                                Level3Status = Common.Enums.AtomLevelStatus.Locked
+                            });
+                        }
+                    }
+                }
+                else if (sessionData.CurrentAtomId != null)
+                {
+                    // Fallback: if we can't get the full session, at least get the current atom
+                    var currentAtomDetails = await GetAtomDetailsAsync(sessionData.CurrentAtomId, context);
+                    if (currentAtomDetails != null)
+                    {
+                        atomsToReview.Add(currentAtomDetails);
+                    }
+                }
+
+                context.Logger.LogInformation($"[Level1Strategy3] Retrieved {atomsToReview.Count} atoms for session {sessionId}");
+
+                // Create a complete status response
                 return new StartLevel1ReviewSessionResponse
                 {
                     SessionId = sessionId,
-                    AtomsToReview = new List<AtomForLevelReview>(), // Would need to retrieve from session data
+                    AtomsToReview = atomsToReview,
                     TotalAtoms = progress.TotalAtoms,
                     EstimatedTimeMinutes = (progress.TotalAtoms - progress.CompletedAtoms) * 2,
-                    CurrentAtomId = "", // Would need to retrieve from session data
-                    CurrentQuestion = null, // Would need to retrieve current question
+                    CurrentAtomId = sessionData.CurrentAtomId,
+                    CurrentQuestion = null, // Would need to retrieve current question if needed
                     Message = $"Session in progress: {progress.CompletedAtoms}/{progress.TotalAtoms} atoms completed",
                     Progress = progress,
-                    Settings = new Level1SessionSettings
+                    Settings = sessionData.Settings ?? new Common.Responses.Level1SessionSettings
                     {
                         ShowHints = true,
                         MaxAttemptsPerAtom = 3,
@@ -1933,43 +2058,7 @@ namespace ReviewSystemFunction.Handlers
                 return "not_ready";
         }
 
-        /// <summary>
-        /// Schedule Level 1 review for an atom
-        /// </summary>
-        private async Task ScheduleLevel1Review(string atomId, DateTime nextReviewDate, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[Level1Strategy3] Scheduling Level 1 review for atom {atomId} at {nextReviewDate}");
-
-                var updateExpression = "SET NextLevel1ReviewDate = :nextDate, Level1Status = :status, UpdatedAt = :updatedAt";
-                var expressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    [":nextDate"] = new AttributeValue { S = nextReviewDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                    [":status"] = new AttributeValue { S = "Failed" },
-                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
-                };
-
-                var updateRequest = new UpdateItemRequest
-                {
-                    TableName = _atomsTableName,
-                    Key = new Dictionary<string, AttributeValue>
-                    {
-                        ["AtomId"] = new AttributeValue { S = atomId }
-                    },
-                    UpdateExpression = updateExpression,
-                    ExpressionAttributeValues = expressionAttributeValues
-                };
-
-                await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                context.Logger.LogInformation($"[Level1Strategy3] Successfully scheduled Level 1 review for atom {atomId}");
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[Level1Strategy3] Error scheduling Level 1 review: {ex.Message}");
-                // Don't throw - this is not critical for the main flow
-            }
-        }
+        // ScheduleLevel1Review method removed - using priority-based system
 
         /// <summary>
         /// Store remaining attempts for an atom in this session
@@ -2074,6 +2163,76 @@ namespace ReviewSystemFunction.Handlers
                 context.Logger.LogError($"[Level1Strategy3] Error clearing remaining attempts: {ex.Message}");
                 // Don't throw - this is not critical for the main flow
             }
+        }
+
+        /// <summary>
+        /// Get atom details for Level 1 review
+        /// </summary>
+        private async Task<AtomForLevelReview> GetAtomDetailsAsync(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1Strategy3] Getting atom details for: {atomId}");
+
+                var request = new GetItemRequest
+                {
+                    TableName = _atomsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(request);
+                if (!response.IsItemSet)
+                {
+                    context.Logger.LogWarning($"[Level1Strategy3] Atom {atomId} not found");
+                    return null;
+                }
+
+                var item = response.Item;
+                var atom = new AtomForLevelReview
+                {
+                    AtomId = atomId,
+                    UserId = item.GetValueOrDefault("UserId")?.S ?? "",
+                    Title = item.GetValueOrDefault("Title")?.S ?? "Untitled",
+                    Content = item.GetValueOrDefault("Content")?.S ?? "",
+                    Type = item.GetValueOrDefault("Type")?.S ?? "text",
+                    CurrentLevel = int.TryParse(item.GetValueOrDefault("Level")?.N, out var level) ? level : 1,
+                    MaxLevel = 3, // Default max level
+                    AttemptCount = int.TryParse(item.GetValueOrDefault("Level1AttemptCount")?.N, out var attempts) ? attempts : 0,
+                    MaxAttempts = 3, // Default max attempts
+                    LastReviewDate = item.GetValueOrDefault("LastLevel1Date")?.S,
+                    // NextReviewDate removed - using priority-based system
+                    Priority = double.TryParse(item.GetValueOrDefault("Priority")?.N, out var priority) ? priority : 0.5,
+                    Level1Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level1Status")?.S),
+                    Level2Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level2Status")?.S),
+                    Level3Status = ParseAtomLevelStatus(item.GetValueOrDefault("Level3Status")?.S)
+                };
+
+                context.Logger.LogInformation($"[Level1Strategy3] Retrieved atom: {atom.Title}");
+                return atom;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1Strategy3] Error getting atom details for {atomId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Parse atom level status from string
+        /// </summary>
+        private Common.Enums.AtomLevelStatus ParseAtomLevelStatus(string status)
+        {
+            return status?.ToLower() switch
+            {
+                "active" => Common.Enums.AtomLevelStatus.Active,
+                "completed" => Common.Enums.AtomLevelStatus.Completed,
+                "failed" => Common.Enums.AtomLevelStatus.Failed,
+                "locked" => Common.Enums.AtomLevelStatus.Locked,
+                _ => Common.Enums.AtomLevelStatus.Active
+            };
         }
     }
 }

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColor } from '@/src/hooks';
 import type { AutoSaveStatus } from '@/src/hooks/notes/useNoteAutoSave';
 import { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';
@@ -16,8 +17,10 @@ interface CreateNoteHeaderProps {
   hasContent: boolean;
   hasExtractedCurrentContent: boolean;
   isExtracting: boolean;
+  extractedAtomsCount: number;
   saveStatus?: AutoSaveStatus;
   onExtractAtoms: () => void;
+  onViewAtoms: () => void;
   onShowMoreMenu: () => void;
   onBack?: () => void;
 }
@@ -26,11 +29,19 @@ export function CreateNoteHeader({
   hasContent,
   hasExtractedCurrentContent,
   isExtracting,
+  extractedAtomsCount,
   saveStatus = 'idle',
   onExtractAtoms,
+  onViewAtoms,
   onShowMoreMenu,
   onBack,
 }: CreateNoteHeaderProps) {
+  // Call all hooks at the top level to avoid conditional hook calls
+  const insets = useSafeAreaInsets();
+  const textColor = useThemeColor({}, 'text');
+  const tintColor = useThemeColor({}, 'tint');
+  const tabIconDefaultColor = useThemeColor({}, 'tabIconDefault');
+
   const handleBack = () => {
     if (onBack) {
       onBack();
@@ -39,19 +50,17 @@ export function CreateNoteHeader({
     }
   };
 
-
-
   return (
-    <View style={styles.headerContainer}>
+    <View style={[styles.headerContainer, { paddingTop: insets.top + 8 }]}>
       <TouchableOpacity
         style={styles.backButton}
         onPress={handleBack}
       >
-        <Ionicons name="chevron-back" size={24} color={useThemeColor({}, 'text')} />
+        <Ionicons name="chevron-back" size={24} color={textColor} />
       </TouchableOpacity>
 
       <View style={styles.titleContainer}>
-        <Text style={[styles.headerTitle, { color: useThemeColor({}, 'text') }]}>
+        <Text style={[styles.headerTitle, { color: textColor }]}>
           New Note
         </Text>
         <AutoSaveStatusIndicator
@@ -62,30 +71,51 @@ export function CreateNoteHeader({
       </View>
 
       <View style={styles.headerActions}>
-        <TouchableOpacity
-          style={[
-            styles.extractButton,
-            (!hasContent || hasExtractedCurrentContent) && styles.extractButtonDisabled
-          ]}
-          onPress={onExtractAtoms}
-          disabled={!hasContent || hasExtractedCurrentContent}
-        >
-          {isExtracting ? (
-            <ActivityIndicator size="small" color={useThemeColor({}, 'tint')} />
-          ) : (
-            <Ionicons
-              name="sparkles"
-              size={20}
-              color={(!hasContent || hasExtractedCurrentContent) ? useThemeColor({}, 'tabIconDefault') : useThemeColor({}, 'tint')}
-            />
-          )}
-        </TouchableOpacity>
+        {/* Extract/View Atoms Button */}
+        {extractedAtomsCount > 0 ? (
+          // Show "View Atoms" button when atoms are available
+          <TouchableOpacity
+            style={styles.viewAtomsButton}
+            onPress={onViewAtoms}
+          >
+            <View style={styles.viewAtomsContent}>
+              <Ionicons
+                name="book-outline"
+                size={16}
+                color={tintColor}
+              />
+              <Text style={[styles.viewAtomsText, { color: tintColor }]}>
+                {extractedAtomsCount}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          // Show "Extract Atoms" button when no atoms
+          <TouchableOpacity
+            style={[
+              styles.extractButton,
+              (!hasContent || isExtracting) && styles.extractButtonDisabled
+            ]}
+            onPress={onExtractAtoms}
+            disabled={!hasContent || isExtracting}
+          >
+            {isExtracting ? (
+              <ActivityIndicator size="small" color={tintColor} />
+            ) : (
+              <Ionicons
+                name="sparkles"
+                size={20}
+                color={!hasContent ? tabIconDefaultColor : tintColor}
+              />
+            )}
+          </TouchableOpacity>
+        )}
 
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.moreButton}
           onPress={onShowMoreMenu}
         >
-          <Ionicons name="ellipsis-horizontal" size={20} color={useThemeColor({}, 'text')} />
+          <Ionicons name="ellipsis-horizontal" size={20} color={textColor} />
         </TouchableOpacity>
       </View>
     </View>
@@ -144,6 +174,21 @@ const styles = StyleSheet.create({
   },
   extractButtonDisabled: {
     opacity: 0.3,
+  },
+  viewAtomsButton: {
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  viewAtomsContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  viewAtomsText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   moreButton: {
     padding: 4,

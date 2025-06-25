@@ -37,9 +37,8 @@ export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
   const lastReviewDate = atom.lastReviewDate ? new Date(atom.lastReviewDate) : null
   const lastReview = lastReviewDate ? formatRelativeTime(lastReviewDate) : 'Never'
 
-  // Determine if overdue
-  const nextReviewDate = atom.nextReviewDate ? new Date(atom.nextReviewDate) : null
-  const isOverdue = nextReviewDate && nextReviewDate < new Date()
+  // Using priority-based algorithm - atoms are already filtered to be due for review
+  const isOverdue = false // All atoms in due review list are ready for review
 
   // Extract category from type, prioritizing the type field from database
   const category = atom.type || 'General'

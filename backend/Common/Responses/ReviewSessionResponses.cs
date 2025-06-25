@@ -28,7 +28,7 @@ namespace Common.Responses
     {
         public string ResponseId { get; set; }
         public string AtomId { get; set; }
-        public DateTime NextReviewDate { get; set; }
+        // NextReviewDate removed - using priority-based system
         public int NewIntervalDays { get; set; }
         public string PerformanceCategory { get; set; }
         public double RetentionProbability { get; set; }

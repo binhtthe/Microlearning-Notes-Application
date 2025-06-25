@@ -10,31 +10,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 
 interface FormattingBottomToolbarProps {
-  hasContent: boolean;
-  hasExtractedCurrentContent: boolean;
-  extractedAtomsCount: number;
-  activeTab: 'create' | 'atoms';
   isRecording: boolean;
   showFormattingToolbar: boolean;
   isFormattingActive: (format: string) => boolean;
   onFormatting: (format: string) => void;
-  onExtractAtoms: () => void;
-  onToggleAtomView: () => void;
   onToggleRecording: () => void;
   onToggleFormattingToolbar: () => void;
 }
 
 export function FormattingBottomToolbar({
-  hasContent,
-  hasExtractedCurrentContent,
-  extractedAtomsCount,
-  activeTab,
   isRecording,
   showFormattingToolbar,
   isFormattingActive,
   onFormatting,
-  onExtractAtoms,
-  onToggleAtomView,
   onToggleRecording,
   onToggleFormattingToolbar,
 }: FormattingBottomToolbarProps) {
@@ -158,39 +146,6 @@ export function FormattingBottomToolbar({
           <Text style={[styles.formatButtonText, {
             color: showFormattingToolbar ? useThemeColor({}, 'tint') : useThemeColor({}, 'text')
           }]}>T</Text>
-        </TouchableOpacity>
-
-        {/* Separator */}
-        <View style={[styles.separator, { backgroundColor: useThemeColor({}, 'border') }]} />
-
-        {/* Extract Atoms */}
-        <TouchableOpacity
-          style={styles.toolbarButton}
-          onPress={onExtractAtoms}
-          disabled={!hasContent || hasExtractedCurrentContent}
-        >
-          <Ionicons
-            name="flash"
-            size={16}
-            color={(!hasContent || hasExtractedCurrentContent) ? useThemeColor({}, 'tabIconDefault') : useThemeColor({}, 'tint')}
-          />
-        </TouchableOpacity>
-
-        {/* View Atoms */}
-        <TouchableOpacity
-          style={[styles.toolbarButton, extractedAtomsCount > 0 && styles.toolbarButtonActive]}
-          onPress={onToggleAtomView}
-        >
-          <Ionicons
-            name="document-text"
-            size={16}
-            color={extractedAtomsCount > 0 ? useThemeColor({}, 'tint') : useThemeColor({}, 'text')}
-          />
-          {extractedAtomsCount > 0 && (
-            <View style={styles.badgeContainer}>
-              <Text style={styles.badgeText}>{extractedAtomsCount}</Text>
-            </View>
-          )}
         </TouchableOpacity>
       </ScrollView>
     </View>

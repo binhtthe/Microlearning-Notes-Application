@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.TestUtilities;
@@ -32,9 +33,9 @@ namespace NoteManagementFunction.Tests
         {
             // Arrange
             var context = new TestLambdaContext();
-            var mockDynamoDb = new Mock<IAmazonDynamoDB>();
-            var noteRepository = new NoteRepository(mockDynamoDb.Object);
-            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index-test", "test-bucket", "test-index");
+            var dynamoDb = new AmazonDynamoDBClient();
+            var noteRepository = new NoteRepository(dynamoDb);
+            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             var noteService = new NoteService(noteRepository, luceneSearchService);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
@@ -85,9 +86,9 @@ namespace NoteManagementFunction.Tests
         {
             // Arrange - Test the exact format sent by mobile auto-save
             var context = new TestLambdaContext();
-            var mockDynamoDb = new Mock<IAmazonDynamoDB>();
-            var noteRepository = new NoteRepository(mockDynamoDb.Object);
-            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index-test", "test-bucket", "test-index");
+            var dynamoDb = new AmazonDynamoDBClient();
+            var noteRepository = new NoteRepository(dynamoDb);
+            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             var noteService = new NoteService(noteRepository, luceneSearchService);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
@@ -142,9 +143,9 @@ namespace NoteManagementFunction.Tests
         {
             // Arrange
             var context = new TestLambdaContext();
-            var mockDynamoDb = new Mock<IAmazonDynamoDB>();
-            var noteRepository = new NoteRepository(mockDynamoDb.Object);
-            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index-test", "test-bucket", "test-index");
+            var dynamoDb = new AmazonDynamoDBClient();
+            var noteRepository = new NoteRepository(dynamoDb);
+            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             var noteService = new NoteService(noteRepository, luceneSearchService);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
@@ -185,9 +186,9 @@ namespace NoteManagementFunction.Tests
         {
             // Arrange
             var context = new TestLambdaContext();
-            var mockDynamoDb = new Mock<IAmazonDynamoDB>();
-            var noteRepository = new NoteRepository(mockDynamoDb.Object);
-            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index-test", "test-bucket", "test-index");
+            var dynamoDb = new AmazonDynamoDBClient();
+            var noteRepository = new NoteRepository(dynamoDb);
+            var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
             var noteService = new NoteService(noteRepository, luceneSearchService);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);

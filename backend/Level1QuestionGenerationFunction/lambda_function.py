@@ -138,80 +138,547 @@ class OpenAIQuestionGenerator:
             raise
 
     def _create_prompt(self, content: str, question_type: str) -> str:
-        """Create a prompt for the specific question type."""
-        base_prompt = f"Based on this content: '{content}'\n\n"
+        """Create a prompt for Level 1 (Basic Recognition) questions that stay within atom content scope."""
+        # Add randomization to encourage variety
+        import random
+        import time
+
+        # Use current time and random seed to encourage different responses
+        random_seed = int(time.time() * 1000) % 10000
+
+        # Extract key concepts and knowledge elements from content
+        knowledge_analysis = self._analyze_content_for_knowledge(content)
+        diversity_instruction = self._get_diversity_instruction(random_seed)
+
+        base_prompt = f"""CONTENT TO ANALYZE: '{content}'
+
+KNOWLEDGE ANALYSIS:
+{knowledge_analysis}
+
+{diversity_instruction}
+
+LEVEL 1 (BASIC RECOGNITION) REQUIREMENTS:
+This is Level 1 - Basic Recognition. Questions must be SIMPLE and test only what is EXPLICITLY STATED in the content.
+
+CRITICAL REQUIREMENTS FOR LEVEL 1 QUESTIONS:
+1. Test RECOGNITION of keywords, terms, and facts directly stated in the content
+2. Questions should be EASY to answer with close to 100% correct rate
+3. Focus ONLY on what is explicitly mentioned in the content - NO inference required
+4. Use SIMPLE, clear language that matches the content
+5. Test recognition of main concepts and basic facts only
+6. Questions should help users identify and remember key terms from the content
+
+WHAT TO AVOID (These are for higher levels, NOT Level 1):
+- WHY, HOW, or WHAT IF questions that require analysis
+- Questions requiring knowledge application or inference
+- Complex reasoning or problem-solving questions
+- Questions about implications, advantages, or trade-offs
+- Anything not directly stated in the content
+
+LEVEL 1 FOCUS AREAS:
+- Identify key terms mentioned in the content
+- Recognize main concepts explicitly stated
+- Match terms with their descriptions from the content
+- Simple factual recall of what is written
+- Basic definition recognition
+
+"""
 
         if question_type == "multiple_choice":
-            return base_prompt + """Generate a multiple choice question with 4 options.
+            # Add specific variation prompt for multiple choice
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a Level 1 multiple choice question with 4 options that tests BASIC RECOGNITION.
 
-CRITICAL REQUIREMENTS:
+LEVEL 1 MULTIPLE CHOICE REQUIREMENTS:
 1. The correct_answer MUST be exactly one of the options in the options array
-2. Generate distractors that are plausible but incorrect alternatives from the same domain/topic
-3. Avoid obviously wrong or unrelated options
-4. Make distractors challenging but fair
+2. Test RECOGNITION of terms, concepts, or facts directly stated in the content
+3. Questions should be SIMPLE and EASY to answer
+4. Focus on identifying what is explicitly mentioned in the content
+5. Use clear, straightforward language from the content
+6. Generate distractors that are clearly different from the correct answer
+7. NEVER use meta-references like "according to the content", "the content states", etc.
+8. Make questions sound NATURAL and DIRECT as if asking about the topic itself
+
+LEVEL 1 QUESTION PATTERNS (Choose one approach):
+- "What does [specific term] do?" (using the description from content)
+- "What is [term] used for?"
+- "[Term] [action/description from content]. What is this [term]?"
+- "Which [category] [description from content]?"
+- "What [action/function] does [term] perform?"
+- "How does [term] work?" (only if process is described)
+- "Where is [term] used?" (only if context is provided)
+
+AVOID VAGUE META-REFERENCES:
+- "According to the content" (users don't know what "content" means)
+- "The content states" (awkward and artificial)
+- "Which term is mentioned in the content?" (too generic)
+- "Which of the following is mentioned?" (pattern matching, not learning)
+
+EXAMPLES OF GOOD LEVEL 1 QUESTIONS (natural and direct):
+For content "The print() function in Python displays data on the screen":
+- EXCELLENT: "What does the print() function do?"
+- EXCELLENT: "Where does the print() function display data?"
+- EXCELLENT: "Which Python function displays data on the screen?"
+
+For content "Variables store data values in programming":
+- EXCELLENT: "What do variables store?"
+- EXCELLENT: "What are variables used for?"
+- EXCELLENT: "Which programming concept stores data values?"
+
+For content "Machine Learning automates analytical model building":
+- EXCELLENT: "What does Machine Learning automate?"
+- EXCELLENT: "Machine Learning is used to automate what process?"
+
+EXAMPLES OF BAD LEVEL 1 QUESTIONS (avoid these):
+- BAD: "According to the content, what does Machine Learning automate?" (vague meta-reference)
+- BAD: "The content states that variables store what?" (awkward phrasing)
+- BAD: "Which term is mentioned in the content?" (too generic)
+- BAD: Questions with options unrelated to the atom content
+
+AVOID THESE (Too advanced for Level 1):
+- Questions requiring analysis or reasoning
+- "Why" or "How" questions unless explicitly answered in content
+- Questions about advantages, disadvantages, or comparisons
+- Application or scenario-based questions
+- Inference beyond what's directly stated
+
+DISTRACTOR GUIDELINES FOR LEVEL 1:
+- Create distractors that are semantically related to the content domain
+- Use variations of the correct answer that are clearly wrong
+- Include plausible but incorrect functions/purposes related to the topic
+- Make distractors easy to eliminate for someone who read the content
+- Avoid completely unrelated terms (like "Machine Learning" for a print() function question)
+
+EXAMPLES OF GOOD DISTRACTORS:
+For "What does the print() function do?":
+- GOOD: "Accepts user input", "Calculates numbers", "Stores data" (related to programming)
+- BAD: "Machine Learning", "Artificial Intelligence" (unrelated to the specific content)
+
+For "What do variables store?":
+- GOOD: "Program instructions", "Function names", "Error messages" (related to programming)
+- BAD: "Deep Learning", "Big Data Analysis" (unrelated to the specific content)
+
+CRITICAL: Questions must be NATURAL and DIRECT. Never use phrases like:
+- "According to the content"
+- "The content states"
+- "Based on the content"
+- "In the content"
+- "From the content"
 
 Format your response as JSON:
 {
-  "question": "Your question here",
+  "question": "Your natural, direct question here (no meta-references)",
   "correct_answer": "The correct option",
-  "options": ["The correct option", "Plausible wrong option 1", "Plausible wrong option 2", "Plausible wrong option 3"],
+  "options": ["The correct option", "Simple wrong option 1", "Simple wrong option 2", "Simple wrong option 3"],
   "hint": "A helpful hint",
-  "guidance": "Explanation of why the answer is correct"
+  "guidance": "Simple explanation of why the answer is correct"
 }
-
-Example for nuclear fusion content:
-- If correct answer is "Nuclear fusion", good distractors might be "Nuclear fusion", "Chemical bonding", "Radioactive decay"
-- Avoid unrelated options like "Photosynthesis" unless the content is comparing biological vs physical processes
 
 Make sure the correct_answer exactly matches one of the items in the options array."""
 
         elif question_type == "true_false":
-            return base_prompt + """Generate a true/false question.
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a Level 1 true/false question for basic recognition.
+
+LEVEL 1 TRUE/FALSE REQUIREMENTS:
+1. Create statements that are DIRECTLY verifiable from the content
+2. Use SIMPLE, clear statements about facts mentioned in the content
+3. Test recognition of what is explicitly stated, not inference
+4. Make statements easy to verify as true or false
+5. Focus on key terms, facts, or concepts from the content
+
+LEVEL 1 STATEMENT PATTERNS (Choose one approach):
+- "[Specific fact from content]" (direct statement)
+- "[Term] is used for [purpose mentioned in content]"
+- "[Term] does [action mentioned in content]"
+- "[Term] [characteristic/property from content]"
+- "[Process] happens [how/where/when from content]"
+
+EXAMPLES of good Level 1 true/false questions:
+For content "The print() function in Python displays data on the screen":
+- GOOD: "The print() function displays data on the screen" (True)
+- GOOD: "The print() function is used for input" (False)
+- GOOD: "Python uses the print() function to display data" (True)
+
+For content "Variables store data values in programming":
+- GOOD: "Variables store data values" (True)
+- GOOD: "Variables delete data values" (False)
+- GOOD: "Variables are used in programming" (True)
+
+For content "Machine Learning automates analytical model building":
+- GOOD: "Machine Learning automates analytical model building" (True)
+- GOOD: "Machine Learning requires manual model building" (False)
+
+AVOID THESE (Too advanced for Level 1):
+- Statements requiring analysis or reasoning
+- Complex conditional statements
+- Comparative statements unless explicitly stated
+- Statements about processes not mentioned in content
+- Inference beyond what's directly stated
+
+DIVERSITY STRATEGIES FOR LEVEL 1:
+- Vary between positive and negative statements
+- Test different key terms from the content
+- Use different sentence structures while staying simple
+- Focus on different facts mentioned in the content
+
+CRITICAL: Statements must be NATURAL and DIRECT. Never use phrases like:
+- "According to the content"
+- "The content states"
+- "Based on the content"
+
 Format your response as JSON:
 {
-  "question": "Your true/false statement here",
+  "question": "Your natural, direct statement here (no meta-references)",
   "correct_answer": "True" or "False",
   "hint": "A helpful hint",
-  "guidance": "Explanation of why the answer is correct"
+  "guidance": "Simple explanation of why the answer is correct"
 }"""
 
         elif question_type == "fill_in_blank":
-            return base_prompt + """Generate a fill-in-the-blank question.
+            return base_prompt + """Generate a Level 1 fill-in-the-blank question for basic recognition.
+
+LEVEL 1 FILL-IN-THE-BLANK REQUIREMENTS:
+1. Remove a KEY TERM or important word that is explicitly mentioned in the content
+2. The missing word should be easily identifiable from the content
+3. Create a simple sentence that directly relates to the content
+4. The blank should test recognition of important terms, not complex concepts
+5. Make the question easy to answer for someone who read the content
+
+LEVEL 1 FILL-IN-THE-BLANK PATTERNS:
+- Take a key sentence from the content and remove the main term
+- Remove the subject or object that is clearly stated
+- Remove action words (verbs) that are explicitly mentioned
+- Remove descriptive terms that are directly stated
+
+EXAMPLES of good Level 1 fill-in-the-blank questions:
+For content "The print() function in Python displays data on the screen":
+- GOOD: "The _____ function in Python displays data on the screen" (Answer: print())
+- GOOD: "The print() function displays data on the _____" (Answer: screen)
+- GOOD: "The print() function in _____ displays data" (Answer: Python)
+
+For content "Variables store data values in programming":
+- GOOD: "_____ store data values in programming" (Answer: Variables)
+- GOOD: "Variables store _____ values in programming" (Answer: data)
+
+AVOID THESE (Too advanced for Level 1):
+- Removing words that require inference
+- Complex sentences with multiple blanks
+- Removing words not explicitly mentioned in content
+- Questions requiring analysis or reasoning
+
+CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
+
 Format your response as JSON:
 {
-  "question": "Your question with _____ blank",
-  "correct_answer": "The word/phrase that fills the blank",
+  "question": "Your natural fill-in-the-blank question with _____ blank",
+  "correct_answer": "The key term/word that fills the blank",
   "hint": "A helpful hint",
-  "guidance": "Explanation of the answer"
+  "guidance": "Simple explanation of why this word is correct"
 }"""
 
         elif question_type == "flashcard":
-            return base_prompt + """Generate a flashcard with front and back.
+            variation_prompt = self._get_question_type_variation(question_type, random_seed)
+            return base_prompt + variation_prompt + """Generate a Level 1 flashcard for basic recognition.
+
+LEVEL 1 FLASHCARD REQUIREMENTS:
+1. Front side should ask about specific terms or facts from the content
+2. Back side should provide the answer directly from the content
+3. Focus on simple recognition, not complex understanding
+4. Test key terms, definitions, or facts explicitly mentioned
+5. Keep questions simple and answers straightforward
+
+LEVEL 1 FLASHCARD PATTERNS (Choose one approach):
+- "What is [term]?" → "Definition from content"
+- "What does [term] do?" → "Function/purpose from content"
+- "What is [term] used for?" → "Purpose from content"
+- "How does [term] work?" → "Process from content (if described)"
+- "Where is [term] used?" → "Context from content (if mentioned)"
+
+EXAMPLES of good Level 1 flashcards:
+For content "The print() function in Python displays data on the screen":
+- GOOD Front: "What does the print() function do?" Back: "Displays data on the screen"
+- GOOD Front: "Where does print() display data?" Back: "On the screen"
+- GOOD Front: "Which Python function displays data?" Back: "print() function"
+
+For content "Variables store data values in programming":
+- GOOD Front: "What do variables store?" Back: "Data values"
+- GOOD Front: "What are variables used for?" Back: "Storing data values"
+- GOOD Front: "Where are variables used?" Back: "In programming"
+
+For content "Machine Learning automates analytical model building":
+- GOOD Front: "What does Machine Learning automate?" Back: "Analytical model building"
+- GOOD Front: "What is Machine Learning used for?" Back: "Automating analytical model building"
+
+AVOID THESE (Too advanced for Level 1):
+- "Why" questions requiring analysis
+- "How" questions about processes not explained
+- Comparison questions
+- Application or scenario questions
+- Questions requiring inference
+
+DIVERSITY STRATEGIES FOR LEVEL 1:
+- Focus on different key terms from the content
+- Vary between asking about terms, functions, and purposes
+- Use different question starters while keeping simple
+- Test different facts mentioned in the content
+
+CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
+
 Format your response as JSON:
 {
-  "front": "Question or term on front of card",
-  "back": "Answer or definition on back of card",
+  "front": "Natural, direct question about the topic",
+  "back": "Direct answer from the content",
   "hint": "A helpful hint",
-  "guidance": "Additional context or explanation"
+  "guidance": "Simple explanation of the answer"
 }"""
 
         elif question_type == "matching":
-            return base_prompt + """Generate a matching question with 3-4 pairs.
+            return base_prompt + """Generate a Level 1 matching question for basic recognition.
+
+LEVEL 1 MATCHING REQUIREMENTS:
+1. Create 2-3 simple pairs based on content (don't force 4 if content is limited)
+2. Match terms with their descriptions/functions as stated in the content
+3. Use only information explicitly mentioned in the content
+4. Keep terms and descriptions simple and clear
+5. Focus on key concepts that are directly stated
+
+LEVEL 1 MATCHING PATTERNS:
+- Term → Definition (as stated in content)
+- Function/Tool → Purpose (as mentioned in content)
+- Concept → Description (directly from content)
+- Action → Result (if explicitly stated)
+
+EXAMPLES of good Level 1 matching:
+For content "The print() function in Python displays data on the screen":
+- print() function → Displays data on the screen
+- Python → Programming language mentioned
+- screen → Where data is displayed
+
+For content "Variables store data values in programming":
+- Variables → Store data values
+- Programming → Field where variables are used
+- Data values → What variables store
+
+AVOID THESE (Too advanced for Level 1):
+- Complex relationships not stated in content
+- Inferred connections
+- Technical details not mentioned
+- Comparisons or advanced concepts
+
 Format your response as JSON:
 {
   "question": "Match the following terms with their descriptions",
   "pairs": [
-    {"term": "Term 1", "description": "Description 1"},
-    {"term": "Term 2", "description": "Description 2"},
-    {"term": "Term 3", "description": "Description 3"}
+    {"term": "Term from content", "description": "Description from content"},
+    {"term": "Another term", "description": "Its description from content"}
   ],
-  "hint": "A helpful hint",
-  "guidance": "Explanation of the matches"
+  "hint": "A helpful hint about what to look for in the content",
+  "guidance": "Simple explanation of the matches based on the content"
 }"""
 
         else:
-            # Fallback to multiple choice
-            return self._create_prompt(content, "multiple_choice")
+            # Unknown question type
+            raise ValueError(f"Unsupported question type: {question_type}")
+
+    def _get_diversity_instruction(self, random_seed: int) -> str:
+        """Generate diversity instructions focused on Level 1 basic recognition."""
+        import random
+        random.seed(random_seed)
+
+        # Level 1 focus areas for basic recognition
+        recognition_focuses = [
+            "Focus on TERM RECOGNITION - test identification of key terms mentioned in content",
+            "Focus on FACT RECALL - test memory of specific facts stated in content",
+            "Focus on DEFINITION RECOGNITION - test recognition of what terms mean as stated",
+            "Focus on SIMPLE IDENTIFICATION - test ability to identify what is mentioned",
+            "Focus on BASIC MATCHING - test connection between terms and their stated purposes",
+            "Focus on CONTENT FAMILIARITY - test recognition of what was explicitly stated",
+            "Focus on KEY WORD IDENTIFICATION - test recognition of important terms",
+            "Focus on SIMPLE RECALL - test memory of basic facts from content"
+        ]
+
+        # Level 1 question approaches for recognition
+        recognition_approaches = [
+            "Create questions that test RECOGNITION of explicitly stated information",
+            "Generate questions that test RECALL of key terms and basic facts",
+            "Design questions that test IDENTIFICATION of concepts mentioned in content",
+            "Build questions that test MEMORY of simple, directly stated information",
+            "Craft questions that test FAMILIARITY with terms and concepts from content",
+            "Develop questions that test BASIC UNDERSTANDING of what is explicitly stated"
+        ]
+
+        # Simple question starters appropriate for Level 1
+        simple_starters = [
+            "Use recognition starters: 'What is...', 'Which...', 'What does...', 'According to the content...'",
+            "Use identification starters: 'Which term...', 'What function...', 'Which concept...', 'What type...'",
+            "Use recall starters: 'The content mentions...', 'What is stated about...', 'Which is mentioned...'",
+            "Use simple starters: 'What...', 'Which...', 'Where...', 'Who...'"
+        ]
+
+        selected_focus = random.choice(recognition_focuses)
+        selected_approach = random.choice(recognition_approaches)
+        selected_starter = random.choice(simple_starters)
+
+        return f"""LEVEL 1 DIVERSITY INSTRUCTION #{random_seed}:
+{selected_focus}
+{selected_approach}
+{selected_starter}
+
+LEVEL 1 OBJECTIVE: Create questions that test basic recognition and recall of information explicitly stated in the content. Questions should be simple and easy to answer for someone who read the content."""
+
+    def _get_question_type_variation(self, question_type: str, random_seed: int) -> str:
+        """Generate Level 1 specific variation instructions for each question type."""
+        import random
+        random.seed(random_seed + 1000)  # Different seed for type-specific variations
+
+        if question_type == "multiple_choice":
+            variations = [
+                "Create a FUNCTION RECOGNITION question that tests what specific terms do as stated.\n",
+                "Create a PURPOSE question that tests what things are used for as mentioned.\n",
+                "Create a DEFINITION question that tests recognition of what terms mean as stated.\n",
+                "Create a DESCRIPTION question that tests how things are described in the content.\n",
+                "Create a CONTEXT question that tests understanding of where/when things apply.\n",
+                "Create a CHARACTERISTIC question that tests simple properties mentioned.\n",
+                "Create a RELATIONSHIP question that tests simple connections stated in content.\n",
+                "Create a RESULT question that tests what happens according to the content.\n"
+            ]
+        elif question_type == "true_false":
+            variations = [
+                "Create a FACTUAL statement testing a simple fact directly from the content.\n",
+                "Create a DEFINITION statement testing whether a term definition is correct.\n",
+                "Create a PURPOSE statement testing what something is used for as stated.\n",
+                "Create a SIMPLE PROPERTY statement testing basic characteristics mentioned.\n",
+                "Create a LOCATION statement testing where something happens as stated.\n",
+                "Create a FUNCTION statement testing what something does as mentioned.\n",
+                "Create a CATEGORY statement testing what type something is as stated.\n",
+                "Create a BASIC RELATIONSHIP statement testing simple connections mentioned.\n"
+            ]
+        elif question_type == "flashcard":
+            variations = [
+                "Create a DEFINITION flashcard: Front asks 'What is [term]?' Back gives definition from content.\n",
+                "Create a FUNCTION flashcard: Front asks 'What does [term] do?' Back explains function from content.\n",
+                "Create a PURPOSE flashcard: Front asks 'What is [term] used for?' Back gives purpose from content.\n",
+                "Create a IDENTIFICATION flashcard: Front asks 'Which [category] is mentioned?' Back gives specific term.\n",
+                "Create a LOCATION flashcard: Front asks 'Where does [action] happen?' Back gives location from content.\n",
+                "Create a SIMPLE FACT flashcard: Front asks about basic fact, Back gives answer from content.\n",
+                "Create a CATEGORY flashcard: Front asks 'What type of [thing] is mentioned?' Back gives category.\n",
+                "Create a BASIC PROPERTY flashcard: Front asks about characteristic, Back gives property from content.\n"
+            ]
+        else:
+            variations = ["Create a simple recognition question based on the content.\n"]
+
+        return random.choice(variations)
+
+    def _analyze_content_for_knowledge(self, content: str) -> str:
+        """Analyze content to extract key elements for Level 1 basic recognition questions."""
+        import re
+
+        analysis_parts = []
+
+        # Extract key terms and concepts for recognition
+        key_terms = self._extract_key_terms(content)
+        if key_terms:
+            analysis_parts.append(f"KEY TERMS TO RECOGNIZE: {', '.join(key_terms)}")
+
+        # Identify simple functions or purposes mentioned
+        purposes = self._extract_purposes(content)
+        if purposes:
+            analysis_parts.append(f"FUNCTIONS/PURPOSES MENTIONED: {', '.join(purposes)}")
+
+        # Find basic facts or statements
+        basic_facts = self._extract_basic_facts(content)
+        if basic_facts:
+            analysis_parts.append(f"BASIC FACTS STATED: {', '.join(basic_facts)}")
+
+        # Identify simple characteristics mentioned
+        characteristics = self._extract_characteristics(content)
+        if characteristics:
+            analysis_parts.append(f"CHARACTERISTICS MENTIONED: {', '.join(characteristics)}")
+
+        if not analysis_parts:
+            analysis_parts.append("CONTENT FOCUS: Identify main terms and basic facts for recognition")
+
+        return "\n".join(analysis_parts)
+
+    def _extract_key_terms(self, content: str) -> List[str]:
+        """Extract key technical terms and important concepts."""
+        import re
+
+        # Look for capitalized terms, technical terms, and important concepts
+        patterns = [
+            r'\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b',  # Capitalized terms
+            r'\b\w+(?:ing|tion|sion|ment|ness|ity|ism)\b',  # Terms with common suffixes
+            r'\b(?:system|method|process|technique|approach|framework|model|theory)\b',  # Technical terms
+        ]
+
+        key_terms = set()
+        for pattern in patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            key_terms.update([match.strip() for match in matches if len(match.strip()) > 2])
+
+        # Filter out common words
+        common_words = {'the', 'and', 'for', 'are', 'with', 'this', 'that', 'from', 'they', 'have', 'been', 'will', 'can', 'all', 'any', 'may', 'use', 'used', 'using'}
+        key_terms = [term for term in key_terms if term.lower() not in common_words]
+
+        return list(key_terms)[:5]  # Return top 5 key terms
+
+
+
+    def _extract_purposes(self, content: str) -> List[str]:
+        """Extract purposes, functions, or goals mentioned in content."""
+        import re
+
+        purpose_patterns = [
+            r'(?:for|to)\s+([^.]+?)(?:\.|,|$)',
+            r'(?:purpose|goal|aim|objective|function)\s+(?:is|of)\s+([^.]+)',
+            r'(?:used|designed|intended)\s+(?:for|to)\s+([^.]+)',
+        ]
+
+        purposes = []
+        for pattern in purpose_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            purposes.extend([match.strip() for match in matches if len(match.strip()) > 5])
+
+        return purposes[:3]  # Return top 3 purposes
+
+
+
+    def _extract_characteristics(self, content: str) -> List[str]:
+        """Extract characteristics, properties, or features mentioned in content."""
+        import re
+
+        characteristic_patterns = [
+            r'(?:is|are)\s+((?:very|highly|extremely)?\s*\w+(?:ly)?)',
+            r'(?:has|have|features?|properties?|characteristics?)\s+([^.]+)',
+            r'(?:realistic|accurate|efficient|effective|powerful|advanced|simple|complex)\s+(\w+)',
+        ]
+
+        characteristics = []
+        for pattern in characteristic_patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            characteristics.extend([match.strip() for match in matches if len(match.strip()) > 3])
+
+        return characteristics[:3]  # Return top 3 characteristics
+
+    def _extract_basic_facts(self, content: str) -> List[str]:
+        """Extract basic facts and statements for Level 1 recognition."""
+        import re
+
+        # Split content into sentences and extract simple factual statements
+        sentences = re.split(r'[.!?]+', content)
+        basic_facts = []
+
+        for sentence in sentences:
+            sentence = sentence.strip()
+            if len(sentence) > 10 and len(sentence) < 100:  # Reasonable length for basic facts
+                # Look for simple factual patterns
+                if any(pattern in sentence.lower() for pattern in ['is', 'are', 'does', 'can', 'will', 'has', 'have']):
+                    basic_facts.append(sentence)
+
+        return basic_facts[:3]  # Return top 3 basic facts
+
+
 
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""
@@ -278,78 +745,16 @@ Format your response as JSON:
                     guidance=data.get("guidance", "")
                 )
 
-        except json.JSONDecodeError:
-            logger.warning(f"Failed to parse JSON response, creating fallback question")
-            return self._create_fallback_question(atom_id, question_type, content)
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse JSON response from OpenAI: {response_text}")
+            raise ValueError(f"OpenAI returned invalid JSON response: {str(e)}")
 
 
-    def _create_fallback_question(self, atom_id: str, question_type: str, content: str) -> GeneratedQuestion:
-        """Create a fallback question when OpenAI parsing fails."""
-        content_preview = content[:100] + "..." if len(content) > 100 else content
 
-        if question_type == "multiple_choice":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"What is the main concept in: {content_preview}?",
-                correct_answer="The main concept described",
-                options=[
-                    "The main concept described",
-                    "A different concept",
-                    "An unrelated topic",
-                    "None of the above"
-                ],
-                hint="Look for the key idea in the content",
-                guidance="Choose the option that best represents the main concept"
-            )
 
-        elif question_type == "true_false":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"The content describes a specific concept or idea.",
-                correct_answer="True",
-                hint="Consider what the content is about",
-                guidance="The statement is true if the content has a clear main concept"
-            )
 
-        elif question_type == "fill_in_blank":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text=f"The main concept discussed is _____.",
-                correct_answer="the key idea",
-                hint="What is the central theme?",
-                guidance="Fill in with the main concept from the content"
-            )
 
-        elif question_type == "flashcard":
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type=question_type,
-                question_text="What is this content about?",
-                correct_answer=content_preview,
-                front="What is this content about?",
-                back=content_preview,
-                hint="Review the content carefully",
-                guidance="This is the main content being studied"
-            )
 
-        else:  # matching or unknown
-            return GeneratedQuestion(
-                atom_id=atom_id,
-                question_type="multiple_choice",
-                question_text=f"What is the main concept in: {content_preview}?",
-                correct_answer="The main concept described",
-                options=[
-                    "The main concept described",
-                    "A different concept",
-                    "An unrelated topic",
-                    "None of the above"
-                ],
-                hint="Look for the key idea in the content",
-                guidance="Choose the option that best represents the main concept"
-            )
 
 
 class OpenAIQuestionGenerationService:
@@ -450,11 +855,11 @@ class OpenAIQuestionGenerationService:
         if last_question_type and last_question_type in available_types and len(available_types) > 1:
             available_types = [qt for qt in available_types if qt != last_question_type]
 
-        # Return random choice or fallback
+        # Return random choice or raise error if no types available
         if available_types:
             return random.choice(available_types)
         else:
-            return 'multiple_choice'  # Fallback
+            raise ValueError("No valid question types available after filtering preferences and repetition avoidance")
     
 
 
@@ -551,8 +956,29 @@ def lambda_handler(event, context):
             'body': json.dumps(result)
         }
 # test
+    except ValueError as e:
+        # Handle specific validation errors (invalid question type, parsing errors, etc.)
+        logger.error(f"Validation error in lambda_handler: {str(e)}")
+        logger.error(f"Traceback: {traceback.format_exc()}")
+
+        return {
+            'statusCode': 400,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps({
+                'error': 'Question generation failed',
+                'message': str(e),
+                'type': 'validation_error'
+            })
+        }
+
     except Exception as e:
-        logger.error(f"Error in lambda_handler: {str(e)}")
+        # Handle unexpected errors
+        logger.error(f"Unexpected error in lambda_handler: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
 
         return {
@@ -564,8 +990,9 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
             'body': json.dumps({
-                'error': 'Internal server error',
-                'message': str(e)
+                'error': 'Question generation failed due to an unexpected error',
+                'message': str(e),
+                'type': 'internal_error'
             })
         }
 #test 

@@ -13,11 +13,11 @@ namespace ReviewSystemFunction.Handlers
 {
     public class GetDueReviewsHandler
     {
-        private readonly IReviewService _reviewService;
+        private readonly IThreeLevelReviewService _threeLevelReviewService;
 
-        public GetDueReviewsHandler(IReviewService reviewService)
+        public GetDueReviewsHandler(IThreeLevelReviewService threeLevelReviewService)
         {
-            _reviewService = reviewService;
+            _threeLevelReviewService = threeLevelReviewService;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -65,10 +65,10 @@ namespace ReviewSystemFunction.Handlers
             // Ensure reasonable limit - default to 15 atoms per day, max 30
             limit = Math.Min(limit, 30);
 
-            context.Logger.LogInformation($"Getting due atoms for user: {userId}, limit: {limit}");
+            context.Logger.LogInformation($"Getting due atoms for display for user: {userId}, limit: {limit}");
 
-            // Delegate to service layer for business logic and data operations
-            var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, limit, context);
+            // Use display method to show all atoms (including reviewed ones) with their status
+            var reviewData = await _threeLevelReviewService.GetDueReviewsForDisplayAsync(userId, limit, context);
 
             // Calculate level counts for frontend display
             var level1Count = reviewData.SortedAtoms.Count(atom => atom.ReviewLevel == 1);
@@ -90,7 +90,7 @@ namespace ReviewSystemFunction.Handlers
                 TotalCount = reviewData.SortedAtoms.Count,
                 ReviewLimitReached = reviewData.SortedAtoms.Count >= limit,
                 EstimatedReviewTimeMinutes = reviewData.EstimatedTimeMinutes,
-                NextReviewTime = reviewData.NextReviewTime,
+                // NextReviewTime removed - using priority-based algorithm
 
                 // Level breakdown for frontend display
                 Level1Count = level1Count,
