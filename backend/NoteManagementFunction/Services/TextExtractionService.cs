@@ -5,6 +5,8 @@ using System.Text;
 using DocumentFormat.OpenXml.Packaging;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using OpenXmlPowerTools;
+using System.Xml.Linq;
 
 namespace NoteManagementFunction.Services
 {
@@ -54,21 +56,33 @@ namespace NoteManagementFunction.Services
         public async Task<string> ExtractTextFromWordAsync(byte[] fileBytes)
         {
             using var memStream = new MemoryStream(fileBytes);
-            using var wordDoc = WordprocessingDocument.Open(memStream, false);
-            var body = wordDoc.MainDocumentPart?.Document?.Body;
-            return body?.InnerText ?? string.Empty;
+            using var wordDoc = WordprocessingDocument.Open(memStream, true);
+
+            var settings = new HtmlConverterSettings()
+            {
+                PageTitle = "Imported Word Document"
+            };
+
+            XElement html = HtmlConverter.ConvertToHtml(wordDoc, settings);
+
+            // Return HTML string
+            return html.ToString(SaveOptions.DisableFormatting);
         }
 
         public async Task<string> ExtractTextFromPdfAsync(byte[] fileBytes)
         {
             using var memStream = new MemoryStream(fileBytes);
             using var pdf = PdfDocument.Open(memStream);
-            var text = new StringBuilder();
+            var paragraphs = new List<string>();
             foreach (Page page in pdf.GetPages())
             {
-                text.AppendLine(page.Text);
+                var lines = page.Text.Split('\n')
+                    .Select(line => line.Trim())
+                    .Where(line => !string.IsNullOrWhiteSpace(line));
+                paragraphs.AddRange(lines);
             }
-            return text.ToString();
+            return string.Join("\n\n", paragraphs);
         }
+
     }
 } 

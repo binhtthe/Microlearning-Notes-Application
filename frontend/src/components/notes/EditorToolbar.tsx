@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Editor } from '@tiptap/core';
 import { isActive } from "@/utils/editorUtils";
+import React, { useRef } from "react";
 
 interface EditorToolbarProps {
   editor: Editor | null;
@@ -22,6 +23,7 @@ interface EditorToolbarProps {
   onFormatting: (format: string) => void;
   onToggleRecording: () => void;
   onImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onExport?: () => void;
 }
 
 export function EditorToolbar({
@@ -31,7 +33,10 @@ export function EditorToolbar({
   onFormatting,
   onToggleRecording,
   onImageUpload,
+  onExport,
 }: EditorToolbarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
   return (
     <div
       className="fixed bottom-0 left-0 right-0 bg-[var(--background)] border-t border-[var(--border)] z-10"
@@ -197,22 +202,28 @@ export function EditorToolbar({
                   <Mic className="w-4 h-4" />
                 )}
               </button>
-              
-              {/* Upload Image Button */}
+              {/* Upload Image Button - simple icon with hidden input */}
               <input
                 type="file"
                 accept="image/*"
                 style={{ display: "none" }}
                 id="image-upload"
+                ref={inputRef}
                 onChange={onImageUpload}
               />
-              <label
-                htmlFor="image-upload"
-                className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer text-[var(--foreground-secondary)]"
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="p-2 rounded hover:bg-gray-100 transition-colors"
+                aria-label="Upload Image"
                 title="Upload Image"
               >
-                <Upload className="w-4 h-4" />
-              </label>
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                  <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" fill="none" />
+                  <circle cx="8" cy="9" r="1.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
+                  <path d="M4 17l4-4 5 5 5-6 2 2" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             </div>
             
             {/* Text Style */}
@@ -223,6 +234,16 @@ export function EditorToolbar({
             >
               <Type className="w-4 h-4 text-[var(--foreground-secondary)]" />
             </button>
+            {/* Export Button */}
+            {onExport && (
+              <button
+                onClick={onExport}
+                className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
+                title="Export Note"
+              >
+                <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
+              </button>
+            )}
           </div>
 
           {/* Word Count */}

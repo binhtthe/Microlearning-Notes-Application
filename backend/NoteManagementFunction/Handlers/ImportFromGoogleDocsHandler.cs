@@ -38,23 +38,22 @@ namespace NoteManagementFunction.Handlers
 
                 using var httpClient = new HttpClient();
                 httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-                var url = $"https://docs.googleapis.com/v1/documents/{documentId}";
+                // Use Google Drive API to export as HTML
+                var url = $"https://www.googleapis.com/drive/v3/files/{documentId}/export?mimeType=text/html";
                 var response = await httpClient.GetAsync(url);
                 if (!response.IsSuccessStatusCode)
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = (int)response.StatusCode,
-                        Body = $"Failed to fetch Google Doc: {await response.Content.ReadAsStringAsync()}"
+                        Body = $"Failed to export Google Doc as HTML: {await response.Content.ReadAsStringAsync()}"
                     };
                 }
-                var docJson = await response.Content.ReadAsStringAsync();
-                var doc = JsonDocument.Parse(docJson);
-                var text = ExtractTextFromGoogleDoc(doc);
+                var html = await response.Content.ReadAsStringAsync();
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = System.Text.Json.JsonSerializer.Serialize(new { success = true, content = text })
+                    Body = System.Text.Json.JsonSerializer.Serialize(new { success = true, content = html, format = "html" })
                 };
             }
             catch (Exception ex)
@@ -90,6 +89,7 @@ namespace NoteManagementFunction.Handlers
                                 text += content.GetString();
                             }
                         }
+                        text += "\n\n"; // Add double newline after each paragraph
                     }
                 }
             }

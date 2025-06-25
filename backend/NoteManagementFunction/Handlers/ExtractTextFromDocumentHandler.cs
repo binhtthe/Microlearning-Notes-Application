@@ -64,12 +64,20 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                string extractedText = fileType switch
+                string extractedText = null;
+                string format = null;
+                if (fileType == ".doc" || fileType == ".docx")
                 {
-                    ".doc" or ".docx" => await _textExtractionService.ExtractTextFromWordAsync(fileBytes),
-                    ".pdf" => await _textExtractionService.ExtractTextFromPdfAsync(fileBytes),
-                    _ => null
-                };
+                    extractedText = await _textExtractionService.ExtractTextFromWordAsync(fileBytes);
+                    format = "html";
+                    context.Logger.LogLine($"[IMPORT] Word file detected. Format set to html. Content length: {extractedText?.Length}");
+                }
+                else if (fileType == ".pdf")
+                {
+                    extractedText = await _textExtractionService.ExtractTextFromPdfAsync(fileBytes);
+                    format = "plain";
+                    context.Logger.LogLine($"[IMPORT] PDF file detected. Format set to plain. Content length: {extractedText?.Length}");
+                }
                 if (extractedText == null)
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -81,7 +89,7 @@ namespace NoteManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = (int)HttpStatusCode.OK,
-                    Body = System.Text.Json.JsonSerializer.Serialize(new { success = true, content = extractedText })
+                    Body = System.Text.Json.JsonSerializer.Serialize(new { success = true, content = extractedText, format })
                 };
             }
             catch (Exception ex)

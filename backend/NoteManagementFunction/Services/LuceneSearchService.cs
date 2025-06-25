@@ -59,6 +59,11 @@ namespace NoteManagementFunction.Services
         {
             try
             {
+                Console.WriteLine($"[DEBUG] IndexExistsInS3: bucket={_bucketName}, prefix={_indexPrefix}");
+                if (string.IsNullOrEmpty(_bucketName) || string.IsNullOrEmpty(_indexPrefix))
+                {
+                    Console.WriteLine($"[ERROR] Bucket or prefix is null or empty! bucket={_bucketName}, prefix={_indexPrefix}");
+                }
                 var request = new ListObjectsV2Request
                 {
                     BucketName = _bucketName,
@@ -66,11 +71,17 @@ namespace NoteManagementFunction.Services
                 };
 
                 var response = await _s3Client.ListObjectsV2Async(request);
+                if (response.S3Objects == null)
+                {
+                    Console.WriteLine("[ERROR] response.S3Objects is null!");
+                    return false;
+                }
                 return response.S3Objects.Any();
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Failed to check if index exists in S3: {ex.Message}");
+                Console.WriteLine($"[ERROR] S3 params: bucket={_bucketName}, prefix={_indexPrefix}");
                 return false;
             }
         }
@@ -79,7 +90,7 @@ namespace NoteManagementFunction.Services
         {
             try
             {
-                Console.WriteLine("[DEBUG] Uploading index to S3");
+                Console.WriteLine($"[DEBUG] Uploading index to S3: bucket={_bucketName}, prefix={_indexPrefix}");
                 var zipPath = Path.Combine(Path.GetTempPath(), "lucene-index.zip");
                 
                 // Create zip file
@@ -89,11 +100,13 @@ namespace NoteManagementFunction.Services
                 }
                 ZipFile.CreateFromDirectory(_indexPath, zipPath);
 
+                var s3Key = $"{_indexPrefix}/lucene-index.zip";
+                Console.WriteLine($"[DEBUG] S3 PutObject: bucket={_bucketName}, key={s3Key}, file={zipPath}");
                 // Upload to S3
                 var putRequest = new PutObjectRequest
                 {
                     BucketName = _bucketName,
-                    Key = $"{_indexPrefix}/lucene-index.zip",
+                    Key = s3Key,
                     FilePath = zipPath
                 };
 
@@ -106,6 +119,7 @@ namespace NoteManagementFunction.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Failed to upload index to S3: {ex.Message}");
+                Console.WriteLine($"[ERROR] S3 params: bucket={_bucketName}, prefix={_indexPrefix}");
                 throw;
             }
         }
@@ -114,14 +128,16 @@ namespace NoteManagementFunction.Services
         {
             try
             {
-                Console.WriteLine("[DEBUG] Downloading index from S3");
+                Console.WriteLine($"[DEBUG] Downloading index from S3: bucket={_bucketName}, prefix={_indexPrefix}");
                 var zipPath = Path.Combine(Path.GetTempPath(), "lucene-index.zip");
 
+                var s3Key = $"{_indexPrefix}/lucene-index.zip";
+                Console.WriteLine($"[DEBUG] S3 GetObject: bucket={_bucketName}, key={s3Key} -> {zipPath}");
                 // Download from S3
                 var getRequest = new GetObjectRequest
                 {
                     BucketName = _bucketName,
-                    Key = $"{_indexPrefix}/lucene-index.zip"
+                    Key = s3Key
                 };
 
                 using (var response = await _s3Client.GetObjectAsync(getRequest))
@@ -146,6 +162,7 @@ namespace NoteManagementFunction.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Failed to download index from S3: {ex.Message}");
+                Console.WriteLine($"[ERROR] S3 params: bucket={_bucketName}, prefix={_indexPrefix}");
                 throw;
             }
         }
@@ -510,6 +527,130 @@ namespace NoteManagementFunction.Services
             }
             // Default: StandardAnalyzer
             return new StandardAnalyzer(AppLuceneVersion);
+        }
+
+        // Index Atom (tương tự Note)
+        public async Task IndexAtomAsync(Common.Models.Atom atom, string analyzerType = "standard")
+        {
+            if (atom == null) throw new ArgumentNullException(nameof(atom));
+            if (string.IsNullOrWhiteSpace(atom.AtomId)) throw new ArgumentException("AtomId cannot be null or empty", nameof(atom));
+            if (string.IsNullOrWhiteSpace(atom.UserId)) throw new ArgumentException("UserId cannot be null or empty", nameof(atom));
+
+            await InitializeIndex();
+            using var analyzer = CreateAnalyzer(analyzerType);
+            using var directory = FSDirectory.Open(_indexPath);
+            using var writer = new IndexWriter(directory, new IndexWriterConfig(AppLuceneVersion, analyzer));
+
+            var doc = new Document();
+            doc.Add(new StringField("id", atom.AtomId, Field.Store.YES));
+            doc.Add(new StringField("userId", atom.UserId, Field.Store.YES));
+            doc.Add(new TextField("title", atom.Title ?? "", Field.Store.YES));
+            doc.Add(new TextField("content", atom.Content ?? "", Field.Store.YES));
+            // Phonetic fields
+            var phoneticAnalyzer = CreateAnalyzer("phonetic");
+            using (var titleReader = new System.IO.StringReader(atom.Title ?? ""))
+            using (var titleTokenStream = phoneticAnalyzer.GetTokenStream("title_phonetic", titleReader))
+            {
+                titleTokenStream.Reset();
+                var titlePhonetic = new System.Text.StringBuilder();
+                var titleTermAttr = titleTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                while (titleTokenStream.IncrementToken())
+                {
+                    titlePhonetic.Append(titleTermAttr.ToString() + " ");
+                }
+                titleTokenStream.End();
+                doc.Add(new TextField("title_phonetic", titlePhonetic.ToString().Trim(), Field.Store.YES));
+            }
+            using (var contentReader = new System.IO.StringReader(atom.Content ?? ""))
+            using (var contentTokenStream = phoneticAnalyzer.GetTokenStream("content_phonetic", contentReader))
+            {
+                contentTokenStream.Reset();
+                var contentPhonetic = new System.Text.StringBuilder();
+                var contentTermAttr = contentTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                while (contentTokenStream.IncrementToken())
+                {
+                    contentPhonetic.Append(contentTermAttr.ToString() + " ");
+                }
+                contentTokenStream.End();
+                doc.Add(new TextField("content_phonetic", contentPhonetic.ToString().Trim(), Field.Store.YES));
+            }
+            // Tags
+            if (atom.Tags != null && atom.Tags.Any())
+            {
+                foreach (var tag in atom.Tags)
+                {
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        doc.Add(new TextField("tags", tag, Field.Store.YES));
+                        using (var tagReader = new System.IO.StringReader(tag))
+                        using (var tagTokenStream = phoneticAnalyzer.GetTokenStream("tags_phonetic", tagReader))
+                        {
+                            tagTokenStream.Reset();
+                            var tagPhonetic = new System.Text.StringBuilder();
+                            var tagTermAttr = tagTokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                            while (tagTokenStream.IncrementToken())
+                            {
+                                tagPhonetic.Append(tagTermAttr.ToString() + " ");
+                            }
+                            tagTokenStream.End();
+                            doc.Add(new TextField("tags_phonetic", tagPhonetic.ToString().Trim(), Field.Store.YES));
+                        }
+                    }
+                }
+            }
+            doc.Add(new StringField("createdAt", atom.CreatedAt.ToString("o"), Field.Store.YES));
+            doc.Add(new StringField("updatedAt", atom.UpdatedAt?.ToString("o") ?? "", Field.Store.YES));
+            doc.Add(new StringField("isArchived", atom.IsArchived.ToString().ToLowerInvariant(), Field.Store.YES));
+            writer.UpdateDocument(new Term("id", atom.AtomId), doc);
+            writer.Commit();
+            await UploadIndexToS3();
+        }
+
+        // Search Atom (tương tự Note)
+        public async Task<List<Common.Models.Atom>> SearchAtomsAsync(string query, string userId, bool includeArchived = false, int page = 1, int pageSize = 20, string searchType = "basic")
+        {
+            var results = new List<Common.Models.Atom>();
+            await InitializeIndex();
+            using var analyzer = CreateAnalyzer(searchType);
+            using var directory = FSDirectory.Open(_indexPath);
+            if (!DirectoryReader.IndexExists(directory)) return results;
+            using var reader = DirectoryReader.Open(directory);
+            Console.WriteLine($"[DEBUG] Lucene index has {reader.NumDocs} docs");
+            for (int i = 0; i < reader.NumDocs; i++)
+            {
+                var doc = reader.Document(i);
+                Console.WriteLine($"[DEBUG] Doc {i}: id={doc.Get("id")}, title={doc.Get("title")}, content={doc.Get("content")}, userId={doc.Get("userId")}, isArchived={doc.Get("isArchived")}");
+            }
+            var searcher = new IndexSearcher(reader);
+            var queryBuilder = new BooleanQuery();
+            queryBuilder.Add(new TermQuery(new Term("userId", userId)), Occur.MUST);
+            queryBuilder.Add(new TermQuery(new Term("isArchived", includeArchived.ToString().ToLowerInvariant())), Occur.MUST);
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                string[] fields = (searchType == "phonetic") ? new[] { "title_phonetic", "content_phonetic", "tags_phonetic" } : new[] { "title", "content", "tags" };
+                var parser = new MultiFieldQueryParser(AppLuceneVersion, fields, analyzer);
+                var userQuery = parser.Parse(query);
+                queryBuilder.Add(userQuery, Occur.MUST);
+            }
+            var topDocs = searcher.Search(queryBuilder, page * pageSize);
+            var hits = topDocs.ScoreDocs.Skip((page - 1) * pageSize).Take(pageSize);
+            foreach (var hit in hits)
+            {
+                var doc = searcher.Doc(hit.Doc);
+                var atom = new Common.Models.Atom
+                {
+                    AtomId = doc.Get("id"),
+                    UserId = doc.Get("userId"),
+                    Title = doc.Get("title"),
+                    Content = doc.Get("content"),
+                    Tags = new HashSet<string>(doc.GetValues("tags")),
+                    CreatedAt = DateTime.TryParse(doc.Get("createdAt"), out var ca) ? ca : DateTime.UtcNow,
+                    UpdatedAt = DateTime.TryParse(doc.Get("updatedAt"), out var ua) ? ua : (DateTime?)null,
+                    IsArchived = bool.TryParse(doc.Get("isArchived"), out var arch) && arch
+                };
+                results.Add(atom);
+            }
+            return results;
         }
     }
 } 

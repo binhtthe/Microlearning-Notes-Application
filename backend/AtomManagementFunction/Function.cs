@@ -27,6 +27,7 @@ public class Function
     private readonly SaveExtractedAtomsHandler _saveExtractedAtomsHandler;
     private readonly BatchArchiveAtomsHandler _batchArchiveAtomsHandler;
     private readonly BatchDeleteAtomsHandler _batchDeleteAtomsHandler;
+    private readonly SearchAtomsHandler _searchAtomsHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -59,6 +60,11 @@ public class Function
         _saveExtractedAtomsHandler = new SaveExtractedAtomsHandler(_atomService);
         _batchArchiveAtomsHandler = new BatchArchiveAtomsHandler(_atomService);
         _batchDeleteAtomsHandler = new BatchDeleteAtomsHandler(_atomService);
+        _searchAtomsHandler = new SearchAtomsHandler(_atomService, new NoteManagementFunction.Services.LuceneSearchService(
+            "/tmp/lucene-index",
+            "micronotes-atom-index",
+            "atom-index"
+        ));
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -151,6 +157,19 @@ public class Function
                 // This is for deleting a single atom by ID using path parameter: /atoms/{atomId}
                 context.Logger.LogInformation($"Routing to DeleteAtomHandler for path: {path}");
                 response = await _deleteAtomHandler.HandleAsync(request, context);
+            }
+            else if (method == "POST" && path == "/atoms/search")
+            {
+                response = await _searchAtomsHandler.HandleAsync(request);
+            }
+            else if (method == "POST" && path == "/atoms/reindex")
+            {
+                var reindexHandler = new ReindexAtomsHandler(_atomService, new NoteManagementFunction.Services.LuceneSearchService(
+                    "/tmp/lucene-index",
+                    "micronotes-atom-index",
+                    "atom-index"
+                ));
+                response = await reindexHandler.HandleAsync(request);
             }
             else
             {
