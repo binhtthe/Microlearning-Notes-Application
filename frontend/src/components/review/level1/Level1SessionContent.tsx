@@ -349,9 +349,12 @@ export function Level1SessionContent() {
                 {/* Question Content */}
                 <div className="p-6">
                   <div className="text-center mb-6">
-                    <h2 className="text-xl font-bold text-[var(--foreground)] mb-3 leading-relaxed">
-                      {state.currentQuestion.question}
-                    </h2>
+                    {/* Only show question header for non-flashcard types */}
+                    {state.currentQuestion.questionType !== 'flashcard' && (
+                      <h2 className="text-xl font-bold text-[var(--foreground)] mb-3 leading-relaxed">
+                        {state.currentQuestion.question}
+                      </h2>
+                    )}
                     {state.currentQuestion.guidance && (
                       <p className="text-[var(--foreground-secondary)] text-sm">{state.currentQuestion.guidance}</p>
                     )}

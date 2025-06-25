@@ -132,35 +132,49 @@ export function QuestionRenderer({
           <div className="bg-white rounded-xl shadow-lg border-2 border-[var(--border)] p-8 min-h-[200px] flex items-center justify-center">
             {!showFlashcardBack ? (
               <div className="text-center">
-                <h3 className="text-xl font-semibold text-[var(--foreground)] mb-4">
+                <h3 className="text-xl font-semibold text-[var(--foreground)] mb-6">
                   {currentQuestion.front || currentQuestion.question}
                 </h3>
-                <button
-                  onClick={() => setShowFlashcardBack(true)}
-                  className="flex items-center space-x-2 mx-auto text-amber-500 hover:text-amber-600 transition-colors font-medium px-4 py-2 rounded-lg border-2 border-amber-200 hover:border-amber-300 hover:bg-amber-50"
-                >
-                  <span>Show Answer</span>
-                </button>
+                <div className="mt-4">
+                  <button
+                    onClick={() => setShowFlashcardBack(true)}
+                    className="flex items-center space-x-2 mx-auto text-amber-500 hover:text-amber-600 transition-colors font-medium px-4 py-2 rounded-lg border-2 border-amber-200 hover:border-amber-300 hover:bg-amber-50"
+                  >
+                    <span>Show Answer</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="text-center">
                 <h3 className="text-xl font-semibold text-[var(--foreground)] mb-6">
                   {currentQuestion.back || currentQuestion.correctAnswer}
                 </h3>
-                <div className="flex space-x-4 justify-center">
+                <div className="mt-6 flex space-x-4 justify-center">
                   <button
                     onClick={() => onFlashcardAnswer(false)}
                     disabled={hasAnswered || currentAttempt > maxAttempts}
-                    className="px-6 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50 shadow-sm"
+                    className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
+                    style={{ 
+                      backgroundColor: 'rgba(220, 38, 38, 0.85)', 
+                      borderColor: '#dc2626',
+                      boxShadow: '0 10px 25px rgba(220, 38, 38, 0.2)'
+                    }}
                   >
-                    Didn&apos;t Remember
+                    <span className="relative z-10">Didn&apos;t Remember</span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 hover:opacity-10 transition-opacity duration-300"></div>
                   </button>
                   <button
                     onClick={() => onFlashcardAnswer(true)}
                     disabled={hasAnswered || currentAttempt > maxAttempts}
-                    className="px-6 py-3 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors disabled:opacity-50 shadow-sm"
+                    className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
+                    style={{ 
+                      backgroundColor: 'rgba(5, 150, 105, 0.85)', 
+                      borderColor: '#059669',
+                      boxShadow: '0 10px 25px rgba(5, 150, 105, 0.2)'
+                    }}
                   >
-                    Remembered
+                    <span className="relative z-10">Remembered</span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 hover:opacity-10 transition-opacity duration-300"></div>
                   </button>
                 </div>
               </div>
