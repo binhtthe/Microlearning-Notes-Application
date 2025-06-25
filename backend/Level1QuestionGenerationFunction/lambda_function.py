@@ -196,33 +196,43 @@ LEVEL 1 MULTIPLE CHOICE REQUIREMENTS:
 4. Focus on identifying what is explicitly mentioned in the content
 5. Use clear, straightforward language from the content
 6. Generate distractors that are clearly different from the correct answer
+7. NEVER use meta-references like "according to the content", "the content states", etc.
+8. Make questions sound NATURAL and DIRECT as if asking about the topic itself
 
 LEVEL 1 QUESTION PATTERNS (Choose one approach):
-- "What does [specific term from content] do?" (using the description from content)
-- "According to the content, [term] is used for what purpose?"
-- "The content states that [term] [action/description]. What is this [term]?"
+- "What does [specific term] do?" (using the description from content)
+- "What is [term] used for?"
+- "[Term] [action/description from content]. What is this [term]?"
 - "Which [category] [description from content]?"
-- "What [action/function] does [term] perform according to the content?"
+- "What [action/function] does [term] perform?"
+- "How does [term] work?" (only if process is described)
+- "Where is [term] used?" (only if context is provided)
 
-AVOID GENERIC PATTERNS:
-- "Which term is mentioned in the content?" (too generic, no context)
+AVOID VAGUE META-REFERENCES:
+- "According to the content" (users don't know what "content" means)
+- "The content states" (awkward and artificial)
+- "Which term is mentioned in the content?" (too generic)
 - "Which of the following is mentioned?" (pattern matching, not learning)
-- Questions with options unrelated to the atom content
 
-EXAMPLES OF GOOD LEVEL 1 QUESTIONS (with meaningful context):
+EXAMPLES OF GOOD LEVEL 1 QUESTIONS (natural and direct):
 For content "The print() function in Python displays data on the screen":
-- EXCELLENT: "What does the print() function do in Python?"
-- EXCELLENT: "According to the content, the print() function displays data where?"
-- EXCELLENT: "Which function in Python displays data on the screen?"
+- EXCELLENT: "What does the print() function do?"
+- EXCELLENT: "Where does the print() function display data?"
+- EXCELLENT: "Which Python function displays data on the screen?"
 
 For content "Variables store data values in programming":
-- EXCELLENT: "What do variables store according to the content?"
-- EXCELLENT: "According to the content, variables are used for what purpose?"
+- EXCELLENT: "What do variables store?"
+- EXCELLENT: "What are variables used for?"
 - EXCELLENT: "Which programming concept stores data values?"
 
+For content "Machine Learning automates analytical model building":
+- EXCELLENT: "What does Machine Learning automate?"
+- EXCELLENT: "Machine Learning is used to automate what process?"
+
 EXAMPLES OF BAD LEVEL 1 QUESTIONS (avoid these):
+- BAD: "According to the content, what does Machine Learning automate?" (vague meta-reference)
+- BAD: "The content states that variables store what?" (awkward phrasing)
 - BAD: "Which term is mentioned in the content?" (too generic)
-- BAD: "Which of the following is discussed?" (pattern matching)
 - BAD: Questions with options unrelated to the atom content
 
 AVOID THESE (Too advanced for Level 1):
@@ -248,13 +258,20 @@ For "What do variables store?":
 - GOOD: "Program instructions", "Function names", "Error messages" (related to programming)
 - BAD: "Deep Learning", "Big Data Analysis" (unrelated to the specific content)
 
+CRITICAL: Questions must be NATURAL and DIRECT. Never use phrases like:
+- "According to the content"
+- "The content states"
+- "Based on the content"
+- "In the content"
+- "From the content"
+
 Format your response as JSON:
 {
-  "question": "Your simple recognition question here",
+  "question": "Your natural, direct question here (no meta-references)",
   "correct_answer": "The correct option",
   "options": ["The correct option", "Simple wrong option 1", "Simple wrong option 2", "Simple wrong option 3"],
-  "hint": "A helpful hint about what to look for in the content",
-  "guidance": "Simple explanation of why the answer is correct based on the content"
+  "hint": "A helpful hint",
+  "guidance": "Simple explanation of why the answer is correct"
 }
 
 Make sure the correct_answer exactly matches one of the items in the options array."""
@@ -271,22 +288,26 @@ LEVEL 1 TRUE/FALSE REQUIREMENTS:
 5. Focus on key terms, facts, or concepts from the content
 
 LEVEL 1 STATEMENT PATTERNS (Choose one approach):
-- "[Specific fact from content] is true/false"
-- "The content states that [fact]"
+- "[Specific fact from content]" (direct statement)
 - "[Term] is used for [purpose mentioned in content]"
-- "According to the content, [statement]"
 - "[Term] does [action mentioned in content]"
+- "[Term] [characteristic/property from content]"
+- "[Process] happens [how/where/when from content]"
 
 EXAMPLES of good Level 1 true/false questions:
 For content "The print() function in Python displays data on the screen":
 - GOOD: "The print() function displays data on the screen" (True)
-- GOOD: "Python uses the print() function to display data" (True)
 - GOOD: "The print() function is used for input" (False)
+- GOOD: "Python uses the print() function to display data" (True)
 
 For content "Variables store data values in programming":
 - GOOD: "Variables store data values" (True)
-- GOOD: "Variables are used in programming" (True)
 - GOOD: "Variables delete data values" (False)
+- GOOD: "Variables are used in programming" (True)
+
+For content "Machine Learning automates analytical model building":
+- GOOD: "Machine Learning automates analytical model building" (True)
+- GOOD: "Machine Learning requires manual model building" (False)
 
 AVOID THESE (Too advanced for Level 1):
 - Statements requiring analysis or reasoning
@@ -301,12 +322,17 @@ DIVERSITY STRATEGIES FOR LEVEL 1:
 - Use different sentence structures while staying simple
 - Focus on different facts mentioned in the content
 
+CRITICAL: Statements must be NATURAL and DIRECT. Never use phrases like:
+- "According to the content"
+- "The content states"
+- "Based on the content"
+
 Format your response as JSON:
 {
-  "question": "Your simple true/false statement here",
+  "question": "Your natural, direct statement here (no meta-references)",
   "correct_answer": "True" or "False",
-  "hint": "A helpful hint about what to look for in the content",
-  "guidance": "Simple explanation of why the answer is correct based on the content"
+  "hint": "A helpful hint",
+  "guidance": "Simple explanation of why the answer is correct"
 }"""
 
         elif question_type == "fill_in_blank":
@@ -341,12 +367,14 @@ AVOID THESE (Too advanced for Level 1):
 - Removing words not explicitly mentioned in content
 - Questions requiring analysis or reasoning
 
+CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
+
 Format your response as JSON:
 {
-  "question": "Your simple fill-in-the-blank question with _____ blank",
+  "question": "Your natural fill-in-the-blank question with _____ blank",
   "correct_answer": "The key term/word that fills the blank",
-  "hint": "A helpful hint about what type of word to look for",
-  "guidance": "Simple explanation of why this word is correct based on the content"
+  "hint": "A helpful hint",
+  "guidance": "Simple explanation of why this word is correct"
 }"""
 
         elif question_type == "flashcard":
@@ -361,22 +389,26 @@ LEVEL 1 FLASHCARD REQUIREMENTS:
 5. Keep questions simple and answers straightforward
 
 LEVEL 1 FLASHCARD PATTERNS (Choose one approach):
-- "What is [term mentioned in content]?" → "Definition from content"
+- "What is [term]?" → "Definition from content"
 - "What does [term] do?" → "Function/purpose from content"
-- "[Term] is used for what?" → "Purpose from content"
-- "Which [category] is mentioned?" → "Specific term from content"
-- "What [action] does [term] perform?" → "Action from content"
+- "What is [term] used for?" → "Purpose from content"
+- "How does [term] work?" → "Process from content (if described)"
+- "Where is [term] used?" → "Context from content (if mentioned)"
 
 EXAMPLES of good Level 1 flashcards:
 For content "The print() function in Python displays data on the screen":
 - GOOD Front: "What does the print() function do?" Back: "Displays data on the screen"
-- GOOD Front: "Which function displays data in Python?" Back: "print() function"
-- GOOD Front: "What does print() display data on?" Back: "The screen"
+- GOOD Front: "Where does print() display data?" Back: "On the screen"
+- GOOD Front: "Which Python function displays data?" Back: "print() function"
 
 For content "Variables store data values in programming":
 - GOOD Front: "What do variables store?" Back: "Data values"
-- GOOD Front: "Variables are used in what field?" Back: "Programming"
-- GOOD Front: "What is the purpose of variables?" Back: "To store data values"
+- GOOD Front: "What are variables used for?" Back: "Storing data values"
+- GOOD Front: "Where are variables used?" Back: "In programming"
+
+For content "Machine Learning automates analytical model building":
+- GOOD Front: "What does Machine Learning automate?" Back: "Analytical model building"
+- GOOD Front: "What is Machine Learning used for?" Back: "Automating analytical model building"
 
 AVOID THESE (Too advanced for Level 1):
 - "Why" questions requiring analysis
@@ -391,11 +423,13 @@ DIVERSITY STRATEGIES FOR LEVEL 1:
 - Use different question starters while keeping simple
 - Test different facts mentioned in the content
 
+CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
+
 Format your response as JSON:
 {
-  "front": "Simple question about a specific term or fact from content",
+  "front": "Natural, direct question about the topic",
   "back": "Direct answer from the content",
-  "hint": "A helpful hint about what to look for in the content",
+  "hint": "A helpful hint",
   "guidance": "Simple explanation of the answer"
 }"""
 
