@@ -446,7 +446,7 @@ function MatchingQuestion({
             x2={dragEnd.x}
             y2={dragEnd.y}
             stroke="#3b82f6"
-            strokeWidth="2"
+            strokeWidth="1"
             strokeDasharray="5,5"
             opacity="0.7"
           />
@@ -470,7 +470,7 @@ function MatchingQuestion({
               x2={line.x2}
               y2={line.y2}
               stroke={showResults ? (isCorrect ? "#10b981" : "#ef4444") : "#8b5cf6"}
-              strokeWidth="2"
+              strokeWidth="1"
               opacity="0.8"
             />
           );
