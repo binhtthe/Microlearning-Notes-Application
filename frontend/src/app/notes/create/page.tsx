@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import LinkExtension from "@tiptap/extension-link";
@@ -9,6 +9,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Image from '@tiptap/extension-image';
 import "@/styles/tiptap.css";
 import MarkdownIt from "markdown-it";
+import { useSearchParams } from 'next/navigation';
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -31,7 +32,7 @@ import { getCurrentUserId } from "@/utils/auth";
 
 const md = new MarkdownIt();
 
-export default function CreateNotePage() {
+function CreateNotePage() {
   // State management hooks
   const {
     documentTitle,
@@ -47,8 +48,6 @@ export default function CreateNotePage() {
     updateContentState,
     markContentSaved,
   } = useCreateNote();
-
-
 
   const {
     extractedAtoms,
@@ -77,7 +76,9 @@ export default function CreateNotePage() {
   // Local state
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
-  const [editorContent, setEditorContent] = useState('');
+  const searchParams = useSearchParams();
+  const initialContent = searchParams.get('content') || '';
+  const [editorContent, setEditorContent] = useState(initialContent);
 
   // Auto-save hook
   const { saveStatus } = useNoteAutoSave({
@@ -111,7 +112,7 @@ export default function CreateNotePage() {
       }),
       Image,
     ],
-    content: "",
+    content: initialContent,
     editorProps: {
       attributes: {
         class:
@@ -156,8 +157,6 @@ export default function CreateNotePage() {
       }
     };
   }, [editor]);
-
-
 
   const handleFormattingClick = (format: string) => {
     handleFormatting(format, editor);
@@ -302,5 +301,13 @@ export default function CreateNotePage() {
         onRejectSuggestion={handleRejectSuggestion}
       />
     </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <CreateNotePage />
+    </Suspense>
   );
 }
