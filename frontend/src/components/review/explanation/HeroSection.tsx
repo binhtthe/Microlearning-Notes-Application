@@ -21,8 +21,8 @@ import {
   AtomReviewResult 
 } from '@/types/reviewSession'
 import { SingleAtomLevel1Session } from './StartSession'
-import Level2ExpressionSession from '../Level2ExpressionSession'
-import Level3ApplicationSession from '../Level3ApplicationSession'
+import Level2ExpressionSession from '../level2/Level2ExpressionSession'
+import Level3ApplicationSession from '../level3/Level3ApplicationSession'
 import SelfEvaluationForm from '../SelfEvaluationForm'
 
 interface AtomReviewFlowProps {

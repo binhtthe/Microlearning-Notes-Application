@@ -11,8 +11,8 @@ import {
 } from '@/types/reviewSession'
 import { reviewService } from '@/services/reviewService'
 import { SingleAtomLevel1Session } from './explanation/StartSession'
-import Level2ExpressionSession from './Level2ExpressionSession'
-import Level3ApplicationSession from './Level3ApplicationSession'
+import Level2ExpressionSession from './level2/Level2ExpressionSession'
+import Level3ApplicationSession from './level3/Level3ApplicationSession'
 import SelfEvaluationForm from './SelfEvaluationForm'
 import AtomFailureChoice from './AtomFailureChoice'
 
