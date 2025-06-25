@@ -9,6 +9,7 @@ using Common.Repositories;
 using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
+using System.Text.Json;
 
   using Amazon.Lambda.Core;
   [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -131,6 +132,8 @@ namespace NoteManagementFunction
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/upload-image") => await new UploadImageHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/extract-text-from-document") => await new ExtractTextFromDocumentHandler().Handle(request, context),
+                    "POST" when path.EndsWith("/notes/export") => await new ExportNoteHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportNoteRequest>(request.Body), context),
+                    "POST" when path.EndsWith("/notes/export-to-google-docs") => await new ExportToGoogleDocsHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportToGoogleDocsRequest>(request.Body), context),
 
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),
@@ -168,8 +171,6 @@ namespace NoteManagementFunction
                 };
             }
         }
-
-
 
         private Dictionary<string, string> GetCorsHeaders()
         {

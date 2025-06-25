@@ -53,7 +53,6 @@ export default function Sidebar({
   // Google Picker constants
   const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com"
   const SCOPES = "openid email profile https://www.googleapis.com/auth/documents.readonly https://www.googleapis.com/auth/drive.readonly"
-  const PICKER_API_KEY = "AIzaSyA9fDke123I-OX5oo4L2GRpNGrGFlWyruQ"
 
   // Google Picker types
   type WindowWithGapiGoogle = typeof window & {
@@ -61,29 +60,29 @@ export default function Sidebar({
     google?: unknown
   }
 
-  interface GooglePickerDoc {
-    id: string;
-  }
-  interface GooglePickerData {
-    action: string;
-    docs?: GooglePickerDoc[];
-  }
-  interface GooglePicker {
-    picker: {
-      DocsView: new () => {
-        setIncludeFolders: (b: boolean) => unknown;
-        setMimeTypes: (s: string) => unknown;
-        setSelectFolderEnabled: (b: boolean) => unknown;
-      };
-      PickerBuilder: new () => {
-        addView: (v: unknown) => unknown;
-        setOAuthToken: (t: string) => unknown;
-        setDeveloperKey: (k: string) => unknown;
-        setCallback: (cb: (data: GooglePickerData) => void) => unknown;
-        build: () => { setVisible: (b: boolean) => void };
-      };
-    };
-  }
+  // interface GooglePickerDoc {
+  //   id: string;
+  // }
+  // interface GooglePickerData {
+  //   action: string;
+  //   docs?: GooglePickerDoc[];
+  // }
+  // interface GooglePicker {
+  //   picker: {
+  //     DocsView: new () => {
+  //       setIncludeFolders: (b: boolean) => unknown;
+  //       setMimeTypes: (s: string) => unknown;
+  //       setSelectFolderEnabled: (b: boolean) => unknown;
+  //     };
+  //     PickerBuilder: new () => {
+  //       addView: (v: unknown) => unknown;
+  //       setOAuthToken: (t: string) => unknown;
+  //       setDeveloperKey: (k: string) => unknown;
+  //       setCallback: (cb: (data: GooglePickerData) => void) => unknown;
+  //       build: () => { setVisible: (b: boolean) => void };
+  //     };
+  //   };
+  // }
 
   type GapiWithAuth2 = {
     auth2: {
@@ -149,17 +148,6 @@ gapiLoad("auth2", start);
     }
   }
 
-  function loadPickerScript() {
-    return new Promise<void>((resolve) => {
-      if (document.getElementById("google-picker")) return resolve()
-      const script = document.createElement("script")
-      script.id = "google-picker"
-      script.src = "https://apis.google.com/js/api.js"
-      script.onload = () => resolve()
-      document.body.appendChild(script)
-    })
-  }
-
   // Import handlers
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setError("")
@@ -175,7 +163,9 @@ gapiLoad("auth2", start);
       })
       const data = await res.json()
       if (data.success) {
-        router.push(`/notes/create?content=${encodeURIComponent(data.content)}`)
+        localStorage.setItem('importedNoteContent', data.content);
+        localStorage.setItem('importedNoteFormat', data.format || 'plain');
+        router.push('/notes/create?imported=1');
       } else {
         setError(data.message || "Import failed")
       }
