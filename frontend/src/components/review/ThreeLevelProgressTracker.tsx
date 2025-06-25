@@ -254,7 +254,7 @@ export default function ThreeLevelProgressTracker({
             <Sparkles className="w-5 h-5 text-yellow-500" />
           </div>
           <p className="text-sm text-yellow-700">
-            You've successfully completed all 3 levels for this concept. 
+            You&apos;ve successfully completed all 3 levels for this concept.
             It will now appear less frequently in your reviews.
           </p>
         </div>

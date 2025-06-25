@@ -1,15 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
   CheckCircle,
   Star,
   Trophy,
   Crown,
-  ArrowRight,
   Sparkles,
   Target,
-  Award,
   Brain,
   Zap,
   TrendingUp
@@ -22,7 +20,7 @@ interface ProgressNotification {
   message: string
   level?: number
   atomTitle?: string
-  icon: React.ComponentType<any>
+  icon: React.ComponentType<{ className?: string }>
   color: string
   bgColor: string
   borderColor: string
@@ -65,6 +63,13 @@ function NotificationCard({
   const [isVisible, setIsVisible] = useState(false)
   const [isRemoving, setIsRemoving] = useState(false)
 
+  const handleRemove = useCallback(() => {
+    setIsRemoving(true)
+    setTimeout(() => {
+      onRemove(notification.id)
+    }, 300)
+  }, [onRemove, notification.id])
+
   useEffect(() => {
     // Stagger the appearance of notifications
     const showTimer = setTimeout(() => {
@@ -84,14 +89,7 @@ function NotificationCard({
     }
 
     return () => clearTimeout(showTimer)
-  }, [index, notification.autoClose, notification.duration])
-
-  const handleRemove = () => {
-    setIsRemoving(true)
-    setTimeout(() => {
-      onRemove(notification.id)
-    }, 300)
-  }
+  }, [index, notification.autoClose, notification.duration, handleRemove])
 
   const IconComponent = notification.icon
 

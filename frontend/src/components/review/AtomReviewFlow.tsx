@@ -39,7 +39,7 @@ export default function AtomReviewFlow({
   hasNextAtom,
   sessionId
 }: AtomReviewFlowProps) {
-  const [currentLevel, setCurrentLevel] = useState<ReviewLevel>(atom.currentLevel || 1)
+  const [currentLevel, setCurrentLevel] = useState<ReviewLevel>((atom.reviewLevel as ReviewLevel) || 1)
   const [levelResults, setLevelResults] = useState<LevelResult[]>([])
   const [showSelfEvaluation, setShowSelfEvaluation] = useState(false)
   const [showFailureChoice, setShowFailureChoice] = useState(false)

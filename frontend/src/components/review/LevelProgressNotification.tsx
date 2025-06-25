@@ -2,14 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import {
-  CheckCircle,
   Star,
   Trophy,
   Crown,
   ArrowRight,
   Sparkles,
-  Target,
-  Award
+  Target
 } from 'lucide-react'
 
 interface LevelProgressNotificationProps {

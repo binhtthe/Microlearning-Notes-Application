@@ -26,12 +26,10 @@ interface Level2ExpressionSessionProps {
 export default function Level2ExpressionSession({
   atom,
   onLevelComplete,
-  onGiveUp,
   onBackToReview,
   atomIndex,
   totalAtoms
 }: Level2ExpressionSessionProps) {
-  const [showCelebration, setShowCelebration] = useState(true)
   const [countdown, setCountdown] = useState(5)
 
   useEffect(() => {
@@ -87,7 +85,7 @@ export default function Level2ExpressionSession({
               Level 2: Expression - Atom {atomIndex + 1} of {totalAtoms}
             </h1>
             <p className="text-sm text-[var(--foreground-secondary)]">
-              🎉 Congratulations! You've reached Level 2!
+              🎉 Congratulations! You&apos;ve reached Level 2!
             </p>
           </div>
         </div>
@@ -114,7 +112,7 @@ export default function Level2ExpressionSession({
             Amazing Progress! 🚀
           </h2>
           <p className="text-lg text-[var(--foreground-secondary)] max-w-2xl mx-auto">
-            You've successfully completed <strong>Level 1</strong> for "{atom.title}" and unlocked <strong>Level 2: Expression</strong>!
+            You&apos;ve successfully completed <strong>Level 1</strong> for &quot;{atom.title}&quot; and unlocked <strong>Level 2: Expression</strong>!
           </p>
         </div>
 
@@ -125,13 +123,13 @@ export default function Level2ExpressionSession({
             <h3 className="text-xl font-semibold text-purple-800">Level 2: Expression</h3>
           </div>
           <p className="text-purple-700 mb-6">
-            In Level 2, you'll demonstrate deeper understanding by explaining concepts in your own words,
+            In Level 2, you&apos;ll demonstrate deeper understanding by explaining concepts in your own words,
             connecting ideas, and showing how they apply to different contexts.
           </p>
           <div className="bg-white/50 rounded-lg p-4 border border-purple-100">
             <p className="text-sm text-purple-600 font-medium">🔮 Coming Soon!</p>
             <p className="text-sm text-purple-700 mt-1">
-              Level 2 reviews are currently in development. For now, you'll automatically progress to Level 3!
+              Level 2 reviews are currently in development. For now, you&apos;ll automatically progress to Level 3!
             </p>
           </div>
         </div>
@@ -143,7 +141,7 @@ export default function Level2ExpressionSession({
             <span className="font-medium text-blue-800">Auto-advancing in {countdown} seconds...</span>
           </div>
           <p className="text-sm text-blue-700">
-            You'll automatically move to Level 3, or click below to continue now!
+            You&apos;ll automatically move to Level 3, or click below to continue now!
           </p>
         </div>
 

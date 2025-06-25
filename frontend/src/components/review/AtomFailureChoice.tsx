@@ -43,14 +43,7 @@ export default function AtomFailureChoice({
     }
   }
 
-  const getLevelColor = (level: number) => {
-    switch (level) {
-      case 1: return 'blue'
-      case 2: return 'purple'
-      case 3: return 'pink'
-      default: return 'gray'
-    }
-  }
+
 
   const handleChoiceSelect = (choice: 'back_to_home' | 'continue_next_atom') => {
     setSelectedChoice(choice)
@@ -62,7 +55,7 @@ export default function AtomFailureChoice({
     }
   }
 
-  const color = getLevelColor(level)
+
 
   return (
     <div className="max-w-4xl mx-auto p-6">
@@ -95,13 +88,13 @@ export default function AtomFailureChoice({
               Level {level} Review Not Completed
             </h3>
             <p className="text-red-700 text-sm mb-3">
-              You weren't able to complete Level {level} for "{atom.title}" this time. 
-              That's okay - learning takes time and practice!
+              You weren&apos;t able to complete Level {level} for &quot;{atom.title}&quot; this time.
+              That&apos;s okay - learning takes time and practice!
             </p>
             <div className="bg-red-100 rounded-lg p-3 border border-red-200">
               <p className="text-xs text-red-600">
                 💡 <strong>Remember:</strong> This atom will appear in future review sessions with adjusted priority 
-                so you can try again when you're ready.
+                so you can try again when you&apos;re ready.
               </p>
             </div>
           </div>

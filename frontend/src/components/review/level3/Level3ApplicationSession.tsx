@@ -7,7 +7,6 @@ import {
   Award,
   Sparkles,
   Crown,
-  CheckCircle,
   Home,
   Star
 } from 'lucide-react'
@@ -27,7 +26,6 @@ interface Level3ApplicationSessionProps {
 export default function Level3ApplicationSession({
   atom,
   onLevelComplete,
-  onGiveUp,
   onBackToReview,
   atomIndex,
   totalAtoms
@@ -86,7 +84,7 @@ export default function Level3ApplicationSession({
               Level 3: Application - Atom {atomIndex + 1} of {totalAtoms}
             </h1>
             <p className="text-sm text-[var(--foreground-secondary)]">
-              🏆 Final Level - You're Almost There!
+              🏆 Final Level - You&apos;re Almost There!
             </p>
           </div>
         </div>
@@ -116,8 +114,8 @@ export default function Level3ApplicationSession({
             Incredible Achievement! 🎉
           </h2>
           <p className="text-xl text-[var(--foreground-secondary)] max-w-2xl mx-auto">
-            You've reached the final level for "<strong>{atom.title}</strong>"!
-            You're about to master this concept completely.
+            You&apos;ve reached the final level for &quot;<strong>{atom.title}</strong>&quot;!
+            You&apos;re about to master this concept completely.
           </p>
         </div>
 
@@ -128,13 +126,13 @@ export default function Level3ApplicationSession({
             <h3 className="text-xl font-semibold text-pink-800">Level 3: Application</h3>
           </div>
           <p className="text-pink-700 mb-6">
-            In Level 3, you'll apply your knowledge to real-world scenarios, solve complex problems,
+            In Level 3, you&apos;ll apply your knowledge to real-world scenarios, solve complex problems,
             and demonstrate mastery through practical application and creative thinking.
           </p>
           <div className="bg-white/50 rounded-lg p-4 border border-pink-100">
             <p className="text-sm text-pink-600 font-medium">🚀 Coming Soon!</p>
             <p className="text-sm text-pink-700 mt-1">
-              Level 3 reviews are currently in development. For now, you'll automatically achieve mastery!
+              Level 3 reviews are currently in development. For now, you&apos;ll automatically achieve mastery!
             </p>
           </div>
         </div>
@@ -146,7 +144,7 @@ export default function Level3ApplicationSession({
             <span className="font-bold text-yellow-800">Achieving Mastery in {countdown} seconds...</span>
           </div>
           <p className="text-sm text-yellow-700">
-            Congratulations! You've completed all 3 levels and mastered this concept!
+            Congratulations! You&apos;ve completed all 3 levels and mastered this concept!
           </p>
         </div>
 
