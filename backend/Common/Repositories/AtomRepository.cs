@@ -191,6 +191,7 @@ public class AtomRepository : IAtomRepository
             LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
             LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
             LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,
+            LastReviewedToday = item.GetValueOrDefault("LastReviewedToday")?.S,
             // New priority-based fields
             Level1AttemptsUsed = ParseNullableInt(item.GetValueOrDefault("Level1AttemptsUsed")),
             Level2Mastery = ParseNullableDouble(item.GetValueOrDefault("Level2Mastery")),
@@ -266,6 +267,8 @@ public class AtomRepository : IAtomRepository
             item["LastLevel2Date"] = new AttributeValue { S = atom.LastLevel2Date };
         if (!string.IsNullOrEmpty(atom.LastLevel3Date))
             item["LastLevel3Date"] = new AttributeValue { S = atom.LastLevel3Date };
+        if (!string.IsNullOrEmpty(atom.LastReviewedToday))
+            item["LastReviewedToday"] = new AttributeValue { S = atom.LastReviewedToday };
         // New priority-based fields
         if (atom.Level1AttemptsUsed.HasValue)
             item["Level1AttemptsUsed"] = new AttributeValue { N = atom.Level1AttemptsUsed.Value.ToString() };

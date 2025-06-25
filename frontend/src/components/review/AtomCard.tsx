@@ -16,6 +16,7 @@ interface AtomCardProps {
     reviewCount: number
     // nextReview removed - using priority-based algorithm
     reviewLevel: number
+    reviewedToday: boolean
     details: {
       estimatedStudyTime: string
     }
@@ -40,6 +41,11 @@ export default function AtomCard({ atom }: AtomCardProps) {
           <span className={`px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(atom.reviewLevel)}`}>
             Level {atom.reviewLevel}
           </span>
+          {atom.reviewedToday && (
+            <span className="px-2 py-1 rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200">
+              ✓ Reviewed
+            </span>
+          )}
           {/* Overdue indicator removed - using priority-based algorithm */}
         </div>
         <div className={`text-sm font-semibold px-2 py-1 rounded-md ${getMasteryColorClass(atom.masteryLevel)}`}>

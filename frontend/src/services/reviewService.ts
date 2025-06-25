@@ -32,6 +32,7 @@ export interface ReviewAtom {
   easeFactor?: number;
   reviewCount?: number;
   lastReviewDate?: string;
+  lastReviewedToday?: string; // ISO date string (YYYY-MM-DD) when atom was last reviewed today
   tags?: string[];
   createdAt?: string;
   updatedAt?: string;

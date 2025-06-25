@@ -14,6 +14,7 @@ interface AtomGridProps {
     reviewCount: number
     // nextReview removed - using priority-based algorithm
     reviewLevel: number
+    reviewedToday: boolean
     details: {
       estimatedStudyTime: string
     }

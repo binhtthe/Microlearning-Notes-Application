@@ -601,7 +601,7 @@ namespace ReviewSystemFunction.Services.Level1
             var newPriority = CalculateNewPriorityAfterLevel1Review(result.PassedLevel1, result.AttemptsUsed, context);
 
             // Update atom with Level 1 completion status, attempts used, and new priority
-            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, Level1AttemptsUsed = :attemptsUsed, #level = :newLevel, UpdatedAt = :updatedAt";
+            var updateExpression = "SET Level1Status = :status, LastLevel1Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, Level1AttemptsUsed = :attemptsUsed, #level = :newLevel, UpdatedAt = :updatedAt, LastReviewedToday = :lastReviewedToday";
 
             // Add attempt tracking - use total attempts and correct attempts from result
             updateExpression += ", Level1CorrectCount = :correctCount, Level1AttemptCount = :attemptCount";
@@ -616,7 +616,8 @@ namespace ReviewSystemFunction.Services.Level1
                 [":newLevel"] = new AttributeValue { N = result.PassedLevel1 ? "2" : "1" }, // Move to Level 2 if passed
                 [":correctCount"] = new AttributeValue { N = result.CorrectAttempts.ToString() },
                 [":attemptCount"] = new AttributeValue { N = result.AttemptsUsed.ToString() },
-                [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+                [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                [":lastReviewedToday"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-dd") }
             };
 
             var updateRequest = new UpdateItemRequest

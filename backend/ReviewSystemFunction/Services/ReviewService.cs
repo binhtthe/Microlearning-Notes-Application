@@ -45,20 +45,29 @@ namespace ReviewSystemFunction.Services
             var allAtoms = await GetAllUserAtomsAsync(userId, context);
             context.Logger.LogInformation($"Retrieved {allAtoms.Count} total atoms for user");
 
-            // Calculate priorities for all atoms
-            foreach (var atom in allAtoms)
+            // Filter out atoms that have been reviewed today
+            var todayDateString = currentDate.ToString("yyyy-MM-dd");
+            var unreviewedAtoms = allAtoms.Where(atom =>
+                string.IsNullOrEmpty(atom.LastReviewedToday) ||
+                atom.LastReviewedToday != todayDateString
+            ).ToList();
+
+            context.Logger.LogInformation($"Filtered to {unreviewedAtoms.Count} atoms not reviewed today (excluded {allAtoms.Count - unreviewedAtoms.Count} already reviewed)");
+
+            // Calculate priorities for unreviewed atoms
+            foreach (var atom in unreviewedAtoms)
             {
                 atom.Priority = _priorityCalculationService.CalculateAtomPriority(atom, currentDate);
             }
 
             // BALANCED SELECTION: Use quota service to ensure balanced level distribution
-            var quotaDistribution = _reviewQuotaService.CalculateQuotas(allAtoms, limit);
+            var quotaDistribution = _reviewQuotaService.CalculateQuotas(unreviewedAtoms, limit);
             context.Logger.LogInformation($"Quota distribution - L1: {quotaDistribution.Level1Quota}, L2: {quotaDistribution.Level2Quota}, L3: {quotaDistribution.Level3Quota}");
 
             // Sort atoms by level and priority within each level
-            var level1Atoms = allAtoms.Where(a => a.Level == 1).OrderByDescending(a => a.Priority).ToList();
-            var level2Atoms = allAtoms.Where(a => a.Level == 2).OrderByDescending(a => a.Priority).ToList();
-            var level3Atoms = allAtoms.Where(a => a.Level == 3).OrderByDescending(a => a.Priority).ToList();
+            var level1Atoms = unreviewedAtoms.Where(a => a.Level == 1).OrderByDescending(a => a.Priority).ToList();
+            var level2Atoms = unreviewedAtoms.Where(a => a.Level == 2).OrderByDescending(a => a.Priority).ToList();
+            var level3Atoms = unreviewedAtoms.Where(a => a.Level == 3).OrderByDescending(a => a.Priority).ToList();
 
             // Select atoms according to quotas
             var selectedAtoms = new List<ReviewAtom>();
@@ -89,6 +98,63 @@ namespace ReviewSystemFunction.Services
             }
 
             context.Logger.LogInformation($"Selected {selectedAtoms.Count} atoms for review session");
+
+            // Calculate estimated review time
+            var estimatedTime = CalculateEstimatedTime(selectedAtoms);
+
+            return new ReviewData
+            {
+                SortedAtoms = selectedAtoms, // Already limited to correct count
+                EstimatedTimeMinutes = estimatedTime
+                // NextReviewTime removed - using priority-based algorithm
+            };
+        }
+
+        /// <summary>
+        /// Get atoms for display purposes - includes all atoms due today (including already reviewed)
+        /// This is used for the review page display to show status of all atoms
+        /// </summary>
+        public async Task<ReviewData> GetDueReviewsForDisplayAsync(string userId, int limit, ILambdaContext context)
+        {
+            var currentDate = DateTime.UtcNow;
+            context.Logger.LogInformation($"Getting review atoms for display (including reviewed) for user: {userId}, limit: {limit}");
+
+            // Get all atoms for the user (we'll filter and prioritize in memory)
+            var allAtoms = await GetAllUserAtomsAsync(userId, context);
+            context.Logger.LogInformation($"Retrieved {allAtoms.Count} total atoms for user");
+
+            // For display, we don't filter out reviewed atoms - show all atoms due today
+            // Calculate priorities for all atoms
+            foreach (var atom in allAtoms)
+            {
+                atom.Priority = _priorityCalculationService.CalculateAtomPriority(atom, currentDate);
+            }
+
+            // BALANCED SELECTION: Use quota service to ensure balanced level distribution
+            var quotaDistribution = _reviewQuotaService.CalculateQuotas(allAtoms, limit);
+            context.Logger.LogInformation($"Display quota distribution - L1: {quotaDistribution.Level1Quota}, L2: {quotaDistribution.Level2Quota}, L3: {quotaDistribution.Level3Quota}");
+
+            // Sort atoms by level and priority within each level
+            var level1Atoms = allAtoms.Where(a => a.Level == 1).OrderByDescending(a => a.Priority).ToList();
+            var level2Atoms = allAtoms.Where(a => a.Level == 2).OrderByDescending(a => a.Priority).ToList();
+            var level3Atoms = allAtoms.Where(a => a.Level == 3).OrderByDescending(a => a.Priority).ToList();
+
+            // Select atoms according to quotas
+            var selectedAtoms = new List<ReviewAtom>();
+            selectedAtoms.AddRange(level1Atoms.Take(quotaDistribution.Level1Quota));
+            selectedAtoms.AddRange(level2Atoms.Take(quotaDistribution.Level2Quota));
+            selectedAtoms.AddRange(level3Atoms.Take(quotaDistribution.Level3Quota));
+
+            // Sort the final selection by priority for display order
+            selectedAtoms = selectedAtoms.OrderByDescending(a => a.Priority).ToList();
+
+            // Set ReviewLevel for each selected atom
+            foreach (var atom in selectedAtoms)
+            {
+                atom.ReviewLevel = atom.Level;
+            }
+
+            context.Logger.LogInformation($"Selected {selectedAtoms.Count} atoms for display (including reviewed)");
 
             // Calculate estimated review time
             var estimatedTime = CalculateEstimatedTime(selectedAtoms);
@@ -261,6 +327,7 @@ namespace ReviewSystemFunction.Services
                 LastLevel1Date = item.TryGetValue("LastLevel1Date", out var lastLevel1Date) ? lastLevel1Date.S : null,
                 LastLevel2Date = item.TryGetValue("LastLevel2Date", out var lastLevel2Date) ? lastLevel2Date.S : null,
                 LastLevel3Date = item.TryGetValue("LastLevel3Date", out var lastLevel3Date) ? lastLevel3Date.S : null,
+                LastReviewedToday = item.TryGetValue("LastReviewedToday", out var lastReviewedToday) ? lastReviewedToday.S : null,
 
                 MasteryStatus = ParseEnum<Common.Enums.AtomMasteryStatus>(item.TryGetValue("MasteryStatus", out var masteryStatus) ? masteryStatus.S : null),
 

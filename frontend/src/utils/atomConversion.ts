@@ -16,6 +16,7 @@ export interface Atom {
   reviewCount: number
   // nextReview removed - using priority-based algorithm
   reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
+  reviewedToday: boolean // Whether this atom has been reviewed today
   details: {
     fullContent: string
     examples: string[]
@@ -39,6 +40,10 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
   const difficulty = Math.round((reviewAtom.difficultyScore || 0.5) * 5); // Convert to 1-5 scale
 
   const content = reviewAtom.content || 'No content available';
+
+  // Check if atom has been reviewed today
+  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+  const reviewedToday = reviewAtom.lastReviewedToday === today;
 
   // Use title field if available, otherwise extract from content
   const getTitle = (): string => {
@@ -106,6 +111,7 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     reviewCount: reviewAtom.reviewCount || 0,
     // nextReview removed - using priority-based algorithm
     reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
+    reviewedToday, // Whether this atom has been reviewed today
     details: {
       fullContent: content,
       examples: [], // We don't have examples in ReviewAtom, so empty array
