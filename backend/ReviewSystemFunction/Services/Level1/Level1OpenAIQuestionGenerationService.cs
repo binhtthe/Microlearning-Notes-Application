@@ -130,14 +130,18 @@ namespace ReviewSystemFunction.Services.Level1
 
                 if (pythonResult.pairs != null)
                 {
-                    // Handle matching questions - convert pairs to a simple format
+                    // Handle matching questions - convert pairs to QuestionPair objects
                     var pairs = pythonResult.pairs.ToObject<List<dynamic>>();
-                    var pairStrings = new List<string>();
+                    var questionPairs = new List<QuestionPair>();
                     foreach (var pair in pairs)
                     {
-                        pairStrings.Add($"{pair.term}: {pair.description}");
+                        questionPairs.Add(new QuestionPair
+                        {
+                            Term = pair.term?.ToString() ?? "",
+                            Description = pair.description?.ToString() ?? ""
+                        });
                     }
-                    questionData.Options = pairStrings;
+                    questionData.Pairs = questionPairs;
                 }
 
                 context.Logger.LogInformation($"[Level1OpenAI] Successfully converted Python response to LevelQuestionData");

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { LevelQuestionData } from '@/types/level1Session';
 
 interface QuestionRendererProps {
@@ -184,61 +184,13 @@ export function QuestionRenderer({
       );
 
     case 'matching':
-      return (
-        <div className="space-y-6">
-          <div className="text-center mb-6">
-            <p className="text-[var(--foreground)] font-medium">Match each term with its correct description:</p>
-          </div>
-
-          {currentQuestion.pairs && currentQuestion.pairs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Terms Column */}
-              <div className="space-y-3">
-                <h4 className="font-semibold text-[var(--foreground)] text-center">Terms</h4>
-                {currentQuestion.pairs.map((pair, index) => (
-                  <div
-                    key={`term-${index}`}
-                    className="p-3 bg-blue-50 border-2 border-blue-200 rounded-lg text-center cursor-pointer hover:bg-blue-100 transition-colors"
-                  >
-                    <span className="font-medium text-blue-800">{pair.term}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Descriptions Column */}
-              <div className="space-y-3">
-                <h4 className="font-semibold text-[var(--foreground)] text-center">Descriptions</h4>
-                {currentQuestion.pairs.map((pair, index) => (
-                  <div
-                    key={`desc-${index}`}
-                    className="p-3 bg-green-50 border-2 border-green-200 rounded-lg text-center cursor-pointer hover:bg-green-100 transition-colors"
-                  >
-                    <span className="text-green-800">{pair.description}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="text-center text-[var(--muted)]">
-              No matching pairs available for this question
-            </div>
-          )}
-
-          <div className="text-center mt-6">
-            <p className="text-sm text-[var(--muted)]">
-              Note: Interactive matching functionality will be implemented in a future update.
-              For now, review the correct pairs above.
-            </p>
-            <button
-              onClick={() => onFlashcardAnswer(true)}
-              disabled={hasAnswered || currentAttempt > maxAttempts}
-              className="mt-4 px-6 py-3 bg-teal-500 text-white rounded-xl hover:bg-teal-600 transition-colors disabled:opacity-50 shadow-sm"
-            >
-              I understand the matches
-            </button>
-          </div>
-        </div>
-      );
+      return <MatchingQuestion
+        currentQuestion={currentQuestion}
+        hasAnswered={hasAnswered}
+        currentAttempt={currentAttempt}
+        maxAttempts={maxAttempts}
+        setSelectedAnswer={setSelectedAnswer}
+      />;
 
     default:
       return (
@@ -247,4 +199,286 @@ export function QuestionRenderer({
         </div>
       );
   }
+}
+
+// Matching Question Component
+interface MatchingQuestionProps {
+  currentQuestion: LevelQuestionData;
+  hasAnswered: boolean;
+  currentAttempt: number;
+  maxAttempts: number;
+  setSelectedAnswer: (answer: string) => void;
+}
+
+function MatchingQuestion({
+  currentQuestion,
+  hasAnswered,
+  currentAttempt,
+  maxAttempts,
+  setSelectedAnswer
+}: MatchingQuestionProps) {
+  const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
+  const [selectedDescription, setSelectedDescription] = useState<number | null>(null);
+  const [matches, setMatches] = useState<{ [termIndex: number]: number }>({});
+  const [shuffledDescriptions, setShuffledDescriptions] = useState<Array<{description: string, originalIndex: number}>>([]);
+  const [isComplete, setIsComplete] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+
+  // Initialize shuffled descriptions on component mount
+  useEffect(() => {
+    if (currentQuestion.pairs && currentQuestion.pairs.length > 0) {
+      const descriptions = currentQuestion.pairs.map((pair, index) => ({
+        description: pair.description,
+        originalIndex: index
+      }));
+
+      // Shuffle descriptions to make it challenging
+      const shuffled = [...descriptions].sort(() => Math.random() - 0.5);
+      setShuffledDescriptions(shuffled);
+    }
+  }, [currentQuestion.pairs]);
+
+  // Reset state when question changes
+  useEffect(() => {
+    setSelectedTerm(null);
+    setSelectedDescription(null);
+    setMatches({});
+    setIsComplete(false);
+    setShowResults(false);
+  }, [currentQuestion]);
+
+  const handleTermClick = (termIndex: number) => {
+    if (hasAnswered || isComplete) return;
+
+    if (selectedTerm === termIndex) {
+      setSelectedTerm(null); // Deselect if clicking the same term
+    } else {
+      setSelectedTerm(termIndex);
+      setSelectedDescription(null); // Clear description selection
+    }
+  };
+
+  const handleDescriptionClick = (shuffledIndex: number) => {
+    if (hasAnswered || isComplete) return;
+
+    if (selectedDescription === shuffledIndex) {
+      setSelectedDescription(null); // Deselect if clicking the same description
+    } else {
+      setSelectedDescription(shuffledIndex);
+
+      // If we have a term selected, create a match
+      if (selectedTerm !== null) {
+        const newMatches = { ...matches };
+        newMatches[selectedTerm] = shuffledIndex;
+        setMatches(newMatches);
+
+        // Clear selections
+        setSelectedTerm(null);
+        setSelectedDescription(null);
+
+        // Check if all matches are made
+        if (Object.keys(newMatches).length === currentQuestion.pairs?.length) {
+          setIsComplete(true);
+        }
+      }
+    }
+  };
+
+  const removeMatch = (termIndex: number) => {
+    if (hasAnswered || isComplete) return;
+
+    const newMatches = { ...matches };
+    delete newMatches[termIndex];
+    setMatches(newMatches);
+    setIsComplete(false);
+  };
+
+  const submitAnswer = () => {
+    setShowResults(true);
+
+    // Calculate correctness
+    const correctMatches = currentQuestion.pairs?.filter((_, termIndex) => {
+      const matchedDescIndex = matches[termIndex];
+      if (matchedDescIndex === undefined) return false;
+
+      const matchedOriginalIndex = shuffledDescriptions[matchedDescIndex]?.originalIndex;
+      return matchedOriginalIndex === termIndex;
+    }).length || 0;
+
+    const totalPairs = currentQuestion.pairs?.length || 0;
+    const isCorrect = correctMatches === totalPairs;
+
+    // Submit the answer using setSelectedAnswer
+    setSelectedAnswer(isCorrect ? currentQuestion.correctAnswer : 'incorrect');
+  };
+
+  if (!currentQuestion.pairs || currentQuestion.pairs.length === 0) {
+    return (
+      <div className="text-center text-[var(--muted)]">
+        No matching pairs available for this question
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="text-center mb-6">
+        <p className="text-[var(--foreground)] font-medium">
+          Click a term, then click its matching description to connect them:
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Terms Column */}
+        <div className="space-y-3">
+          <h4 className="font-semibold text-[var(--foreground)] text-center">Terms</h4>
+          {currentQuestion.pairs.map((pair, termIndex) => {
+            const isSelected = selectedTerm === termIndex;
+            const isMatched = matches[termIndex] !== undefined;
+            const isCorrect = showResults && isMatched &&
+              shuffledDescriptions[matches[termIndex]]?.originalIndex === termIndex;
+
+            return (
+              <div
+                key={`term-${termIndex}`}
+                onClick={() => handleTermClick(termIndex)}
+                className={`p-3 border-2 rounded-lg text-center cursor-pointer transition-all duration-200 ${
+                  isSelected
+                    ? 'bg-blue-100 border-blue-500 shadow-md'
+                    : isMatched
+                      ? showResults
+                        ? isCorrect
+                          ? 'bg-green-100 border-green-500'
+                          : 'bg-red-100 border-red-500'
+                        : 'bg-purple-100 border-purple-500'
+                      : 'bg-blue-50 border-blue-200 hover:bg-blue-100 hover:border-blue-300'
+                }`}
+              >
+                <span className={`font-medium ${
+                  isSelected
+                    ? 'text-blue-800'
+                    : isMatched
+                      ? showResults
+                        ? isCorrect
+                          ? 'text-green-800'
+                          : 'text-red-800'
+                        : 'text-purple-800'
+                      : 'text-blue-800'
+                }`}>
+                  {pair.term}
+                </span>
+                {isMatched && !showResults && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeMatch(termIndex);
+                    }}
+                    className="ml-2 text-xs text-purple-600 hover:text-purple-800"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Descriptions Column */}
+        <div className="space-y-3">
+          <h4 className="font-semibold text-[var(--foreground)] text-center">Descriptions</h4>
+          {shuffledDescriptions.map((item, shuffledIndex) => {
+            const isSelected = selectedDescription === shuffledIndex;
+            const isMatched = Object.values(matches).includes(shuffledIndex);
+            const matchedTermIndex = Object.keys(matches).find(
+              termIndex => matches[parseInt(termIndex)] === shuffledIndex
+            );
+            const isCorrect = showResults && isMatched &&
+              item.originalIndex === parseInt(matchedTermIndex || '-1');
+
+            return (
+              <div
+                key={`desc-${shuffledIndex}`}
+                onClick={() => handleDescriptionClick(shuffledIndex)}
+                className={`p-3 border-2 rounded-lg text-center cursor-pointer transition-all duration-200 ${
+                  isSelected
+                    ? 'bg-green-100 border-green-500 shadow-md'
+                    : isMatched
+                      ? showResults
+                        ? isCorrect
+                          ? 'bg-green-100 border-green-500'
+                          : 'bg-red-100 border-red-500'
+                        : 'bg-purple-100 border-purple-500'
+                      : 'bg-green-50 border-green-200 hover:bg-green-100 hover:border-green-300'
+                }`}
+              >
+                <span className={`${
+                  isSelected
+                    ? 'text-green-800'
+                    : isMatched
+                      ? showResults
+                        ? isCorrect
+                          ? 'text-green-800'
+                          : 'text-red-800'
+                        : 'text-purple-800'
+                      : 'text-green-800'
+                }`}>
+                  {item.description}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Submit Button */}
+      {isComplete && !hasAnswered && (
+        <div className="text-center mt-6">
+          <button
+            onClick={submitAnswer}
+            disabled={hasAnswered || currentAttempt > maxAttempts}
+            className="px-6 py-3 bg-teal-500 text-white rounded-xl hover:bg-teal-600 transition-colors disabled:opacity-50 shadow-sm font-medium"
+          >
+            Submit Matches
+          </button>
+        </div>
+      )}
+
+      {/* Instructions */}
+      {!isComplete && !hasAnswered && (
+        <div className="text-center mt-4">
+          <p className="text-sm text-[var(--muted)]">
+            {selectedTerm !== null
+              ? "Now click a description to match it with the selected term"
+              : "Click a term to start matching"
+            }
+          </p>
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Matched: {Object.keys(matches).length} / {currentQuestion.pairs.length}
+          </p>
+        </div>
+      )}
+
+      {/* Results */}
+      {showResults && (
+        <div className="text-center mt-6 p-4 bg-gray-50 rounded-lg">
+          <p className="text-sm text-[var(--foreground)] mb-2">
+            <strong>Results:</strong>
+          </p>
+          {currentQuestion.pairs.map((pair, termIndex) => {
+            const matchedDescIndex = matches[termIndex];
+            const isCorrect = matchedDescIndex !== undefined &&
+              shuffledDescriptions[matchedDescIndex]?.originalIndex === termIndex;
+
+            return (
+              <div key={`result-${termIndex}`} className="text-sm mb-1">
+                <span className={isCorrect ? 'text-green-600' : 'text-red-600'}>
+                  {isCorrect ? '✓' : '✗'} {pair.term} → {pair.description}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }

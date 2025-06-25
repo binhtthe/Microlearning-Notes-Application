@@ -863,7 +863,10 @@ namespace ReviewSystemFunction.Handlers.Level1
                     CorrectAnswer = generatedQuestion.CorrectAnswer,
                     Options = generatedQuestion.Options ?? new List<string>(),
                     Explanation = $"🎯 {(string.IsNullOrEmpty(generatedQuestion.Guidance) ? "Great job!" : generatedQuestion.Guidance)}",
-                    Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content."
+                    Hint = generatedQuestion.Hint ?? "Think about the key concepts in the content.",
+                    Front = generatedQuestion.Front,
+                    Back = generatedQuestion.Back,
+                    Pairs = generatedQuestion.Pairs ?? new List<QuestionPair>()
                 };
 
                 context.Logger.LogInformation($"[Level1Enhanced] Converted question - Output type: '{response.QuestionType}', Output text: '{response.QuestionText?.Substring(0, Math.Min(50, response.QuestionText?.Length ?? 0))}...'");
