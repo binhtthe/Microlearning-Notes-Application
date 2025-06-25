@@ -223,6 +223,10 @@ function MatchingQuestion({
   const [shuffledDescriptions, setShuffledDescriptions] = useState<Array<{description: string, originalIndex: number}>>([]);
   const [isComplete, setIsComplete] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState<{x: number, y: number, termIndex: number} | null>(null);
+  const [dragEnd, setDragEnd] = useState<{x: number, y: number} | null>(null);
+  const [connectionLines, setConnectionLines] = useState<Array<{x1: number, y1: number, x2: number, y2: number, termIndex: string, descIndex: string}>>([]);
 
   // Initialize shuffled descriptions on component mount
   useEffect(() => {
@@ -245,7 +249,88 @@ function MatchingQuestion({
     setMatches({});
     setIsComplete(false);
     setShowResults(false);
+    setConnectionLines([]);
   }, [currentQuestion]);
+
+  // Update connection lines when matches change
+  useEffect(() => {
+    const updateConnectionLines = () => {
+      const lines: Array<{x1: number, y1: number, x2: number, y2: number, termIndex: string, descIndex: string}> = [];
+
+      Object.entries(matches).forEach(([termIndex, descIndex]) => {
+        const termElement = document.getElementById(`term-${termIndex}`);
+        const descElement = document.getElementById(`desc-${descIndex}`);
+        const container = document.querySelector('.matching-container');
+
+        if (termElement && descElement && container) {
+          const termRect = termElement.getBoundingClientRect();
+          const descRect = descElement.getBoundingClientRect();
+          const containerRect = container.getBoundingClientRect();
+
+          // Calculate exact border edge positions
+          const x1 = termRect.right - containerRect.left;
+          const y1 = termRect.top + termRect.height / 2 - containerRect.top;
+          const x2 = descRect.left - containerRect.left;
+          const y2 = descRect.top + descRect.height / 2 - containerRect.top;
+
+          lines.push({
+            x1,
+            y1,
+            x2,
+            y2,
+            termIndex,
+            descIndex: descIndex.toString()
+          });
+        }
+      });
+
+      setConnectionLines(lines);
+    };
+
+    // Update immediately
+    updateConnectionLines();
+
+    // Update on window resize
+    const handleResize = () => updateConnectionLines();
+    window.addEventListener('resize', handleResize);
+
+    // Update after a short delay to ensure DOM is updated
+    const timeoutId = setTimeout(updateConnectionLines, 100);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      clearTimeout(timeoutId);
+    };
+  }, [matches]);
+
+  const handleTermMouseDown = (termIndex: number, event: React.MouseEvent) => {
+    if (hasAnswered || isComplete) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    setDragStart({
+      x: rect.right,
+      y: rect.top + rect.height / 2,
+      termIndex
+    });
+    setIsDragging(true);
+    setSelectedTerm(termIndex);
+    setSelectedDescription(null);
+  };
+
+  const handleMouseMove = (event: React.MouseEvent) => {
+    if (isDragging && dragStart) {
+      setDragEnd({
+        x: event.clientX,
+        y: event.clientY
+      });
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+    setDragStart(null);
+    setDragEnd(null);
+  };
 
   const handleTermClick = (termIndex: number) => {
     if (hasAnswered || isComplete) return;
@@ -268,19 +353,35 @@ function MatchingQuestion({
 
       // If we have a term selected, create a match
       if (selectedTerm !== null) {
-        const newMatches = { ...matches };
-        newMatches[selectedTerm] = shuffledIndex;
-        setMatches(newMatches);
-
-        // Clear selections
-        setSelectedTerm(null);
-        setSelectedDescription(null);
-
-        // Check if all matches are made
-        if (Object.keys(newMatches).length === currentQuestion.pairs?.length) {
-          setIsComplete(true);
-        }
+        createMatch(selectedTerm, shuffledIndex);
       }
+    }
+  };
+
+  const handleDescriptionMouseUp = (shuffledIndex: number) => {
+    if (hasAnswered || isComplete || !isDragging || selectedTerm === null) return;
+
+    // Create match when dropping on description
+    createMatch(selectedTerm, shuffledIndex);
+
+    // End drag
+    setIsDragging(false);
+    setDragStart(null);
+    setDragEnd(null);
+  };
+
+  const createMatch = (termIndex: number, descriptionIndex: number) => {
+    const newMatches = { ...matches };
+    newMatches[termIndex] = descriptionIndex;
+    setMatches(newMatches);
+
+    // Clear selections
+    setSelectedTerm(null);
+    setSelectedDescription(null);
+
+    // Check if all matches are made
+    if (Object.keys(newMatches).length === currentQuestion.pairs?.length) {
+      setIsComplete(true);
     }
   };
 
@@ -321,14 +422,62 @@ function MatchingQuestion({
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6 relative matching-container"
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+    >
       <div className="text-center mb-6">
-        <p className="text-[var(--foreground)] font-medium">
-          Click a term, then click its matching description to connect them:
+        <p className="text-xs text-[var(--muted)] opacity-60 blur-[0.3px]">
+          Drag from a term to its matching description to connect them
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* Drag line SVG overlay */}
+      {isDragging && dragStart && dragEnd && (
+        <svg
+          className="absolute inset-0 pointer-events-none z-10"
+          style={{ width: '100%', height: '100%' }}
+        >
+          <line
+            x1={dragStart.x}
+            y1={dragStart.y}
+            x2={dragEnd.x}
+            y2={dragEnd.y}
+            stroke="#3b82f6"
+            strokeWidth="2"
+            strokeDasharray="5,5"
+            opacity="0.7"
+          />
+        </svg>
+      )}
+
+      {/* Connection lines for established matches */}
+      <svg
+        className="absolute inset-0 pointer-events-none z-5"
+        style={{ width: '100%', height: '100%' }}
+      >
+        {connectionLines.map((line) => {
+          const isCorrect = showResults &&
+            shuffledDescriptions[parseInt(line.descIndex)]?.originalIndex === parseInt(line.termIndex);
+
+          return (
+            <line
+              key={`connection-${line.termIndex}-${line.descIndex}`}
+              x1={line.x1}
+              y1={line.y1}
+              x2={line.x2}
+              y2={line.y2}
+              stroke={showResults ? (isCorrect ? "#10b981" : "#ef4444") : "#8b5cf6"}
+              strokeWidth="2"
+              opacity="0.8"
+            />
+          );
+        })}
+      </svg>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-0">
         {/* Terms Column */}
         <div className="space-y-3">
           <h4 className="font-semibold text-[var(--foreground)] text-center">Terms</h4>
@@ -341,8 +490,10 @@ function MatchingQuestion({
             return (
               <div
                 key={`term-${termIndex}`}
+                id={`term-${termIndex}`}
                 onClick={() => handleTermClick(termIndex)}
-                className={`p-3 border-2 rounded-lg text-center cursor-pointer transition-all duration-200 ${
+                onMouseDown={(e) => handleTermMouseDown(termIndex, e)}
+                className={`p-3 border-2 rounded-lg text-center cursor-grab active:cursor-grabbing transition-all duration-200 select-none ${
                   isSelected
                     ? 'bg-blue-100 border-blue-500 shadow-md'
                     : isMatched
@@ -398,17 +549,21 @@ function MatchingQuestion({
             return (
               <div
                 key={`desc-${shuffledIndex}`}
+                id={`desc-${shuffledIndex}`}
                 onClick={() => handleDescriptionClick(shuffledIndex)}
-                className={`p-3 border-2 rounded-lg text-center cursor-pointer transition-all duration-200 ${
-                  isSelected
-                    ? 'bg-green-100 border-green-500 shadow-md'
-                    : isMatched
-                      ? showResults
-                        ? isCorrect
-                          ? 'bg-green-100 border-green-500'
-                          : 'bg-red-100 border-red-500'
-                        : 'bg-purple-100 border-purple-500'
-                      : 'bg-green-50 border-green-200 hover:bg-green-100 hover:border-green-300'
+                onMouseUp={() => handleDescriptionMouseUp(shuffledIndex)}
+                className={`p-3 border-2 rounded-lg text-center cursor-pointer transition-all duration-200 select-none ${
+                  isDragging && selectedTerm !== null
+                    ? 'border-blue-400 bg-blue-50 border-dashed'
+                    : isSelected
+                      ? 'bg-green-100 border-green-500 shadow-md'
+                      : isMatched
+                        ? showResults
+                          ? isCorrect
+                            ? 'bg-green-100 border-green-500'
+                            : 'bg-red-100 border-red-500'
+                          : 'bg-purple-100 border-purple-500'
+                        : 'bg-green-50 border-green-200 hover:bg-green-100 hover:border-green-300'
                 }`}
               >
                 <span className={`${
@@ -446,13 +601,15 @@ function MatchingQuestion({
       {/* Instructions */}
       {!isComplete && !hasAnswered && (
         <div className="text-center mt-4">
-          <p className="text-sm text-[var(--muted)]">
-            {selectedTerm !== null
-              ? "Now click a description to match it with the selected term"
-              : "Click a term to start matching"
+          <p className="text-xs text-[var(--muted)] opacity-70">
+            {isDragging
+              ? "Drop on a description to create a match"
+              : selectedTerm !== null
+                ? "Drag to a description or click a description to match"
+                : "Drag from a term to its description, or click to select"
             }
           </p>
-          <p className="text-xs text-[var(--muted)] mt-1">
+          <p className="text-xs text-[var(--muted)] mt-1 font-medium">
             Matched: {Object.keys(matches).length} / {currentQuestion.pairs.length}
           </p>
         </div>

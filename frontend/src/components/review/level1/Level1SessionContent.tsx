@@ -457,7 +457,7 @@ export function Level1SessionContent() {
                     </div>
 
                     <div className="flex space-x-2">
-                      {!state.hasAnswered && state.selectedAnswer && state.currentQuestion.questionType !== 'flashcard' && (
+                      {!state.hasAnswered && state.selectedAnswer && state.currentQuestion.questionType !== 'flashcard' && state.currentQuestion.questionType !== 'matching' && (
                         <button
                           onClick={handleSubmitAnswer}
                           disabled={state.isLoading}
