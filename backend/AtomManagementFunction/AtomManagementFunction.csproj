@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Common\Common.csproj" />
     <ProjectReference Include="..\ReviewSystemFunction\ReviewSystemFunction.csproj" />
+    <ProjectReference Include="..\NoteManagementFunction\NoteManagementFunction.csproj" />
   </ItemGroup>
 </Project>

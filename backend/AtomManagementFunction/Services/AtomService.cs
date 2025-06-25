@@ -10,6 +10,7 @@ using ReviewSystemFunction.Services;
 using Amazon.Lambda.Core;
 using static Common.Requests.AtomRequests;
 using static Common.Responses.AtomResponses;
+using NoteManagementFunction.Services;
 
 namespace AtomManagementFunction.Services
 {
@@ -17,6 +18,11 @@ namespace AtomManagementFunction.Services
     {
         private readonly IAtomRepository _atomRepository;
         private readonly ISuperMemoService _superMemoService;
+        private readonly LuceneSearchService _luceneSearchService = new LuceneSearchService(
+            Environment.GetEnvironmentVariable("LUCENE_INDEX_PATH") ?? "/tmp/lucene-index",
+            "micronotes-atom-index",
+            "atom-index"
+        );
 
         public AtomService(IAtomRepository atomRepository, ISuperMemoService superMemoService = null)
         {
@@ -344,6 +350,14 @@ namespace AtomManagementFunction.Services
 
             Console.WriteLine($"AtomService.CreateAtomAsync: Atom created in repository - AtomId: {createdAtom.AtomId}, NoteId: {createdAtom.NoteId}");
 
+            // Index vào Lucene
+            try {
+                await _luceneSearchService.IndexAtomAsync(createdAtom);
+                Console.WriteLine($"[DEBUG] Indexed atom {createdAtom.AtomId} vào Lucene");
+            } catch (Exception ex) {
+                Console.WriteLine($"[ERROR] IndexAtomAsync failed: {ex.Message}");
+            }
+
             var atomResponse = new AtomResponse
             {
                 AtomId = createdAtom.AtomId,
@@ -432,6 +446,14 @@ namespace AtomManagementFunction.Services
             }
 
             var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
+
+            // Index vào Lucene
+            try {
+                await _luceneSearchService.IndexAtomAsync(updatedAtom);
+                Console.WriteLine($"[DEBUG] Indexed atom {updatedAtom.AtomId} vào Lucene (update)");
+            } catch (Exception ex) {
+                Console.WriteLine($"[ERROR] IndexAtomAsync (update) failed: {ex.Message}");
+            }
 
             var atomResponse = new AtomResponse
             {
@@ -667,6 +689,111 @@ namespace AtomManagementFunction.Services
                 Tags = tags,
                 TagCount = tags.Count,
                 Message = $"Tags retrieved successfully for atom {atomId}"
+            };
+        }
+
+        // Search Atom - Basic
+        public async Task<GetAllAtomsResponse> SearchAtomsBasicAsync(string query, string userId, bool includeArchived, int page, int pageSize)
+        {
+            var allAtoms = await _atomRepository.GetByUserIdAsync(userId);
+            if (!includeArchived)
+                allAtoms = allAtoms.Where(a => !a.IsArchived).ToList();
+            var q = query.ToLowerInvariant();
+            var filtered = allAtoms.Where(a =>
+                (a.Title?.ToLowerInvariant().Contains(q) ?? false) ||
+                (a.Content?.ToLowerInvariant().Contains(q) ?? false) ||
+                (a.Tags?.Any(tag => tag.ToLowerInvariant().Contains(q)) ?? false)
+            ).ToList();
+            var paged = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+            var atomResponses = paged.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
+            }).ToList();
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = filtered.Count
+            };
+        }
+
+        // Search Atom - Fulltext
+        public async Task<GetAllAtomsResponse> SearchAtomsFulltextAsync(string query, string userId, bool includeArchived, int page, int pageSize, LuceneSearchService luceneSearchService)
+        {
+            var atoms = await luceneSearchService.SearchAtomsAsync(query, userId, includeArchived, page, pageSize, "fulltext");
+            var atomResponses = atoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
+            }).ToList();
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
+            };
+        }
+
+        // Search Atom - Phonetic
+        public async Task<GetAllAtomsResponse> SearchAtomsPhoneticAsync(string query, string userId, bool includeArchived, int page, int pageSize, LuceneSearchService luceneSearchService)
+        {
+            var atoms = await luceneSearchService.SearchAtomsAsync(query, userId, includeArchived, page, pageSize, "phonetic");
+            var atomResponses = atoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
+            }).ToList();
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
             };
         }
     }
