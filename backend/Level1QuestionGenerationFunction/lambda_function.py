@@ -198,21 +198,32 @@ LEVEL 1 MULTIPLE CHOICE REQUIREMENTS:
 6. Generate distractors that are clearly different from the correct answer
 
 LEVEL 1 QUESTION PATTERNS (Choose one approach):
-- "Which [term/function/concept] is mentioned in the content?"
-- "What does [specific term from content] do?" (only if explicitly stated)
-- "Which of the following is stated in the content?"
-- "According to the content, what is [term]?"
-- "The content mentions which [category]?"
+- "What does [specific term from content] do?" (using the description from content)
+- "According to the content, [term] is used for what purpose?"
+- "The content states that [term] [action/description]. What is this [term]?"
+- "Which [category] [description from content]?"
+- "What [action/function] does [term] perform according to the content?"
 
-EXAMPLES OF GOOD LEVEL 1 QUESTIONS:
+AVOID GENERIC PATTERNS:
+- "Which term is mentioned in the content?" (too generic, no context)
+- "Which of the following is mentioned?" (pattern matching, not learning)
+- Questions with options unrelated to the atom content
+
+EXAMPLES OF GOOD LEVEL 1 QUESTIONS (with meaningful context):
 For content "The print() function in Python displays data on the screen":
-- GOOD: "Which function displays data on the screen in Python?"
-- GOOD: "What does the print() function do?"
-- GOOD: "According to the content, which programming language uses print()?"
+- EXCELLENT: "What does the print() function do in Python?"
+- EXCELLENT: "According to the content, the print() function displays data where?"
+- EXCELLENT: "Which function in Python displays data on the screen?"
 
 For content "Variables store data values in programming":
-- GOOD: "What do variables store?"
-- GOOD: "According to the content, variables are used for what purpose?"
+- EXCELLENT: "What do variables store according to the content?"
+- EXCELLENT: "According to the content, variables are used for what purpose?"
+- EXCELLENT: "Which programming concept stores data values?"
+
+EXAMPLES OF BAD LEVEL 1 QUESTIONS (avoid these):
+- BAD: "Which term is mentioned in the content?" (too generic)
+- BAD: "Which of the following is discussed?" (pattern matching)
+- BAD: Questions with options unrelated to the atom content
 
 AVOID THESE (Too advanced for Level 1):
 - Questions requiring analysis or reasoning
@@ -222,10 +233,20 @@ AVOID THESE (Too advanced for Level 1):
 - Inference beyond what's directly stated
 
 DISTRACTOR GUIDELINES FOR LEVEL 1:
-- Use simple, obviously incorrect alternatives
-- Include common terms from the same domain but clearly wrong
+- Create distractors that are semantically related to the content domain
+- Use variations of the correct answer that are clearly wrong
+- Include plausible but incorrect functions/purposes related to the topic
 - Make distractors easy to eliminate for someone who read the content
-- Avoid confusing or tricky distractors
+- Avoid completely unrelated terms (like "Machine Learning" for a print() function question)
+
+EXAMPLES OF GOOD DISTRACTORS:
+For "What does the print() function do?":
+- GOOD: "Accepts user input", "Calculates numbers", "Stores data" (related to programming)
+- BAD: "Machine Learning", "Artificial Intelligence" (unrelated to the specific content)
+
+For "What do variables store?":
+- GOOD: "Program instructions", "Function names", "Error messages" (related to programming)
+- BAD: "Deep Learning", "Big Data Analysis" (unrelated to the specific content)
 
 Format your response as JSON:
 {
@@ -479,14 +500,14 @@ LEVEL 1 OBJECTIVE: Create questions that test basic recognition and recall of in
 
         if question_type == "multiple_choice":
             variations = [
-                "Create a TERM IDENTIFICATION question that tests recognition of key terms from content.\n",
                 "Create a FUNCTION RECOGNITION question that tests what specific terms do as stated.\n",
-                "Create a SIMPLE FACT question that tests recall of basic information from content.\n",
-                "Create a DEFINITION question that tests recognition of what terms mean as stated.\n",
                 "Create a PURPOSE question that tests what things are used for as mentioned.\n",
-                "Create a CATEGORY question that tests identification of types or categories mentioned.\n",
-                "Create a LOCATION question that tests where things happen as stated in content.\n",
-                "Create a BASIC PROPERTY question that tests simple characteristics mentioned.\n"
+                "Create a DEFINITION question that tests recognition of what terms mean as stated.\n",
+                "Create a DESCRIPTION question that tests how things are described in the content.\n",
+                "Create a CONTEXT question that tests understanding of where/when things apply.\n",
+                "Create a CHARACTERISTIC question that tests simple properties mentioned.\n",
+                "Create a RELATIONSHIP question that tests simple connections stated in content.\n",
+                "Create a RESULT question that tests what happens according to the content.\n"
             ]
         elif question_type == "true_false":
             variations = [
