@@ -66,7 +66,7 @@ namespace ReviewSystemFunction
             _level1ReviewSessionService = new Level1ReviewSessionService(_dynamoDbClient, _level1EvaluationService, _level1QuestionGenerationService, _threeLevelReviewService);
 
             // Initialize Level 2 specific services
-            _level2EvaluationService = new Level2EvaluationService();
+            _level2EvaluationService = new Level2OpenAIEvaluationService();
             _level2QuestionGenerationService = new Level2QuestionGenerationService();
             _level2ReviewSessionService = new Level2ReviewSessionService(_dynamoDbClient, _level2EvaluationService, _level2QuestionGenerationService, atomRepository, reviewSessionRepository);
 
