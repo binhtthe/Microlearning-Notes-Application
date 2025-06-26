@@ -19,7 +19,8 @@ import {
   Level2FeedbackDisplayProps,
   getEvaluationLevelColor,
   getScoreColor,
-  LEVEL2_CONSTANTS
+  LEVEL2_CONSTANTS,
+  Level2EvaluationLevel
 } from '@/types/level2Session';
 
 export function Level2FeedbackDisplay({
@@ -92,7 +93,7 @@ export function Level2FeedbackDisplay({
             <div className={`text-3xl font-bold ${getScoreColor(feedback.score)}`}>
               {feedback.score}%
             </div>
-            <div className={`inline-flex px-3 py-1 rounded-full text-sm font-medium border ${getEvaluationLevelColor(feedback.evaluationLevel)}`}>
+            <div className={`inline-flex px-3 py-1 rounded-full text-sm font-medium border ${getEvaluationLevelColor(feedback.evaluationLevel as Level2EvaluationLevel)}`}>
               {feedback.evaluationLevel}
             </div>
           </div>
@@ -154,7 +155,7 @@ export function Level2FeedbackDisplay({
               <div>
                 <h4 className="font-semibold text-purple-800">Level 3 Unlocked!</h4>
                 <p className="text-purple-700 text-sm">
-                  Excellent work! You've demonstrated mastery and unlocked Level 3 for this atom.
+                  Excellent work! You&apos;ve demonstrated mastery and unlocked Level 3 for this atom.
                 </p>
               </div>
             </div>

@@ -10,7 +10,6 @@ import {
   validateLevel2Response,
   DEFAULT_CONTENT_PREVIEW_CONFIG,
   LEVEL2_CONSTANTS,
-  Level2QuestionResponse,
   Level2FeedbackData,
   AtomForLevel2Review
 } from '@/types/level2Session';
@@ -21,7 +20,7 @@ export function useLevel2Session() {
   const previewTimerRef = useRef<NodeJS.Timeout | null>(null);
   const waitTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Initialize session
+  // Initialize session - Level 2 uses the same session as Level 1
   const initializeSession = useCallback(async (sessionId?: string, atomId?: string) => {
     setState(prev => ({ ...prev, isLoading: true, error: null }));
 
@@ -31,19 +30,20 @@ export function useLevel2Session() {
         throw new Error('User not authenticated');
       }
 
-      let sessionData;
-      if (sessionId) {
-        // Load existing session
-        sessionData = await level2ApiService.getSession(sessionId);
-      } else {
-        // Start new session
-        sessionData = await level2ApiService.startSession(userId);
+      if (!sessionId) {
+        throw new Error('Session ID is required for Level 2 - must continue from Level 1 session');
       }
+
+      // Level 2 continues the same session as Level 1
+      // Get Level 2 status from the unified session
+      console.log('🔄 Getting Level 2 status from unified session:', sessionId);
+
+      const sessionData = await level2ApiService.getSession(sessionId);
 
       // Find the specific atom if atomId is provided
       let currentAtom = sessionData.atomsToReview[0] || null;
       if (atomId) {
-        const foundAtom = sessionData.atomsToReview.find(atom => atom.atomId === atomId);
+        const foundAtom = sessionData.atomsToReview.find((atom: AtomForLevel2Review) => atom.atomId === atomId);
         if (foundAtom) {
           currentAtom = foundAtom;
         }
@@ -114,11 +114,31 @@ export function useLevel2Session() {
     previewTimerRef.current = setInterval(() => {
       setState(prev => {
         const newTimeLeft = prev.contentPreviewTimeLeft - 1;
-        
+
         if (newTimeLeft <= 0) {
           // Preview phase complete, start wait phase
           if (previewTimerRef.current) clearInterval(previewTimerRef.current);
-          startWaitPhase();
+
+          // Start wait phase inline to avoid circular dependency
+          waitTimerRef.current = setInterval(() => {
+            setState(waitPrev => {
+              const waitTimeLeft = waitPrev.contentPreviewTimeLeft - 1;
+
+              if (waitTimeLeft <= 0) {
+                // Wait phase complete, user can start typing
+                if (waitTimerRef.current) clearInterval(waitTimerRef.current);
+                return {
+                  ...waitPrev,
+                  previewPhase: 'ready',
+                  canStartTyping: true,
+                  contentPreviewTimeLeft: 0
+                };
+              }
+
+              return { ...waitPrev, contentPreviewTimeLeft: waitTimeLeft };
+            });
+          }, 1000);
+
           return {
             ...prev,
             showContentPreview: false,
@@ -126,28 +146,7 @@ export function useLevel2Session() {
             contentPreviewTimeLeft: DEFAULT_CONTENT_PREVIEW_CONFIG.waitDurationSeconds
           };
         }
-        
-        return { ...prev, contentPreviewTimeLeft: newTimeLeft };
-      });
-    }, 1000);
-  }, []);
 
-  const startWaitPhase = useCallback(() => {
-    waitTimerRef.current = setInterval(() => {
-      setState(prev => {
-        const newTimeLeft = prev.contentPreviewTimeLeft - 1;
-        
-        if (newTimeLeft <= 0) {
-          // Wait phase complete, user can start typing
-          if (waitTimerRef.current) clearInterval(waitTimerRef.current);
-          return {
-            ...prev,
-            previewPhase: 'ready',
-            canStartTyping: true,
-            contentPreviewTimeLeft: 0
-          };
-        }
-        
         return { ...prev, contentPreviewTimeLeft: newTimeLeft };
       });
     }, 1000);
@@ -229,7 +228,7 @@ export function useLevel2Session() {
 
     // Find current atom index
     const currentIndex = state.sessionData.atomsToReview.findIndex(
-      atom => atom.atomId === state.currentAtom?.atomId
+      (atom: AtomForLevel2Review) => atom.atomId === state.currentAtom?.atomId
     );
 
     if (currentIndex < state.sessionData.atomsToReview.length - 1) {
@@ -281,6 +280,11 @@ export function useLevel2Session() {
     startContentPreview();
   }, [state.currentAttempt, handleNext, startContentPreview]);
 
+  // Handle back to review
+  const handleBackToReview = useCallback(() => {
+    router.push('/review');
+  }, [router]);
+
   // Handle session complete
   const handleSessionComplete = useCallback(async () => {
     if (!state.sessionId) return;
@@ -288,18 +292,13 @@ export function useLevel2Session() {
     try {
       await level2ApiService.endSession(state.sessionId);
       setState(prev => ({ ...prev, sessionComplete: true }));
-      
+
       // Navigate back to review
       router.push('/review');
     } catch (error) {
       console.error('❌ Failed to end Level 2 session:', error);
     }
   }, [state.sessionId, router]);
-
-  // Handle back to review
-  const handleBackToReview = useCallback(() => {
-    router.push('/review');
-  }, [router]);
 
   // Cleanup timers on unmount
   useEffect(() => {

@@ -161,18 +161,18 @@ export default function ReviewPage() {
         throw new Error('No atoms available for review');
       }
 
-      console.log('🎯 Creating Level 1 session with due atoms');
+      console.log('🎯 Creating unified session with due atoms');
 
-      // Create the session first, then navigate with the session ID
+      // Create the unified session first, then navigate with the session ID
       const { level1ApiService } = await import('@/services/level1ApiService');
       const sessionResponse = await level1ApiService.startSession(userId);
 
-      console.log('✅ Session created:', sessionResponse.sessionId);
+      console.log('✅ Unified session created:', sessionResponse.sessionId);
 
-      // Navigate to Level 1 session with the session ID
-      const level1Url = `/review/session/level1?sessionId=${sessionResponse.sessionId}`;
-      console.log('🔗 Navigating to Level 1 session:', level1Url);
-      router.push(level1Url);
+      // Navigate to unified session with the session ID
+      const unifiedUrl = `/review/session/unified?sessionId=${sessionResponse.sessionId}`;
+      console.log('🔗 Navigating to unified session:', unifiedUrl);
+      router.push(unifiedUrl);
 
       console.log('✅ Navigation initiated');
     } catch (error) {

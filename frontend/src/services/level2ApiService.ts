@@ -12,8 +12,12 @@ export interface StartLevel2SessionRequest {
 
 export interface StartLevel2SessionResponse {
   sessionId: string;
-  status: string;
   atomsToReview: AtomForLevel2Review[];
+  totalAtoms: number;
+  estimatedTimeMinutes: number;
+  currentAtomId: string;
+  currentQuestion: Level2QuestionResponse | null;
+  message: string;
   progress: Level2SessionProgress;
   settings: Level2SessionSettings;
 }
@@ -150,8 +154,9 @@ export const level2ApiService = {
   },
 
   async getSession(sessionId: string): Promise<StartLevel2SessionResponse> {
-    console.log('🔄 Getting Level 2 session:', sessionId);
+    console.log('🔄 Getting Level 2 session status for unified session:', sessionId);
 
+    // For unified sessions, we get Level 2 status from the same session
     const response = await fetch(`${API_URL}/reviews/level2/sessions/${sessionId}`, {
       method: 'GET',
       headers: {
@@ -162,22 +167,25 @@ export const level2ApiService = {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('❌ Frontend: Get Level 2 session failed:', response.status, errorText);
-      throw new Error(`Failed to get Level 2 session: ${response.status} - ${errorText}`);
+      console.error('❌ Frontend: Get Level 2 session status failed:', response.status, errorText);
+      throw new Error(`Failed to get Level 2 session status: ${response.status} - ${errorText}`);
     }
 
     const apiResponse: ApiResponse<StartLevel2SessionResponse> = await response.json();
 
     if (!apiResponse.success || !apiResponse.data) {
-      throw new Error(apiResponse.error || 'Failed to get Level 2 session');
+      throw new Error(apiResponse.error || 'Failed to get Level 2 session status');
     }
 
+    console.log('✅ Frontend: Level 2 session status retrieved for unified session:', apiResponse.data);
     return apiResponse.data;
   },
 
   async getNextQuestion(sessionId: string, request: NextLevel2QuestionRequest): Promise<Level2QuestionResponse> {
-    console.log('🔍 Frontend: Getting next Level 2 question:', request);
+    console.log('🔍 Frontend: Getting next Level 2 question for unified session:', request);
 
+    // For unified sessions, we generate Level 2 questions using the same session
+    // but with Level 2 specific endpoints
     const response = await fetch(`${API_URL}/reviews/level2/sessions/${sessionId}/questions/next`, {
       method: 'POST',
       headers: {
@@ -199,7 +207,7 @@ export const level2ApiService = {
       throw new Error(apiResponse.error || 'Failed to get Level 2 question');
     }
 
-    console.log('✅ Frontend: Level 2 question generated:', apiResponse.data);
+    console.log('✅ Frontend: Level 2 question generated for unified session:', apiResponse.data);
     return apiResponse.data;
   },
 

@@ -4,7 +4,6 @@ import React from 'react';
 import {
   CheckCircle,
   Circle,
-  Clock,
   Target,
   TrendingUp,
   Star,
@@ -12,7 +11,7 @@ import {
   Award,
   AlertCircle
 } from 'lucide-react';
-import { Level2ProgressSidebarProps } from '@/types/level2Session';
+import { Level2ProgressSidebarProps, AtomForLevel2Review } from '@/types/level2Session';
 
 export function Level2ProgressSidebar({
   progress,
@@ -20,7 +19,7 @@ export function Level2ProgressSidebar({
   atoms,
   onAtomSelect
 }: Level2ProgressSidebarProps) {
-  const getAtomStatusIcon = (atom: any, index: number) => {
+  const getAtomStatusIcon = (atom: AtomForLevel2Review, index: number) => {
     if (index < progress.currentAtomIndex) {
       return <CheckCircle className="w-4 h-4 text-green-600" />;
     } else if (index === progress.currentAtomIndex) {
@@ -30,7 +29,7 @@ export function Level2ProgressSidebar({
     }
   };
 
-  const getAtomStatusColor = (atom: any, index: number) => {
+  const getAtomStatusColor = (atom: AtomForLevel2Review, index: number) => {
     if (index < progress.currentAtomIndex) {
       return 'text-green-700 bg-green-50 border-green-200';
     } else if (index === progress.currentAtomIndex) {
@@ -128,7 +127,7 @@ export function Level2ProgressSidebar({
               <div className="mt-3">
                 <p className="text-xs font-medium text-[var(--foreground)] mb-1">Key Concepts:</p>
                 <div className="flex flex-wrap gap-1">
-                  {currentAtom.keyConcepts.slice(0, 3).map((concept, index) => (
+                  {currentAtom.keyConcepts.slice(0, 3).map((concept: string, index: number) => (
                     <span
                       key={index}
                       className="px-2 py-1 bg-[var(--primary-light)] text-[var(--primary)] text-xs rounded-md"

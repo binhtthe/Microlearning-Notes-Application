@@ -109,7 +109,7 @@ export function Level2SessionContent() {
             Session Complete!
           </h3>
           <p className="text-[var(--foreground-secondary)] mb-6">
-            You've completed your Level 2 review session. Great work!
+            You&apos;ve completed your Level 2 review session. Great work!
           </p>
           <button
             onClick={actions.handleBackToReview}
@@ -124,7 +124,7 @@ export function Level2SessionContent() {
 
   // Get current atom index
   const currentAtomIndex = state.sessionData.atomsToReview.findIndex(
-    atom => atom.atomId === state.currentAtom?.atomId
+    (atom: { atomId: string }) => atom.atomId === state.currentAtom?.atomId
   );
 
   // Main session interface
@@ -172,6 +172,7 @@ export function Level2SessionContent() {
               // Show question
               <Level2QuestionDisplay
                 question={state.currentQuestion}
+                currentAtom={state.currentAtom}
                 userAnswer={state.userAnswer}
                 onAnswerChange={actions.handleAnswerChange}
                 onSubmit={actions.submitResponse}

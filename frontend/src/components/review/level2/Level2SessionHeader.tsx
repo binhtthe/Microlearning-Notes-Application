@@ -5,10 +5,8 @@ import {
   ArrowLeft,
   X,
   Brain,
-  Clock,
   Target,
-  BookOpen,
-  Settings
+  BookOpen
 } from 'lucide-react';
 import { Level2SessionHeaderProps } from '@/types/level2Session';
 
@@ -119,7 +117,7 @@ export function Level2SessionHeader({
           <div className="text-sm">
             <p className="text-blue-800 font-medium mb-1">Level 2 Instructions:</p>
             <p className="text-blue-700">
-              You'll see the atom content briefly, then express it in your own words from memory. 
+              You&apos;ll see the atom content briefly, then express it in your own words from memory.
               This tests genuine understanding rather than memorization.
             </p>
           </div>

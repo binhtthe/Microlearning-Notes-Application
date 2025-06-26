@@ -97,13 +97,13 @@ namespace ReviewSystemFunction.Services.Level1
                 };
             }
 
-            // Create new session for today
+            // Create new unified session for today (supports all levels)
             var sessionId = Guid.NewGuid().ToString();
             var session = new Level1ReviewSession
             {
                 SessionId = sessionId,
                 UserId = request.UserId,
-                SessionType = "level1_review",
+                SessionType = "unified_mixed_levels", // Mark as unified session
                 Status = "active",
                 CreatedAt = DateTime.UtcNow,
                 AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
@@ -140,7 +140,7 @@ namespace ReviewSystemFunction.Services.Level1
                     firstAtom.AtomId, firstAtom.Content, preferences, context);
             }
 
-            context.Logger.LogInformation($"[Level1] Created Level 1 session {sessionId} with {atomsForReview.Length} atoms");
+            context.Logger.LogInformation($"[Level1] Created unified session {sessionId} with {atomsForReview.Length} atoms");
 
             return new StartLevel1ReviewSessionResponse
             {
@@ -1508,5 +1508,49 @@ namespace ReviewSystemFunction.Services.Level1
         }
 
         // CalculateIntervalFromPriority method removed - no longer needed with priority-based system
+
+        // Helper methods for unified session support
+        private int DetermineStartingLevel(AtomForLevel1Review atom)
+        {
+            // Determine which level this atom should start at based on its current status
+            if (atom.Level1Status != "completed")
+            {
+                return 1; // Start at Level 1 if not completed
+            }
+            else if (atom.Level2Status != Common.Enums.AtomLevelStatus.Completed)
+            {
+                return 2; // Start at Level 2 if Level 1 is completed but Level 2 is not
+            }
+            else if (atom.Level3Status != Common.Enums.AtomLevelStatus.Completed)
+            {
+                return 3; // Start at Level 3 if Level 1 and 2 are completed but Level 3 is not
+            }
+
+            return 1; // Default to Level 1 if all are completed (shouldn't happen in normal flow)
+        }
+
+        private int CalculateUnifiedSessionTime(AtomForLevel1Review[] atoms)
+        {
+            int totalMinutes = 0;
+
+            foreach (var atom in atoms)
+            {
+                // Add time based on which levels need to be completed
+                if (atom.Level1Status != "completed")
+                {
+                    totalMinutes += 3; // 3 minutes for Level 1
+                }
+                if (atom.Level2Status != Common.Enums.AtomLevelStatus.Completed && atom.Level1Status == "completed")
+                {
+                    totalMinutes += 5; // 5 minutes for Level 2
+                }
+                if (atom.Level3Status != Common.Enums.AtomLevelStatus.Completed && atom.Level2Status == Common.Enums.AtomLevelStatus.Completed)
+                {
+                    totalMinutes += 7; // 7 minutes for Level 3
+                }
+            }
+
+            return totalMinutes;
+        }
     }
 }

@@ -5,6 +5,5 @@
   "function-runtime": "dotnet8",
   "function-memory-size": 256,
   "function-timeout": 30,
-  "function-handler": "ReviewSystemFunction::ReviewSystemFunction.Function::FunctionHandler",
-  "environment-variables": "LEVEL1_QUESTION_GENERATION_API_URL=https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level1/generate-question"
+  "function-handler": "ReviewSystemFunction::ReviewSystemFunction.Function::FunctionHandler"
 }

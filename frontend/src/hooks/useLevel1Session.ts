@@ -263,12 +263,18 @@ export function useLevel1Session() {
         });
       }
 
-      // Track if user got a correct answer (needed for Level 2 access)
-      if (isCorrect) {
+      // Track if user completed Level 1 successfully (needed for Level 2 access)
+      if (response.nextAction === "level_1_completed_move_to_level_2") {
         updateState({
           hasCorrectAnswer: true,
           remainingAttempts: null,
           currentAtomForChoice: null
+        });
+      } else if (response.nextAction === "level_1_failed_user_choice") {
+        updateState({
+          hasCorrectAnswer: false,
+          remainingAttempts: null,
+          currentAtomForChoice: state.currentAtom.atomId
         });
       } else if (response.remainingAttempts) {
         updateState({

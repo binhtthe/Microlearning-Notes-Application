@@ -1,4 +1,12 @@
 // Level 2 Session Types
+import type {
+  StartLevel2SessionResponse,
+  AtomForLevel2Review,
+  Level2QuestionResponse,
+  Level2PerformanceMetrics,
+  Level2SessionProgress
+} from '@/services/level2ApiService';
+
 export interface Level2SessionState {
   // Session state
   sessionId: string | null;
@@ -114,6 +122,7 @@ export interface Level2SessionContentProps {
 
 export interface Level2QuestionDisplayProps {
   question: Level2QuestionResponse;
+  currentAtom: AtomForLevel2Review | null;
   userAnswer: string;
   onAnswerChange: (answer: string) => void;
   onSubmit: () => void;

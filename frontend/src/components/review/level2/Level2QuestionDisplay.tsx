@@ -12,6 +12,7 @@ import {
 
 export function Level2QuestionDisplay({
   question,
+  currentAtom,
   userAnswer,
   onAnswerChange,
   onSubmit,
@@ -58,8 +59,8 @@ export function Level2QuestionDisplay({
     <div className="space-y-6">
       {/* Content Preview */}
       <Level2ContentPreview
-        content={question.noteParagraph}
-        title={`Atom Content`}
+        content={currentAtom?.content || question.noteParagraph}
+        title={currentAtom?.title || 'Atom Content'}
         showContent={showContentPreview}
         timeLeft={contentPreviewTimeLeft}
         phase={previewPhase}
@@ -85,7 +86,7 @@ export function Level2QuestionDisplay({
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-4">
             <h4 className="font-medium text-blue-800 mb-2">Key Concepts to Address:</h4>
             <div className="flex flex-wrap gap-2">
-              {question.keyConcepts.map((concept, index) => (
+              {question.keyConcepts.map((concept: string, index: number) => (
                 <span
                   key={index}
                   className="px-2 py-1 bg-blue-100 text-blue-700 text-sm rounded-md"
@@ -219,7 +220,7 @@ export function Level2QuestionDisplay({
           <h4 className="font-medium text-gray-800 mb-2">Response Guidelines:</h4>
           <ul className="text-sm text-gray-600 space-y-1">
             <li>• Minimum {LEVEL2_CONSTANTS.MIN_WORDS} words, recommended {LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ words</li>
-            <li>• Express ideas in your own words, don't copy verbatim</li>
+            <li>• Express ideas in your own words, don&apos;t copy verbatim</li>
             <li>• Address the key concepts mentioned above</li>
             <li>• Demonstrate understanding, not just memorization</li>
             <li>• Be clear and well-structured in your explanation</li>

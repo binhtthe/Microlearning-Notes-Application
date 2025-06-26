@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Eye, EyeOff, Clock, Brain, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, Clock, Brain, AlertCircle, BookOpen } from 'lucide-react';
 import { ContentPreviewConfig } from '@/types/level2Session';
 
 interface Level2ContentPreviewProps {
@@ -131,10 +131,21 @@ export function Level2ContentPreview({
 
       {/* Content Display */}
       {showContent && phase === 'showing' ? (
-        <div className="bg-white rounded-lg border border-gray-200 p-4 mb-4">
-          <h4 className="font-medium text-[var(--foreground)] mb-2">{title}</h4>
-          <div className="text-[var(--foreground-secondary)] leading-relaxed">
-            {content}
+        <div className="bg-white rounded-lg border border-blue-200 p-6 mb-4 shadow-sm">
+          <div className="flex items-center mb-3 pb-2 border-b border-gray-100">
+            <BookOpen className="w-5 h-5 text-blue-600 mr-2" />
+            <h4 className="font-semibold text-[var(--foreground)] text-lg">
+              {title}
+            </h4>
+          </div>
+          <div className="text-[var(--foreground-secondary)] leading-relaxed text-base">
+            {content.split('\n').map((paragraph, index) => (
+              paragraph.trim() ? (
+                <p key={index} className="mb-3 last:mb-0">
+                  {paragraph.trim()}
+                </p>
+              ) : null
+            ))}
           </div>
         </div>
       ) : phase === 'waiting' ? (
@@ -196,7 +207,7 @@ export function Level2ContentPreview({
               <p className="font-medium mb-1">Why this approach?</p>
               <p>
                 This preview-and-hide method ensures you truly understand the content rather than 
-                just copying it. You'll need to demonstrate genuine comprehension by expressing 
+                just copying it. You&apos;ll need to demonstrate genuine comprehension by expressing
                 the ideas in your own words from memory.
               </p>
             </div>

@@ -477,13 +477,30 @@ export function Level1SessionContent() {
                         </button>
                       )}
                       {state.hasAnswered && !state.hasCorrectAnswer && state.currentAttempt > state.maxAttempts && (
-                        <button
-                          onClick={() => handleBackToReview()}
-                          className="bg-[var(--muted)] text-white px-4 py-2 rounded-lg hover:bg-[var(--foreground-secondary)] transition-colors font-medium flex items-center space-x-1 text-sm"
-                        >
-                          <span>Back to Review</span>
-                          <ArrowLeft className="w-3 h-3" />
-                        </button>
+                        <div className="flex flex-col space-y-2">
+                          <div className="text-sm text-red-600 font-medium text-center">
+                            Level 1 failed after 3 attempts. Choose your next action:
+                          </div>
+                          <div className="flex space-x-2">
+                            <button
+                              onClick={() => handleBackToReview()}
+                              className="bg-[var(--muted)] text-white px-4 py-2 rounded-lg hover:bg-[var(--foreground-secondary)] transition-colors font-medium flex items-center space-x-1 text-sm"
+                            >
+                              <span>Back to Review</span>
+                              <ArrowLeft className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                // Skip this atom and continue with session
+                                handleSkipAtom();
+                              }}
+                              className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center space-x-1 text-sm"
+                            >
+                              <span>Skip & Continue</span>
+                              <ChevronRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>

@@ -119,18 +119,17 @@ function ReviewSessionContent() {
   }, [searchParams]);
 
   const handleStartReview = useCallback(() => {
-    console.log('🎯 Starting review session...');
+    console.log('🎯 Starting unified review session...');
     console.log('📊 Atoms available:', atoms.length);
     console.log('🆔 Session ID:', sessionId);
 
     if (atoms.length > 0 && sessionId) {
-      // Navigate to Level 1 with the first atom
-      const firstAtom = atoms[0];
-      const level1Url = `/review/session/level1?sessionId=${sessionId}&atomId=${firstAtom.atomId}`;
-      console.log('🔗 Navigating to Level 1:', level1Url);
-      console.log('🎯 First atom:', firstAtom);
+      // Navigate to unified session
+      const unifiedUrl = `/review/session/unified?sessionId=${sessionId}`;
+      console.log('🔗 Navigating to unified session:', unifiedUrl);
+      console.log('🎯 Total atoms:', atoms.length);
 
-      router.push(level1Url);
+      router.push(unifiedUrl);
     } else {
       console.log('❌ Cannot start review - missing atoms or session ID');
       console.log('📊 Atoms:', atoms.length);

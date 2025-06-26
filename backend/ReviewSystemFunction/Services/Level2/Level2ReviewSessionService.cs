@@ -1,10 +1,12 @@
 using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
 using ReviewSystemFunction.Services;
+using ReviewSystemFunction.Services.Level1;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -295,13 +297,322 @@ namespace ReviewSystemFunction.Services.Level2
             string sessionId,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level2] Getting Level 2 session status: {sessionId}");
+            context.Logger.LogInformation($"[Level2] Getting Level 2 session status for unified session: {sessionId}");
 
-            // Implementation would get current session state
-            throw new NotImplementedException("GetLevel2SessionStatusAsync not yet implemented");
+            try
+            {
+                // For unified sessions, get the Level 1 session which contains all atoms and levels
+                var level1Session = await GetLevel1SessionFromDbAsync(sessionId, context);
+                if (level1Session == null)
+                {
+                    context.Logger.LogWarning($"[Level2] Unified session {sessionId} not found");
+                    throw new KeyNotFoundException($"Session {sessionId} not found");
+                }
+
+                // Get all atoms from the unified session
+                var allAtoms = await GetAtomsForUnifiedSession(level1Session.UserId, level1Session.AtomsToReview, context);
+
+                // Filter atoms that are ready for Level 2 (completed Level 1)
+                var level2Atoms = allAtoms.Where(a => a.CurrentLevel >= 2 || a.Level1Status == "completed").ToArray();
+
+                context.Logger.LogInformation($"[Level2] Found {level2Atoms.Length} atoms ready for Level 2 in unified session");
+
+                // Calculate Level 2 progress
+                var progress = await CalculateLevel2SessionProgressAsync(sessionId, context);
+
+                // Convert to Level 2 format
+                var atomsForLevel2Review = level2Atoms.Select(a => new AtomForLevelReview
+                {
+                    AtomId = a.AtomId,
+                    Title = a.Title,
+                    Content = a.Content,
+                    CurrentLevel = Math.Max(2, a.CurrentLevel), // Ensure at least Level 2
+                    Level1Status = Common.Enums.AtomLevelStatus.Completed,
+                    Level2Status = ParseLevel2Status(ConvertLevel2StatusToString(a.Level2Status)),
+                    Level3Status = a.Level3Status == Common.Enums.AtomLevelStatus.Completed ? Common.Enums.AtomLevelStatus.Active : Common.Enums.AtomLevelStatus.Locked
+                }).ToList();
+
+                return new StartLevel2ReviewSessionResponse
+                {
+                    SessionId = sessionId,
+                    AtomsToReview = atomsForLevel2Review,
+                    TotalAtoms = atomsForLevel2Review.Count,
+                    EstimatedTimeMinutes = atomsForLevel2Review.Count * 5,
+                    CurrentAtomId = atomsForLevel2Review.FirstOrDefault()?.AtomId,
+                    CurrentQuestion = null, // Will be generated when needed
+                    Message = $"Level 2 session status retrieved with {atomsForLevel2Review.Count} atoms ready for Level 2",
+                    Progress = progress,
+                    Settings = new Level2SessionSettings
+                    {
+                        ShowHints = true,
+                        MaxCharacters = 1000,
+                        MinWords = 50,
+                        UseAIEvaluation = true
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting unified session status: {ex.Message}");
+                throw;
+            }
         }
 
-        // Helper methods
+        // Helper methods for unified session support
+        private async Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getItemRequest = new GetItemRequest
+                {
+                    TableName = _reviewSessionsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "SessionId", new AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getItemRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Level1ReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "level1_focused",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") ? item["AtomsToReview"].SS : new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    Settings = new ReviewSystemFunction.Services.Level1.Level1SessionSettings
+                    {
+                        ShowHints = item.ContainsKey("ShowHints") ? bool.Parse(item["ShowHints"].BOOL.ToString()) : true,
+                        PreferredQuestionTypes = new List<string>(),
+                        DisabledQuestionTypes = new List<string>()
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting unified session from DB: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<AtomForLevel1Review[]> GetAtomsForUnifiedSession(string userId, List<string> atomIds, ILambdaContext context)
+        {
+            try
+            {
+                var atoms = new List<AtomForLevel1Review>();
+
+                foreach (var atomId in atomIds)
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom != null)
+                    {
+                        atoms.Add(new AtomForLevel1Review
+                        {
+                            AtomId = atom.AtomId,
+                            Title = atom.Title,
+                            Content = atom.Content,
+                            CurrentLevel = atom.Level,
+                            Level1Status = ConvertLevel1StatusToString(atom.Level1Status),
+                            Level1AttemptCount = atom.Level1AttemptCount,
+                            Level1CorrectCount = atom.Level1CorrectCount,
+                            Level2Status = atom.Level2Status,
+                            Level3Status = atom.Level3Status
+                        });
+                    }
+                }
+
+                return atoms.ToArray();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting atoms for unified session: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<Level2ReviewSession> GetLevel2SessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getItemRequest = new GetItemRequest
+                {
+                    TableName = _reviewSessionsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "SessionId", new AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getItemRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Level2ReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "level2_focused",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") ? item["AtomsToReview"].SS : new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    Settings = new Level2SessionSettings
+                    {
+                        ShowHints = item.ContainsKey("ShowHints") ? bool.Parse(item["ShowHints"].BOOL.ToString()) : true,
+                        MaxCharacters = 1000,
+                        MinWords = 50,
+                        UseAIEvaluation = true
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting session from DB: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<AtomForLevel2Review[]> GetAtomsForSession(string userId, List<string> atomIds, ILambdaContext context)
+        {
+            try
+            {
+                var atoms = new List<AtomForLevel2Review>();
+
+                foreach (var atomId in atomIds)
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom != null)
+                    {
+                        atoms.Add(new AtomForLevel2Review
+                        {
+                            AtomId = atom.AtomId,
+                            Title = atom.Title,
+                            Content = atom.Content,
+                            Level2Status = ConvertLevel2StatusToString(atom.Level2Status),
+                            Level2AttemptCount = atom.Level2AttemptCount,
+                            Level2CorrectCount = atom.Level2CorrectCount,
+                            Level3Unlocked = atom.Level3Status == Common.Enums.AtomLevelStatus.Completed
+                        });
+                    }
+                }
+
+                return atoms.ToArray();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting atoms for session: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<Level2SessionProgress> CalculateLevel2SessionProgressAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                // Get all Level 2 responses for this session
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _level2ResponsesTableName,
+                    FilterExpression = "SessionId = :sessionId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":sessionId", new AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                var responses = response.Items;
+
+                var correctAnswers = 0;
+                var partialAnswers = 0;
+                var incorrectAnswers = 0;
+                var atomsUnlockedForLevel3 = 0;
+
+                foreach (var item in responses)
+                {
+                    if (item.ContainsKey("IsCorrect") && bool.Parse(item["IsCorrect"].BOOL.ToString()))
+                    {
+                        correctAnswers++;
+                    }
+                    else if (item.ContainsKey("Score") && double.Parse(item["Score"].N) >= 50)
+                    {
+                        partialAnswers++;
+                    }
+                    else
+                    {
+                        incorrectAnswers++;
+                    }
+
+                    if (item.ContainsKey("ShouldUnlockLevel3") && bool.Parse(item["ShouldUnlockLevel3"].BOOL.ToString()))
+                    {
+                        atomsUnlockedForLevel3++;
+                    }
+                }
+
+                return new Level2SessionProgress
+                {
+                    CurrentAtomIndex = 0, // Will be updated based on session state
+                    TotalAtoms = 0, // Will be updated based on session state
+                    CompletedAtoms = responses.Count,
+                    CorrectAnswers = correctAnswers,
+                    PartialAnswers = partialAnswers,
+                    IncorrectAnswers = incorrectAnswers,
+                    TotalAnswers = responses.Count,
+                    AtomsUnlockedForLevel3 = atomsUnlockedForLevel3
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error calculating session progress: {ex.Message}");
+                return new Level2SessionProgress();
+            }
+        }
+
+        private string ConvertLevel1StatusToString(Common.Enums.AtomLevelStatus status)
+        {
+            return status switch
+            {
+                Common.Enums.AtomLevelStatus.Completed => "completed",
+                Common.Enums.AtomLevelStatus.Active => "in_progress",
+                Common.Enums.AtomLevelStatus.Failed => "failed",
+                Common.Enums.AtomLevelStatus.PartiallyCompleted => "partially_completed",
+                Common.Enums.AtomLevelStatus.GaveUp => "gave_up",
+                _ => "not_started"
+            };
+        }
+
+        private Common.Enums.AtomLevelStatus ParseLevel2Status(string status)
+        {
+            return status?.ToLower() switch
+            {
+                "not_started" => Common.Enums.AtomLevelStatus.Locked,
+                "in_progress" => Common.Enums.AtomLevelStatus.Active,
+                "completed" => Common.Enums.AtomLevelStatus.Completed,
+                "active" => Common.Enums.AtomLevelStatus.Active,
+                "locked" => Common.Enums.AtomLevelStatus.Locked,
+                _ => Common.Enums.AtomLevelStatus.Locked
+            };
+        }
+
         private async Task<AtomForLevel2Review[]> GetAtomsReadyForLevel2(string userId, int maxAtoms, ILambdaContext context)
         {
             // Get atoms that have completed Level 1 and are ready for Level 2
@@ -349,16 +660,6 @@ namespace ReviewSystemFunction.Services.Level2
                 context.Logger.LogError($"[Level2] Error getting note paragraph: {ex.Message}");
                 return "Default note content for Level 2 question generation.";
             }
-        }
-
-        private Common.Enums.AtomLevelStatus ParseLevel2Status(string status)
-        {
-            return status switch
-            {
-                "completed" => Common.Enums.AtomLevelStatus.Completed,
-                "in_progress" => Common.Enums.AtomLevelStatus.Active,
-                _ => Common.Enums.AtomLevelStatus.Locked
-            };
         }
 
         private string ConvertLevel2StatusToString(Common.Enums.AtomLevelStatus status)
