@@ -56,9 +56,13 @@ export function Level2SessionHeader({
               <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
                 <span>Level {currentAtom.currentLevel}</span>
                 <span>•</span>
-                <span>Attempts: {currentAtom.level2AttemptCount}</span>
-                <span>•</span>
-                <span>Success: {currentAtom.level2CorrectCount}</span>
+                <span>Status: {currentAtom.level2Status}</span>
+                {currentAtom.lastLevel2Score !== undefined && (
+                  <>
+                    <span>•</span>
+                    <span>Score: {currentAtom.lastLevel2Score}%</span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -104,8 +108,10 @@ export function Level2SessionHeader({
           </div>
           <div className="flex items-center space-x-4 text-xs text-[var(--foreground-secondary)]">
             <span>Level {currentAtom.currentLevel}</span>
-            <span>Attempts: {currentAtom.level2AttemptCount}</span>
-            <span>Success: {currentAtom.level2CorrectCount}</span>
+            <span>Status: {currentAtom.level2Status}</span>
+            {currentAtom.lastLevel2Score !== undefined && (
+              <span>Score: {currentAtom.lastLevel2Score}%</span>
+            )}
           </div>
         </div>
       )}

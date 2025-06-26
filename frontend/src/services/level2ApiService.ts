@@ -27,23 +27,26 @@ export interface AtomForLevel2Review {
   title: string;
   content: string;
   level2Status: string;
-  level2AttemptCount: number;
-  level2CorrectCount: number;
   lastLevel2Date?: string;
   currentLevel: number;
   maxLevel: number;
   keyConcepts: string[];
+  // Level 2 uses percentage-based evaluation (0-100), not attempt counting
+  lastLevel2Score?: number; // Percentage score from 0-100
+  level2CompletionDate?: string;
 }
 
 export interface Level2SessionProgress {
   currentAtomIndex: number;
   totalAtoms: number;
   completedAtoms: number;
-  correctAnswers: number;
-  partialAnswers: number;
-  incorrectAnswers: number;
   totalAnswers: number;
-  atomsUnlockedForLevel3: number;
+  // Level 2 uses percentage-based evaluation
+  averageScore: number; // Average percentage score across all completed atoms
+  highScoreCount: number; // Number of atoms with score >= 80%
+  mediumScoreCount: number; // Number of atoms with score 50-79%
+  lowScoreCount: number; // Number of atoms with score < 50%
+  atomsUnlockedForLevel3: number; // Atoms that scored high enough to unlock Level 3
 }
 
 export interface Level2SessionSettings {
@@ -156,29 +159,9 @@ export const level2ApiService = {
   async getSession(sessionId: string): Promise<StartLevel2SessionResponse> {
     console.log('🔄 Getting Level 2 session status for unified session:', sessionId);
 
-    // For unified sessions, we get Level 2 status from the same session
-    const response = await fetch(`${API_URL}/reviews/level2/sessions/${sessionId}`, {
-      method: 'GET',
-      headers: {
-        ...getAuthHeaders(),
-        'Content-Type': 'application/json'
-      }
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ Frontend: Get Level 2 session status failed:', response.status, errorText);
-      throw new Error(`Failed to get Level 2 session status: ${response.status} - ${errorText}`);
-    }
-
-    const apiResponse: ApiResponse<StartLevel2SessionResponse> = await response.json();
-
-    if (!apiResponse.success || !apiResponse.data) {
-      throw new Error(apiResponse.error || 'Failed to get Level 2 session status');
-    }
-
-    console.log('✅ Frontend: Level 2 session status retrieved for unified session:', apiResponse.data);
-    return apiResponse.data;
+    // For unified sessions, Level 2 data comes from the unified session managed by Level 1 service
+    // We'll throw an error here to force the Level 2 hook to use the unified session approach
+    throw new Error('Level 2 should use unified session data from Level 1 service, not create separate sessions');
   },
 
   async getNextQuestion(sessionId: string, request: NextLevel2QuestionRequest): Promise<Level2QuestionResponse> {

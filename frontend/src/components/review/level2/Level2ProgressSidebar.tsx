@@ -117,11 +117,13 @@ export function Level2ProgressSidebar({
             </p>
             <div className="flex items-center justify-between text-xs">
               <span className="text-[var(--foreground-secondary)]">
-                Attempts: {currentAtom.level2AttemptCount}
+                Status: {currentAtom.level2Status}
               </span>
-              <span className="text-[var(--foreground-secondary)]">
-                Success: {currentAtom.level2CorrectCount}
-              </span>
+              {currentAtom.lastLevel2Score !== undefined && (
+                <span className="text-[var(--foreground-secondary)]">
+                  Score: {currentAtom.lastLevel2Score}%
+                </span>
+              )}
             </div>
             {currentAtom.keyConcepts && currentAtom.keyConcepts.length > 0 && (
               <div className="mt-3">

@@ -467,13 +467,14 @@ export function Level1SessionContent() {
                         </button>
                       )}
 
-                      {state.hasAnswered && state.hasCorrectAnswer && (
+                      {/* Continue to Level 2 button - shows when answer is correct */}
+                      {state.hasAnswered && (state.hasCorrectAnswer || state.feedback?.isCorrect) && (
                         <button
                           onClick={handleNextLevel}
-                          className="bg-[var(--success)] text-white px-4 py-2 rounded-lg hover:bg-[var(--success)] transition-colors font-medium flex items-center space-x-1 text-sm"
+                          className="bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
                         >
-                          <span>Continue to Level 2</span>
-                          <ChevronRight className="w-3 h-3" />
+                          <span>🎉 Continue to Level 2</span>
+                          <ChevronRight className="w-4 h-4" />
                         </button>
                       )}
                       {state.hasAnswered && !state.hasCorrectAnswer && state.currentAttempt > state.maxAttempts && (

@@ -34,16 +34,60 @@ export function useLevel2Session() {
         throw new Error('Session ID is required for Level 2 - must continue from Level 1 session');
       }
 
-      // Level 2 continues the same session as Level 1
-      // Get Level 2 status from the unified session
-      console.log('🔄 Getting Level 2 status from unified session:', sessionId);
+      // Level 2 uses the same unified session created by the atom due review page
+      console.log('🔄 Getting unified session data for Level 2:', sessionId);
 
-      const sessionData = await level2ApiService.getSession(sessionId);
+      // Get the unified session data from Level 1 service (which manages the unified session)
+      const { level1ApiService } = await import('@/services/level1ApiService');
+      const unifiedSessionData = await level1ApiService.getSession(sessionId);
+
+      // Convert unified session data to Level 2 format
+      const sessionData = {
+        sessionId: unifiedSessionData.sessionId,
+        atomsToReview: unifiedSessionData.atomsToReview.map((atom: any) => ({
+          atomId: atom.atomId,
+          title: atom.title,
+          content: atom.content,
+          level2Status: 'Active',
+          lastLevel2Date: undefined,
+          currentLevel: Math.max(2, atom.currentLevel || 2), // Ensure Level 2
+          maxLevel: 3,
+          keyConcepts: atom.keyConcepts || [],
+          // Level 2 uses percentage-based evaluation, not attempt counting
+          lastLevel2Score: undefined, // Will store the percentage score (0-100)
+          level2CompletionDate: undefined
+        })),
+        totalAtoms: unifiedSessionData.progress?.totalAtoms || unifiedSessionData.atomsToReview.length,
+        estimatedTimeMinutes: (unifiedSessionData.progress?.totalAtoms || unifiedSessionData.atomsToReview.length) * 5,
+        currentAtomId: unifiedSessionData.atomsToReview[0]?.atomId || '',
+        currentQuestion: null,
+        message: 'Level 2 session using unified session data',
+        progress: {
+          currentAtomIndex: 0,
+          totalAtoms: unifiedSessionData.progress?.totalAtoms || unifiedSessionData.atomsToReview.length,
+          completedAtoms: 0,
+          totalAnswers: 0,
+          // Level 2 percentage-based metrics
+          averageScore: 0,
+          highScoreCount: 0,
+          mediumScoreCount: 0,
+          lowScoreCount: 0,
+          atomsUnlockedForLevel3: 0
+        },
+        settings: {
+          showHints: true,
+          maxCharacters: 1000,
+          minWords: 50,
+          useAIEvaluation: true
+        }
+      };
+
+      console.log('✅ Converted unified session to Level 2 format');
 
       // Find the specific atom if atomId is provided
       let currentAtom = sessionData.atomsToReview[0] || null;
       if (atomId) {
-        const foundAtom = sessionData.atomsToReview.find((atom: AtomForLevel2Review) => atom.atomId === atomId);
+        const foundAtom = sessionData.atomsToReview.find((atom: any) => atom.atomId === atomId);
         if (foundAtom) {
           currentAtom = foundAtom;
         }
