@@ -110,6 +110,8 @@ namespace Common.Responses
         public double AccuracyRate { get; set; }
         public double AverageScore { get; set; }
         public int AverageResponseTime { get; set; }
+        public double ConceptMasteryRate { get; set; } // Added for frontend compatibility
+        public string ImprovementTrend { get; set; } = ""; // Added for frontend compatibility
         public int TotalKeywordsMatched { get; set; }
         public int TotalKeywordsPossible { get; set; }
         public double KeywordMatchRate { get; set; }

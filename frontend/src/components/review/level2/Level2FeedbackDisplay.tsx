@@ -230,27 +230,29 @@ export function Level2FeedbackDisplay({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="text-center">
             <div className="text-2xl font-bold text-[var(--primary)]">
-              {feedback.performance.averageScore.toFixed(1)}%
+              {feedback.performance?.averageScore?.toFixed(1) || '0.0'}%
             </div>
             <div className="text-sm text-[var(--foreground-secondary)]">Average Score</div>
           </div>
-          
+
           <div className="text-center">
             <div className="text-2xl font-bold text-[var(--primary)]">
-              {(feedback.performance.averageResponseTime / 1000).toFixed(0)}s
+              {feedback.performance?.averageResponseTime ?
+                (feedback.performance.averageResponseTime / 1000).toFixed(0) : '0'}s
             </div>
             <div className="text-sm text-[var(--foreground-secondary)]">Avg Response Time</div>
           </div>
-          
+
           <div className="text-center">
             <div className="text-2xl font-bold text-[var(--primary)]">
-              {feedback.performance.conceptMasteryRate.toFixed(1)}%
+              {feedback.performance?.conceptMasteryRate?.toFixed(1) ||
+               feedback.conceptCoverage?.toFixed(1) || '0.0'}%
             </div>
             <div className="text-sm text-[var(--foreground-secondary)]">Concept Mastery</div>
           </div>
         </div>
 
-        {feedback.performance.improvementTrend && (
+        {feedback.performance?.improvementTrend && (
           <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <p className="text-sm text-blue-700">
               <strong>Trend:</strong> {feedback.performance.improvementTrend}

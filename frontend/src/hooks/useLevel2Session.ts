@@ -108,6 +108,9 @@ export function useLevel2Session() {
       }));
 
       console.log('✅ Level 2 session initialized:', sessionData);
+
+      // Return the sessionId so it can be used immediately
+      return sessionData.sessionId;
     } catch (error) {
       console.error('❌ Failed to initialize Level 2 session:', error);
       setState(prev => ({
@@ -119,17 +122,26 @@ export function useLevel2Session() {
   }, []);
 
   // Load question for current atom
-  const loadQuestion = useCallback(async (atomId: string) => {
-    if (!state.sessionId) return;
+  const loadQuestion = useCallback(async (atomId: string, sessionId?: string) => {
+    const currentSessionId = sessionId || state.sessionId;
+    console.log('🔍 Loading question for atom:', atomId, 'sessionId:', currentSessionId);
+
+    if (!currentSessionId) {
+      console.error('❌ No session ID available for loading question');
+      return;
+    }
 
     setState(prev => ({ ...prev, isLoading: true }));
 
     try {
-      const question = await level2ApiService.getNextQuestion(state.sessionId, {
-        sessionId: state.sessionId,
+      console.log('📤 Calling Level 2 API for question...');
+      const question = await level2ApiService.getNextQuestion(currentSessionId, {
+        sessionId: currentSessionId,
         currentAtomId: atomId,
         skipCurrent: false
       });
+
+      console.log('✅ Received Level 2 question:', question);
 
       setState(prev => ({
         ...prev,
@@ -152,7 +164,7 @@ export function useLevel2Session() {
         error: error instanceof Error ? error.message : 'Failed to load question'
       }));
     }
-  }, [state.sessionId]);
+  }, []);
 
   // Content preview timer logic
   const startContentPreview = useCallback(() => {

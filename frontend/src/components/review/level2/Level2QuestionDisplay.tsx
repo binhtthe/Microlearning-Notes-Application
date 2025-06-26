@@ -50,7 +50,7 @@ export function Level2QuestionDisplay({
   };
 
   const getWordCountColor = () => {
-    if (validation.wordCount < LEVEL2_CONSTANTS.MIN_WORDS) return 'text-red-600';
+    if (LEVEL2_CONSTANTS.MIN_WORDS > 0 && validation.wordCount < LEVEL2_CONSTANTS.MIN_WORDS) return 'text-red-600';
     if (validation.wordCount < LEVEL2_CONSTANTS.RECOMMENDED_WORDS) return 'text-orange-600';
     return 'text-green-600';
   };
@@ -105,7 +105,7 @@ export function Level2QuestionDisplay({
           <h3 className="font-semibold text-[var(--foreground)]">Your Response</h3>
           <div className="flex items-center space-x-4 text-sm">
             <span className={`${getWordCountColor()} font-medium`}>
-              {validation.wordCount} / {LEVEL2_CONSTANTS.MIN_WORDS}+ words
+              {validation.wordCount} words {LEVEL2_CONSTANTS.RECOMMENDED_WORDS > 0 ? `(${LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ recommended)` : ''}
             </span>
             <span className={`${getCharacterCountColor()}`}>
               {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS} chars
@@ -219,7 +219,8 @@ export function Level2QuestionDisplay({
         <div className="mt-6 p-4 bg-gray-50 border border-gray-200 rounded-lg">
           <h4 className="font-medium text-gray-800 mb-2">Response Guidelines:</h4>
           <ul className="text-sm text-gray-600 space-y-1">
-            <li>• Minimum {LEVEL2_CONSTANTS.MIN_WORDS} words, recommended {LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ words</li>
+            <li>• No minimum length required - quality over quantity</li>
+            <li>• {LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ words recommended for detailed responses</li>
             <li>• Express ideas in your own words, don&apos;t copy verbatim</li>
             <li>• Address the key concepts mentioned above</li>
             <li>• Demonstrate understanding, not just memorization</li>

@@ -24,12 +24,15 @@ export function Level2SessionContent() {
 
     if (sessionId && atomId) {
       console.log('🚀 Initializing Level 2 session:', { sessionId, atomId });
-      actions.initializeSession(sessionId, atomId).then(() => {
-        // Load question for the specific atom
-        actions.loadQuestion(atomId);
+      actions.initializeSession(sessionId, atomId).then((initializedSessionId) => {
+        console.log('✅ Session initialized, now loading question for atom:', atomId);
+        // Load question for the specific atom, passing the sessionId
+        actions.loadQuestion(atomId, initializedSessionId);
+      }).catch((error) => {
+        console.error('❌ Failed to initialize session:', error);
       });
     } else {
-      console.log('❌ Missing sessionId or atomId in URL');
+      console.log('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
     }
   }, [searchParams, actions]);
 

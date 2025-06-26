@@ -220,7 +220,10 @@ namespace ReviewSystemFunction.Services.Level2
                         PartialAnswers = progress.PartialAnswers,
                         IncorrectAnswers = progress.IncorrectAnswers,
                         AccuracyRate = progress.TotalAnswers > 0 ? (double)progress.CorrectAnswers / progress.TotalAnswers * 100 : 0,
-                        AverageScore = progress.AverageScore
+                        AverageScore = progress.AverageScore,
+                        AverageResponseTime = request.ResponseTimeMs, // Use current response time as placeholder
+                        ConceptMasteryRate = evaluation.ConceptCoverage * 100, // Convert to percentage
+                        ImprovementTrend = CalculateImprovementTrend(progress, evaluation)
                     },
                     // NextReviewDate removed - using priority-based system
                     ReviewInterval = evaluation.ReviewIntervalDescription,
@@ -740,9 +743,38 @@ namespace ReviewSystemFunction.Services.Level2
             // For now, generate a new one
             var atomContent = await GetAtomContent(atomId, context);
             var preferences = new Level2QuestionPreferences();
-            
+
             return await _level2QuestionGenerationService.GenerateLevel2QuestionAsync(
                 atomId, atomContent, preferences, context);
+        }
+
+        private string CalculateImprovementTrend(Level2SessionProgress progress, Level2EvaluationResult evaluation)
+        {
+            // Simple improvement trend calculation based on current performance
+            if (progress.TotalAnswers <= 1)
+            {
+                return "Starting your Level 2 journey";
+            }
+
+            var currentScore = evaluation.Score;
+            var averageScore = progress.AverageScore;
+
+            if (currentScore > averageScore + 10)
+            {
+                return "Improving steadily - great progress!";
+            }
+            else if (currentScore > averageScore)
+            {
+                return "Showing improvement";
+            }
+            else if (currentScore >= averageScore - 5)
+            {
+                return "Maintaining consistent performance";
+            }
+            else
+            {
+                return "Consider reviewing the concepts";
+            }
         }
 
         private async Task SaveLevel2Response(string sessionId, SubmitLevel2ResponseRequest request, Level2EvaluationResult evaluation, ILambdaContext context)

@@ -89,9 +89,9 @@ export const DEFAULT_CONTENT_PREVIEW_CONFIG: ContentPreviewConfig = {
 
 // Level 2 Specific Constants
 export const LEVEL2_CONSTANTS = {
-  MIN_WORDS: 50,
+  MIN_WORDS: 0, // No minimum word requirement for Level 2
   MAX_CHARACTERS: 1000,
-  RECOMMENDED_WORDS: 100,
+  RECOMMENDED_WORDS: 50, // Reduced recommended words
   PASSING_SCORE: 70,
   EXCELLENT_SCORE: 90,
   MAX_ATTEMPTS: 3,
@@ -178,7 +178,8 @@ export function validateLevel2Response(answer: string): Level2ValidationResult {
     errors.push('Response cannot be empty');
   }
 
-  if (wordCount < LEVEL2_CONSTANTS.MIN_WORDS) {
+  // Only check minimum words if MIN_WORDS > 0
+  if (LEVEL2_CONSTANTS.MIN_WORDS > 0 && wordCount < LEVEL2_CONSTANTS.MIN_WORDS) {
     errors.push(`Response must be at least ${LEVEL2_CONSTANTS.MIN_WORDS} words (currently ${wordCount})`);
   }
 
@@ -186,8 +187,8 @@ export function validateLevel2Response(answer: string): Level2ValidationResult {
     errors.push(`Response must be less than ${LEVEL2_CONSTANTS.MAX_CHARACTERS} characters (currently ${characterCount})`);
   }
 
-  // Warnings
-  if (wordCount < LEVEL2_CONSTANTS.RECOMMENDED_WORDS && wordCount >= LEVEL2_CONSTANTS.MIN_WORDS) {
+  // Warnings - only show if we have some content
+  if (wordCount > 0 && wordCount < LEVEL2_CONSTANTS.RECOMMENDED_WORDS) {
     warnings.push(`Consider adding more detail. Recommended: ${LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ words`);
   }
 
