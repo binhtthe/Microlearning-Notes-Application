@@ -158,9 +158,21 @@ jobs:
             # Kiểm tra phụ thuộc đã cài
             echo "Listing installed dependencies in temp_deploy:"
             ls -la
-            if [[ ! -d "openai" || ! -d "pydantic" || ! -d "pydantic_core" ]]; then
-              echo "Error: Missing critical dependencies (openai, pydantic, or pydantic_core) in temp_deploy"
-              exit 1
+
+            # Check if requirements.txt has actual dependencies (not just comments)
+            if [[ -s "requirements.txt" ]] && grep -v '^#' requirements.txt | grep -v '^[[:space:]]*$' > /dev/null; then
+              echo "Verifying that dependencies were installed correctly"
+              # Only check for dependencies if they are actually specified in requirements.txt
+              if grep -q "openai" requirements.txt && [[ ! -d "openai" ]]; then
+                echo "Error: openai dependency specified but not installed"
+                exit 1
+              fi
+              if grep -q "pydantic" requirements.txt && [[ ! -d "pydantic" ]]; then
+                echo "Error: pydantic dependency specified but not installed"
+                exit 1
+              fi
+            else
+              echo "No external dependencies required for this function"
             fi
             
             # Kiểm tra cú pháp Python của file handler
