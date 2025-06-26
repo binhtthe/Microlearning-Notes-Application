@@ -90,7 +90,7 @@ namespace ReviewSystemFunction.Services.Level2
                     EvaluationLevel = evaluationLevel,
                     Feedback = openAIResult.Feedback,
                     DetailedFeedback = openAIResult.DetailedFeedback,
-                    NextAction = DetermineNextAction(finalScore),
+                    NextAction = "", // NextAction now determined by session service based on atom progression
                     ShouldRetry = finalScore < 70,
                     ShouldProgress = finalScore >= 70,
                     ShouldUnlockLevel3 = finalScore >= 70,

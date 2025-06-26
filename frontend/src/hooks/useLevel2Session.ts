@@ -9,9 +9,7 @@ import {
   createInitialLevel2State,
   validateLevel2Response,
   DEFAULT_CONTENT_PREVIEW_CONFIG,
-  LEVEL2_CONSTANTS,
-  Level2FeedbackData,
-  AtomForLevel2Review
+  Level2FeedbackData
 } from '@/types/level2Session';
 
 export function useLevel2Session() {
@@ -284,67 +282,48 @@ export function useLevel2Session() {
     }
   }, [state.sessionId, state.currentQuestion, state.currentAtom, state.userAnswer, state.questionStartTime]);
 
-  // Handle next question/atom
+  // Handle next action based on feedback
   const handleNext = useCallback(() => {
-    if (!state.sessionData || !state.currentAtom) return;
+    if (!state.feedback) return;
 
-    // Find current atom index
-    const currentIndex = state.sessionData.atomsToReview.findIndex(
-      (atom: AtomForLevel2Review) => atom.atomId === state.currentAtom?.atomId
-    );
+    const nextAction = state.feedback.nextAction;
 
-    if (currentIndex < state.sessionData.atomsToReview.length - 1) {
-      // Move to next atom
-      const nextAtom = state.sessionData.atomsToReview[currentIndex + 1];
+    if (nextAction === 'level_2_completed_move_to_level_3') {
+      // Atom passed Level 2 - redirect to Level 3
+      console.log('✅ Level 2 completed, moving to Level 3');
+      router.push(`/review/session/level3?sessionId=${state.sessionId}&atomId=${state.currentAtom?.atomId}`);
+    } else if (nextAction === 'level_2_failed_user_choice') {
+      // Atom failed Level 2 - show user choice (like Level 1)
+      console.log('❌ Level 2 failed, showing user choice');
       setState(prev => ({
         ...prev,
-        currentAtom: nextAtom,
-        userAnswer: '',
-        hasAnswered: false,
-        feedback: null,
-        showFeedback: false,
-        showNextButton: false,
-        currentQuestion: null,
-        currentAttempt: 1
+        showFailureChoice: true,
+        currentAtomForChoice: state.currentAtom
       }));
-      
-      // Load question for next atom
-      loadQuestion(nextAtom.atomId);
     } else {
-      // Session complete
-      handleSessionComplete();
+      // Default: back to review
+      router.push('/review');
     }
-  }, [state.sessionData, state.currentAtom, loadQuestion]);
+  }, [state.feedback, state.sessionId, state.currentAtom, router]);
 
-  // Handle retry
-  const handleRetry = useCallback(() => {
-    if (state.currentAttempt >= LEVEL2_CONSTANTS.MAX_ATTEMPTS) {
-      // Max attempts reached, move to next
-      handleNext();
-      return;
-    }
-
-    setState(prev => ({
-      ...prev,
-      userAnswer: '',
-      hasAnswered: false,
-      feedback: null,
-      showFeedback: false,
-      showNextButton: false,
-      currentAttempt: prev.currentAttempt + 1,
-      showContentPreview: true,
-      contentPreviewTimeLeft: DEFAULT_CONTENT_PREVIEW_CONFIG.previewDurationSeconds,
-      previewPhase: 'showing',
-      canStartTyping: false
-    }));
-
-    // Restart content preview
-    startContentPreview();
-  }, [state.currentAttempt, handleNext, startContentPreview]);
+  // Retry functionality removed - Level 2 follows single attempt per atom pattern
 
   // Handle back to review
   const handleBackToReview = useCallback(() => {
     router.push('/review');
+  }, [router]);
+
+  // Handle failure choice (like Level 1)
+  const handleFailureChoice = useCallback((choice: 'back_to_home' | 'continue_next_atom') => {
+    setState(prev => ({ ...prev, showFailureChoice: false, currentAtomForChoice: null }));
+
+    if (choice === 'back_to_home') {
+      // Return to today's review list
+      router.push('/review/atomDueReview');
+    } else {
+      // Continue to next atom (back to review)
+      router.push('/review');
+    }
   }, [router]);
 
   // Handle session complete
@@ -378,9 +357,9 @@ export function useLevel2Session() {
       handleAnswerChange,
       submitResponse,
       handleNext,
-      handleRetry,
       handleBackToReview,
-      handleSessionComplete
+      handleSessionComplete,
+      handleFailureChoice
     }
   };
 }

@@ -125,12 +125,11 @@ namespace Common.Responses
     public class Level2SessionSettings
     {
         public bool ShowHints { get; set; } = true;
-        public int MaxAttemptsPerAtom { get; set; } = 3;
         public int TimeoutPerQuestionMs { get; set; } = 600000; // 10 minutes for Level 2 essays
         public bool AutoProgressOnCorrect { get; set; } = true;
         public bool ShowExplanations { get; set; } = true;
         public int MaxCharacters { get; set; } = 1000;
-        public int MinWords { get; set; } = 50;
+        public int MinWords { get; set; } = 0; // No minimum word requirement for Level 2
         public bool UseAIEvaluation { get; set; } = true;
     }
 

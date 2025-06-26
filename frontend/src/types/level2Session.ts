@@ -3,8 +3,7 @@ import type {
   StartLevel2SessionResponse,
   AtomForLevel2Review,
   Level2QuestionResponse,
-  Level2PerformanceMetrics,
-  Level2SessionProgress
+  Level2PerformanceMetrics
 } from '@/services/level2ApiService';
 
 export interface Level2SessionState {
@@ -38,6 +37,10 @@ export interface Level2SessionState {
   showFeedback: boolean;
   showNextButton: boolean;
   isSubmitting: boolean;
+
+  // Failure choice state (like Level 1)
+  showFailureChoice: boolean;
+  currentAtomForChoice: AtomForLevel2Review | null;
 }
 
 export interface Level2FeedbackData {
@@ -94,7 +97,6 @@ export const LEVEL2_CONSTANTS = {
   RECOMMENDED_WORDS: 50, // Reduced recommended words
   PASSING_SCORE: 70,
   EXCELLENT_SCORE: 90,
-  MAX_ATTEMPTS: 3,
   RESPONSE_TIME_WARNING_MS: 300000, // 5 minutes
 };
 
@@ -137,17 +139,10 @@ export interface Level2QuestionDisplayProps {
 export interface Level2FeedbackDisplayProps {
   feedback: Level2FeedbackData;
   onNext: () => void;
-  onRetry: () => void;
-  showNextButton: boolean;
   isLoading: boolean;
 }
 
-export interface Level2ProgressSidebarProps {
-  progress: Level2SessionProgress;
-  currentAtom: AtomForLevel2Review | null;
-  atoms: AtomForLevel2Review[];
-  onAtomSelect?: (atomId: string) => void;
-}
+// Level2ProgressSidebar removed - Level 2 now uses full width layout
 
 export interface Level2SessionHeaderProps {
   atomIndex: number;
@@ -219,12 +214,14 @@ export function createInitialLevel2State(): Level2SessionState {
     canStartTyping: false,
     previewPhase: 'showing',
     currentAttempt: 1,
-    maxAttempts: LEVEL2_CONSTANTS.MAX_ATTEMPTS,
+    maxAttempts: 1, // Level 2 now uses single attempt per atom
     hasCorrectAnswer: false,
     sessionComplete: false,
     showFeedback: false,
     showNextButton: false,
     isSubmitting: false,
+    showFailureChoice: false,
+    currentAtomForChoice: null,
   };
 }
 

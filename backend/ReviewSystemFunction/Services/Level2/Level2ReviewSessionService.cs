@@ -148,7 +148,7 @@ namespace ReviewSystemFunction.Services.Level2
                     {
                         ShowHints = request.ShowHints,
                         MaxCharacters = 1000,
-                        MinWords = 50,
+                        MinWords = 0, // No minimum word requirement for Level 2
                         UseAIEvaluation = true
                     }
                 };
@@ -194,8 +194,20 @@ namespace ReviewSystemFunction.Services.Level2
                     await UpdateAtomLevel3Status(request.AtomId, true, context);
                 }
 
-                // Calculate next review date
-                var nextReviewDate = DateTime.UtcNow.AddDays(evaluation.ReviewIntervalDays);
+                // Determine next action based on Level 2 result
+                string nextAction;
+                if (evaluation.ShouldUnlockLevel3)
+                {
+                    // Passed Level 2 - move to Level 3
+                    nextAction = "level_2_completed_move_to_level_3";
+                    context.Logger.LogInformation($"[Level2] Atom {request.AtomId} passed Level 2 - moving to Level 3");
+                }
+                else
+                {
+                    // Failed Level 2 - give user choice to continue or go back (like Level 1)
+                    nextAction = "level_2_failed_user_choice";
+                    context.Logger.LogInformation($"[Level2] Atom {request.AtomId} failed Level 2 - user choice required");
+                }
 
                 return new SubmitLevel2ResponseResponse
                 {
@@ -210,8 +222,8 @@ namespace ReviewSystemFunction.Services.Level2
                     MissingConcepts = evaluation.MissingConcepts,
                     DetailedFeedback = evaluation.DetailedFeedback,
                     EvaluationLevel = evaluation.EvaluationLevel,
-                    NextAction = evaluation.NextAction,
-                    HasNextQuestion = true, // Will be determined by session logic
+                    NextAction = nextAction,
+                    HasNextQuestion = false, // No automatic next question - user choice required
                     ShouldUnlockLevel3 = evaluation.ShouldUnlockLevel3,
                     Performance = new Level2PerformanceMetrics
                     {
@@ -779,8 +791,162 @@ namespace ReviewSystemFunction.Services.Level2
 
         private async Task SaveLevel2Response(string sessionId, SubmitLevel2ResponseRequest request, Level2EvaluationResult evaluation, ILambdaContext context)
         {
-            // Implementation would save the response to database
-            context.Logger.LogInformation($"[Level2] Saving response for atom {request.AtomId} with score {evaluation.Score}%");
+            try
+            {
+                context.Logger.LogInformation($"[Level2] Saving response for atom {request.AtomId} with score {evaluation.Score}%");
+
+                // Update atom status with Level 2 result and percentage score
+                await UpdateAtomLevel2Status(request.AtomId, evaluation, context);
+
+                // Save Level 2 attempt record
+                await SaveLevel2AttemptAsync(sessionId, request, evaluation, context);
+
+                context.Logger.LogInformation($"[Level2] Successfully saved Level 2 response for atom {request.AtomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error saving Level 2 response: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task UpdateAtomLevel2Status(string atomId, Level2EvaluationResult evaluation, ILambdaContext context)
+        {
+            try
+            {
+                // Calculate new priority based on Level 2 performance
+                var newPriority = CalculateNewPriorityAfterLevel2Review(evaluation.Score, context);
+
+                var updateExpression = "SET #status = :status, #lastDate = :lastDate, #lastReviewDate = :lastReviewDate, #priority = :priority, #level2Score = :level2Score, #level2Mastery = :level2Mastery";
+                var expressionAttributeNames = new Dictionary<string, string>
+                {
+                    ["#status"] = "Status",
+                    ["#lastDate"] = "LastDate",
+                    ["#lastReviewDate"] = "LastReviewDate",
+                    ["#priority"] = "Priority",
+                    ["#level2Score"] = "Level2Score",
+                    ["#level2Mastery"] = "Level2Mastery"
+                };
+
+                var expressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":status"] = new AttributeValue { S = evaluation.ShouldUnlockLevel3 ? "Level2Completed" : "Level2Failed" },
+                    [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    [":priority"] = new AttributeValue { N = newPriority.ToString("F3") },
+                    [":level2Score"] = new AttributeValue { N = evaluation.Score.ToString() },
+                    [":level2Mastery"] = new AttributeValue { N = (evaluation.Score / 100.0).ToString("F3") } // Store as decimal for priority calculation
+                };
+
+                // If Level 3 should be unlocked, update the level
+                if (evaluation.ShouldUnlockLevel3)
+                {
+                    updateExpression += ", #newLevel = :newLevel";
+                    expressionAttributeNames["#newLevel"] = "Level";
+                    expressionAttributeValues[":newLevel"] = new AttributeValue { N = "3" };
+                }
+
+                var updateRequest = new UpdateItemRequest
+                {
+                    TableName = "ReviewAtoms",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    },
+                    UpdateExpression = updateExpression,
+                    ExpressionAttributeNames = expressionAttributeNames,
+                    ExpressionAttributeValues = expressionAttributeValues
+                };
+
+                await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                context.Logger.LogInformation($"[Level2] Updated atom {atomId} status with score {evaluation.Score}% and priority {newPriority:F3}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error updating atom Level 2 status: {ex.Message}");
+                throw;
+            }
+        }
+
+        private double CalculateNewPriorityAfterLevel2Review(int score, ILambdaContext context)
+        {
+            double newPriority;
+
+            if (score >= 70) // Passed Level 2
+            {
+                // Priority based on score quality
+                if (score >= 90)
+                {
+                    newPriority = 0.05; // Excellent - very low priority for review
+                }
+                else if (score >= 80)
+                {
+                    newPriority = 0.1; // Good - low priority
+                }
+                else
+                {
+                    newPriority = 0.15; // Passed but needs some review
+                }
+            }
+            else // Failed Level 2
+            {
+                // Higher priority based on how badly they failed
+                if (score >= 50)
+                {
+                    newPriority = 0.8; // Close to passing - moderate priority
+                }
+                else if (score >= 30)
+                {
+                    newPriority = 1.2; // Poor performance - high priority
+                }
+                else
+                {
+                    newPriority = 1.5; // Very poor - highest priority
+                }
+            }
+
+            context.Logger.LogInformation($"[Level2] Calculated new priority {newPriority:F3} for score {score}%");
+            return newPriority;
+        }
+
+        private async Task SaveLevel2AttemptAsync(string sessionId, SubmitLevel2ResponseRequest request, Level2EvaluationResult evaluation, ILambdaContext context)
+        {
+            try
+            {
+                var attemptId = Guid.NewGuid().ToString();
+                var timestamp = DateTime.UtcNow;
+
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["AttemptId"] = new AttributeValue { S = attemptId },
+                    ["SessionId"] = new AttributeValue { S = sessionId },
+                    ["AtomId"] = new AttributeValue { S = request.AtomId },
+                    ["Level"] = new AttributeValue { N = "2" },
+                    ["Score"] = new AttributeValue { N = evaluation.Score.ToString() },
+                    ["IsCorrect"] = new AttributeValue { BOOL = evaluation.IsCorrect },
+                    ["ResponseTimeMs"] = new AttributeValue { N = request.ResponseTimeMs.ToString() },
+                    ["UserAnswer"] = new AttributeValue { S = request.UserAnswer },
+                    ["Feedback"] = new AttributeValue { S = evaluation.Feedback },
+                    ["ConceptCoverage"] = new AttributeValue { N = evaluation.ConceptCoverage.ToString("F3") },
+                    ["SemanticSimilarity"] = new AttributeValue { N = evaluation.SemanticSimilarity.ToString("F3") },
+                    ["Timestamp"] = new AttributeValue { S = timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    ["SessionDate"] = new AttributeValue { S = timestamp.ToString("yyyy-MM-dd") }
+                };
+
+                var putRequest = new PutItemRequest
+                {
+                    TableName = "AtomAttempts",
+                    Item = item
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level2] Saved Level 2 attempt {attemptId} with score {evaluation.Score}%");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error saving Level 2 attempt: {ex.Message}");
+                throw;
+            }
         }
 
         private async Task<Level2SessionProgress> UpdateSessionProgress(string sessionId, Level2EvaluationResult evaluation, ILambdaContext context)

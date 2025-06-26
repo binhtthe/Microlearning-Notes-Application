@@ -2,12 +2,12 @@
 
 import React, { useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { RefreshCw, AlertCircle, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useLevel2Session } from '@/hooks/useLevel2Session';
 import { Level2SessionHeader } from './Level2SessionHeader';
-import { Level2ProgressSidebar } from './Level2ProgressSidebar';
 import { Level2QuestionDisplay } from './Level2QuestionDisplay';
 import { Level2FeedbackDisplay } from './Level2FeedbackDisplay';
+import AtomFailureChoice from '@/components/review/AtomFailureChoice';
 
 export function Level2SessionContent() {
   const searchParams = useSearchParams();
@@ -143,18 +143,18 @@ export function Level2SessionContent() {
       />
 
       {/* Main Content */}
-      <div className="flex h-[calc(100vh-200px)]">
-        {/* Sidebar */}
-        <Level2ProgressSidebar
-          progress={state.sessionData.progress}
-          currentAtom={state.currentAtom}
-          atoms={state.sessionData.atomsToReview}
-        />
-
-        {/* Main Question Area */}
-        <div className="flex-1 overflow-y-auto">
+      <div className="h-[calc(100vh-200px)]">
+        {/* Main Question Area - Full Width */}
+        <div className="w-full overflow-y-auto">
           <div className="max-w-4xl mx-auto p-6">
-            {!state.currentQuestion ? (
+            {state.showFailureChoice && state.currentAtomForChoice ? (
+              // Show failure choice (like Level 1)
+              <AtomFailureChoice
+                atom={state.currentAtomForChoice}
+                onChoice={actions.handleFailureChoice}
+                level={2}
+              />
+            ) : !state.currentQuestion ? (
               // Loading question
               <div className="flex items-center justify-center min-h-[400px]">
                 <div className="text-center">
@@ -167,8 +167,6 @@ export function Level2SessionContent() {
               <Level2FeedbackDisplay
                 feedback={state.feedback}
                 onNext={actions.handleNext}
-                onRetry={actions.handleRetry}
-                showNextButton={state.showNextButton}
                 isLoading={state.isLoading}
               />
             ) : (

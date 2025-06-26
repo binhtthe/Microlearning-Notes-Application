@@ -212,7 +212,7 @@ class Level2NLPEvaluator:
         # Determine next action and Level 3 unlock
         is_correct = evaluation_level in ["Excellent", "Good"]
         should_unlock_level3 = evaluation_level in ["Excellent", "Good"] and score >= 70
-        next_action = "continue" if is_correct else "retry"
+        next_action = ""  # NextAction now determined by session service based on atom progression
         
         # Calculate review interval
         review_interval_days = self.calculate_review_interval(evaluation_level)

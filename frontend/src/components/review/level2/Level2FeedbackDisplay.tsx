@@ -10,7 +10,6 @@ import {
   Brain,
   Target,
   ArrowRight,
-  RotateCcw,
   Award,
   BookOpen,
   Lightbulb
@@ -26,8 +25,6 @@ import {
 export function Level2FeedbackDisplay({
   feedback,
   onNext,
-  onRetry,
-  showNextButton,
   isLoading
 }: Level2FeedbackDisplayProps) {
   const getScoreIcon = () => {
@@ -45,8 +42,8 @@ export function Level2FeedbackDisplay({
       case 'continue':
       case 'move_to_level3':
         return <ArrowRight className="w-4 h-4" />;
-      case 'retry':
-        return <RotateCcw className="w-4 h-4" />;
+      case 'level_2_failed_user_choice':
+        return <ArrowRight className="w-4 h-4" />;
       case 'review_concepts':
         return <BookOpen className="w-4 h-4" />;
       default:
@@ -60,8 +57,8 @@ export function Level2FeedbackDisplay({
         return 'Continue to Next Atom';
       case 'move_to_level3':
         return 'Unlock Level 3';
-      case 'retry':
-        return 'Try Again';
+      case 'level_2_failed_user_choice':
+        return 'Choose Next Action';
       case 'review_concepts':
         return 'Review Concepts';
       case 'schedule_review':
@@ -263,27 +260,14 @@ export function Level2FeedbackDisplay({
 
       {/* Action Buttons */}
       <div className="flex justify-center space-x-4">
-        {!feedback.isCorrect && (
-          <button
-            onClick={onRetry}
-            disabled={isLoading}
-            className="px-6 py-3 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors flex items-center space-x-2 disabled:opacity-50"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Try Again</span>
-          </button>
-        )}
-
-        {showNextButton && (
-          <button
-            onClick={onNext}
-            disabled={isLoading}
-            className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 disabled:opacity-50"
-          >
-            {getNextActionIcon()}
-            <span>{getNextActionText()}</span>
-          </button>
-        )}
+        <button
+          onClick={onNext}
+          disabled={isLoading}
+          className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 disabled:opacity-50"
+        >
+          {getNextActionIcon()}
+          <span>{getNextActionText()}</span>
+        </button>
       </div>
     </div>
   );
