@@ -237,8 +237,8 @@ namespace ReviewSystemFunction.Tests
         }
 
         [Theory]
-        [InlineData(95, Level2EvaluationLevel.Excellent)]
-        [InlineData(85, Level2EvaluationLevel.Good)]
+        [InlineData(92, Level2EvaluationLevel.Excellent)]
+        [InlineData(80, Level2EvaluationLevel.Good)]
         [InlineData(60, Level2EvaluationLevel.NeedsImprovement)]
         [InlineData(30, Level2EvaluationLevel.Inadequate)]
         public void ScoreToEvaluationLevel_ShouldMapCorrectly(int score, Level2EvaluationLevel expectedLevel)
@@ -263,9 +263,8 @@ namespace ReviewSystemFunction.Tests
             // Test that review intervals make sense for different score ranges
             var intervals = new Dictionary<int, int>
             {
-                { 95, 7 },  // Excellent: 1 week
-                { 85, 3 },  // Good: 3 days
-                { 75, 2 },  // Good: 2 days
+                { 92, 7 },  // Excellent: 1 week
+                { 80, 3 },  // Good: 3 days
                 { 60, 1 },  // Needs improvement: 1 day
                 { 30, 0 }   // Inadequate: 12 hours
             };
@@ -277,8 +276,7 @@ namespace ReviewSystemFunction.Tests
                 
                 int actualDays;
                 if (score >= 90) actualDays = 7;
-                else if (score >= 80) actualDays = 3;
-                else if (score >= 70) actualDays = 2;
+                else if (score >= 70) actualDays = 3;
                 else if (score >= 50) actualDays = 1;
                 else actualDays = 0;
 

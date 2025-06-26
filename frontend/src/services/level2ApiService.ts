@@ -43,9 +43,9 @@ export interface Level2SessionProgress {
   totalAnswers: number;
   // Level 2 uses percentage-based evaluation
   averageScore: number; // Average percentage score across all completed atoms
-  highScoreCount: number; // Number of atoms with score >= 80%
-  mediumScoreCount: number; // Number of atoms with score 50-79%
-  lowScoreCount: number; // Number of atoms with score < 50%
+  highScoreCount: number; // Number of atoms with score >= 90% (Excellent)
+  mediumScoreCount: number; // Number of atoms with score 70-89% (Good)
+  lowScoreCount: number; // Number of atoms with score < 70% (NeedsImprovement + Inadequate)
   atomsUnlockedForLevel3: number; // Atoms that scored high enough to unlock Level 3
 }
 
@@ -100,13 +100,16 @@ export interface NextLevel2QuestionRequest {
 export interface Level2QuestionResponse {
   atomId: string;
   questionId: string;
+  questionType: string;
+  questionText: string;
+  hint: string;
+  guidance: string;
+  explanation: string;
   noteParagraph: string;
-  keyConcepts: string[];
-  instructions: string;
+  exampleAnswer: string;
   maxCharacters: number;
   minWords: number;
-  timeLimit?: number;
-  hint?: string;
+  keyConcepts: string[];
 }
 
 export interface ApiResponse<T> {

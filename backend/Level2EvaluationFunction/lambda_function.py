@@ -168,7 +168,7 @@ class Level2NLPEvaluator:
         """Determine evaluation level based on metrics"""
         combined_score = (semantic_similarity + concept_coverage) / 2
         
-        if combined_score >= 0.85:
+        if combined_score >= 0.90:
             return "Excellent"
         elif combined_score >= 0.70:
             return "Good"
@@ -211,7 +211,7 @@ class Level2NLPEvaluator:
         
         # Determine next action and Level 3 unlock
         is_correct = evaluation_level in ["Excellent", "Good"]
-        should_unlock_level3 = evaluation_level == "Excellent" and score >= 85
+        should_unlock_level3 = evaluation_level in ["Excellent", "Good"] and score >= 70
         next_action = "continue" if is_correct else "retry"
         
         # Calculate review interval

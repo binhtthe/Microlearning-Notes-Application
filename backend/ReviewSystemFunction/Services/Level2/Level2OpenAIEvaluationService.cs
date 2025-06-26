@@ -93,7 +93,7 @@ namespace ReviewSystemFunction.Services.Level2
                     NextAction = DetermineNextAction(finalScore),
                     ShouldRetry = finalScore < 70,
                     ShouldProgress = finalScore >= 70,
-                    ShouldUnlockLevel3 = finalScore >= 85,
+                    ShouldUnlockLevel3 = finalScore >= 70,
                     SemanticSimilarity = embeddingScore,
                     ConceptCoverage = openAIResult.ConceptCoverage,
                     IdentifiedConcepts = openAIResult.IdentifiedConcepts,
@@ -366,11 +366,10 @@ Provide your response in this JSON format:
         {
             return score switch
             {
-                >= 90 => 7,  // 1 week
-                >= 80 => 3,  // 3 days
-                >= 70 => 2,  // 2 days
-                >= 50 => 1,  // 1 day
-                _ => 0       // 12 hours
+                >= 90 => 7,  // Excellent: 1 week
+                >= 70 => 3,  // Good: 3 days
+                >= 50 => 1,  // NeedsImprovement: 1 day
+                _ => 0       // Inadequate: 12 hours
             };
         }
 

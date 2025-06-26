@@ -239,11 +239,44 @@ namespace ReviewSystemFunction.Services.Level2
             NextLevel2QuestionRequest request,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level2] Getting next Level 2 question for session: {sessionId}");
+            context.Logger.LogInformation($"[Level2] Getting next Level 2 question for session: {sessionId}, atom: {request.CurrentAtomId}");
 
-            // Implementation would get next atom from session and generate question
-            // For now, return null to indicate session completion
-            return null;
+            try
+            {
+                if (string.IsNullOrEmpty(request.CurrentAtomId))
+                {
+                    context.Logger.LogWarning($"[Level2] No atom ID provided in request");
+                    return null;
+                }
+
+                // Get atom content for the requested atom
+                var atomContent = await GetAtomContent(request.CurrentAtomId, context);
+                if (string.IsNullOrEmpty(atomContent))
+                {
+                    context.Logger.LogWarning($"[Level2] No content found for atom {request.CurrentAtomId}");
+                    return null;
+                }
+
+                // Generate Level 2 question for the specific atom
+                var preferences = new Level2QuestionPreferences
+                {
+                    ShowHints = true // Default to showing hints for unified sessions
+                };
+
+                var question = await _level2QuestionGenerationService.GenerateLevel2QuestionAsync(
+                    request.CurrentAtomId,
+                    atomContent,
+                    preferences,
+                    context);
+
+                context.Logger.LogInformation($"[Level2] Generated Level 2 question for atom {request.CurrentAtomId}");
+                return question;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting next Level 2 question: {ex.Message}");
+                throw;
+            }
         }
 
         public async Task<Level2QuestionResponse> RegenerateLevel2QuestionAsync(
@@ -542,24 +575,33 @@ namespace ReviewSystemFunction.Services.Level2
                 var response = await _dynamoDbClient.ScanAsync(scanRequest);
                 var responses = response.Items;
 
-                var correctAnswers = 0;
-                var partialAnswers = 0;
-                var incorrectAnswers = 0;
+                var highScoreCount = 0;    // ≥90% (Excellent)
+                var mediumScoreCount = 0;  // 70-89% (Good)
+                var lowScoreCount = 0;     // <70% (NeedsImprovement + Inadequate)
                 var atomsUnlockedForLevel3 = 0;
+                var totalScore = 0.0;
 
                 foreach (var item in responses)
                 {
-                    if (item.ContainsKey("IsCorrect") && bool.Parse(item["IsCorrect"].BOOL.ToString()))
+                    var score = 0;
+                    if (item.ContainsKey("Score"))
                     {
-                        correctAnswers++;
+                        score = int.Parse(item["Score"].N);
+                        totalScore += score;
                     }
-                    else if (item.ContainsKey("Score") && double.Parse(item["Score"].N) >= 50)
+
+                    // Categorize based on Level 2 grading specifications
+                    if (score >= 90)
                     {
-                        partialAnswers++;
+                        highScoreCount++;
+                    }
+                    else if (score >= 70)
+                    {
+                        mediumScoreCount++;
                     }
                     else
                     {
-                        incorrectAnswers++;
+                        lowScoreCount++;
                     }
 
                     if (item.ContainsKey("ShouldUnlockLevel3") && bool.Parse(item["ShouldUnlockLevel3"].BOOL.ToString()))
@@ -568,15 +610,18 @@ namespace ReviewSystemFunction.Services.Level2
                     }
                 }
 
+                var averageScore = responses.Count > 0 ? totalScore / responses.Count : 0;
+
                 return new Level2SessionProgress
                 {
                     CurrentAtomIndex = 0, // Will be updated based on session state
                     TotalAtoms = 0, // Will be updated based on session state
                     CompletedAtoms = responses.Count,
-                    CorrectAnswers = correctAnswers,
-                    PartialAnswers = partialAnswers,
-                    IncorrectAnswers = incorrectAnswers,
                     TotalAnswers = responses.Count,
+                    AverageScore = averageScore,
+                    HighScoreCount = highScoreCount,
+                    MediumScoreCount = mediumScoreCount,
+                    LowScoreCount = lowScoreCount,
                     AtomsUnlockedForLevel3 = atomsUnlockedForLevel3
                 };
             }
@@ -708,14 +753,18 @@ namespace ReviewSystemFunction.Services.Level2
 
         private async Task<Level2SessionProgress> UpdateSessionProgress(string sessionId, Level2EvaluationResult evaluation, ILambdaContext context)
         {
-            // Implementation would update and return session progress
+            // Categorize the score based on Level 2 grading specifications
+            var highScoreCount = evaluation.Score >= 90 ? 1 : 0;    // Excellent
+            var mediumScoreCount = evaluation.Score >= 70 && evaluation.Score < 90 ? 1 : 0;  // Good
+            var lowScoreCount = evaluation.Score < 70 ? 1 : 0;      // NeedsImprovement + Inadequate
+
             return new Level2SessionProgress
             {
                 TotalAnswers = 1,
-                CorrectAnswers = evaluation.EvaluationLevel == Level2EvaluationLevel.Excellent || evaluation.EvaluationLevel == Level2EvaluationLevel.Good ? 1 : 0,
-                PartialAnswers = evaluation.EvaluationLevel == Level2EvaluationLevel.NeedsImprovement ? 1 : 0,
-                IncorrectAnswers = evaluation.EvaluationLevel == Level2EvaluationLevel.Inadequate ? 1 : 0,
                 AverageScore = evaluation.Score,
+                HighScoreCount = highScoreCount,
+                MediumScoreCount = mediumScoreCount,
+                LowScoreCount = lowScoreCount,
                 AtomsUnlockedForLevel3 = evaluation.ShouldUnlockLevel3 ? 1 : 0
             };
         }

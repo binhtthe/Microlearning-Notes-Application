@@ -44,11 +44,17 @@ export function useLevel2Session() {
       // Convert unified session data to Level 2 format
       const sessionData = {
         sessionId: unifiedSessionData.sessionId,
-        atomsToReview: unifiedSessionData.atomsToReview.map((atom: any) => ({
+        atomsToReview: unifiedSessionData.atomsToReview.map((atom: {
+          atomId: string;
+          title?: string;
+          content?: string;
+          currentLevel?: number;
+          keyConcepts?: string[];
+        }) => ({
           atomId: atom.atomId,
-          title: atom.title,
-          content: atom.content,
-          level2Status: 'Active',
+          title: atom.title || atom.content?.substring(0, 50) + '...' || 'Untitled Atom',
+          content: atom.content || '',
+          level2Status: 'Active' as const,
           lastLevel2Date: undefined,
           currentLevel: Math.max(2, atom.currentLevel || 2), // Ensure Level 2
           maxLevel: 3,
@@ -87,7 +93,7 @@ export function useLevel2Session() {
       // Find the specific atom if atomId is provided
       let currentAtom = sessionData.atomsToReview[0] || null;
       if (atomId) {
-        const foundAtom = sessionData.atomsToReview.find((atom: any) => atom.atomId === atomId);
+        const foundAtom = sessionData.atomsToReview.find((atom) => atom.atomId === atomId);
         if (foundAtom) {
           currentAtom = foundAtom;
         }

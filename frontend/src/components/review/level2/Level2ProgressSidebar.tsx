@@ -19,7 +19,7 @@ export function Level2ProgressSidebar({
   atoms,
   onAtomSelect
 }: Level2ProgressSidebarProps) {
-  const getAtomStatusIcon = (atom: AtomForLevel2Review, index: number) => {
+  const getAtomStatusIcon = (_atom: AtomForLevel2Review, index: number) => {
     if (index < progress.currentAtomIndex) {
       return <CheckCircle className="w-4 h-4 text-green-600" />;
     } else if (index === progress.currentAtomIndex) {
@@ -29,7 +29,7 @@ export function Level2ProgressSidebar({
     }
   };
 
-  const getAtomStatusColor = (atom: AtomForLevel2Review, index: number) => {
+  const getAtomStatusColor = (_atom: AtomForLevel2Review, index: number) => {
     if (index < progress.currentAtomIndex) {
       return 'text-green-700 bg-green-50 border-green-200';
     } else if (index === progress.currentAtomIndex) {
@@ -43,8 +43,8 @@ export function Level2ProgressSidebar({
     ? (progress.completedAtoms / progress.totalAtoms) * 100 
     : 0;
 
-  const accuracyPercentage = progress.totalAnswers > 0 
-    ? (progress.correctAnswers / progress.totalAnswers) * 100 
+  const accuracyPercentage = progress.completedAtoms > 0
+    ? progress.averageScore
     : 0;
 
   return (
@@ -81,8 +81,8 @@ export function Level2ProgressSidebar({
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-center">
               <CheckCircle className="w-5 h-5 text-green-600 mx-auto mb-1" />
-              <div className="text-lg font-bold text-green-700">{progress.correctAnswers}</div>
-              <div className="text-xs text-green-600">Correct</div>
+              <div className="text-lg font-bold text-green-700">{progress.highScoreCount}</div>
+              <div className="text-xs text-green-600">High Score</div>
             </div>
             
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
@@ -93,8 +93,8 @@ export function Level2ProgressSidebar({
             
             <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-center">
               <AlertCircle className="w-5 h-5 text-orange-600 mx-auto mb-1" />
-              <div className="text-lg font-bold text-orange-700">{progress.partialAnswers}</div>
-              <div className="text-xs text-orange-600">Partial</div>
+              <div className="text-lg font-bold text-orange-700">{progress.mediumScoreCount}</div>
+              <div className="text-xs text-orange-600">Medium</div>
             </div>
             
             <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-center">
@@ -170,7 +170,7 @@ export function Level2ProgressSidebar({
                       <span className="text-xs opacity-75">
                         Level {atom.currentLevel}
                       </span>
-                      {atom.level2CorrectCount > 0 && (
+                      {atom.lastLevel2Score && atom.lastLevel2Score >= 70 && (
                         <Award className="w-3 h-3 opacity-75" />
                       )}
                     </div>
@@ -195,7 +195,7 @@ export function Level2ProgressSidebar({
             <li>• Focus on key concepts and relationships</li>
             <li>• Demonstrate understanding, not memorization</li>
             <li>• Aim for 100+ words for best results</li>
-            <li>• Score 85%+ to unlock Level 3</li>
+            <li>• Score 70%+ to unlock Level 3</li>
           </ul>
         </div>
 

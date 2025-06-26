@@ -61,6 +61,7 @@ namespace Common.Responses
     public class Level2QuestionResponse
     {
         public string AtomId { get; set; }
+        public string QuestionId { get; set; } = Guid.NewGuid().ToString(); // Unique ID for this question instance
         public string QuestionType { get; set; } = "essay"; // Always essay for Level 2
         public string QuestionText { get; set; }
         public string Hint { get; set; }
@@ -88,6 +89,12 @@ namespace Common.Responses
         public int IncorrectAnswers { get; set; }
         public int TotalAnswers { get; set; }
         public double AverageScore { get; set; }
+
+        // Level 2 percentage-based evaluation metrics
+        public int HighScoreCount { get; set; } // Number of atoms with score >= 90% (Excellent)
+        public int MediumScoreCount { get; set; } // Number of atoms with score 70-89% (Good)
+        public int LowScoreCount { get; set; } // Number of atoms with score < 70% (NeedsImprovement + Inadequate)
+
         public int AtomsUnlockedForLevel3 { get; set; }
     }
 

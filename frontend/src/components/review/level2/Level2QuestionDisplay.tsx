@@ -74,7 +74,7 @@ export function Level2QuestionDisplay({
           <div>
             <h3 className="font-semibold text-[var(--foreground)] mb-2">Your Task</h3>
             <p className="text-[var(--foreground-secondary)] leading-relaxed">
-              {question.instructions || 
+              {question.questionText ||
                 "Express the content you just saw in your own words. Demonstrate your understanding by rephrasing the key concepts and ideas from memory."
               }
             </p>
