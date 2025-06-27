@@ -559,7 +559,9 @@ namespace NoteManagementFunction.Services
                     titlePhonetic.Append(titleTermAttr.ToString() + " ");
                 }
                 titleTokenStream.End();
-                doc.Add(new TextField("title_phonetic", titlePhonetic.ToString().Trim(), Field.Store.YES));
+                var titlePhoneticStr = titlePhonetic.ToString().Trim();
+                Console.WriteLine($"[PHONETIC-INDEX] AtomId={atom.AtomId}, Title='{atom.Title}', TitlePhonetic='{titlePhoneticStr}'");
+                doc.Add(new TextField("title_phonetic", titlePhoneticStr, Field.Store.YES));
             }
             using (var contentReader = new System.IO.StringReader(atom.Content ?? ""))
             using (var contentTokenStream = phoneticAnalyzer.GetTokenStream("content_phonetic", contentReader))
@@ -572,7 +574,9 @@ namespace NoteManagementFunction.Services
                     contentPhonetic.Append(contentTermAttr.ToString() + " ");
                 }
                 contentTokenStream.End();
-                doc.Add(new TextField("content_phonetic", contentPhonetic.ToString().Trim(), Field.Store.YES));
+                var contentPhoneticStr = contentPhonetic.ToString().Trim();
+                Console.WriteLine($"[PHONETIC-INDEX] AtomId={atom.AtomId}, Content='{atom.Content}', ContentPhonetic='{contentPhoneticStr}'");
+                doc.Add(new TextField("content_phonetic", contentPhoneticStr, Field.Store.YES));
             }
             // Tags
             if (atom.Tags != null && atom.Tags.Any())
@@ -593,7 +597,9 @@ namespace NoteManagementFunction.Services
                                 tagPhonetic.Append(tagTermAttr.ToString() + " ");
                             }
                             tagTokenStream.End();
-                            doc.Add(new TextField("tags_phonetic", tagPhonetic.ToString().Trim(), Field.Store.YES));
+                            var tagPhoneticStr = tagPhonetic.ToString().Trim();
+                            Console.WriteLine($"[PHONETIC-INDEX] AtomId={atom.AtomId}, Tag='{tag}', TagPhonetic='{tagPhoneticStr}'");
+                            doc.Add(new TextField("tags_phonetic", tagPhoneticStr, Field.Store.YES));
                         }
                     }
                 }
@@ -629,7 +635,31 @@ namespace NoteManagementFunction.Services
             {
                 string[] fields = (searchType == "phonetic") ? new[] { "title_phonetic", "content_phonetic", "tags_phonetic" } : new[] { "title", "content", "tags" };
                 var parser = new MultiFieldQueryParser(AppLuceneVersion, fields, analyzer);
-                var userQuery = parser.Parse(query);
+                parser.DefaultOperator = Operator.OR;
+                string searchQuery = query;
+                if (searchType == "phonetic")
+                {
+                    // Chuyển query sang mã phonetic
+                    var phoneticAnalyzer = CreateAnalyzer("phonetic");
+                    using (var readerPhonetic = new System.IO.StringReader(query))
+                    using (var tokenStream = phoneticAnalyzer.GetTokenStream("dummy", readerPhonetic))
+                    {
+                        tokenStream.Reset();
+                        var phoneticBuilder = new System.Text.StringBuilder();
+                        var termAttr = tokenStream.AddAttribute<Lucene.Net.Analysis.TokenAttributes.ICharTermAttribute>();
+                        while (tokenStream.IncrementToken())
+                        {
+                            phoneticBuilder.Append(termAttr.ToString() + " ");
+                        }
+                        tokenStream.End();
+                        var phoneticQuery = phoneticBuilder.ToString().Trim();
+                        Console.WriteLine($"[PHONETIC-SEARCH] OriginalQuery='{query}', PhoneticQuery='{phoneticQuery}'");
+                        searchQuery = phoneticQuery;
+                    }
+                }
+                Console.WriteLine($"[PHONETIC-SEARCH] Query='{searchQuery}', Fields=[{string.Join(", ", fields)}], Analyzer={searchType}");
+                var userQuery = parser.Parse(searchQuery);
+                Console.WriteLine($"[PHONETIC-SEARCH] ParsedQuery='{userQuery}'");
                 queryBuilder.Add(userQuery, Occur.MUST);
             }
             var topDocs = searcher.Search(queryBuilder, page * pageSize);
@@ -650,6 +680,7 @@ namespace NoteManagementFunction.Services
                 };
                 results.Add(atom);
             }
+            Console.WriteLine($"[PHONETIC-SEARCH] Query='{query}' found {results.Count} results");
             return results;
         }
     }
