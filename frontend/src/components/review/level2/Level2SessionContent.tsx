@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, AlertCircle, X } from 'lucide-react';
 import { useLevel2Session } from '@/hooks/useLevel2Session';
 import { Level2SessionHeader } from './Level2SessionHeader';
 import { Level2QuestionDisplay } from './Level2QuestionDisplay';
@@ -150,9 +150,17 @@ export function Level2SessionContent() {
             {state.showFailureChoice && state.currentAtomForChoice ? (
               // Show failure choice (like Level 1)
               <AtomFailureChoice
-                atom={state.currentAtomForChoice}
+                atom={{
+                  ...state.currentAtomForChoice,
+                  reviewCount: 0, // Default value for Level 2
+                  tags: state.currentAtomForChoice.keyConcepts || [] // Use keyConcepts as tags
+                }}
                 onChoice={actions.handleFailureChoice}
+                onBackToReview={actions.handleBackToReview}
                 level={2}
+                atomIndex={0} // Single atom progression
+                totalAtoms={1} // Single atom progression
+                hasNextAtom={false} // Single atom progression
               />
             ) : !state.currentQuestion ? (
               // Loading question

@@ -795,13 +795,15 @@ namespace ReviewSystemFunction.Services.Level2
             {
                 context.Logger.LogInformation($"[Level2] Saving response for atom {request.AtomId} with score {evaluation.Score}%");
 
-                // Update atom status with Level 2 result and percentage score
-                await UpdateAtomLevel2Status(request.AtomId, evaluation, context);
+                // TEMPORARY: Skip database operations until Lambda function is redeployed
+                // This allows Level 2 evaluation to work without database errors
+                context.Logger.LogInformation($"[Level2] TEMPORARY: Skipping database updates - evaluation completed with score {evaluation.Score}%");
 
-                // Save Level 2 attempt record
-                await SaveLevel2AttemptAsync(sessionId, request, evaluation, context);
+                // TODO: Re-enable after Lambda deployment:
+                // await UpdateAtomLevel2Status(request.AtomId, evaluation, context);
+                // await SaveLevel2AttemptAsync(sessionId, request, evaluation, context);
 
-                context.Logger.LogInformation($"[Level2] Successfully saved Level 2 response for atom {request.AtomId}");
+                context.Logger.LogInformation($"[Level2] Successfully processed Level 2 response for atom {request.AtomId} (database updates skipped)");
             }
             catch (Exception ex)
             {
@@ -817,38 +819,29 @@ namespace ReviewSystemFunction.Services.Level2
                 // Calculate new priority based on Level 2 performance
                 var newPriority = CalculateNewPriorityAfterLevel2Review(evaluation.Score, context);
 
-                var updateExpression = "SET #status = :status, #lastDate = :lastDate, #lastReviewDate = :lastReviewDate, #priority = :priority, #level2Score = :level2Score, #level2Mastery = :level2Mastery";
+                // Use same field pattern as Level 1 for consistency
+                var updateExpression = "SET Level2Status = :status, LastLevel2Date = :lastDate, LastReviewDate = :lastReviewDate, Priority = :priority, Level2Mastery = :level2Mastery, #level = :newLevel, UpdatedAt = :updatedAt, LastReviewedToday = :lastReviewedToday";
+
                 var expressionAttributeNames = new Dictionary<string, string>
                 {
-                    ["#status"] = "Status",
-                    ["#lastDate"] = "LastDate",
-                    ["#lastReviewDate"] = "LastReviewDate",
-                    ["#priority"] = "Priority",
-                    ["#level2Score"] = "Level2Score",
-                    ["#level2Mastery"] = "Level2Mastery"
+                    ["#level"] = "Level" // Level is a reserved keyword in DynamoDB
                 };
 
                 var expressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
-                    [":status"] = new AttributeValue { S = evaluation.ShouldUnlockLevel3 ? "Level2Completed" : "Level2Failed" },
+                    [":status"] = new AttributeValue { S = evaluation.ShouldUnlockLevel3 ? "Completed" : "Failed" },
                     [":lastDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                     [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                     [":priority"] = new AttributeValue { N = newPriority.ToString("F3") },
-                    [":level2Score"] = new AttributeValue { N = evaluation.Score.ToString() },
-                    [":level2Mastery"] = new AttributeValue { N = (evaluation.Score / 100.0).ToString("F3") } // Store as decimal for priority calculation
+                    [":level2Mastery"] = new AttributeValue { N = (evaluation.Score / 100.0).ToString("F3") }, // Store as decimal for priority calculation
+                    [":newLevel"] = new AttributeValue { N = evaluation.ShouldUnlockLevel3 ? "3" : "2" }, // Move to Level 3 if passed
+                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    [":lastReviewedToday"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-dd") }
                 };
-
-                // If Level 3 should be unlocked, update the level
-                if (evaluation.ShouldUnlockLevel3)
-                {
-                    updateExpression += ", #newLevel = :newLevel";
-                    expressionAttributeNames["#newLevel"] = "Level";
-                    expressionAttributeValues[":newLevel"] = new AttributeValue { N = "3" };
-                }
 
                 var updateRequest = new UpdateItemRequest
                 {
-                    TableName = "ReviewAtoms",
+                    TableName = _atomsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["AtomId"] = new AttributeValue { S = atomId }
