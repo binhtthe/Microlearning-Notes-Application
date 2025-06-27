@@ -8,6 +8,8 @@ import { QuestionRenderer } from './QuestionRenderer';
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
 import { MaxAttemptsModal } from './modals/MaxAttemptsModal';
 import { questionTypeOptions, getNotificationStyle } from '@/utils/level1Utils';
+import { reviewService } from '@/services/reviewService';
+import { getCurrentUserId } from '@/utils/auth';
 
 // Helper function to get icon component
 const getIconComponent = (iconName: string) => {
@@ -23,6 +25,8 @@ const getIconComponent = (iconName: string) => {
 
 export function Level1SessionContent() {
   const searchParams = useSearchParams();
+  const [totalDueAtoms, setTotalDueAtoms] = React.useState(0);
+  
   const {
     state,
     updateState,
@@ -41,6 +45,21 @@ export function Level1SessionContent() {
 
   // Ref to prevent multiple initializations
   const initializationRef = useRef(false);
+
+  // Fetch total due atoms count
+  useEffect(() => {
+    const fetchTotalDueAtoms = async () => {
+      try {
+        const userId = getCurrentUserId();
+        const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+        setTotalDueAtoms(metadata?.totalCount || 0);
+      } catch (error) {
+        console.error('Error fetching total due atoms:', error);
+      }
+    };
+    
+    fetchTotalDueAtoms();
+  }, []);
 
   // Initialize session on component mount
   useEffect(() => {
@@ -165,37 +184,68 @@ export function Level1SessionContent() {
               </div>
             </div>
 
-            {/* Right: Progress Section */}
-            <div className="flex flex-col items-end space-y-1">
-              {/* Dynamic Level Indicators */}
-              <div className="flex items-center space-x-1">
-                {(() => {
-                  const currentLevel = state.currentAtom?.currentLevel || 1;
-                  const maxLevel = 3; // System has 3 levels
-                  const levels = Array.from({ length: maxLevel }, (_, i) => i + 1);
-
-                  return levels.map((level) => (
-                    <div
-                      key={level}
-                      className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-medium ${
-                        level === currentLevel
-                          ? 'bg-[var(--primary)] text-white'
-                          : level < currentLevel
-                          ? 'bg-[var(--success)] text-white'
-                          : 'bg-[var(--muted-light)] text-[var(--muted)]'
-                      }`}
-                    >
-                      {level}
-                    </div>
-                  ));
-                })()}
+            {/* Center Section - Current Atom Info */}
+            {state.currentAtom && (
+              <div className="hidden md:flex items-center space-x-4 bg-[var(--accent)] rounded-lg px-4 py-2 border border-[var(--border)]">
+                <Brain className="w-4 h-4 text-[var(--primary)]" />
+                <div className="text-center">
+                  <p className="text-sm font-medium text-[var(--foreground)] truncate max-w-48">
+                    {state.currentAtom.title}
+                  </p>
+                  <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
+                    <span>Level 1</span>
+                    <span>•</span>
+                    <span>Status: Active</span>
+                  </div>
+                </div>
               </div>
-              {/* Atom Count */}
-              <div className="text-xs text-[var(--muted)]">
-                {state.sessionData?.progress.completedAtoms || 0}/{state.sessionData?.progress.totalAtoms || 0} atoms
+            )}
+
+            {/* Right: Progress Section - Like Level 2 */}
+            <div className="flex items-center space-x-4">
+              {/* Progress Indicator */}
+              <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
+                <Brain className="w-4 h-4" />
+                <span>{(state.sessionData?.progress.currentAtomIndex || 0) + 1} / {totalDueAtoms}</span>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="hidden md:block w-24">
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div 
+                    className="bg-[var(--primary)] h-2 rounded-full transition-all duration-300"
+                    style={{ width: `${totalDueAtoms > 0 ? (((state.sessionData?.progress.currentAtomIndex || 0) + 1) / totalDueAtoms) * 100 : 0}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* End Session Button */}
+              <button
+                onClick={handleBackToReview}
+                className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
+                title="End Session"
+              >
+                <XCircle className="w-4 h-4" />
+              </button>
+            </div>
+
+          </div>
+
+          {/* Mobile Atom Info */}
+          {state.currentAtom && (
+            <div className="md:hidden mt-3 p-3 bg-[var(--accent)] rounded-lg border border-[var(--border)]">
+              <div className="flex items-center space-x-2 mb-1">
+                <Brain className="w-4 h-4 text-[var(--primary)]" />
+                <p className="text-sm font-medium text-[var(--foreground)] truncate">
+                  {state.currentAtom.title}
+                </p>
+              </div>
+              <div className="flex items-center space-x-4 text-xs text-[var(--foreground-secondary)]">
+                <span>Level 1</span>
+                <span>Status: Active</span>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Main Content Grid */}

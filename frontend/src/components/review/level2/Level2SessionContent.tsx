@@ -143,10 +143,10 @@ export function Level2SessionContent() {
       />
 
       {/* Main Content */}
-      <div className="h-[calc(100vh-200px)]">
-        {/* Main Question Area - Full Width */}
+      <div className="min-h-[calc(100vh-200px)]">
+        {/* Main Question Area - Optimized for horizontal layout */}
         <div className="w-full overflow-y-auto">
-          <div className="max-w-4xl mx-auto p-6">
+          <div className="max-w-7xl mx-auto p-6">
             {state.showFailureChoice && state.currentAtomForChoice ? (
               // Show failure choice (like Level 1)
               <AtomFailureChoice

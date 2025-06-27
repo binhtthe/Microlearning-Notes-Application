@@ -39,7 +39,7 @@ export function Level2SessionHeader({
                 Level 2: Expression
               </h1>
               <p className="text-sm text-[var(--foreground-secondary)]">
-                Atom {atomIndex + 1} of {totalAtoms}
+                {currentAtom?.title || 'Loading...'}
               </p>
             </div>
           </div>
