@@ -261,12 +261,12 @@ export default function ChatAIPage() {
       const messagesWithoutApproval = prev.filter(msg => msg.role !== 'approval')
       
       // Add research preview as normal agent message
-      const researchPreviewMessage: ChatMessage = {
-        role: 'agent',
-        content: `**Research Preview:**\n\n${lastApprovalMessage.approval_data?.research_preview || ''}`,
-        timestamp: new Date(),
-        message_id: `research_preview_${Date.now()}`
-      }
+      // const _researchPreviewMessage: ChatMessage = {
+      //   role: 'agent',
+      //   content: `**Research Preview:**\n\n${lastApprovalMessage.approval_data?.research_preview || ''}`,
+      //   timestamp: new Date(),
+      //   message_id: `research_preview_${Date.now()}`
+      // }
       
       // Add user choice
       const userChoiceMessage: ChatMessage = {
