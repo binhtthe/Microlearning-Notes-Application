@@ -13,6 +13,7 @@ import {
 
 import { ExtractedAtom } from '@/types/atom'
 import { LevelResult } from '@/types/reviewSession'
+import { Level3SessionContent } from './Level3SessionContent'
 
 interface Level3ApplicationSessionProps {
   atom: ExtractedAtom
@@ -30,9 +31,22 @@ export default function Level3ApplicationSession({
   atomIndex,
   totalAtoms
 }: Level3ApplicationSessionProps) {
-  const [countdown, setCountdown] = useState(5)
+  // Check if this is a proper Level 3 session with sessionId and atomId in URL
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const sessionId = urlParams?.get('sessionId');
+  const atomId = urlParams?.get('atomId');
 
+  // State for legacy fallback
+  const [countdown, setCountdown] = useState(5);
+
+  // Effect for legacy fallback
   useEffect(() => {
+    // If we have proper session parameters, use the new Level 3 session content
+    if (sessionId && atomId) {
+      return;
+    }
+
+    // Legacy countdown timer
     const timer = setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
@@ -53,7 +67,7 @@ export default function Level3ApplicationSession({
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [onLevelComplete])
+  }, [onLevelComplete, sessionId, atomId])
 
   const handleCompleteNow = () => {
     const result: LevelResult = {
@@ -65,6 +79,11 @@ export default function Level3ApplicationSession({
       gaveUp: false
     }
     onLevelComplete(result)
+  }
+
+  // If we have proper session parameters, use the new Level 3 session content
+  if (sessionId && atomId) {
+    return <Level3SessionContent />;
   }
 
 
