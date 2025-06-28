@@ -1,0 +1,877 @@
+using Common.Requests;
+using Common.Responses;
+using Common.Models;
+using Amazon.Lambda.Core;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Text.Json;
+
+namespace ReviewSystemFunction.Services.Level3
+{
+    /// <summary>
+    /// Implementation of Level 3 (Application) review session service
+    /// Integrates with the daily session system and uses RAG-based question generation
+    /// </summary>
+    public class Level3ReviewSessionService : ILevel3ReviewSessionService
+    {
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly ILevel3QuestionGenerationService _level3QuestionGenerationService;
+        private readonly ILevel3EvaluationService _level3EvaluationService;
+        private readonly IRAGContextService _ragContextService;
+        private readonly string _atomsTableName;
+        private readonly string _reviewSessionsTableName;
+        private readonly string _level3ResponsesTableName;
+
+        public Level3ReviewSessionService(
+            IAmazonDynamoDB dynamoDbClient,
+            ILevel3QuestionGenerationService level3QuestionGenerationService,
+            ILevel3EvaluationService level3EvaluationService,
+            IRAGContextService ragContextService,
+            string atomsTableName = "Atoms",
+            string reviewSessionsTableName = "ReviewSessions",
+            string level3ResponsesTableName = "Level3Responses")
+        {
+            _dynamoDbClient = dynamoDbClient;
+            _level3QuestionGenerationService = level3QuestionGenerationService;
+            _level3EvaluationService = level3EvaluationService;
+            _ragContextService = ragContextService;
+            _atomsTableName = atomsTableName;
+            _reviewSessionsTableName = reviewSessionsTableName;
+            _level3ResponsesTableName = level3ResponsesTableName;
+        }
+
+        public async Task<StartLevel3ReviewSessionResponse> StartLevel3SessionAsync(
+            StartLevel3ReviewSessionRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Starting Level 3 session for user: {request.UserId}");
+
+            try
+            {
+                // Check if there's already an active session for today
+                var existingSession = await GetTodaysLevel3SessionAsync(request.UserId, context);
+                if (existingSession != null)
+                {
+                    context.Logger.LogInformation($"[Level3] Found existing session for today: {existingSession.SessionId}");
+                    return await GetLevel3SessionStatusAsync(request.UserId, context);
+                }
+
+                // Get atoms ready for Level 3 review
+                var atomsForReview = await GetAtomsForLevel3ReviewAsync(request.UserId, request.MaxAtoms, context);
+                
+                if (!atomsForReview.Any())
+                {
+                    context.Logger.LogInformation($"[Level3] No atoms ready for Level 3 review for user: {request.UserId}");
+                    return new StartLevel3ReviewSessionResponse
+                    {
+                        SessionId = "",
+                        AtomsToReview = new List<AtomForLevel3Review>(),
+                        TotalAtoms = 0,
+                        EstimatedTimeMinutes = 0,
+                        Message = "No atoms are currently ready for Level 3 review. Complete Level 2 reviews to unlock Level 3.",
+                        Progress = new Level3SessionProgress(),
+                        Settings = new Level3SessionSettings()
+                    };
+                }
+
+                // Create new session
+                var sessionId = Guid.NewGuid().ToString();
+                var session = new Level3ReviewSession
+                {
+                    SessionId = sessionId,
+                    UserId = request.UserId,
+                    SessionType = request.SessionType,
+                    Status = "active",
+                    CreatedAt = DateTime.UtcNow,
+                    AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
+                    TotalAtoms = atomsForReview.Count,
+                    CurrentAtomIndex = 0,
+                    CompletedAtoms = 0,
+                    Settings = new Level3SessionSettings
+                    {
+                        ShowHints = request.ShowHints,
+                        UseRAGContext = request.UseRAGContext,
+                        PreferredQuestionType = request.PreferredQuestionType,
+                        DisabledQuestionTypes = request.DisabledQuestionTypes,
+                        MaxCharacters = 2000,
+                        MinWords = 100,
+                        UseAIEvaluation = true
+                    }
+                };
+
+                // Save session
+                await SaveLevel3SessionAsync(session, context);
+
+                // Generate first question
+                var firstAtom = atomsForReview.First();
+                var currentQuestion = await GenerateLevel3QuestionAsync(firstAtom, session.Settings, context);
+
+                context.Logger.LogInformation($"[Level3] Created new Level 3 session {sessionId} with {atomsForReview.Count} atoms");
+
+                return new StartLevel3ReviewSessionResponse
+                {
+                    SessionId = sessionId,
+                    AtomsToReview = atomsForReview,
+                    TotalAtoms = atomsForReview.Count,
+                    EstimatedTimeMinutes = atomsForReview.Count * 20, // 20 minutes per atom for Level 3
+                    CurrentAtomId = firstAtom.AtomId,
+                    CurrentQuestion = currentQuestion,
+                    Message = $"Level 3 review session started with {atomsForReview.Count} atoms",
+                    Progress = new Level3SessionProgress
+                    {
+                        TotalAtoms = atomsForReview.Count,
+                        CompletedAtoms = 0
+                    },
+                    Settings = session.Settings
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error starting Level 3 session: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<SubmitLevel3ResponseResponse> SubmitLevel3ResponseAsync(
+            SubmitLevel3ResponseRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Submitting Level 3 response for atom: {request.AtomId}");
+
+            try
+            {
+                // Get session and validate
+                var session = await GetLevel3SessionAsync(request.SessionId, context);
+                if (session == null)
+                {
+                    throw new ArgumentException($"Session {request.SessionId} not found");
+                }
+
+                // Get the question data
+                var questionData = await GetLevel3QuestionDataAsync(request.QuestionId, context);
+                if (questionData == null)
+                {
+                    throw new ArgumentException($"Question {request.QuestionId} not found");
+                }
+
+                // Evaluate the response
+                var evaluation = await _level3EvaluationService.EvaluateLevel3ResponseAsync(
+                    questionData, request.UserAnswer, context);
+
+                // Save the response
+                await SaveLevel3ResponseAsync(request, evaluation, context);
+
+                // Update atom progress
+                await UpdateAtomLevel3ProgressAsync(request.AtomId, evaluation, context);
+
+                // Update session progress
+                var progress = await UpdateSessionProgressAsync(request.SessionId, evaluation, context);
+
+                // Determine next action
+                var hasNextAtom = session.CurrentAtomIndex < session.TotalAtoms - 1;
+                var nextAction = evaluation.ShouldProgress && hasNextAtom ? "continue" : 
+                                evaluation.ShouldRetry ? "retry" : "complete";
+
+                // Generate retry question if needed
+                Level3QuestionResponse retryQuestion = null;
+                if (evaluation.ShouldRetry && !evaluation.ShouldProgress)
+                {
+                    var atomForRetry = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
+                    if (atomForRetry != null)
+                    {
+                        var retryQuestionData = await GenerateLevel3QuestionAsync(atomForRetry, session.Settings, context);
+                        retryQuestion = new Level3QuestionResponse
+                        {
+                            Question = retryQuestionData,
+                            AtomId = request.AtomId,
+                            AtomTitle = atomForRetry.Title,
+                            AtomContent = atomForRetry.Content,
+                            AttemptNumber = 2,
+                            MaxAttempts = 2,
+                            ShowHint = true,
+                            Guidance = "Review the feedback and try to provide a more comprehensive response."
+                        };
+                    }
+                }
+
+                context.Logger.LogInformation($"[Level3] Evaluation complete - Score: {evaluation.Score}, Level: {evaluation.EvaluationLevel}");
+
+                return new SubmitLevel3ResponseResponse
+                {
+                    IsCorrect = evaluation.IsCorrect,
+                    Feedback = evaluation.Feedback,
+                    Score = evaluation.Score,
+                    EvaluationLevel = evaluation.EvaluationLevel,
+                    DetailedFeedback = evaluation.DetailedFeedback,
+                    CriterionScores = evaluation.CriterionScores,
+                    Strengths = evaluation.Strengths,
+                    AreasForImprovement = evaluation.AreasForImprovement,
+                    NextSteps = evaluation.NextSteps,
+                    NextAction = nextAction,
+                    HasNextQuestion = hasNextAtom && evaluation.ShouldProgress,
+                    NextAtomId = hasNextAtom && evaluation.ShouldProgress ? 
+                        session.AtomsToReview[session.CurrentAtomIndex + 1] : null,
+                    RetryQuestion = retryQuestion,
+                    HasRetryQuestion = retryQuestion != null,
+                    ReviewInterval = evaluation.ReviewIntervalDescription,
+                    ReviewIntervalDescription = evaluation.ReviewIntervalDescription,
+                    Progress = progress,
+                    HasAchievedMastery = evaluation.HasAchievedMastery,
+                    ConceptualUnderstanding = evaluation.ConceptualUnderstanding,
+                    ApplicationSkill = evaluation.ApplicationSkill,
+                    PracticalRelevance = evaluation.PracticalRelevance,
+                    ConfidenceScore = evaluation.ConfidenceScore
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error submitting Level 3 response: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<GetLevel3QuestionResponse> GetLevel3QuestionAsync(
+            GetLevel3QuestionRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Getting Level 3 question for atom: {request.AtomId}");
+
+            try
+            {
+                var atom = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
+                if (atom == null)
+                {
+                    throw new ArgumentException($"Atom {request.AtomId} not found or not ready for Level 3");
+                }
+
+                var session = await GetLevel3SessionAsync(request.SessionId, context);
+                var preferences = CreateQuestionPreferences(session?.Settings, request.QuestionType);
+
+                var questionData = await GenerateLevel3QuestionAsync(atom, session?.Settings ?? new Level3SessionSettings(), context);
+
+                return new GetLevel3QuestionResponse
+                {
+                    Question = questionData,
+                    AtomId = request.AtomId,
+                    AtomTitle = atom.Title,
+                    AtomContent = atom.Content,
+                    UsedContext = questionData.UsedContext,
+                    IsGenerated = true,
+                    Message = "Level 3 question generated successfully"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error getting Level 3 question: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<EndLevel3SessionResponse> EndLevel3SessionAsync(
+            string sessionId,
+            string userId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Ending Level 3 session: {sessionId}");
+
+            try
+            {
+                var session = await GetLevel3SessionAsync(sessionId, context);
+                if (session == null)
+                {
+                    throw new ArgumentException($"Session {sessionId} not found");
+                }
+
+                // Update session status
+                session.Status = "completed";
+                session.EndedAt = DateTime.UtcNow;
+                await SaveLevel3SessionAsync(session, context);
+
+                var finalProgress = await CalculateLevel3SessionProgressAsync(sessionId, context);
+                var finalPerformance = await CalculateLevel3PerformanceAsync(sessionId, context);
+
+                return new EndLevel3SessionResponse
+                {
+                    SessionId = sessionId,
+                    FinalProgress = finalProgress,
+                    FinalMetrics = finalPerformance,
+                    SessionSummary = GenerateSessionSummary(finalProgress, finalPerformance),
+                    NextRecommendedSession = DateTime.UtcNow.AddDays(1),
+                    NextLevelReadiness = DetermineNextLevelReadiness(finalPerformance)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error ending Level 3 session: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<StartLevel3ReviewSessionResponse> GetLevel3SessionStatusAsync(
+            string userId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Getting Level 3 session status for user: {userId}");
+
+            try
+            {
+                var session = await GetTodaysLevel3SessionAsync(userId, context);
+                if (session == null)
+                {
+                    // No active session, return empty response
+                    return new StartLevel3ReviewSessionResponse
+                    {
+                        SessionId = "",
+                        AtomsToReview = new List<AtomForLevel3Review>(),
+                        TotalAtoms = 0,
+                        Message = "No active Level 3 session found"
+                    };
+                }
+
+                var atomsForReview = await GetAtomsForLevel3ReviewAsync(userId, session.TotalAtoms, context);
+                var progress = await CalculateLevel3SessionProgressAsync(session.SessionId, context);
+
+                // Get current question if session is active
+                Level3QuestionData currentQuestion = null;
+                if (session.Status == "active" && session.CurrentAtomIndex < atomsForReview.Count)
+                {
+                    var currentAtom = atomsForReview[session.CurrentAtomIndex];
+                    currentQuestion = await GenerateLevel3QuestionAsync(currentAtom, session.Settings, context);
+                }
+
+                return new StartLevel3ReviewSessionResponse
+                {
+                    SessionId = session.SessionId,
+                    AtomsToReview = atomsForReview,
+                    TotalAtoms = session.TotalAtoms,
+                    EstimatedTimeMinutes = (session.TotalAtoms - progress.CompletedAtoms) * 20,
+                    CurrentAtomId = session.CurrentAtomIndex < atomsForReview.Count ? 
+                        atomsForReview[session.CurrentAtomIndex].AtomId : null,
+                    CurrentQuestion = currentQuestion,
+                    Message = $"Level 3 session status retrieved with {progress.CompletedAtoms}/{session.TotalAtoms} atoms completed",
+                    Progress = progress,
+                    Settings = session.Settings
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error getting Level 3 session status: {ex.Message}");
+                throw;
+            }
+        }
+
+        // Private helper methods - Part 1
+        private async Task<Level3ReviewSession> GetLevel3SessionAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getRequest = new GetItemRequest
+                {
+                    TableName = _reviewSessionsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue { S = sessionId }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.Any())
+                {
+                    var item = response.Item;
+                    return new Level3ReviewSession
+                    {
+                        SessionId = item["SessionId"].S,
+                        UserId = item["UserId"].S,
+                        SessionType = item["SessionType"].S,
+                        Status = item["Status"].S,
+                        CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                        EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
+                        AtomsToReview = item.ContainsKey("AtomsToReview") ?
+                            JsonSerializer.Deserialize<List<string>>(item["AtomsToReview"].S) : new List<string>(),
+                        TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                        CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                        CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                        Settings = item.ContainsKey("Settings") ?
+                            JsonSerializer.Deserialize<Level3SessionSettings>(item["Settings"].S) : new Level3SessionSettings()
+                    };
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error getting Level 3 session: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<Level3QuestionData> GenerateLevel3QuestionAsync(
+            AtomForLevel3Review atom,
+            Level3SessionSettings settings,
+            ILambdaContext context)
+        {
+            try
+            {
+                var preferences = new Level3QuestionPreferences
+                {
+                    LastQuestionType = atom.LastLevel3QuestionType,
+                    PreferredQuestionTypes = new List<string> { settings.PreferredQuestionType },
+                    DisabledQuestionTypes = settings.DisabledQuestionTypes,
+                    DifficultyLevel = "intermediate",
+                    IncludeRealWorldContext = true,
+                    RequireMultiStepSolution = false,
+                    MaxContextLength = settings.MaxCharacters,
+                    IndustryFocus = "general"
+                };
+
+                var questionData = await _level3QuestionGenerationService.GenerateLevel3QuestionAsync(
+                    atom.AtomId, atom.Content, atom.NoteId, preferences, context);
+
+                return questionData;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error generating Level 3 question: {ex.Message}");
+
+                // Return fallback question
+                return new Level3QuestionData
+                {
+                    QuestionId = Guid.NewGuid().ToString(),
+                    AtomId = atom.AtomId,
+                    QuestionType = "application",
+                    Scenario = "You are working on a project that requires applying this concept.",
+                    Task = $"Explain how you would use '{atom.Content}' in a practical situation and provide a detailed implementation approach.",
+                    Constraints = new List<string> { "Be specific and practical", "Consider real-world limitations" },
+                    ExpectedOutput = "A comprehensive response demonstrating practical understanding",
+                    EvaluationCriteria = new List<EvaluationCriterion>(),
+                    DifficultyLevel = "intermediate",
+                    EstimatedTimeMinutes = 15,
+                    Hints = new List<string> { "Think about specific use cases", "Consider implementation details" },
+                    SampleAnswerOutline = "1. Concept explanation 2. Practical application 3. Implementation steps"
+                };
+            }
+        }
+
+        private Level3QuestionPreferences CreateQuestionPreferences(Level3SessionSettings settings, string questionType)
+        {
+            return new Level3QuestionPreferences
+            {
+                LastQuestionType = "",
+                PreferredQuestionTypes = !string.IsNullOrEmpty(questionType) ?
+                    new List<string> { questionType } :
+                    new List<string> { settings?.PreferredQuestionType ?? "scenario" },
+                DisabledQuestionTypes = settings?.DisabledQuestionTypes ?? new List<string>(),
+                DifficultyLevel = "intermediate",
+                IncludeRealWorldContext = true,
+                RequireMultiStepSolution = false,
+                MaxContextLength = settings?.MaxCharacters ?? 1500,
+                IndustryFocus = "general"
+            };
+        }
+
+        private async Task<Level3QuestionData> GetLevel3QuestionDataAsync(string questionId, ILambdaContext context)
+        {
+            // TODO: In a real implementation, this would retrieve stored question data
+            // For now, return null to trigger question regeneration
+            return null;
+        }
+
+        private async Task SaveLevel3ResponseAsync(
+            SubmitLevel3ResponseRequest request,
+            Level3EvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            try
+            {
+                var putRequest = new PutItemRequest
+                {
+                    TableName = _level3ResponsesTableName,
+                    Item = new Dictionary<string, AttributeValue>
+                    {
+                        ["ResponseId"] = new AttributeValue { S = Guid.NewGuid().ToString() },
+                        ["SessionId"] = new AttributeValue { S = request.SessionId },
+                        ["AtomId"] = new AttributeValue { S = request.AtomId },
+                        ["QuestionId"] = new AttributeValue { S = request.QuestionId },
+                        ["UserAnswer"] = new AttributeValue { S = request.UserAnswer },
+                        ["Score"] = new AttributeValue { N = evaluation.Score.ToString() },
+                        ["EvaluationLevel"] = new AttributeValue { S = evaluation.EvaluationLevel },
+                        ["IsCorrect"] = new AttributeValue { BOOL = evaluation.IsCorrect },
+                        ["ResponseTimeMs"] = new AttributeValue { N = request.ResponseTimeMs.ToString() },
+                        ["Feedback"] = new AttributeValue { S = evaluation.Feedback },
+                        ["DetailedFeedback"] = new AttributeValue { S = evaluation.DetailedFeedback },
+                        ["CreatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
+                    }
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level3] Saved Level 3 response for atom: {request.AtomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error saving Level 3 response: {ex.Message}");
+                throw;
+            }
+        }
+
+        // Additional helper methods for session management
+        private async Task UpdateAtomLevel3ProgressAsync(string atomId, Level3EvaluationResult evaluation, ILambdaContext context)
+        {
+            try
+            {
+                // Calculate new priority based on Level 3 performance
+                var newPriority = CalculateNewPriorityAfterLevel3Review(evaluation.Score, context);
+
+                var updateRequest = new UpdateItemRequest
+                {
+                    TableName = _atomsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    },
+                    UpdateExpression = "SET Level3AttemptCount = Level3AttemptCount + :inc, " +
+                                     "LastLevel3Date = :date, " +
+                                     "BestLevel3Score = :score, " +
+                                     "Level3Mastered = :mastered, " +
+                                     "LastReviewDate = :lastReviewDate, " +
+                                     "Priority = :priority, " +
+                                     "Level3Mastery = :level3Mastery",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":inc"] = new AttributeValue { N = "1" },
+                        [":date"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                        [":score"] = new AttributeValue { N = evaluation.Score.ToString() },
+                        [":mastered"] = new AttributeValue { BOOL = evaluation.HasAchievedMastery },
+                        [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                        [":priority"] = new AttributeValue { N = newPriority.ToString("F3") },
+                        [":level3Mastery"] = new AttributeValue { N = (evaluation.Score / 100.0).ToString("F3") }
+                    }
+                };
+
+                if (evaluation.IsCorrect)
+                {
+                    updateRequest.UpdateExpression += ", Level3CorrectCount = Level3CorrectCount + :inc";
+                }
+
+                await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                context.Logger.LogInformation($"[Level3] Updated atom progress for: {atomId} with new priority: {newPriority:F3}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error updating atom progress: {ex.Message}");
+                throw;
+            }
+        }
+
+        private double CalculateNewPriorityAfterLevel3Review(int score, ILambdaContext context)
+        {
+            double newPriority;
+
+            if (score >= 70) // Passed Level 3
+            {
+                // Priority based on score quality - Level 3 has lower priorities since it's the final level
+                if (score >= 90)
+                {
+                    newPriority = 0.02; // Excellent - very low priority for review
+                }
+                else if (score >= 80)
+                {
+                    newPriority = 0.05; // Good - low priority
+                }
+                else
+                {
+                    newPriority = 0.1; // Passed but needs some review
+                }
+            }
+            else // Failed Level 3
+            {
+                // Higher priority based on how badly they failed
+                if (score >= 50)
+                {
+                    newPriority = 0.7; // Close to passing - moderate priority
+                }
+                else if (score >= 30)
+                {
+                    newPriority = 1.0; // Poor performance - high priority
+                }
+                else
+                {
+                    newPriority = 1.3; // Very poor - highest priority
+                }
+            }
+
+            context.Logger.LogInformation($"[Level3Priority] Calculated new priority: {newPriority:F3} (score: {score})");
+            return newPriority;
+        }
+
+        private async Task<Level3SessionProgress> UpdateSessionProgressAsync(string sessionId, Level3EvaluationResult evaluation, ILambdaContext context)
+        {
+            try
+            {
+                var highScoreCount = evaluation.Score >= 90 ? 1 : 0;
+                var mediumScoreCount = evaluation.Score >= 70 && evaluation.Score < 90 ? 1 : 0;
+                var lowScoreCount = evaluation.Score < 70 ? 1 : 0;
+
+                return new Level3SessionProgress
+                {
+                    TotalAnswers = 1,
+                    CorrectAnswers = evaluation.IsCorrect ? 1 : 0,
+                    PartialAnswers = evaluation.Score >= 50 && evaluation.Score < 70 ? 1 : 0,
+                    IncorrectAnswers = evaluation.Score < 50 ? 1 : 0,
+                    AverageScore = evaluation.Score,
+                    CompletedAtoms = 1,
+                    TotalAtoms = 1,
+                    HighScoreCount = highScoreCount,
+                    MediumScoreCount = mediumScoreCount,
+                    LowScoreCount = lowScoreCount,
+                    AtomsFullyMastered = evaluation.HasAchievedMastery ? 1 : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error updating session progress: {ex.Message}");
+                return new Level3SessionProgress();
+            }
+        }
+
+        private async Task<Level3SessionProgress> CalculateLevel3SessionProgressAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                // TODO: In a real implementation, this would aggregate all responses for the session
+                return new Level3SessionProgress
+                {
+                    TotalAnswers = 0,
+                    CorrectAnswers = 0,
+                    PartialAnswers = 0,
+                    IncorrectAnswers = 0,
+                    AverageScore = 0,
+                    CompletedAtoms = 0,
+                    TotalAtoms = 0,
+                    HighScoreCount = 0,
+                    MediumScoreCount = 0,
+                    LowScoreCount = 0,
+                    AtomsFullyMastered = 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error calculating session progress: {ex.Message}");
+                return new Level3SessionProgress();
+            }
+        }
+
+        private async Task<Level3PerformanceMetrics> CalculateLevel3PerformanceAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                // TODO: In a real implementation, this would calculate detailed performance metrics
+                return new Level3PerformanceMetrics
+                {
+                    TotalQuestions = 0,
+                    CorrectAnswers = 0,
+                    OverallAccuracy = 0,
+                    AverageResponseTime = 0,
+                    QuestionTypeMetrics = new Dictionary<string, QuestionTypeMetrics>(),
+                    HintsUsed = 0,
+                    ApplicationMasteryRate = 0,
+                    ConceptualDepth = 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error calculating performance metrics: {ex.Message}");
+                return new Level3PerformanceMetrics();
+            }
+        }
+
+        private string GenerateSessionSummary(Level3SessionProgress progress, Level3PerformanceMetrics performance)
+        {
+            var accuracyRate = progress.TotalAnswers > 0 ? (double)progress.CorrectAnswers / progress.TotalAnswers : 0;
+            return $"Completed {progress.CompletedAtoms}/{progress.TotalAtoms} atoms with {progress.CorrectAnswers}/{progress.TotalAnswers} correct answers ({accuracyRate:P0} accuracy)";
+        }
+
+        private string DetermineNextLevelReadiness(Level3PerformanceMetrics performance)
+        {
+            if (performance.OverallAccuracy >= 0.8)
+                return "Ready for advanced challenges";
+            else if (performance.OverallAccuracy >= 0.6)
+                return "Continue practicing Level 3";
+            else
+                return "Review Level 2 concepts";
+        }
+
+        // Helper methods for Level 3 session management
+        private async Task<Level3ReviewSession> GetTodaysLevel3SessionAsync(string userId, ILambdaContext context)
+        {
+            try
+            {
+                var today = DateTime.UtcNow.Date.ToString("yyyy-MM-dd");
+                var response = await _dynamoDbClient.QueryAsync(new QueryRequest
+                {
+                    TableName = "ReviewSessions",
+                    IndexName = "UserIdIndex",
+                    KeyConditionExpression = "UserId = :userId",
+                    FilterExpression = "SessionType = :sessionType AND begins_with(SessionId, :datePrefix)",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":userId", new AttributeValue { S = userId } },
+                        { ":sessionType", new AttributeValue { S = "level3" } },
+                        { ":datePrefix", new AttributeValue { S = $"level3-{today}" } }
+                    }
+                });
+
+                if (response.Items.Any())
+                {
+                    var item = response.Items.First();
+                    return new Level3ReviewSession
+                    {
+                        SessionId = item["SessionId"].S,
+                        UserId = item["UserId"].S,
+                        SessionType = item["SessionType"].S,
+                        Status = item["Status"].S,
+                        CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                        EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
+                        TotalAtoms = int.Parse(item["TotalAtoms"].N),
+                        CurrentAtomIndex = int.Parse(item["CurrentAtomIndex"].N),
+                        CompletedAtoms = int.Parse(item["CompletedAtoms"].N)
+                    };
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting today's Level 3 session: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<List<AtomForLevel3Review>> GetAtomsForLevel3ReviewAsync(string userId, int maxAtoms, ILambdaContext context)
+        {
+            try
+            {
+                // Query atoms that are ready for Level 3 review
+                var response = await _dynamoDbClient.QueryAsync(new QueryRequest
+                {
+                    TableName = "ReviewAtoms",
+                    IndexName = "UserIdIndex",
+                    KeyConditionExpression = "UserId = :userId",
+                    FilterExpression = "Level2Status = :level2Status AND (attribute_not_exists(Level3Status) OR Level3Status = :notStarted)",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":userId", new AttributeValue { S = userId } },
+                        { ":level2Status", new AttributeValue { S = "mastered" } },
+                        { ":notStarted", new AttributeValue { S = "not_started" } }
+                    },
+                    Limit = maxAtoms
+                });
+
+                var atoms = new List<AtomForLevel3Review>();
+                foreach (var item in response.Items)
+                {
+                    atoms.Add(new AtomForLevel3Review
+                    {
+                        AtomId = item["AtomId"].S,
+                        Title = item["Title"].S,
+                        Content = item["Content"].S,
+                        NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
+                        Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
+                        Level3AttemptCount = item.ContainsKey("Level3AttemptCount") ? int.Parse(item["Level3AttemptCount"].N) : 0,
+                        Level3CorrectCount = item.ContainsKey("Level3CorrectCount") ? int.Parse(item["Level3CorrectCount"].N) : 0,
+                        LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
+                        LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
+                        BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
+                        Level3Mastered = item.ContainsKey("Level3Mastered") && item["Level3Mastered"].BOOL == true
+                    });
+                }
+
+                return atoms;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting atoms for Level 3 review: {ex.Message}");
+                return new List<AtomForLevel3Review>();
+            }
+        }
+
+        private async Task SaveLevel3SessionAsync(Level3ReviewSession session, ILambdaContext context)
+        {
+            try
+            {
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    { "SessionId", new AttributeValue { S = session.SessionId } },
+                    { "UserId", new AttributeValue { S = session.UserId } },
+                    { "SessionType", new AttributeValue { S = session.SessionType } },
+                    { "Status", new AttributeValue { S = session.Status } },
+                    { "CreatedAt", new AttributeValue { S = session.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") } },
+                    { "TotalAtoms", new AttributeValue { N = session.TotalAtoms.ToString() } },
+                    { "CurrentAtomIndex", new AttributeValue { N = session.CurrentAtomIndex.ToString() } },
+                    { "CompletedAtoms", new AttributeValue { N = session.CompletedAtoms.ToString() } }
+                };
+
+                if (session.EndedAt.HasValue)
+                {
+                    item["EndedAt"] = new AttributeValue { S = session.EndedAt.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") };
+                }
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = "ReviewSessions",
+                    Item = item
+                });
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error saving Level 3 session: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<AtomForLevel3Review> GetAtomForLevel3ReviewAsync(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
+                {
+                    TableName = "ReviewAtoms",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AtomId", new AttributeValue { S = atomId } }
+                    }
+                });
+
+                if (response.Item != null && response.Item.Any())
+                {
+                    var item = response.Item;
+                    return new AtomForLevel3Review
+                    {
+                        AtomId = item["AtomId"].S,
+                        Title = item["Title"].S,
+                        Content = item["Content"].S,
+                        NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
+                        Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
+                        Level3AttemptCount = item.ContainsKey("Level3AttemptCount") ? int.Parse(item["Level3AttemptCount"].N) : 0,
+                        Level3CorrectCount = item.ContainsKey("Level3CorrectCount") ? int.Parse(item["Level3CorrectCount"].N) : 0,
+                        LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
+                        LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
+                        BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
+                        Level3Mastered = item.ContainsKey("Level3Mastered") && item["Level3Mastered"].BOOL == true
+                    };
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting atom for Level 3 review: {ex.Message}");
+                return null;
+            }
+        }
+    }
+}

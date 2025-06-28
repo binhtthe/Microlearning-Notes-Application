@@ -109,6 +109,25 @@ namespace ReviewSystemFunction.Services
                     return CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
                 }
             }
+            else if (atom.Level == 3)
+            {
+                // For Level 3, use Level 3 performance factor if available, otherwise Level 2
+                var pfLevel3 = CalculateLevel3PerformanceFactor(atom.Level3Mastery);
+                if (atom.Level3Mastery.HasValue)
+                {
+                    return pfLevel3;
+                }
+                else if (atom.Level2Mastery.HasValue)
+                {
+                    // Fall back to Level 2 performance if Level 3 data not available
+                    return CalculateLevel2PerformanceFactor(atom.Level2Mastery);
+                }
+                else
+                {
+                    // Fall back to Level 1 performance if neither Level 2 nor Level 3 data available
+                    return CalculateLevel1PerformanceFactor(atom.Level1AttemptsUsed);
+                }
+            }
             else // Level 3
             {
                 // For Level 3, use Level 3 performance factor if available, otherwise fall back

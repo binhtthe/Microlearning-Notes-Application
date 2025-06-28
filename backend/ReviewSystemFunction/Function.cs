@@ -4,9 +4,11 @@ using Amazon.Lambda.Core;
 using ReviewSystemFunction.Handlers;
 using ReviewSystemFunction.Handlers.Level1;
 using ReviewSystemFunction.Handlers.Level2;
+using ReviewSystemFunction.Handlers.Level3;
 using ReviewSystemFunction.Services;
 using ReviewSystemFunction.Services.Level1;
 using ReviewSystemFunction.Services.Level2;
+using ReviewSystemFunction.Services.Level3;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -31,9 +33,14 @@ namespace ReviewSystemFunction
         private readonly ILevel2ReviewSessionService _level2ReviewSessionService;
         private readonly ILevel2EvaluationService _level2EvaluationService;
         private readonly ILevel2QuestionGenerationService _level2QuestionGenerationService;
+        private readonly ILevel3ReviewSessionService _level3ReviewSessionService;
+        private readonly ILevel3EvaluationService _level3EvaluationService;
+        private readonly ILevel3QuestionGenerationService _level3QuestionGenerationService;
+        private readonly IRAGContextService _ragContextService;
         private readonly GetDueReviewsHandler _getDueReviewsHandler;
         private readonly Level1ReviewSessionHandler _level1ReviewSessionHandler;
         private readonly Level2ReviewSessionHandler _level2ReviewSessionHandler;
+        private readonly Level3ReviewSessionHandler _level3ReviewSessionHandler;
 
         /// <summary>
         /// Constructor that initializes the dependency chain:
@@ -70,12 +77,17 @@ namespace ReviewSystemFunction
             _level2QuestionGenerationService = new Level2QuestionGenerationService();
             _level2ReviewSessionService = new Level2ReviewSessionService(_dynamoDbClient, _level2EvaluationService, _level2QuestionGenerationService, atomRepository, reviewSessionRepository);
 
-
+            // Initialize Level 3 specific services
+            _ragContextService = new RAGContextService();
+            _level3EvaluationService = new Level3EvaluationService();
+            _level3QuestionGenerationService = new Level3QuestionGenerationService(_ragContextService);
+            _level3ReviewSessionService = new Level3ReviewSessionService(_dynamoDbClient, _level3QuestionGenerationService, _level3EvaluationService, _ragContextService);
 
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_threeLevelReviewService);
             _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, _level1QuestionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
             _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _level3ReviewSessionHandler = new Level3ReviewSessionHandler(_level3ReviewSessionService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -120,6 +132,16 @@ namespace ReviewSystemFunction
                         await HandleGetLevel2Analytics(path, request, context),
                     "PUT" when path.Contains("/reviews/level2/sessions/") && path.Contains("/end") =>
                         await HandleEndLevel2Session(path, context),
+
+                    // Level 3 specific review session endpoints
+                    "POST" when path == "/reviews/level3/sessions" => await HandleStartLevel3Session(request, context),
+                    "GET" when path.StartsWith("/reviews/level3/sessions/") => await HandleGetLevel3Session(path, context),
+                    "POST" when path.Contains("/reviews/level3/sessions/") && path.Contains("/responses") =>
+                        await HandleSubmitLevel3Response(path, request, context),
+                    "GET" when path.Contains("/reviews/level3/sessions/") && path.Contains("/questions") =>
+                        await HandleGetLevel3Question(path, request, context),
+                    "PUT" when path.Contains("/reviews/level3/sessions/") && path.Contains("/end") =>
+                        await HandleEndLevel3Session(path, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 
@@ -308,6 +330,51 @@ namespace ReviewSystemFunction
             return await _level2ReviewSessionHandler.HandleEndSessionAsync(path, context);
         }
 
+        // Level 3 Handler Methods
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartLevel3Session(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level3ReviewSessionHandler.StartLevel3SessionAsync(request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel3Session(string path, ILambdaContext context)
+        {
+            return await _level3ReviewSessionHandler.GetLevel3SessionStatusAsync(new APIGatewayHttpApiV2ProxyRequest
+            {
+                RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
+                {
+                    Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
+                    {
+                        Method = "GET",
+                        Path = path
+                    }
+                }
+            }, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel3Response(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level3ReviewSessionHandler.SubmitLevel3ResponseAsync(request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel3Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            return await _level3ReviewSessionHandler.GetLevel3QuestionAsync(request, context);
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndLevel3Session(string path, ILambdaContext context)
+        {
+            return await _level3ReviewSessionHandler.EndLevel3SessionAsync(new APIGatewayHttpApiV2ProxyRequest
+            {
+                RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
+                {
+                    Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
+                    {
+                        Method = "PUT",
+                        Path = path
+                    }
+                }
+            }, context);
+        }
 
     }
 }
