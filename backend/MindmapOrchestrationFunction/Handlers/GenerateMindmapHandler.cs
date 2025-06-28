@@ -3,8 +3,11 @@ using Common.Models;
 using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
 using System.IdentityModel.Tokens.Jwt;
-using System.Text.Json;
 using Common.Helpers;
+using Amazon.Lambda.Core;
+using System.Text.Json;
+using System.Text;
+using Common.Requests;
 
 namespace MindmapOrchestrationFunction.Handlers
 {
@@ -19,100 +22,127 @@ namespace MindmapOrchestrationFunction.Handlers
             _logger = logger;
         }
 
-        public async Task<APIGatewayProxyResponse> HandleAsync(APIGatewayProxyRequest request)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                string rawBody = request.IsBase64Encoded
-                    ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(request.Body))
+                var userId = ExtractUserIdFromAuthorizationHeader(request.Headers);
+
+                var body = request.IsBase64Encoded
+                    ? Encoding.UTF8.GetString(Convert.FromBase64String(request.Body))
                     : request.Body;
 
-                _logger.LogInformation("[DEBUG] Raw request body: {Body}", rawBody);
-
-                var note = JsonHelper.Deserialize<Note>(rawBody);
-
-                if (note == null || string.IsNullOrEmpty(note.NoteId) || string.IsNullOrEmpty(note.Content))
+                var parsedBody = JsonHelper.Deserialize<GenerateMindmapRequest>(body);
+                if (parsedBody == null || string.IsNullOrEmpty(parsedBody.NoteId))
                 {
-                    return BadRequest("Missing required fields: NoteId or Content");
+                    return BadRequest("Missing or invalid noteId.");
                 }
 
-                note.UserId = ExtractUserIdFromAuthorizationHeader(request);
+                _logger.LogInformation($"[INFO] Triggering MindmapPipelineFunction for NoteId: {parsedBody.NoteId}, UserId: {userId}");
 
-                _logger.LogInformation("[Handler] Running FullOrchestrationAsync for NoteId: {NoteId}, UserId: {UserId}", note.NoteId, note.UserId);
+                await _mindmapService.TriggerMindmapPipelineAsync(parsedBody.NoteId, userId);
 
-                // Call MindmapPipelineFunction
-                var fullJson = await _mindmapService.CallMindmapPipelineAsync(note.Content);
-
-                _logger.LogInformation("[DEBUG] Raw response from pipeline: {Response}", fullJson);
-
-                // Parse the outer JSON
-                var outerDict = JsonHelper.Deserialize<Dictionary<string, object>>(fullJson);
-                if (!outerDict.TryGetValue("body", out var innerJsonRaw) || innerJsonRaw == null)
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
-                    return BadRequest("Pipeline response missing 'body'");
-                }
-
-                var innerJson = innerJsonRaw.ToString();
-                _logger.LogInformation("[DEBUG] Parsed body JSON: {InnerJson}", innerJson);
-
-                // Parse the inner JSON (actual pipeline output)
-                var resultDict = JsonHelper.Deserialize<Dictionary<string, object>>(innerJson);
-                if (!resultDict.TryGetValue("mindmap", out var mindmapObj))
-                {
-                    _logger.LogWarning("[WARNING] Mindmap object not found in parsed body.");
-                    return BadRequest("mindmap_pipeline response missing 'mindmap'");
-                }
-
-                var responseJson = JsonHelper.Serialize(new { mindmap = mindmapObj });
-
-                return new APIGatewayProxyResponse
-                {
-                    StatusCode = 200,
-                    Body = responseJson,
-                    Headers = new Dictionary<string, string>
-            {
-                { "Content-Type", "application/json" },
-                { "Access-Control-Allow-Origin", "*" }
-            }
+                    StatusCode = 202,
+                    Body = JsonSerializer.Serialize(new { message = "Mindmap generation started." }),
+                    Headers = GetCorsHeaders()
                 };
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[Handler] Exception during mindmap orchestration");
-                return new APIGatewayProxyResponse
+                _logger.LogError(ex, "[ERROR] Mindmap generation failed.");
+                return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonHelper.Serialize(new { message = "Internal server error", error = ex.Message }),
-                    Headers = new Dictionary<string, string>
-            {
-                { "Content-Type", "application/json" },
-                { "Access-Control-Allow-Origin", "*" }
-            }
+                    Body = JsonSerializer.Serialize(new { message = "Internal server error", error = ex.Message }),
+                    Headers = GetCorsHeaders()
                 };
             }
         }
 
-        private string ExtractUserIdFromAuthorizationHeader(APIGatewayProxyRequest request)
+        public async Task AsyncEntryPoint(Stream input, ILambdaContext context)
         {
-            if (request.Headers == null || !request.Headers.ContainsKey("authorization"))
+            try
+            {
+                using var reader = new StreamReader(input);
+                var rawJson = await reader.ReadToEndAsync();
+
+                _logger.LogInformation("[AsyncEntryPoint] Raw payload: {Json}", rawJson);
+
+                var payload = JsonHelper.Deserialize<MindmapPipelinePayload>(rawJson);
+
+                if (payload == null || string.IsNullOrEmpty(payload.NoteId) || string.IsNullOrEmpty(payload.UserId))
+                {
+                    _logger.LogError("[AsyncEntryPoint] Missing or invalid payload");
+                    return;
+                }
+
+                string mindmapJson = payload.Mindmap.GetRawText();
+
+                if (string.IsNullOrWhiteSpace(mindmapJson))
+                {
+                    _logger.LogWarning("[AsyncEntryPoint] No mindmap passed from pipeline. Re-generating from note...");
+
+                    var note = await _mindmapService.NoteRepository.GetByIdAsync(payload.NoteId, payload.UserId);
+                    if (note == null)
+                    {
+                        _logger.LogError("Note not found in AsyncEntryPoint!");
+                        return;
+                    }
+
+                    _logger.LogInformation("Note found: title={Title}", note.Title);
+                    mindmapJson = await _mindmapService.FullOrchestrationAsync(note);
+                }
+
+                if (string.IsNullOrWhiteSpace(mindmapJson))
+                {
+                    _logger.LogError("Mindmap generation failed or is empty.");
+                    return;
+                }
+
+                await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
+                _logger.LogInformation("✅ Mindmap saved successfully.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[AsyncEntryPoint] Unhandled error");
+            }
+        }
+
+
+        private string ExtractUserIdFromAuthorizationHeader(IDictionary<string, string>? headers)
+        {
+            if (headers == null || !headers.TryGetValue("authorization", out var authHeader))
                 throw new Exception("Authorization header missing");
 
-            var authHeader = request.Headers["authorization"];
             if (!authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                 throw new Exception("Invalid authorization header format");
 
             var token = authHeader.Substring("Bearer ".Length);
             var jwtToken = new JwtSecurityTokenHandler().ReadJwtToken(token);
-            return jwtToken.Subject;
+            return jwtToken.Subject ?? throw new Exception("JWT token missing subject (userId)");
         }
 
-        private APIGatewayProxyResponse BadRequest(string message)
+        private APIGatewayHttpApiV2ProxyResponse BadRequest(string message)
         {
-            return new APIGatewayProxyResponse
+            return new APIGatewayHttpApiV2ProxyResponse
             {
                 StatusCode = 400,
-                Body = JsonHelper.Serialize(new { message }),
-                Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                Body = JsonSerializer.Serialize(new { message }),
+                Headers = GetCorsHeaders()
+            };
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" },
+                { "Access-Control-Max-Age", "86400" },
+                { "Content-Type", "application/json" }
             };
         }
     }

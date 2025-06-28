@@ -5,6 +5,7 @@ using MindmapOrchestrationFunction.Handlers;
 using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
 using Common.Helpers;
+using System.Text;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -14,6 +15,7 @@ namespace MindmapOrchestrationFunction
     {
         private readonly MindmapOrchestrationService _mindmapService;
         private readonly GenerateMindmapHandler _mindmapHandler;
+        private readonly SaveMindmapHandler _saveMindmapHandler;
 
         public Function()
         {
@@ -21,9 +23,14 @@ namespace MindmapOrchestrationFunction
             var dynamoDb = new AmazonDynamoDBClient();
 
             // Logger
-            var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+            var loggerFactory = LoggerFactory.Create(builder =>
+            {
+                builder.AddConsole();
+                builder.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information);
+            });
             var mindmapLogger = loggerFactory.CreateLogger<MindmapOrchestrationService>();
             var handlerLogger = loggerFactory.CreateLogger<GenerateMindmapHandler>();
+
 
             // Read all config from Environment Variables
             var notesTable = Environment.GetEnvironmentVariable("NOTES_TABLE") ?? "Notes";
@@ -34,6 +41,7 @@ namespace MindmapOrchestrationFunction
             // Repository setup
             var noteRepo = new Common.Repositories.NoteRepository(dynamoDb);
             var atomRepo = new Common.Repositories.AtomRepository(dynamoDb);
+            _saveMindmapHandler = new SaveMindmapHandler(noteRepo, loggerFactory.CreateLogger<SaveMindmapHandler>());
 
             // Using Lambda-to-Lambda orchestration
             // Orchestration service
@@ -49,36 +57,55 @@ namespace MindmapOrchestrationFunction
             _mindmapHandler = new GenerateMindmapHandler(_mindmapService, handlerLogger);
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        /// <summary>
+        /// ✅ Lambda entry point 
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(Stream input, ILambdaContext context)
         {
+            var raw = await new StreamReader(input).ReadToEndAsync();
+
             try
             {
-                var method = request.RequestContext.Http.Method.ToUpper();
-                var path = request.RequestContext.Http.Path;
+                var apiRequest = JsonHelper.Deserialize<APIGatewayHttpApiV2ProxyRequest>(raw);
 
-                context.Logger.LogInformation($"[MindmapFunction] Processing request: {method} {path}");
-
-                if (method == "OPTIONS")
+                if (apiRequest?.RequestContext?.Http != null)
                 {
-                    return BuildCorsPreflightResponse();
+                    var method = apiRequest.RequestContext.Http.Method?.ToUpper();
+                    var path = apiRequest.RequestContext.Http.Path;
+
+                    if (method == "OPTIONS")
+                        return BuildCorsPreflightResponse();
+
+                    if (method == "POST" && path.EndsWith("/mindmaps/generate"))
+                        return await _mindmapHandler.HandleAsync(apiRequest, context);
+
+                    //if (method == "POST" && path.Contains("/notes/") && path.EndsWith("/mindmap"))
+                    //    return await _saveMindmapHandler.HandleAsync(apiRequest, context);
+
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 404,
+                        Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
+                        Headers = GetCorsHeaders()
+                    };
                 }
-
-                if (method == "POST" && path.EndsWith("/mindmaps/generate"))
+                else
                 {
-                    var response = await _mindmapHandler.HandleAsync(ConvertRequest(request));
-                    return ConvertResponse(response);
+                    context.Logger.LogInformation("Internal pipeline call detected. Forwarding to AsyncEntryPoint...");
+                    var stream = new MemoryStream(Encoding.UTF8.GetBytes(raw));
+                    await AsyncEntryPoint(stream, context);
+
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 202,
+                        Body = JsonHelper.Serialize(new { message = "Internal async call received." }),
+                        Headers = GetCorsHeaders()
+                    };
                 }
-
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 404,
-                    Body = JsonHelper.Serialize(new { message = "Endpoint not found" }),
-                    Headers = GetCorsHeaders()
-                };
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"Error: {ex.Message}");
+                context.Logger.LogError("[Handler] Unexpected error: {0}", ex.Message);
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
@@ -86,6 +113,11 @@ namespace MindmapOrchestrationFunction
                     Headers = GetCorsHeaders()
                 };
             }
+        }
+        // Entry point for async pipeline callback from mindmap_pipeline.py
+        public async Task AsyncEntryPoint(Stream input, ILambdaContext context)
+        {
+            await _mindmapHandler.AsyncEntryPoint(input, context);
         }
 
         private APIGatewayHttpApiV2ProxyResponse BuildCorsPreflightResponse()
@@ -111,21 +143,31 @@ namespace MindmapOrchestrationFunction
 
         private Amazon.Lambda.APIGatewayEvents.APIGatewayProxyRequest ConvertRequest(APIGatewayHttpApiV2ProxyRequest v2Request)
         {
-            return new Amazon.Lambda.APIGatewayEvents.APIGatewayProxyRequest
+            if (v2Request == null)
+            {
+                return new APIGatewayProxyRequest
+                {
+                    Body = null,
+                    Headers = new Dictionary<string, string>()
+                };
+            }
+
+            return new APIGatewayProxyRequest
             {
                 Body = v2Request.Body,
-                Headers = v2Request.Headers
+                Headers = v2Request.Headers ?? new Dictionary<string, string>(),
+                IsBase64Encoded = v2Request.IsBase64Encoded
             };
         }
 
-        private APIGatewayHttpApiV2ProxyResponse ConvertResponse(APIGatewayProxyResponse v1Response)
-        {
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = v1Response.StatusCode,
-                Body = v1Response.Body,
-                Headers = v1Response.Headers
-            };
-        }
+        //private APIGatewayHttpApiV2ProxyResponse ConvertResponse(APIGatewayProxyResponse v1Response)
+        //{
+        //    return new APIGatewayHttpApiV2ProxyResponse
+        //    {
+        //        StatusCode = v1Response.StatusCode,
+        //        Body = v1Response.Body,
+        //        Headers = v1Response.Headers
+        //    };
+        //}
     }
 }

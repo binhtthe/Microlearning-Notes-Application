@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 
 namespace Common.Requests
 {
@@ -34,6 +35,7 @@ namespace Common.Requests
         public string Content { get; set; }
         public string Format { get; set; }
         public List<string> Tags { get; set; }
+        public string Mindmap { get; set; }
     }
 
     public class GetNotesRequest
@@ -71,5 +73,20 @@ namespace Common.Requests
         public string UserId { get; set; }
         public string Title { get; set; } // optional
         public byte[] ImageBytes { get; set; }
+    }
+    public class SaveMindmapRequest
+    {
+        public object Mindmap { get; set; }
+    }
+    public class MindmapPipelinePayload
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+        public string Note { get; set; } 
+        public JsonElement Mindmap { get; set; }
+    }
+    public class GenerateMindmapRequest
+    {
+        public string NoteId { get; set; }
     }
 }

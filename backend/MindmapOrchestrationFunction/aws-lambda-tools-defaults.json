@@ -22,6 +22,6 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"ATOMS_TABLE\"=\"Atoms\";\"MINDMAP_WORKER_FUNCTION\"=\"MindmapGenerationServiceFunction\";\"AI_EXTRACTION_FUNCTION\"=\"AiExtractionServiceFunction\";\"NOTES_TABLE\"=\"Notes\"",
+    "environment-variables"    : "\"ATOMS_TABLE\"=\"Atoms\";\"MINDMAP_WORKER_FUNCTION\"=\"MindmapGenerationServiceFunction\";\"AI_EXTRACTION_FUNCTION\"=\"AiExtractionServiceFunction\";\"LAMBDA_FUNCTION_NAME\"=\"MindmapOrchestrationFunction\";\"NOTES_TABLE\"=\"Notes\"",
     "image-tag"                : ""
 }
