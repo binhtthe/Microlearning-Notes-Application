@@ -1,6 +1,8 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.TestUtilities;
+using Common.Helpers;
 using MindmapOrchestrationFunction;
+using System.Text;
 using Xunit;
 
 namespace MindmapOrchestrationFunction.Tests
@@ -26,7 +28,10 @@ namespace MindmapOrchestrationFunction.Tests
                 }
             };
 
-            var response = await function.FunctionHandler(request, context);
+            var json = JsonHelper.Serialize(request);
+            var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+
+            var response = await function.FunctionHandler(stream, context);
 
             Assert.Equal(404, response.StatusCode);
         }

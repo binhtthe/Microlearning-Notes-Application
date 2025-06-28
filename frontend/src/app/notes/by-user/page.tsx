@@ -162,8 +162,10 @@ export default function NotesListPage() {
     try {
       await axios.delete(`${API_URL}/notes/${selectedNoteIdToDelete}`);
       toast.success('Note deleted successfully!');
+      setNotes(prevNotes =>
+      prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
+    );
       setSelectedNoteIdToDelete(null);
-      location.reload();
     } catch (error) {
       console.error('Error deleting note', error);
     }

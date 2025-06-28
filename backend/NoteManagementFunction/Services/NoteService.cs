@@ -189,6 +189,7 @@ namespace NoteManagementFunction.Services
             existingNote.Content = request.Content ?? existingNote.Content;
             existingNote.Format = request.Format ?? existingNote.Format;
             existingNote.Tags = request.Tags?.ToHashSet() ?? existingNote.Tags;
+            existingNote.Mindmap = request.Mindmap ?? existingNote.Mindmap;
             existingNote.WordCount = CountWords(existingNote.Content);
             existingNote.QualityScore = CalculateQualityScore(existingNote.Content);
             existingNote.KnowledgeDensity = CalculateKnowledgeDensity(existingNote.Content);

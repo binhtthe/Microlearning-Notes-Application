@@ -19,9 +19,12 @@ namespace MindmapOrchestrationFunction.Services
         private readonly string _atomsTable;
         private readonly NoteRepository _noteRepository;
         private readonly AtomRepository _atomRepository;
+        public NoteRepository NoteRepository => _noteRepository;
 
         private readonly string _mindmapWorkerFunctionName;
         private readonly string _aiExtractionFunctionName;
+        public AmazonLambdaClient LambdaClient => _lambdaClient;
+
         public MindmapOrchestrationService(
             IAmazonDynamoDB dynamoDb,
             ILogger<MindmapOrchestrationService> logger,
@@ -56,75 +59,77 @@ namespace MindmapOrchestrationFunction.Services
             _logger.LogInformation("[DEBUG] Pipeline response: {0}", raw);
             return raw;
         }
-        public async Task<string> FullOrchestrationAsync(Note note)
+        public async Task<string?> FullOrchestrationAsync(Note note)
         {
-            // 1. Save Note to DynamoDB
-            await _noteRepository.CreateAsync(note);
+            _logger.LogInformation("[Pipeline] Starting orchestration for noteId={NoteId}, userId={UserId}", note?.NoteId ?? "(null)", note?.UserId ?? "(null)");
+            _logger.LogInformation("[DEBUG] Entered FullOrchestrationAsync with note: {NoteJson}", JsonHelper.Serialize(note));
 
-            // 2. Call AI Extraction Lambda
-            var atoms = await ExtractAtomsFromAIAsync(note);
-
-           
-            foreach (var atom in atoms)
+            if (note == null)
             {
-                atom.NoteId = note.NoteId;
-                atom.UserId = note.UserId;
-                atom.CreatedAt = DateTime.UtcNow;
+                _logger.LogError("[Pipeline] Note is null — cannot proceed.");
+                return null;
             }
 
-            // 3. Generate Mindmap from atoms
-            var mindmapJson = await GenerateMindmapAsync(atoms);
-
-            // 4. Parse JSON mindmap → Assign Path for each atom -> Get root object
-            var outer = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
-            var mindmapBody = JsonHelper.Serialize(outer["mindmap"]);
-            var root = JsonHelper.Deserialize<MindmapNodeModel>(mindmapBody);
-
-            // 5. Create map atomId → atom title
-            var atomMap = atoms.ToDictionary(a => a.AtomId, a => a);
-
-            // 6. Re-assign title for each node (if it is "Cluster" -> atom title)
-            void ReplaceClusterTitles(MindmapNodeModel node)
+            if (string.IsNullOrEmpty(note.NoteId) || string.IsNullOrEmpty(note.Content) || string.IsNullOrEmpty(note.UserId))
             {
-                if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
-                    node.AtomIds != null &&
-                    node.AtomIds.Count > 0 &&
-                    atomMap.ContainsKey(node.AtomIds[0]))
-                {
-                    node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
-                }
-
-                foreach (var child in node.Children ?? new())
-                {
-                    ReplaceClusterTitles(child);
-                }
+                _logger.LogError("[Pipeline] Missing required fields: NoteId={NoteId}, ContentLength={ContentLength}, UserId={UserId}",
+                    note.NoteId ?? "(null)", note.Content?.Length ?? -1, note.UserId ?? "(null)");
+                return null;
             }
 
-            ReplaceClusterTitles(root);
-            // 7. Build path for each atom
-
-            var atomPathMap = BuildAtomPathMap(root);
-            foreach (var atom in atoms)
+            try
             {
-                if (atomPathMap.TryGetValue(atom.AtomId, out var path))
+                var atoms = await ExtractAtomsFromAIAsync(note);
+                _logger.LogInformation("[Pipeline] Extracted {Count} atoms", atoms.Count);
+
+                foreach (var atom in atoms)
                 {
-                    atom.Path = path;
+                    atom.NoteId = note.NoteId;
+                    atom.UserId = note.UserId;
+                    atom.CreatedAt = DateTime.UtcNow;
                 }
 
-                await _atomRepository.CreateAsync(atom);
+                var mindmapJson = await GenerateMindmapAsync(atoms);
+
+                var outer = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
+                var mindmapBody = JsonHelper.Serialize(outer["mindmap"]);
+                var root = JsonHelper.Deserialize<MindmapNodeModel>(mindmapBody);
+
+                var atomMap = atoms.ToDictionary(a => a.AtomId, a => a);
+
+                void ReplaceClusterTitles(MindmapNodeModel node)
+                {
+                    if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
+                        node.AtomIds != null && node.AtomIds.Count > 0 &&
+                        atomMap.ContainsKey(node.AtomIds[0]))
+                    {
+                        node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
+                    }
+
+                    foreach (var child in node.Children ?? new())
+                    {
+                        ReplaceClusterTitles(child);
+                    }
+                }
+
+                ReplaceClusterTitles(root);
+
+                var finalMindmap = new Dictionary<string, object>
+                {
+                    ["mindmap"] = root
+                };
+
+                var finalMindmapJson = JsonHelper.Serialize(finalMindmap);
+
+                _logger.LogInformation("[Pipeline] Finished successfully for noteId={NoteId}, atoms={AtomCount}, mindmapLength={Length}",
+                    note.NoteId, atoms.Count, finalMindmapJson.Length);
+                return finalMindmapJson;
             }
-
-            // 8. Re-serialize mindmap to save
-            var finalMindmap = new Dictionary<string, object>
+            catch (Exception ex)
             {
-                ["mindmap"] = root
-            };
-            var finalMindmapJson = JsonHelper.Serialize(finalMindmap);
-
-            // 9. Save Mindmap JSON string back to Notes
-            await SaveMindmapToNoteAsync(note.NoteId, note.UserId, mindmapJson);
-
-            return finalMindmapJson;
+                _logger.LogError(ex, "[Pipeline] Exception during orchestration for noteId={NoteId}", note.NoteId);
+                return null;
+            }
         }
         public async Task<string> GenerateMindmapByNoteIdAsync(string noteId)
         {
@@ -206,7 +211,7 @@ namespace MindmapOrchestrationFunction.Services
             return bodyString;
         }
 
-        private async Task SaveMindmapToNoteAsync(string noteId, string userId, string mindmapJson)
+        public async Task SaveMindmapToNoteAsync(string noteId, string userId, string mindmapJson)
         {
             var table = Table.LoadTable(_dynamoDb, "Notes");
             var document = await table.GetItemAsync(noteId, userId);
@@ -217,28 +222,37 @@ namespace MindmapOrchestrationFunction.Services
             document["Mindmap"] = mindmapJson;
             await table.PutItemAsync(document);
         }
-        private Dictionary<string, List<string>> BuildAtomPathMap(MindmapNodeModel node)
+        public async Task TriggerMindmapPipelineAsync(string noteId, string userId)
         {
-            var result = new Dictionary<string, List<string>>();
-
-            void Traverse(MindmapNodeModel current, List<string> path)
+            var note = await _noteRepository.GetByIdAsync(noteId, userId);
+            if (note == null)
             {
-                var newPath = new List<string>(path) { current.Title };
-                foreach (var atomId in current.AtomIds ?? new())
-                {
-                    result[atomId] = newPath;
-                }
-                foreach (var child in current.Children ?? new())
-                {
-                    Traverse(child, newPath);
-                }
+                _logger.LogError("Note not found: {NoteId}", noteId);
+                return;
             }
 
-            Traverse(node, new List<string>());
-            return result;
+            var payload = new
+            {
+                noteId,
+                userId,
+                note = note.Content
+            };
+
+            var jsonPayload = JsonHelper.Serialize(payload);
+            var request = new InvokeRequest
+            {
+                FunctionName = "MindmapPipelineFunction", // hoặc lấy từ biến môi trường
+                InvocationType = InvocationType.Event,
+                PayloadStream = new MemoryStream(Encoding.UTF8.GetBytes(jsonPayload))
+            };
+
+            _logger.LogInformation("Triggering MindmapPipelineFunction for noteId={NoteId}, userId={UserId}", noteId, userId);
+            await _lambdaClient.InvokeAsync(request);
         }
 
-        private class MindmapNodeModel
+
+
+        public class MindmapNodeModel
         {
             public string Title { get; set; }
             public List<string> AtomIds { get; set; } = new();

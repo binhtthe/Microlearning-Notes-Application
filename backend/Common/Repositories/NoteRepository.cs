@@ -290,7 +290,27 @@ namespace Common.Repositories
         public async Task<Note> UpdateAsync(Note note)
         {
             note.UpdatedAt = DateTime.UtcNow;
+            var updateParts = new List<string>
+            {
+                "Title = :title",
+                "Content = :content",
+                "#fmt = :format",
+                "UpdatedAt = :updatedAt",
+                "QualityScore = :qualityScore",
+                "KnowledgeDensity = :knowledgeDensity",
+                "WordCount = :wordCount",
+                "AtomCount = :atomCount"
+            };
 
+            if (!string.IsNullOrEmpty(note.Mindmap))
+            {
+                updateParts.Add("Mindmap = :mindmap");
+            }
+
+            if (note.Tags?.Count > 0)
+            {
+                updateParts.Add("Tags = :tags");
+            }
             var request = new UpdateItemRequest
             {
                 TableName = _tableName,
@@ -299,9 +319,8 @@ namespace Common.Repositories
                     ["NoteId"] = new AttributeValue { S = note.NoteId },
                     ["UserId"] = new AttributeValue { S = note.UserId }
                 },
-                UpdateExpression = note.Tags?.Count > 0
-                    ? "SET Title = :title, Content = :content, #fmt = :format, Tags = :tags, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount"
-                    : "SET Title = :title, Content = :content, #fmt = :format, UpdatedAt = :updatedAt, QualityScore = :qualityScore, KnowledgeDensity = :knowledgeDensity, WordCount = :wordCount, AtomCount = :atomCount REMOVE Tags",
+                UpdateExpression = "SET " + string.Join(", ", updateParts)
+            + (note.Tags?.Count == 0 ? " REMOVE Tags" : ""),
                 ExpressionAttributeNames = new Dictionary<string, string>
                 {
                     ["#fmt"] = "Format"
@@ -324,6 +343,11 @@ namespace Common.Repositories
             if (note.Tags?.Count > 0)
             {
                 request.ExpressionAttributeValues[":tags"] = new AttributeValue { SS = note.Tags.ToList() };
+            }
+
+            if (!string.IsNullOrEmpty(note.Mindmap))
+            {
+                request.ExpressionAttributeValues[":mindmap"] = new AttributeValue { S = note.Mindmap };
             }
 
             var response = await _dynamoDb.UpdateItemAsync(request);
