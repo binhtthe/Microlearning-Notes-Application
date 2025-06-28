@@ -24,15 +24,21 @@ export default function EditNotePage() {
     setLoading(true);
     try {
       const res = await axios.get(`${API_URL}/notes/${noteId}`);
-      const data = res.data?.Data;
+      console.log('API Response:', res.data);
+      const data = res.data?.data || res.data?.Data;
+      console.log('Note data:', data);
       if (data) {
         setNoteData({
-          title: data.Title || '',
-          content: data.Content || '',
-          format: data.Format || '',
-          tags: (data.Tags || []).join(', '),
-          sourceType: data.SourceType || '',
-          sourceUrl: data.SourceUrl || ''
+          title: data.title || data.Title || '',
+          content: data.content || data.Content || '',
+          format: data.format || data.Format || '',
+          tags: (data.tags || data.Tags || []).join(', '),
+          sourceType: data.sourceType || data.SourceType || '',
+          sourceUrl: data.sourceUrl || data.SourceUrl || ''
+        });
+        console.log('Set note data:', {
+          title: data.title || data.Title || '',
+          content: data.content || data.Content || '',
         });
       }
     } catch (error) {

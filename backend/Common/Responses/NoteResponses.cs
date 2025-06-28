@@ -23,6 +23,9 @@ namespace Common.Responses
         public int AtomCount { get; set; }
         public List<AtomResponse> Atoms { get; set; } = new List<AtomResponse>();
         public string Mindmap { get; set; }
+        public string UserId { get; set; }
+        public bool IsDeleted { get; set; }
+        public DateTime? DeletedAt { get; set; }
     }
 
     public class NoteListResponse
@@ -52,5 +55,21 @@ namespace Common.Responses
         public List<string> DetectedLanguages { get; set; } = new List<string>();
         public double Confidence { get; set; }
         public string ProcessingTime { get; set; }
+    }
+
+    public class TrashNoteResponse
+    {
+        public string NoteId { get; set; }
+        public string Title { get; set; }
+        public string Content { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime DeletedAt { get; set; }
+        public string UserId { get; set; }
+    }
+
+    public class TrashListResponse
+    {
+        public List<TrashNoteResponse> Notes { get; set; } = new List<TrashNoteResponse>();
+        public int TotalCount { get; set; }
     }
 } 

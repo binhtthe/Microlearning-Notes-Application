@@ -54,5 +54,11 @@ namespace Common.Models
 
         [DynamoDBProperty]
         public string Mindmap {  get; set; }
+
+        [DynamoDBProperty]
+        public bool IsDeleted { get; set; } = false;
+
+        [DynamoDBProperty]
+        public DateTime? DeletedAt { get; set; }
     }
 }

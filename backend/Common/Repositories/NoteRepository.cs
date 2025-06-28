@@ -36,12 +36,19 @@ namespace Common.Repositories
                 ["CreatedAt"] = new AttributeValue { S = note.CreatedAt.ToString("o") }, // ISO 8601 string
                 ["UpdatedAt"] = new AttributeValue { S = note.UpdatedAt.ToString("o") },
                 ["IsArchived"] = new AttributeValue { BOOL = note.IsArchived },
+                ["IsDeleted"] = new AttributeValue { BOOL = note.IsDeleted },
                 ["SourceType"] = new AttributeValue { S = note.SourceType ?? "manual" },
                 ["QualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
                 ["KnowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
                 ["WordCount"] = new AttributeValue { N = note.WordCount.ToString() },
                 ["AtomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
             };
+
+            // Add DeletedAt only if it has a value
+            if (note.DeletedAt.HasValue && note.DeletedAt.Value != DateTime.MinValue)
+            {
+                item["DeletedAt"] = new AttributeValue { S = note.DeletedAt.Value.ToString("o") };
+            }
 
             // Only add Tags if the set is not empty (DynamoDB doesn't allow empty StringSets)
             if (note.Tags != null && note.Tags.Count > 0)
@@ -52,6 +59,11 @@ namespace Common.Repositories
             if (!string.IsNullOrEmpty(note.SourceUrl))
             {
                 item["SourceUrl"] = new AttributeValue { S = note.SourceUrl };
+            }
+
+            if (!string.IsNullOrEmpty(note.Mindmap))
+            {
+                item["Mindmap"] = new AttributeValue { S = note.Mindmap };
             }
 
             var request = new PutItemRequest
@@ -185,9 +197,9 @@ namespace Common.Repositories
             return note;
         }
 
-        public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false)
+        public async Task<List<Note>> GetByUserIdAsync(string userId, bool includeArchived = false, bool includeDeleted = false)
         {
-            Console.WriteLine($"[DEBUG] GetByUserIdAsync called with userId: {userId}, includeArchived: {includeArchived}");
+            Console.WriteLine($"[DEBUG] GetByUserIdAsync called with userId: {userId}, includeArchived: {includeArchived}, includeDeleted: {includeDeleted}");
 
             var allItems = new List<Dictionary<string, AttributeValue>>();
             Dictionary<string, AttributeValue> lastEvaluatedKey = null;
@@ -206,10 +218,24 @@ namespace Common.Repositories
                     }
                 };
 
+                // Build filter expression for both archived and deleted
+                var filterExpressions = new List<string>();
+
                 if (!includeArchived)
                 {
-                    request.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :archived";
+                    filterExpressions.Add("(attribute_not_exists(IsArchived) OR IsArchived = :archived)");
                     request.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
+                }
+
+                if (!includeDeleted)
+                {
+                    filterExpressions.Add("(attribute_not_exists(IsDeleted) OR IsDeleted = :deleted)");
+                    request.ExpressionAttributeValues[":deleted"] = new AttributeValue { BOOL = false };
+                }
+
+                if (filterExpressions.Count > 0)
+                {
+                    request.FilterExpression = string.Join(" AND ", filterExpressions);
                 }
 
                 if (lastEvaluatedKey != null)
@@ -218,6 +244,7 @@ namespace Common.Repositories
                 }
 
                 Console.WriteLine($"[DEBUG] Executing DynamoDB GSI query with IndexName: {request.IndexName}");
+                Console.WriteLine($"[DEBUG] FilterExpression: {request.FilterExpression}");
                 var response = await _dynamoDb.QueryAsync(request);
                 Console.WriteLine($"[DEBUG] GSI query returned {response.Items.Count} items");
 
@@ -228,7 +255,7 @@ namespace Common.Repositories
 
             // Second try: Fallback to scan for legacy notes with number CreatedAt
             // This ensures we get ALL user notes regardless of CreatedAt format
-            var legacyItems = await GetLegacyNotesByUserIdAsync(userId, includeArchived);
+            var legacyItems = await GetLegacyNotesByUserIdAsync(userId, includeArchived, includeDeleted);
             Console.WriteLine($"[DEBUG] Legacy scan found {legacyItems.Count} additional items");
             
             // Merge results and remove duplicates by NoteId
@@ -246,9 +273,9 @@ namespace Common.Repositories
             return notes;
         }
 
-        private async Task<List<Dictionary<string, AttributeValue>>> GetLegacyNotesByUserIdAsync(string userId, bool includeArchived)
+        private async Task<List<Dictionary<string, AttributeValue>>> GetLegacyNotesByUserIdAsync(string userId, bool includeArchived, bool includeDeleted)
         {
-            Console.WriteLine($"[DEBUG] GetLegacyNotesByUserIdAsync for userId: {userId}");
+            Console.WriteLine($"[DEBUG] GetLegacyNotesByUserIdAsync for userId: {userId}, includeArchived: {includeArchived}, includeDeleted: {includeDeleted}");
             
             var allItems = new List<Dictionary<string, AttributeValue>>();
             Dictionary<string, AttributeValue> lastEvaluatedKey = null;
@@ -265,17 +292,29 @@ namespace Common.Repositories
                     }
                 };
 
+                // Build filter expression for both archived and deleted
+                var filterExpressions = new List<string> { "UserId = :userId" };
+
                 if (!includeArchived)
                 {
-                    scanRequest.FilterExpression += " AND (attribute_not_exists(IsArchived) OR IsArchived = :archived)";
+                    filterExpressions.Add("(attribute_not_exists(IsArchived) OR IsArchived = :archived)");
                     scanRequest.ExpressionAttributeValues[":archived"] = new AttributeValue { BOOL = false };
                 }
+
+                if (!includeDeleted)
+                {
+                    filterExpressions.Add("(attribute_not_exists(IsDeleted) OR IsDeleted = :deleted)");
+                    scanRequest.ExpressionAttributeValues[":deleted"] = new AttributeValue { BOOL = false };
+                }
+
+                scanRequest.FilterExpression = string.Join(" AND ", filterExpressions);
 
                 if (lastEvaluatedKey != null)
                 {
                     scanRequest.ExclusiveStartKey = lastEvaluatedKey;
                 }
 
+                Console.WriteLine($"[DEBUG] Legacy scan FilterExpression: {scanRequest.FilterExpression}");
                 var response = await _dynamoDb.ScanAsync(scanRequest);
                 Console.WriteLine($"[DEBUG] Legacy scan returned {response.Items.Count} items from {response.ScannedCount} scanned");
                 
@@ -290,10 +329,11 @@ namespace Common.Repositories
         public async Task<Note> UpdateAsync(Note note)
         {
             note.UpdatedAt = DateTime.UtcNow;
-            var updateParts = new List<string>
+
+            var setExpressions = new List<string>
             {
                 "Title = :title",
-                "Content = :content",
+                "Content = :content", 
                 "#fmt = :format",
                 "UpdatedAt = :updatedAt",
                 "QualityScore = :qualityScore",
@@ -302,15 +342,66 @@ namespace Common.Repositories
                 "AtomCount = :atomCount"
             };
 
-            if (!string.IsNullOrEmpty(note.Mindmap))
+            var removeExpressions = new List<string>();
+
+            var expressionAttributeValues = new Dictionary<string, AttributeValue>
             {
-                updateParts.Add("Mindmap = :mindmap");
+                [":title"] = new AttributeValue { S = note.Title },
+                [":content"] = new AttributeValue { S = note.Content },
+                [":format"] = new AttributeValue { S = note.Format },
+                [":updatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
+                [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
+                [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
+                [":wordCount"] = new AttributeValue { N = note.WordCount.ToString() },
+                [":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
+            };
+
+            var expressionAttributeNames = new Dictionary<string, string>
+            {
+                ["#fmt"] = "Format"
+            };
+
+            // Handle IsDeleted field
+            if (note.IsDeleted)
+            {
+                setExpressions.Add("IsDeleted = :isDeleted");
+                expressionAttributeValues[":isDeleted"] = new AttributeValue { BOOL = true };
+            }
+            else
+            {
+                setExpressions.Add("IsDeleted = :isDeleted");
+                expressionAttributeValues[":isDeleted"] = new AttributeValue { BOOL = false };
             }
 
+            // Handle DeletedAt field
+            if (note.DeletedAt.HasValue && note.DeletedAt.Value != DateTime.MinValue)
+            {
+                setExpressions.Add("DeletedAt = :deletedAt");
+                expressionAttributeValues[":deletedAt"] = new AttributeValue { S = note.DeletedAt.Value.ToString("o") };
+            }
+            else
+            {
+                removeExpressions.Add("DeletedAt");
+            }
+
+            // Handle Tags
             if (note.Tags?.Count > 0)
             {
-                updateParts.Add("Tags = :tags");
+                setExpressions.Add("Tags = :tags");
+                expressionAttributeValues[":tags"] = new AttributeValue { SS = note.Tags.ToList() };
             }
+            else
+            {
+                removeExpressions.Add("Tags");
+            }
+
+            // Build UpdateExpression
+            var updateExpression = "SET " + string.Join(", ", setExpressions);
+            if (removeExpressions.Count > 0)
+            {
+                updateExpression += " REMOVE " + string.Join(", ", removeExpressions);
+            }
+
             var request = new UpdateItemRequest
             {
                 TableName = _tableName,
@@ -319,36 +410,11 @@ namespace Common.Repositories
                     ["NoteId"] = new AttributeValue { S = note.NoteId },
                     ["UserId"] = new AttributeValue { S = note.UserId }
                 },
-                UpdateExpression = "SET " + string.Join(", ", updateParts)
-            + (note.Tags?.Count == 0 ? " REMOVE Tags" : ""),
-                ExpressionAttributeNames = new Dictionary<string, string>
-                {
-                    ["#fmt"] = "Format"
-                },
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    [":title"] = new AttributeValue { S = note.Title },
-                    [":content"] = new AttributeValue { S = note.Content },
-                    [":format"] = new AttributeValue { S = note.Format },
-                    [":updatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
-                    [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
-                    [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
-                    [":wordCount"] = new AttributeValue { N = note.WordCount.ToString() },
-                    [":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
-                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeNames = expressionAttributeNames,
+                ExpressionAttributeValues = expressionAttributeValues,
                 ReturnValues = ReturnValue.ALL_NEW
             };
-
-            // Add tags to expression values only if they exist
-            if (note.Tags?.Count > 0)
-            {
-                request.ExpressionAttributeValues[":tags"] = new AttributeValue { SS = note.Tags.ToList() };
-            }
-
-            if (!string.IsNullOrEmpty(note.Mindmap))
-            {
-                request.ExpressionAttributeValues[":mindmap"] = new AttributeValue { S = note.Mindmap };
-            }
 
             var response = await _dynamoDb.UpdateItemAsync(request);
             return MapFromDynamoDb(response.Attributes);
@@ -393,7 +459,7 @@ namespace Common.Repositories
 
         public async Task<List<Note>> SearchAsync(string userId, string query, bool includeContent = true, bool includeArchived = false)
         {
-            var notes = await GetByUserIdAsync(userId, includeArchived);
+            var notes = await GetByUserIdAsync(userId, includeArchived, false); // Don't include deleted notes in search
 
             var searchResults = notes.Where(note =>
                 note.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -412,13 +478,35 @@ namespace Common.Repositories
                 TableName = _tableName
             };
 
+            var filterExpressions = new List<string>();
+
             if (!includeArchived)
             {
-                scanRequest.FilterExpression = "attribute_not_exists(IsArchived) OR IsArchived = :false";
+                filterExpressions.Add("(attribute_not_exists(IsArchived) OR IsArchived = :false)");
                 scanRequest.ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":false"] = new AttributeValue { BOOL = false }
                 };
+            }
+
+            // Always exclude deleted notes in global search
+            if (filterExpressions.Count > 0)
+            {
+                filterExpressions.Add("(attribute_not_exists(IsDeleted) OR IsDeleted = :deleted)");
+                scanRequest.ExpressionAttributeValues[":deleted"] = new AttributeValue { BOOL = false };
+            }
+            else
+            {
+                scanRequest.FilterExpression = "(attribute_not_exists(IsDeleted) OR IsDeleted = :deleted)";
+                scanRequest.ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":deleted"] = new AttributeValue { BOOL = false }
+                };
+            }
+
+            if (filterExpressions.Count > 0)
+            {
+                scanRequest.FilterExpression = string.Join(" AND ", filterExpressions);
             }
 
             var allItems = new List<Dictionary<string, AttributeValue>>();
@@ -456,11 +544,12 @@ namespace Common.Repositories
                 TableName = _tableName,
                 IndexName = "UserNotesIndex",
                 KeyConditionExpression = "UserId = :userId",
-                FilterExpression = "contains(Tags, :tag)",
+                FilterExpression = "contains(Tags, :tag) AND (attribute_not_exists(IsDeleted) OR IsDeleted = :deleted)",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":userId"] = new AttributeValue { S = userId },
-                    [":tag"] = new AttributeValue { S = tag }
+                    [":tag"] = new AttributeValue { S = tag },
+                    [":deleted"] = new AttributeValue { BOOL = false }
                 }
             };
 
@@ -470,7 +559,7 @@ namespace Common.Repositories
 
         public async Task<List<Note>> GetPaginatedAsync(string userId, int page, int pageSize, string sortBy = "CreatedAt", string sortOrder = "desc", bool includeArchived = false)
         {
-            var allNotes = await GetByUserIdAsync(userId, includeArchived);
+            var allNotes = await GetByUserIdAsync(userId, includeArchived, false); // Don't include deleted notes in pagination
 
             // Simple in-memory pagination - in production, you'd use DynamoDB pagination
             var sortedNotes = sortOrder.ToLower() == "asc"
@@ -595,13 +684,13 @@ namespace Common.Repositories
 
         public async Task<int> GetCountAsync(string userId, bool includeArchived = false)
         {
-            var notes = await GetByUserIdAsync(userId, includeArchived);
+            var notes = await GetByUserIdAsync(userId, includeArchived, false); // Don't include deleted notes in count
             return notes.Count;
         }
 
         public async Task<List<string>> GetAllTagsAsync(string userId)
         {
-            var notes = await GetByUserIdAsync(userId, true);
+            var notes = await GetByUserIdAsync(userId, true, false); // Include archived but not deleted notes
             var allTags = new HashSet<string>();
 
             foreach (var note in notes)
@@ -617,7 +706,7 @@ namespace Common.Repositories
 
         public async Task<List<string>> GetAllTagsAsync()
         {
-            var notes = await SearchAsync("", true, true); // Get all notes
+            var notes = await SearchAsync("", true, true); // Get all non-deleted notes
             var allTags = new HashSet<string>();
 
             foreach (var note in notes)
@@ -709,6 +798,8 @@ namespace Common.Repositories
                     CreatedAt = GetDateTimeValue("CreatedAt", DateTime.UtcNow),
                     UpdatedAt = GetDateTimeValue("UpdatedAt", DateTime.UtcNow),
                     IsArchived = GetBoolValue("IsArchived", false),
+                    IsDeleted = GetBoolValue("IsDeleted", false),
+                    DeletedAt = GetDateTimeValue("DeletedAt", DateTime.MinValue),
                     SourceType = GetStringValue("SourceType", "manual"),
                     SourceUrl = GetStringValue("SourceUrl", null),
                     QualityScore = GetNumericValue("QualityScore", 0.0),

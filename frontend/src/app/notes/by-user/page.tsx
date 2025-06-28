@@ -181,6 +181,9 @@ export default function NotesListPage() {
       clearTimeout(searchTimeout);
     }
    
+    // Reset to page 1 when searching
+    setCurrentPage(1);
+   
     if (!term) {
       // If search term is empty, fetch all notes immediately
       fetchNotes();
@@ -214,8 +217,8 @@ export default function NotesListPage() {
               query: term,
               userId: userId,
               searchType: searchType,
-              page: currentPage,
-              pageSize: notesPerPage,
+              page: 1, // Always search from page 1
+              pageSize: 100, // Get more results to handle pagination
               includeArchived: false
             },
             headers: {

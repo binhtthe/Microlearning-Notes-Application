@@ -116,8 +116,11 @@ namespace NoteManagementFunction.Services
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
+            // Filter out deleted notes
+            var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
+            
             // Map to response objects
-            return notes.Select(MapToResponse).ToList();
+            return activeNotes.Select(MapToResponse).ToList();
         }
 
         public async Task<List<NoteResponse>> GetNotesByUserIdWithAtomsAsync(string userId, IAtomRepository atomRepository, bool includeArchived = false)
@@ -125,11 +128,14 @@ namespace NoteManagementFunction.Services
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
+            // Filter out deleted notes
+            var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
+            
             // Create response list
             var noteResponses = new List<NoteResponse>();
             
             // For each note, get its atoms and add to the response
-            foreach (var note in notes)
+            foreach (var note in activeNotes)
             {
                 var noteResponse = MapToResponse(note);
                 
@@ -168,9 +174,12 @@ namespace NoteManagementFunction.Services
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
             
+            // Filter out deleted notes
+            var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
+            
             // Sort by UpdatedAt first (if available and not default), then by CreatedAt
             // Both in descending order (newest first)
-            var sortedNotes = notes
+            var sortedNotes = activeNotes
                 .OrderByDescending(n => n.UpdatedAt != default ? n.UpdatedAt : n.CreatedAt)
                 .ThenByDescending(n => n.CreatedAt)
                 .ToList();
@@ -389,7 +398,10 @@ namespace NoteManagementFunction.Services
                 KnowledgeDensity = note.KnowledgeDensity,
                 WordCount = note.WordCount,
                 AtomCount = note.AtomCount,
-                Mindmap = note.Mindmap
+                Mindmap = note.Mindmap,
+                UserId = note.UserId,
+                IsDeleted = note.IsDeleted,
+                DeletedAt = note.DeletedAt
             };
         }
 
@@ -430,6 +442,87 @@ namespace NoteManagementFunction.Services
             var density = Math.Min(1.0, estimatedConcepts / wordCount);
             
             return Math.Round(density, 2);
+        }
+
+        // Soft delete - move to trash
+        public async Task<bool> SoftDeleteNoteAsync(string noteId, string userId)
+        {
+            var note = await _noteRepository.GetByIdAsync(noteId, userId);
+            if (note == null) return false;
+
+            note.IsDeleted = true;
+            note.DeletedAt = DateTime.UtcNow;
+            
+            var updatedNote = await _noteRepository.UpdateAsync(note);
+            await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
+            
+            return updatedNote != null;
+        }
+
+        // Restore note from trash
+        public async Task<bool> RestoreNoteAsync(string noteId, string userId)
+        {
+            var note = await _noteRepository.GetByIdAsync(noteId, userId);
+            if (note == null || !note.IsDeleted) return false;
+
+            note.IsDeleted = false;
+            note.DeletedAt = null;
+            
+            var updatedNote = await _noteRepository.UpdateAsync(note);
+            await _luceneSearchService.IndexNoteAsync(updatedNote);
+            
+            return updatedNote != null;
+        }
+
+        // Get notes in trash
+        public async Task<TrashListResponse> GetTrashNotesAsync(string userId)
+        {
+            var notes = await _noteRepository.GetByUserIdAsync(userId, true, true); // includeArchived = true, includeDeleted = true
+            var trashNotes = notes.Where(n => n.IsDeleted).ToList();
+
+            return new TrashListResponse
+            {
+                Notes = trashNotes.Select(n => new TrashNoteResponse
+                {
+                    NoteId = n.NoteId,
+                    Title = n.Title,
+                    Content = n.Content,
+                    CreatedAt = n.CreatedAt,
+                    DeletedAt = n.DeletedAt ?? DateTime.UtcNow,
+                    UserId = n.UserId
+                }).ToList(),
+                TotalCount = trashNotes.Count
+            };
+        }
+
+        // Empty trash - permanently delete all notes in trash
+        public async Task<bool> EmptyTrashAsync(string userId)
+        {
+            var notes = await _noteRepository.GetByUserIdAsync(userId, true);
+            var trashNotes = notes.Where(n => n.IsDeleted).ToList();
+
+            foreach (var note in trashNotes)
+            {
+                await _noteRepository.DeleteAsync(note.NoteId, userId);
+                await _luceneSearchService.DeleteNoteFromIndexAsync(note.NoteId);
+            }
+
+            return true;
+        }
+
+        // Permanently delete a specific note from trash
+        public async Task<bool> PermanentlyDeleteNoteAsync(string noteId, string userId)
+        {
+            var note = await _noteRepository.GetByIdAsync(noteId, userId);
+            if (note == null || !note.IsDeleted) return false;
+
+            var result = await _noteRepository.DeleteAsync(noteId, userId);
+            if (result)
+            {
+                await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
+            }
+            
+            return result;
         }
     }
 } 
