@@ -67,6 +67,7 @@ namespace ReviewSystemFunction.Services.Level2
 
     /// <summary>
     /// Atom data specifically for Level 2 review
+    /// Level 2 is single-attempt only - no attempt counting needed
     /// </summary>
     public class AtomForLevel2Review
     {
@@ -74,9 +75,6 @@ namespace ReviewSystemFunction.Services.Level2
         public string Title { get; set; }
         public string Content { get; set; }
         public string Level2Status { get; set; } = "not_started"; // not_started, in_progress, completed
-        public int Level2AttemptCount { get; set; }
-        public int Level2CorrectCount { get; set; }
-        public int Level2PartialCount { get; set; }
         public string LastLevel2QuestionType { get; set; } // "free_text" or "multiple_choice"
         // NextLevel2ReviewDate removed - using priority-based system
         public string LastLevel2Date { get; set; }

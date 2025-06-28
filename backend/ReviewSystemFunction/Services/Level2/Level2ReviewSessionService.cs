@@ -169,6 +169,14 @@ namespace ReviewSystemFunction.Services.Level2
 
             try
             {
+                // SINGLE-ATTEMPT ENFORCEMENT: Check if atom is already completed for Level 2
+                var atom = await _atomRepository.GetByIdAsync(request.AtomId);
+                if (atom != null && atom.Level2Status == Common.Enums.AtomLevelStatus.Completed)
+                {
+                    context.Logger.LogWarning($"[Level2] Attempt to submit response for already completed atom: {request.AtomId}");
+                    throw new InvalidOperationException($"Atom {request.AtomId} has already been completed for Level 2. Level 2 allows only one attempt per atom.");
+                }
+
                 // Get the current question for evaluation
                 var currentQuestion = await GetCurrentLevel2Question(sessionId, request.AtomId, context);
                 if (currentQuestion == null)
@@ -556,8 +564,6 @@ namespace ReviewSystemFunction.Services.Level2
                             Title = atom.Title,
                             Content = atom.Content,
                             Level2Status = ConvertLevel2StatusToString(atom.Level2Status),
-                            Level2AttemptCount = atom.Level2AttemptCount,
-                            Level2CorrectCount = atom.Level2CorrectCount,
                             Level3Unlocked = atom.Level3Status == Common.Enums.AtomLevelStatus.Completed
                         });
                     }

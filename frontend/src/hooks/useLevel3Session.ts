@@ -164,8 +164,6 @@ export function useLevel3Session() {
           atomTitle: questionResponse.atomTitle,
           atomContent: questionResponse.atomContent,
           context: questionResponse.usedContext,
-          attemptNumber: 1,
-          maxAttempts: 2,
           showHint: false,
           guidance: '',
           metadata: questionResponse.metadata
@@ -215,8 +213,8 @@ export function useLevel3Session() {
         atomId: state.currentQuestion.atomId,
         questionId: state.currentQuestion.question.questionId,
         userResponse: state.userResponse,
-        timeSpent,
-        attemptNumber: state.currentAttempt
+        timeSpent
+        // Level 3 is single-attempt only - no attempt number needed
       });
 
       updateState({

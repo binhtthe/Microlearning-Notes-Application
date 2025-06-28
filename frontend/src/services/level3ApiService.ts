@@ -37,8 +37,7 @@ export interface AtomForLevel3Review {
   keyConcepts: string[];
   lastLevel3Score?: number;
   level3CompletionDate?: string;
-  level3AttemptCount: number;
-  maxLevel3Attempts: number;
+  // Level 3 is single-attempt only - no attempt counting needed
 }
 
 export interface Level3SessionProgress {
@@ -97,11 +96,10 @@ export interface Level3QuestionResponse {
   atomTitle: string;
   atomContent: string;
   context: RAGContextResult;
-  attemptNumber: number;
-  maxAttempts: number;
   showHint: boolean;
   guidance: string;
   metadata: Record<string, unknown>;
+  // Level 3 is single-attempt only - no attempt tracking needed
 }
 
 export interface SubmitLevel3ResponseRequest {
@@ -110,7 +108,7 @@ export interface SubmitLevel3ResponseRequest {
   questionId: string;
   userResponse: string;
   timeSpent: number;
-  attemptNumber: number;
+  // Level 3 is single-attempt only - no attempt number needed
 }
 
 export interface Level3FeedbackData {

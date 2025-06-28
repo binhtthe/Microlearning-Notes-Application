@@ -75,7 +75,7 @@ export function Level3SessionHeader({
                   </>
                 )}
                 <span>•</span>
-                <span>Attempts: {currentAtom.level3AttemptCount}/{currentAtom.maxLevel3Attempts}</span>
+                <span>Single Attempt</span>
               </div>
             </div>
           </div>
@@ -125,7 +125,7 @@ export function Level3SessionHeader({
             {currentAtom.lastLevel3Score !== undefined && (
               <span>Score: {currentAtom.lastLevel3Score}%</span>
             )}
-            <span>Attempts: {currentAtom.level3AttemptCount}/{currentAtom.maxLevel3Attempts}</span>
+            <span>Single Attempt</span>
           </div>
         </div>
       )}

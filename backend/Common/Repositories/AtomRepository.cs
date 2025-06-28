@@ -254,11 +254,9 @@ public class AtomRepository : IAtomRepository
         item["Level2Status"] = new AttributeValue { S = atom.Level2Status.ToString() };
         item["Level3Status"] = new AttributeValue { S = atom.Level3Status.ToString() };
         item["Level1CorrectCount"] = new AttributeValue { N = atom.Level1CorrectCount.ToString() };
-        item["Level2CorrectCount"] = new AttributeValue { N = atom.Level2CorrectCount.ToString() };
-        item["Level3CorrectCount"] = new AttributeValue { N = atom.Level3CorrectCount.ToString() };
+        // Level2CorrectCount and Level3CorrectCount removed - single attempt only
         item["Level1AttemptCount"] = new AttributeValue { N = atom.Level1AttemptCount.ToString() };
-        item["Level2AttemptCount"] = new AttributeValue { N = atom.Level2AttemptCount.ToString() };
-        item["Level3AttemptCount"] = new AttributeValue { N = atom.Level3AttemptCount.ToString() };
+        // Level2AttemptCount and Level3AttemptCount removed - single attempt only
         item["MasteryStatus"] = new AttributeValue { S = atom.MasteryStatus.ToString() };
 
         if (!string.IsNullOrEmpty(atom.LastLevel1Date))

@@ -30,12 +30,10 @@ public class Atom
     public AtomLevelStatus Level3Status { get; set; } = AtomLevelStatus.Locked;
 
     public int Level1CorrectCount { get; set; } = 0;
-    public int Level2CorrectCount { get; set; } = 0;
-    public int Level3CorrectCount { get; set; } = 0;
+    // Level2CorrectCount and Level3CorrectCount removed - single attempt only
 
     public int Level1AttemptCount { get; set; } = 0;
-    public int Level2AttemptCount { get; set; } = 0;
-    public int Level3AttemptCount { get; set; } = 0;
+    // Level2AttemptCount and Level3AttemptCount removed - single attempt only
 
     public string LastLevel1Date { get; set; }
     public string LastLevel2Date { get; set; }

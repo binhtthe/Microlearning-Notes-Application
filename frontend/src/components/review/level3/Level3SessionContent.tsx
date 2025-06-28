@@ -152,7 +152,7 @@ export function Level3SessionContent() {
               <AtomFailureChoice
                 atom={{
                   ...state.currentAtomForChoice,
-                  reviewCount: state.currentAtomForChoice.level3AttemptCount || 0,
+                  reviewCount: 1, // Level 3 is single-attempt only
                   tags: state.currentAtomForChoice.keyConcepts || []
                 }}
                 onChoice={actions.handleFailureChoice}

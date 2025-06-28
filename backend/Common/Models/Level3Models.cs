@@ -5,6 +5,7 @@ namespace Common.Models
 {
     /// <summary>
     /// Atom data specifically for Level 3 review
+    /// Level 3 is single-attempt only - no attempt counting needed
     /// </summary>
     public class AtomForLevel3Review
     {
@@ -13,8 +14,6 @@ namespace Common.Models
         public string Content { get; set; }
         public string NoteId { get; set; } // Reference to original note for RAG
         public string Level3Status { get; set; } = "not_started"; // not_started, in_progress, completed
-        public int Level3AttemptCount { get; set; }
-        public int Level3CorrectCount { get; set; }
         public string LastLevel3QuestionType { get; set; } // "scenario", "problem_solving", "design", "analysis"
         public string LastLevel3Date { get; set; }
         public int BestLevel3Score { get; set; }

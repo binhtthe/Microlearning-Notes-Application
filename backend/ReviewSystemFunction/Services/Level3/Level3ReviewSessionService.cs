@@ -144,6 +144,14 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
+                // SINGLE-ATTEMPT ENFORCEMENT: Check if atom is already completed for Level 3
+                var atom = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
+                if (atom != null && atom.Level3Status == "completed")
+                {
+                    context.Logger.LogWarning($"[Level3] Attempt to submit response for already completed atom: {request.AtomId}");
+                    throw new InvalidOperationException($"Atom {request.AtomId} has already been completed for Level 3. Level 3 allows only one attempt per atom.");
+                }
+
                 // Get session and validate
                 var session = await GetLevel3SessionAsync(request.SessionId, context);
                 if (session == null)
@@ -533,8 +541,7 @@ namespace ReviewSystemFunction.Services.Level3
                     {
                         ["AtomId"] = new AttributeValue { S = atomId }
                     },
-                    UpdateExpression = "SET Level3AttemptCount = Level3AttemptCount + :inc, " +
-                                     "LastLevel3Date = :date, " +
+                    UpdateExpression = "SET LastLevel3Date = :date, " +
                                      "BestLevel3Score = :score, " +
                                      "Level3Mastered = :mastered, " +
                                      "LastReviewDate = :lastReviewDate, " +
@@ -542,7 +549,6 @@ namespace ReviewSystemFunction.Services.Level3
                                      "Level3Mastery = :level3Mastery",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        [":inc"] = new AttributeValue { N = "1" },
                         [":date"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                         [":score"] = new AttributeValue { N = evaluation.Score.ToString() },
                         [":mastered"] = new AttributeValue { BOOL = evaluation.HasAchievedMastery },
@@ -552,10 +558,7 @@ namespace ReviewSystemFunction.Services.Level3
                     }
                 };
 
-                if (evaluation.IsCorrect)
-                {
-                    updateRequest.UpdateExpression += ", Level3CorrectCount = Level3CorrectCount + :inc";
-                }
+                // Level 3 is single-attempt only - no attempt counting needed
 
                 await _dynamoDbClient.UpdateItemAsync(updateRequest);
                 context.Logger.LogInformation($"[Level3] Updated atom progress for: {atomId} with new priority: {newPriority:F3}");
@@ -781,8 +784,6 @@ namespace ReviewSystemFunction.Services.Level3
                         Content = item["Content"].S,
                         NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
-                        Level3AttemptCount = item.ContainsKey("Level3AttemptCount") ? int.Parse(item["Level3AttemptCount"].N) : 0,
-                        Level3CorrectCount = item.ContainsKey("Level3CorrectCount") ? int.Parse(item["Level3CorrectCount"].N) : 0,
                         LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
                         LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
                         BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
@@ -856,8 +857,6 @@ namespace ReviewSystemFunction.Services.Level3
                         Content = item["Content"].S,
                         NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
-                        Level3AttemptCount = item.ContainsKey("Level3AttemptCount") ? int.Parse(item["Level3AttemptCount"].N) : 0,
-                        Level3CorrectCount = item.ContainsKey("Level3CorrectCount") ? int.Parse(item["Level3CorrectCount"].N) : 0,
                         LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
                         LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
                         BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
