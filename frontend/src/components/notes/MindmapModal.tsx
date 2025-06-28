@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { X } from "lucide-react";
 import axios from "axios";
@@ -11,47 +11,15 @@ const Tree = dynamic(() => import("react-d3-tree").then((mod) => mod.Tree), {
   ssr: false,
 });
 
-interface Atom {
-  atomId: string;
-  title: string;
-  path: string[];
-}
-
 interface MindmapNode {
   title: string;
   atomIds: string[];
   children: MindmapNode[];
 }
 
-function buildMindmapTreeFromAtoms(atoms: Atom[]): MindmapNode {
-  const root: MindmapNode = { title: "Main Topic", atomIds: [], children: [] };
-
-  for (const atom of atoms) {
-    let current = root;
-    for (const label of atom.path || []) {
-      let next = current.children.find((c) => c.title === label);
-      if (!next) {
-        next = { title: label, atomIds: [], children: [] };
-        current.children.push(next);
-      }
-      current = next;
-    }
-    current.atomIds.push(atom.atomId);
-  }
-
-  return root;
-}
-
 interface TreeNode {
   name: string;
   children?: TreeNode[];
-}
-
-function convertMindmapToTree(node: MindmapNode): TreeNode {
-  return {
-    name: node.title,
-    children: node.children?.map(convertMindmapToTree) || [],
-  };
 }
 
 interface MindmapModalProps {
@@ -62,6 +30,13 @@ interface MindmapModalProps {
   mode: "create" | "view";
 }
 
+function convertMindmapToTree(node: MindmapNode): TreeNode {
+  return {
+    name: node.title,
+    children: node.children?.map(convertMindmapToTree) || [],
+  };
+}
+
 export default function MindmapModal({
   noteId,
   title,
@@ -69,49 +44,124 @@ export default function MindmapModal({
   onClose,
   mode,
 }: MindmapModalProps) {
+  const [mindmap, setMindmap] = useState<MindmapNode | null>(null);
   const [treeData, setTreeData] = useState<TreeNode[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const isFetchingRef = useRef(false);
+
   useEffect(() => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
+    const generateAndPollMindmap = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        await axios.post(
+          `${API_URL}/mindmaps/generate`,
+          { noteId },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        toast.info("🧠 Mindmap is being generated...");
+
+        const pollInterval = 3000;
+        const maxAttempts = 60;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          const res = await axios.get(`${API_URL}/notes/${noteId}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+
+          const raw = res.data?.data?.mindmap;
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            console.log("🧠 Mindmap raw response:", parsed);
+            const fetchedMindmap =
+              parsed?.mindmap && parsed?.mindmap?.title
+                ? parsed.mindmap
+                : parsed?.title
+                ? parsed
+                : null;
+
+            if (fetchedMindmap?.title) {
+              setMindmap(fetchedMindmap);
+              const tree = convertMindmapToTree(fetchedMindmap);
+              setTreeData([tree]);
+              toast.success("✅ Mindmap generated!");
+              setIsLoading(false);
+              return;
+            }
+          }
+
+          await new Promise((res) => setTimeout(res, pollInterval));
+        }
+
+        toast.error("⏱ Timeout: Mindmap generation took too long.");
+        setIsLoading(false);
+      } catch (err: unknown) {
+        const error = err as Error;
+        console.error("❌ Mindmap generation error:", error.message);
+        toast.error("❌ Failed to trigger mindmap generation.");
+        setIsLoading(false);
+      }
+    };
+
     const fetchMindmap = async () => {
       try {
         const token = localStorage.getItem("token");
-
-        if (mode === "create") {
-          await axios.post(
-            `${API_URL}/mindmaps/generate`,
-            { noteId, title, content, format: "mindmap" },
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
-          toast.success("✅ Mindmap generated!");
-        }
-
-        const atomRes = await axios.get(`${API_URL}/atoms?noteId=${noteId}`, {
+        const res = await axios.get(`${API_URL}/notes/${noteId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
-        const atoms: Atom[] = atomRes.data?.data?.atoms || [];
-        console.log("✅ atoms from backend:", atoms);
-        if (!atoms.length) {
-          toast.error("No atoms found.");
-          setTreeData(null);
-          return;
+        const raw = res.data?.data?.mindmap;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const mindmap =
+            parsed?.mindmap && parsed?.mindmap?.title
+              ? parsed.mindmap
+              : parsed?.title
+              ? parsed
+              : null;
+          if (mindmap?.title) {
+            setMindmap(mindmap);
+            const tree = convertMindmapToTree(mindmap);
+            setTreeData([tree]);
+          } else {
+            toast.error("No mindmap data available.");
+            setTreeData(null);
+          }
         }
-
-        const mindmap = buildMindmapTreeFromAtoms(atoms);
-        const tree = convertMindmapToTree(mindmap);
-        setTreeData([tree]);
-      } catch (err) {
-        console.error("❌ Failed to load/generate mindmap:", err);
-        toast.error("Failed to load or generate mindmap.");
+      } catch (err: unknown) {
+        const error = err as Error;
+        console.error("❌ Mindmap load failed:", error.message);
+        toast.error("Failed to load mindmap.");
         setTreeData(null);
       } finally {
         setIsLoading(false);
       }
     };
 
-    fetchMindmap();
+    if (mode === "create") {
+      generateAndPollMindmap();
+    } else {
+      fetchMindmap();
+    }
   }, [noteId, title, content, mode]);
+
+  const handleSaveMindmap = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      await axios.post(
+        `${API_URL}/notes/${noteId}/mindmap`,
+        { mindmap },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.success("✅ Mindmap saved successfully!");
+    } catch (err) {
+      console.error("❌ Failed to save mindmap", err);
+      toast.error("❌ Failed to save mindmap");
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center z-50">
@@ -157,6 +207,16 @@ export default function MindmapModal({
             </div>
           )}
         </div>
+        {mode === "create" && mindmap && (
+          <div className="absolute bottom-6 right-6">
+            <button
+              onClick={handleSaveMindmap}
+              className="bg-[#7db1e7] text-white px-5 py-2 rounded-full flex items-center gap-2 shadow hover:brightness-105 transition"
+            >
+              💾 Save Mindmap
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
