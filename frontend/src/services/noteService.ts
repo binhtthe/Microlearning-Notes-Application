@@ -315,8 +315,7 @@ export const noteService = {
         console.error('Extracted text is null. Full API response:', apiResponse);
         return null;
       }
-    } catch (err) {
-      console.error('Exception when calling extractTextFromImage:', err);
+    } catch {
       return null;
     }
   },
@@ -339,9 +338,47 @@ export const noteService = {
         console.error('Image upload failed:', apiResponse);
         return null;
       }
-    } catch (err) {
-      console.error('Exception when uploading image:', err);
+    } catch {
       return null;
+    }
+  },
+
+  async getRecentNotesByUser(userId: string, limit: number = 3): Promise<Note[]> {
+    try {
+      const response = await fetch(`${API_URL}/notes/by-user`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId,
+          sortByTime: true,
+          includeAtoms: false,
+          includeArchived: false
+        }),
+      });
+      const apiResponse = await response.json();
+      if (!apiResponse.success || !apiResponse.data) return [];
+      // Lấy 3 note mới nhất
+      return apiResponse.data.slice(0, limit).map((noteData: NoteResponse) => ({
+        id: noteData.noteId,
+        title: noteData.title,
+        content: noteData.content,
+        format: noteData.format,
+        tags: noteData.tags || [],
+        createdAt: noteData.createdAt,
+        updatedAt: noteData.updatedAt,
+        isArchived: noteData.isArchived,
+        sourceType: noteData.sourceType,
+        sourceUrl: noteData.sourceUrl,
+        qualityScore: noteData.qualityScore,
+        knowledgeDensity: noteData.knowledgeDensity,
+        wordCount: noteData.wordCount,
+        atomCount: noteData.atomCount
+      }));
+    } catch {
+      return [];
     }
   },
 }

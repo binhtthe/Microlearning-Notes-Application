@@ -1,7 +1,8 @@
 import { BookOpen } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 
 interface RecentNote {
-  id: number
+  id: string
   title: string
   atoms: number
   created: string
@@ -12,6 +13,10 @@ interface RecentNotesSectionProps {
 }
 
 export default function RecentNotesSection({ recentNotes }: RecentNotesSectionProps) {
+  const router = useRouter()
+  const handleClick = (id: string) => {
+    router.push(`/notes/${id}/edit`)
+  }
   return (
     <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
       <div className="p-4 border-b border-[var(--border)]">
@@ -19,7 +24,11 @@ export default function RecentNotesSection({ recentNotes }: RecentNotesSectionPr
       </div>
       <div className="p-4 space-y-3">
         {recentNotes.map((note) => (
-          <div key={note.id} className="flex items-center space-x-3 p-3 hover:bg-[var(--accent)] rounded-lg transition-colors cursor-pointer">
+          <div
+            key={note.id}
+            className="flex items-center space-x-3 p-3 hover:bg-[var(--accent)] rounded-lg transition-colors cursor-pointer"
+            onClick={() => handleClick(note.id)}
+          >
             <BookOpen className="w-4 h-4 text-[var(--primary)] flex-shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{note.title}</p>

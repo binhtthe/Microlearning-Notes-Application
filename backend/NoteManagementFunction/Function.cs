@@ -135,6 +135,13 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/export") => await new ExportNoteHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportNoteRequest>(request.Body), context),
                     "POST" when path.EndsWith("/notes/export-to-google-docs") => await new ExportToGoogleDocsHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportToGoogleDocsRequest>(request.Body), context),
 
+                    // Trash bin endpoints
+                    "POST" when path.EndsWith("/notes/soft-delete") => await new SoftDeleteNoteHandler(_noteService).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes/restore-from-trash") => await new RestoreNoteFromTrashHandler(_noteService).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes/trash") => await new GetTrashNotesHandler(_noteService).HandleAsync(request),
+                    "DELETE" when path.EndsWith("/notes/trash") => await new EmptyTrashHandler(_noteService).HandleAsync(request),
+                    "DELETE" when path.EndsWith("/notes/permanent-delete") => await new PermanentlyDeleteNoteHandler(_noteService).HandleAsync(request),
+
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),

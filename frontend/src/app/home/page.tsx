@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import Sidebar from '@/components/Sidebar'
 import { reviewService, type GetDueReviewsResponse } from '@/services/reviewService'
 import { UIReviewAtom, convertToUIAtom } from '@/utils/reviewUtils'
+import { noteService, type Note } from '@/services/noteService'
+import { formatRelativeTime } from '@/utils/timezone'
+import { getCurrentUserId } from '@/utils/auth'
 
 // Import home page components
 import WelcomeSection from '@/components/home/WelcomeSection'
@@ -27,6 +30,12 @@ export default function Dashboard() {
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [recentNotes, setRecentNotes] = useState<{
+    id: string
+    title: string
+    atoms: number
+    created: string
+  }[]>([])
 
 // Fetch review data on component mount
   useEffect(() => {
@@ -79,13 +88,23 @@ export default function Dashboard() {
     }
   }, [])
 
-
-  // Mock data for demo purposes
-  const recentNotes = [
-    { id: 1, title: "Machine Learning Fundamentals", atoms: 12, created: "Today" },
-    { id: 2, title: "React Best Practices", atoms: 8, created: "Yesterday" },
-    { id: 3, title: "Database Design Patterns", atoms: 15, created: "2 days ago" },
-  ]
+  useEffect(() => {
+    const fetchRecentNotes = async () => {
+      try {
+        const userId = getCurrentUserId()
+        const notes: Note[] = await noteService.getRecentNotesByUser(userId, 3)
+        setRecentNotes(notes.map(n => ({
+          id: n.id,
+          title: n.title,
+          atoms: n.atomCount,
+          created: formatRelativeTime(n.updatedAt)
+        })))
+      } catch {
+        setRecentNotes([])
+      }
+    }
+    fetchRecentNotes()
+  }, [])
 
   const stats = {
     knowledgeHealth: 88,
