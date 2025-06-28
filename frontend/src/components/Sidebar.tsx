@@ -1,8 +1,10 @@
-'use client'
+"use client";
 
-import { useState, useEffect, useRef } from 'react'
-import { jwtDecode } from 'jwt-decode'
-import Link from 'next/link'
+import { useState, useEffect, useRef } from "react";
+import { jwtDecode } from "jwt-decode";
+import Link from "next/link";
+import { LogOut } from "lucide-react";
+
 import {
   Plus,
   Target,
@@ -15,50 +17,57 @@ import {
   ChevronLeft,
   Settings,
   Clock,
-  MessageCircle
-} from 'lucide-react'
-import { useRouter } from 'next/navigation'
-import { API_URL } from '@/API/URIB'
+  MessageCircle,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { API_URL } from "@/API/URIB";
 
 interface JwtPayload {
-  email: string
-  firstname?: string
-  lastname?: string
+  email: string;
+  firstname?: string;
+  lastname?: string;
 }
 
 interface SidebarProps {
-  todayReviewCount: number
-  sidebarCollapsed?: boolean
-  setSidebarCollapsed?: (collapsed: boolean) => void
+  todayReviewCount: number;
+  sidebarCollapsed?: boolean;
+  setSidebarCollapsed?: (collapsed: boolean) => void;
 }
 
 export default function Sidebar({
   todayReviewCount,
   sidebarCollapsed: externalSidebarCollapsed,
-  setSidebarCollapsed: externalSetSidebarCollapsed
+  setSidebarCollapsed: externalSetSidebarCollapsed,
 }: SidebarProps) {
-  const [userName, setUserName] = useState('')
-  const [userEmail, setUserEmail] = useState('')
-  const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false)
-  const router = useRouter()
-  const [showImportModal, setShowImportModal] = useState(false)
-  const [importType, setImportType] = useState<'word' | 'pdf' | 'gdocs' | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [googleToken, setGoogleToken] = useState<string | null>(null)
-  const [googleDocsList, setGoogleDocsList] = useState<{ id: string; name: string }[]>([])
-  const [showDocsList, setShowDocsList] = useState(false)
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
+    useState(false);
+  const router = useRouter();
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importType, setImportType] = useState<"word" | "pdf" | "gdocs" | null>(
+    null
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+  const [googleDocsList, setGoogleDocsList] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [showDocsList, setShowDocsList] = useState(false);
 
   // Google Picker constants
-  const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com"
-  const SCOPES = "openid email profile https://www.googleapis.com/auth/documents.readonly https://www.googleapis.com/auth/drive.readonly"
+  const CLIENT_ID =
+    "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
+  const SCOPES =
+    "openid email profile https://www.googleapis.com/auth/documents.readonly https://www.googleapis.com/auth/drive.readonly";
 
   // Google Picker types
   type WindowWithGapiGoogle = typeof window & {
-    gapi?: unknown
-    google?: unknown
-  }
+    gapi?: unknown;
+    google?: unknown;
+  };
 
   // interface GooglePickerDoc {
   //   id: string;
@@ -88,105 +97,114 @@ export default function Sidebar({
     auth2: {
       init: (options: { client_id: string; scope: string }) => void;
       getAuthInstance: () => {
-        signIn: () => Promise<{ getAuthResponse: () => { access_token: string } }>;
+        signIn: () => Promise<{
+          getAuthResponse: () => { access_token: string };
+        }>;
       };
     };
     load: (lib: string, callback: () => void) => void;
   };
 
-
-
   // Use external state if provided, otherwise use internal state
-  const sidebarCollapsed = externalSidebarCollapsed !== undefined ? externalSidebarCollapsed : internalSidebarCollapsed
-  const setSidebarCollapsed = externalSetSidebarCollapsed || setInternalSidebarCollapsed
+  const sidebarCollapsed =
+    externalSidebarCollapsed !== undefined
+      ? externalSidebarCollapsed
+      : internalSidebarCollapsed;
+  const setSidebarCollapsed =
+    externalSetSidebarCollapsed || setInternalSidebarCollapsed;
 
   useEffect(() => {
     try {
-      const token = localStorage.getItem("token")
+      const token = localStorage.getItem("token");
       if (token) {
-        const decoded = jwtDecode<JwtPayload>(token)
-        const email = decoded.email
-        const firstName = decoded.firstname ?? ""
-        const lastName = decoded.lastname ?? ""
-        const fullName = `${firstName} ${lastName}`.trim()
-        setUserEmail(email)
-        setUserName(fullName)
+        const decoded = jwtDecode<JwtPayload>(token);
+        const email = decoded.email;
+        const firstName = decoded.firstname ?? "";
+        const lastName = decoded.lastname ?? "";
+        const fullName = `${firstName} ${lastName}`.trim();
+        setUserEmail(email);
+        setUserName(fullName);
       }
     } catch (error) {
-      console.error("Failed to decode token:", error)
+      console.error("Failed to decode token:", error);
     }
-  }, [])
+  }, []);
 
   // Google login
   useEffect(() => {
-    if (typeof window === "undefined") return
+    if (typeof window === "undefined") return;
     import("gapi-script").then(({ gapi }) => {
       function start() {
         (gapi as GapiWithAuth2).auth2.init({
           client_id: CLIENT_ID,
           scope: SCOPES,
-        })
+        });
       }
-      const gapiLoad = ((window as WindowWithGapiGoogle).gapi as { load: (lib: string, cb: () => void) => void }).load;
-gapiLoad("auth2", start);
-      (window as WindowWithGapiGoogle).gapi = gapi
-    })
-  }, [])
+      const gapiLoad = (
+        (window as WindowWithGapiGoogle).gapi as {
+          load: (lib: string, cb: () => void) => void;
+        }
+      ).load;
+      gapiLoad("auth2", start);
+      (window as WindowWithGapiGoogle).gapi = gapi;
+    });
+  }, []);
 
   const handleGoogleLogin = async (): Promise<string | null> => {
-    if (typeof window === "undefined" || !(window as WindowWithGapiGoogle).gapi) return null
-    const gapi = (window as WindowWithGapiGoogle).gapi as GapiWithAuth2
-    const auth2 = gapi.auth2.getAuthInstance()
+    if (typeof window === "undefined" || !(window as WindowWithGapiGoogle).gapi)
+      return null;
+    const gapi = (window as WindowWithGapiGoogle).gapi as GapiWithAuth2;
+    const auth2 = gapi.auth2.getAuthInstance();
     try {
-      const user = await auth2.signIn()
-      const token = user.getAuthResponse().access_token
-      setGoogleToken(token)
-      return token
+      const user = await auth2.signIn();
+      const token = user.getAuthResponse().access_token;
+      setGoogleToken(token);
+      return token;
     } catch {
-      alert("Đăng nhập Google thất bại!")
-      return null
+      alert("Đăng nhập Google thất bại!");
+      return null;
     }
-  }
+  };
 
   // Import handlers
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setError("")
-    const file = e.target.files?.[0]
-    if (!file) return
-    setLoading(true)
-    const formData = new FormData()
-    formData.append("file", file)
+    setError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLoading(true);
+    const formData = new FormData();
+    formData.append("file", file);
     try {
       const res = await fetch(`${API_URL}/notes/extract-text-from-document`, {
         method: "POST",
         body: formData,
-      })
-      const data = await res.json()
+      });
+      const data = await res.json();
       if (data.success) {
-        localStorage.setItem('importedNoteContent', data.content);
-        localStorage.setItem('importedNoteFormat', data.format || 'plain');
-        router.push('/notes/create?imported=1');
+        localStorage.setItem("importedNoteContent", data.content);
+        localStorage.setItem("importedNoteFormat", data.format || "plain");
+        router.push("/notes/create?imported=1");
       } else {
-        setError(data.message || "Import failed")
+        setError(data.message || "Import failed");
       }
     } catch {
-      setError("Import failed")
+      setError("Import failed");
     }
-    setLoading(false)
-    setShowImportModal(false)
-  }
+    setLoading(false);
+    setShowImportModal(false);
+  };
 
   const handleImportGoogleDocs = async () => {
-    setError("")
-    setLoading(true)
-    setShowDocsList(false)
-    let token = googleToken
+    setError("");
+    setLoading(true);
+    setShowDocsList(false);
+    let token = googleToken;
     if (!token) {
-      token = await handleGoogleLogin()
+      token = await handleGoogleLogin();
       if (!token) {
-        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!")
-        setLoading(false)
-        return
+        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!");
+        setLoading(false);
+        return;
       }
     }
     // Fetch Google Docs list using Drive API
@@ -208,19 +226,19 @@ gapiLoad("auth2", start);
       setError("Không lấy được danh sách Google Docs");
     }
     setLoading(false);
-  }
+  };
 
   // Handler to import selected Google Doc
   const handleSelectGoogleDoc = async (fileId: string) => {
-    setError("")
-    setLoading(true)
-    let token = googleToken
+    setError("");
+    setLoading(true);
+    let token = googleToken;
     if (!token) {
-      token = await handleGoogleLogin()
+      token = await handleGoogleLogin();
       if (!token) {
-        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!")
-        setLoading(false)
-        return
+        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!");
+        setLoading(false);
+        return;
       }
     }
     try {
@@ -228,21 +246,21 @@ gapiLoad("auth2", start);
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documentId: fileId, accessToken: token }),
-      })
-      const result = await res.json()
+      });
+      const result = await res.json();
       if (result.success) {
-        const content = String(result.content ?? '')
-        router.push(`/notes/create?content=${encodeURIComponent(content)}`)
+        const content = String(result.content ?? "");
+        router.push(`/notes/create?content=${encodeURIComponent(content)}`);
       } else {
-        setError(result.message || "Import failed")
+        setError(result.message || "Import failed");
       }
     } catch {
-      setError("Import failed")
+      setError("Import failed");
     }
-    setLoading(false)
-    setShowImportModal(false)
-    setShowDocsList(false)
-  }
+    setLoading(false);
+    setShowImportModal(false);
+    setShowDocsList(false);
+  };
 
   // Modal UI
   const renderImportModal = () => (
@@ -257,8 +275,8 @@ gapiLoad("auth2", start);
             <button
               className="flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group"
               onClick={() => {
-                setImportType("word")
-                setTimeout(() => fileInputRef.current?.click(), 100)
+                setImportType("word");
+                setTimeout(() => fileInputRef.current?.click(), 100);
               }}
             >
               <FileText className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
@@ -267,8 +285,8 @@ gapiLoad("auth2", start);
             <button
               className="flex items-center gap-3 px-5 py-3 rounded-lg border border-green-500 text-green-700 font-medium bg-green-50 hover:bg-green-100 transition-colors group"
               onClick={() => {
-                setImportType("pdf")
-                setTimeout(() => fileInputRef.current?.click(), 100)
+                setImportType("pdf");
+                setTimeout(() => fileInputRef.current?.click(), 100);
               }}
             >
               <FileText className="w-5 h-5 text-green-500 group-hover:scale-110 transition-transform" />
@@ -284,24 +302,42 @@ gapiLoad("auth2", start);
           </div>
         ) : (
           <div className="w-full">
-            <h3 className="text-base font-semibold mb-3 text-gray-700">Select a Google Doc to import:</h3>
+            <h3 className="text-base font-semibold mb-3 text-gray-700">
+              Select a Google Doc to import:
+            </h3>
             <ul className="max-h-60 overflow-y-auto divide-y divide-gray-100 rounded border border-gray-200 bg-gray-50">
               {googleDocsList.length === 0 && (
-                <li className="p-4 text-gray-500 text-center">No documents found</li>
+                <li className="p-4 text-gray-500 text-center">
+                  No documents found
+                </li>
               )}
               {googleDocsList.map((doc) => (
-                <li key={doc.id} className="flex items-center justify-between px-4 py-2 hover:bg-yellow-100 transition-colors cursor-pointer" onClick={() => handleSelectGoogleDoc(doc.id)}>
+                <li
+                  key={doc.id}
+                  className="flex items-center justify-between px-4 py-2 hover:bg-yellow-100 transition-colors cursor-pointer"
+                  onClick={() => handleSelectGoogleDoc(doc.id)}
+                >
                   <span className="truncate max-w-[200px]">{doc.name}</span>
-                  <button className="ml-2 px-3 py-1 rounded bg-yellow-400 text-white text-xs font-semibold hover:bg-yellow-500">Import</button>
+                  <button className="ml-2 px-3 py-1 rounded bg-yellow-400 text-white text-xs font-semibold hover:bg-yellow-500">
+                    Import
+                  </button>
                 </li>
               ))}
             </ul>
-            <button className="mt-4 text-sm text-blue-600 hover:underline" onClick={() => setShowDocsList(false)}>← Back</button>
+            <button
+              className="mt-4 text-sm text-blue-600 hover:underline"
+              onClick={() => setShowDocsList(false)}
+            >
+              ← Back
+            </button>
           </div>
         )}
         <button
           className="mt-8 px-5 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold w-full transition-colors"
-          onClick={() => { setShowImportModal(false); setShowDocsList(false); }}
+          onClick={() => {
+            setShowImportModal(false);
+            setShowDocsList(false);
+          }}
         >
           Close
         </button>
@@ -309,7 +345,13 @@ gapiLoad("auth2", start);
         <input
           ref={fileInputRef}
           type="file"
-          accept={importType === "word" ? ".doc,.docx" : importType === "pdf" ? ".pdf" : undefined}
+          accept={
+            importType === "word"
+              ? ".doc,.docx"
+              : importType === "pdf"
+              ? ".pdf"
+              : undefined
+          }
           style={{ display: "none" }}
           onChange={handleFileChange}
         />
@@ -318,32 +360,55 @@ gapiLoad("auth2", start);
       </div>
       <style jsx global>{`
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: none; }
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
         }
-        .animate-fadeIn { animation: fadeIn 0.25s ease; }
+        .animate-fadeIn {
+          animation: fadeIn 0.25s ease;
+        }
         @keyframes fadeInOverlay {
-          from { opacity: 0; }
-          to { opacity: 1; }
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
         }
-        .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
+        .animate-fadeInOverlay {
+          animation: fadeInOverlay 0.25s ease;
+        }
       `}</style>
     </div>
-  )
+  );
 
   const getInitials = () => {
     if (userName) {
-      return userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+      return userName
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2);
     }
     if (userEmail) {
-      return userEmail.slice(0, 2).toUpperCase()
+      return userEmail.slice(0, 2).toUpperCase();
     }
-    return 'JD'
-  }
+    return "JD";
+  };
 
   return (
     <>
-      <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-[var(--card)] border-r border-[var(--border)] h-screen transition-all duration-300 ease-in-out fixed left-0 top-0 z-30 flex flex-col`}>
+      <aside
+        className={`${
+          sidebarCollapsed ? "w-20" : "w-64"
+        } bg-[var(--card)] border-r border-[var(--border)] h-screen transition-all duration-300 ease-in-out fixed left-0 top-0 z-30 flex flex-col`}
+      >
         {/* User Profile Section at top - Notion-style */}
         <div className="p-3 border-b border-[var(--border)]">
           {sidebarCollapsed ? (
@@ -363,15 +428,16 @@ gapiLoad("auth2", start);
               </div>
               <div className="flex-1 text-left min-w-0">
                 <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
-                  {userName || userEmail || 'John Doe'}
+                  {userName || userEmail || "John Doe"}
                 </p>
-                <p className="text-xs text-[var(--muted)] leading-tight">Pro Plan</p>
+                <p className="text-xs text-[var(--muted)] leading-tight">
+                  Pro Plan
+                </p>
               </div>
               <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--foreground)] transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100" />
             </button>
           )}
         </div>
-
 
         {/* Toggle Button - positioned on the border */}
         <button
@@ -411,32 +477,54 @@ gapiLoad("auth2", start);
           <div className="flex-1">
             {!sidebarCollapsed && (
               <div className="mb-3">
-                <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">Workspace</h3>
+                <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
+                  Workspace
+                </h3>
               </div>
             )}
-            
+
             {/* Workspace Navigation */}
             <div className="space-y-1">
               <Link
                 href="/home"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Home" : ""}
               >
-                <BarChart3 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm font-medium">Home</span>}
+                <BarChart3
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
+                {!sidebarCollapsed && (
+                  <span className="text-sm font-medium">Home</span>
+                )}
               </Link>
               <Link
                 href="/notes/by-user"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "All Notes" : ""}
               >
-                <FileText className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">All Notes</span>}
+                <FileText
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
+                {!sidebarCollapsed && (
+                  <span className="text-sm">All Notes</span>
+                )}
               </Link>
               {/* Import Button */}
               <button
                 type="button"
-                className={`flex items-center w-full ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm text-[var(--foreground)]`}
+                className={`flex items-center w-full ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm text-[var(--foreground)]`}
                 title={sidebarCollapsed ? "Import" : "Import"}
                 onClick={() => setShowImportModal(true)}
               >
@@ -446,42 +534,68 @@ gapiLoad("auth2", start);
               {/* End Import Button */}
               <Link
                 href="#"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Knowledge Graph" : ""}
               >
                 <Network className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">Knowledge Graph</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">Knowledge Graph</span>
+                )}
               </Link>
               <Link
                 href="/review/review-intro"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Recall Studio" : ""}
               >
                 <Target className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">Recall Studio</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">Recall Studio</span>
+                )}
               </Link>
-               <Link
+              <Link
                 href="/chatAI"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Chat AI" : ""}
               >
-                <MessageCircle className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                <MessageCircle
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
                 {!sidebarCollapsed && <span className="text-sm">Chat AI</span>}
               </Link>
             </div>
 
             {!sidebarCollapsed && (
               <div className="mb-3 mt-6">
-                <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">Private</h3>
+                <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
+                  Private
+                </h3>
               </div>
             )}
-            
+
             {/* Private Section */}
             <div className="space-y-1 mt-4">
               <Link
                 href="/review/atomDueReview"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
-                title={sidebarCollapsed ? `Review Queue (${todayReviewCount})` : ""}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
+                title={
+                  sidebarCollapsed ? `Review Queue (${todayReviewCount})` : ""
+                }
               >
                 <Clock className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
@@ -500,21 +614,45 @@ gapiLoad("auth2", start);
               </Link>
               <Link
                 href="#"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Progress" : ""}
               >
-                <TrendingUp className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                <TrendingUp
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
                 {!sidebarCollapsed && <span className="text-sm">Progress</span>}
               </Link>
               <Link
                 href="#"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Favorites" : ""}
               >
                 <Star className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">Favorites</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">Favorites</span>
+                )}
               </Link>
-              
+              <Link
+                href="/logout"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                title={sidebarCollapsed ? "Logout" : ""}
+              >
+                <LogOut className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                {!sidebarCollapsed && <span className="text-sm">Logout</span>}
+              </Link>
+
               {/* Add new button */}
               {!sidebarCollapsed && (
                 <Link
@@ -533,10 +671,16 @@ gapiLoad("auth2", start);
             <div className="space-y-1">
               <Link
                 href="#"
-                className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "Settings" : ""}
               >
-                <Settings className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                <Settings
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
                 {!sidebarCollapsed && <span className="text-sm">Settings</span>}
               </Link>
             </div>
@@ -546,5 +690,5 @@ gapiLoad("auth2", start);
       </aside>
       {showImportModal && renderImportModal()}
     </>
-  )
+  );
 }

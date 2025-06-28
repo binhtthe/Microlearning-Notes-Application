@@ -122,16 +122,9 @@ export default function ChatAIPage() {
   // ✅ Enhanced greeting message
   const getGreetingMessage = (): ChatMessage => ({
     role: 'agent',
-    content: `Hello! I'm your AI Assistant with enhanced approval workflow.
+    content: `Hello! I'm your AI Assistant.
 
-I can help you with:
-🔍 **Smart Research** - Find information and create notes with your approval
-📝 **Note Quality Analysis** - Evaluate your learning materials  
-📚 **Content Summarization** - Distill key insights
-💡 **Examples & Illustrations** - Concrete explanations
-🗂️ **Smart Search** - Find relevant notes in your knowledge base
-
-How can I help you today?`,
+`,
     timestamp: new Date(),
     message_id: 'greeting'
   })
@@ -283,7 +276,7 @@ How can I help you today?`,
         message_id: `quickreply_${Date.now()}`
       }
       
-      return [...messagesWithoutApproval, researchPreviewMessage, userChoiceMessage]
+      return [...messagesWithoutApproval, userChoiceMessage]
     })
 
     setIsLoading(true)
@@ -331,7 +324,14 @@ How can I help you today?`,
     if (tool_results.requires_approval && tool_results.approval_request) {
       console.log('Approval required:', tool_results.approval_request)
       
-      // Add approval message
+      // ✅ ADD: Save research preview as regular agent message first
+      const researchPreviewMessage: ChatMessage = {
+        role: 'agent',
+        content: `**Research Preview:**\n\n${tool_results.approval_request.research_preview}`,
+        timestamp: new Date(),
+        message_id: `research_preview_${Date.now()}`
+      }
+      
       const approvalMessage: ChatMessage = {
         role: 'approval',
         content: tool_results.approval_request.message,
@@ -340,10 +340,13 @@ How can I help you today?`,
         message_id: `approval_${Date.now()}`
       }
       
-      setMessages(prev => [...prev, approvalMessage])
-      setWaitingForApproval(true)
+      // ✅ ADD: Add both messages
+      setMessages(prev => [...prev, researchPreviewMessage, approvalMessage])
       
-      // Don't save to backend yet - wait for approval
+      // ✅ ADD: Save research preview to backend immediately
+      saveMessageToBackend(userMessage, researchPreviewMessage.content)
+      
+      setWaitingForApproval(true)
       return
     }
 
@@ -363,7 +366,7 @@ How can I help you today?`,
     if (userMessage && replyContent) {
       saveMessageToBackend(userMessage, replyContent)
     }
-  }
+}
 
   // ✅ Enhanced error handler
   const handleError = (error: unknown) => {
