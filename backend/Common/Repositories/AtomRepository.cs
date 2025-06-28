@@ -183,11 +183,9 @@ public class AtomRepository : IAtomRepository
             Level2Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level2Status")?.S),
             Level3Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level3Status")?.S),
             Level1CorrectCount = ParseInt(item.GetValueOrDefault("Level1CorrectCount")),
-            Level2CorrectCount = ParseInt(item.GetValueOrDefault("Level2CorrectCount")),
-            Level3CorrectCount = ParseInt(item.GetValueOrDefault("Level3CorrectCount")),
+            // Level2CorrectCount and Level3CorrectCount removed - single attempt only
             Level1AttemptCount = ParseInt(item.GetValueOrDefault("Level1AttemptCount")),
-            Level2AttemptCount = ParseInt(item.GetValueOrDefault("Level2AttemptCount")),
-            Level3AttemptCount = ParseInt(item.GetValueOrDefault("Level3AttemptCount")),
+            // Level2AttemptCount and Level3AttemptCount removed - single attempt only
             LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
             LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
             LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,

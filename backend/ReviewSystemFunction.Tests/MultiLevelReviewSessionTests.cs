@@ -384,11 +384,9 @@ namespace ReviewSystemFunction.Tests
                 Level2Status = level >= 2 ? AtomLevelStatus.Active : AtomLevelStatus.Locked,
                 Level3Status = level >= 3 ? AtomLevelStatus.Active : AtomLevelStatus.Locked,
                 Level1AttemptCount = 0,
-                Level2AttemptCount = 0,
-                Level3AttemptCount = 0,
+                // Level2AttemptCount and Level3AttemptCount removed - single attempt only
                 Level1CorrectCount = 0,
-                Level2CorrectCount = 0,
-                Level3CorrectCount = 0,
+                // Level2CorrectCount and Level3CorrectCount removed - single attempt only
                 LastLevel1Date = level >= 1 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
                 LastLevel2Date = level >= 2 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
                 LastLevel3Date = level >= 3 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
