@@ -279,6 +279,8 @@ namespace ReviewSystemFunction.Services.Level3
             }
         }
 
+
+
         public async Task<EndLevel3SessionResponse> EndLevel3SessionAsync(
             string sessionId,
             string userId,
@@ -315,6 +317,58 @@ namespace ReviewSystemFunction.Services.Level3
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3] Error ending Level 3 session: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<StartLevel3ReviewSessionResponse> GetLevel3SessionByIdAsync(
+            string sessionId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3] Getting Level 3 session by ID: {sessionId}");
+
+            try
+            {
+                var session = await GetLevel3SessionAsync(sessionId, context);
+                if (session == null)
+                {
+                    context.Logger.LogWarning($"[Level3] Session {sessionId} not found");
+                    return new StartLevel3ReviewSessionResponse
+                    {
+                        SessionId = "",
+                        AtomsToReview = new List<AtomForLevel3Review>(),
+                        TotalAtoms = 0,
+                        Message = "Session not found"
+                    };
+                }
+
+                // Get atoms for this session
+                var atomsForReview = await GetAtomsForLevel3ReviewAsync(session.UserId, session.TotalAtoms, context);
+
+                // Get current progress
+                var progress = await CalculateLevel3SessionProgressAsync(sessionId, context);
+
+                // Get current question if there's a current atom
+                // For now, we'll leave it null and let the frontend load it separately
+                Level3QuestionData currentQuestion = null;
+
+                return new StartLevel3ReviewSessionResponse
+                {
+                    SessionId = session.SessionId,
+                    AtomsToReview = atomsForReview,
+                    TotalAtoms = session.TotalAtoms,
+                    EstimatedTimeMinutes = (session.TotalAtoms - progress.CompletedAtoms) * 20,
+                    CurrentAtomId = session.CurrentAtomIndex < atomsForReview.Count ?
+                        atomsForReview[session.CurrentAtomIndex].AtomId : null,
+                    CurrentQuestion = currentQuestion,
+                    Message = $"Level 3 session retrieved with {progress.CompletedAtoms}/{session.TotalAtoms} atoms completed",
+                    Progress = progress,
+                    Settings = session.Settings ?? new Level3SessionSettings()
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error getting Level 3 session: {ex.Message}");
                 throw;
             }
         }

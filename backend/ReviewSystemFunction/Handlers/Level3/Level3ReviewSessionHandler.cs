@@ -592,20 +592,14 @@ namespace ReviewSystemFunction.Handlers.Level3
             }
         }
 
-        private async Task<object> GetLevel3SessionStatusAsync(string sessionId, ILambdaContext context)
+        private async Task<StartLevel3ReviewSessionResponse> GetLevel3SessionStatusAsync(string sessionId, ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level3Handler] Getting Level 3 session status for session: {sessionId}");
 
             try
             {
-                // For now, return a simple session status object
-                // This matches the pattern used by Level 1 and Level 2
-                return new
-                {
-                    sessionId = sessionId,
-                    status = "active",
-                    message = "Session found"
-                };
+                // Use the service method to get session data by session ID
+                return await _level3ReviewSessionService.GetLevel3SessionByIdAsync(sessionId, context);
             }
             catch (Exception ex)
             {

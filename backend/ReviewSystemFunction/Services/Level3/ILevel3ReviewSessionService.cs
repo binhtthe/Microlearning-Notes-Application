@@ -44,10 +44,17 @@ namespace ReviewSystemFunction.Services.Level3
             ILambdaContext context);
 
         /// <summary>
-        /// Get current Level 3 session status
+        /// Get current Level 3 session status by user ID
         /// </summary>
         Task<StartLevel3ReviewSessionResponse> GetLevel3SessionStatusAsync(
             string userId,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Get Level 3 session by session ID
+        /// </summary>
+        Task<StartLevel3ReviewSessionResponse> GetLevel3SessionByIdAsync(
+            string sessionId,
             ILambdaContext context);
     }
 
