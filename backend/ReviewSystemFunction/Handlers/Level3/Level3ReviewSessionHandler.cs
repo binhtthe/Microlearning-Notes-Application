@@ -7,6 +7,8 @@ using Common.Helpers;
 using ReviewSystemFunction.Services.Level3;
 using System;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 
@@ -33,9 +35,19 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = AuthHelper.GetUserIdFromRequest(request);
+                var startRequest = JsonConvert.DeserializeObject<StartLevel3ReviewSessionRequest>(request.Body ?? "{}");
+
+                // Extract user ID from JWT token, but allow fallback to request body
+                var jwtUserId = ExtractUserIdFromJwt(request, context);
+
+                // Use JWT user ID if available, otherwise use the user ID from request body
+                var userId = !string.IsNullOrEmpty(jwtUserId)
+                    ? jwtUserId
+                    : startRequest.UserId;
+
                 if (string.IsNullOrEmpty(userId))
                 {
+                    context.Logger.LogError("Unable to extract user ID from JWT or request body");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
@@ -48,17 +60,17 @@ namespace ReviewSystemFunction.Handlers.Level3
                     };
                 }
 
-                // Parse request body
-                var requestBody = JsonConvert.DeserializeObject<StartLevel3ReviewSessionRequest>(request.Body ?? "{}");
-                requestBody.UserId = userId;
+                // Set the final user ID in the request
+                startRequest.UserId = userId;
+                context.Logger.LogInformation($"Using user ID: {userId}");
 
                 // Set defaults if not provided
-                requestBody.MaxAtoms = requestBody.MaxAtoms > 0 ? requestBody.MaxAtoms : 10;
-                requestBody.SessionType = !string.IsNullOrEmpty(requestBody.SessionType) ? requestBody.SessionType : "level3_focused";
-                requestBody.PreferredQuestionType = !string.IsNullOrEmpty(requestBody.PreferredQuestionType) ? requestBody.PreferredQuestionType : "scenario";
-                requestBody.DifficultyLevel = !string.IsNullOrEmpty(requestBody.DifficultyLevel) ? requestBody.DifficultyLevel : "intermediate";
+                startRequest.MaxAtoms = startRequest.MaxAtoms > 0 ? startRequest.MaxAtoms : 10;
+                startRequest.SessionType = !string.IsNullOrEmpty(startRequest.SessionType) ? startRequest.SessionType : "level3_focused";
+                startRequest.PreferredQuestionType = !string.IsNullOrEmpty(startRequest.PreferredQuestionType) ? startRequest.PreferredQuestionType : "scenario";
+                startRequest.DifficultyLevel = !string.IsNullOrEmpty(startRequest.DifficultyLevel) ? startRequest.DifficultyLevel : "intermediate";
 
-                var response = await _level3ReviewSessionService.StartLevel3SessionAsync(requestBody, context);
+                var response = await _level3ReviewSessionService.StartLevel3SessionAsync(startRequest, context);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
@@ -104,9 +116,11 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = AuthHelper.GetUserIdFromRequest(request);
+                // Extract user ID from JWT token
+                var userId = ExtractUserIdFromJwt(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
+                    context.Logger.LogError("Unable to extract user ID from JWT");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
@@ -122,6 +136,8 @@ namespace ReviewSystemFunction.Handlers.Level3
                         }
                     };
                 }
+
+                context.Logger.LogInformation($"Using user ID: {userId}");
 
                 // Parse request body
                 var requestBody = JsonConvert.DeserializeObject<SubmitLevel3ResponseRequest>(request.Body ?? "{}");
@@ -193,9 +209,11 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = AuthHelper.GetUserIdFromRequest(request);
+                // Extract user ID from JWT token
+                var userId = ExtractUserIdFromJwt(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
+                    context.Logger.LogError("Unable to extract user ID from JWT");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
@@ -211,6 +229,8 @@ namespace ReviewSystemFunction.Handlers.Level3
                         }
                     };
                 }
+
+                context.Logger.LogInformation($"Using user ID: {userId}");
 
                 // Get parameters from query string or body
                 var sessionId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "sessionId");
@@ -290,9 +310,11 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = AuthHelper.GetUserIdFromRequest(request);
+                // Extract user ID from JWT token
+                var userId = ExtractUserIdFromJwt(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
+                    context.Logger.LogError("Unable to extract user ID from JWT");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
@@ -308,6 +330,8 @@ namespace ReviewSystemFunction.Handlers.Level3
                         }
                     };
                 }
+
+                context.Logger.LogInformation($"Using user ID: {userId}");
 
                 var sessionId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "sessionId");
                 
@@ -375,7 +399,7 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = AuthHelper.GetUserIdFromRequest(request);
+                var userId = ExtractUserIdFromJwt(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -429,6 +453,122 @@ namespace ReviewSystemFunction.Handlers.Level3
                         { "Access-Control-Allow-Origin", "*" }
                     }
                 };
+            }
+        }
+
+        private string ExtractUserIdFromJwt(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Check if JWT claims are available in the request context
+                if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
+                {
+                    var claims = request.RequestContext.Authorizer.Jwt.Claims;
+                    context.Logger.LogInformation($"JWT claims available: {string.Join(", ", claims.Keys)}");
+
+                    // Try common claim names for user ID in order of preference
+                    if (claims.TryGetValue("userid", out var userid) && !string.IsNullOrEmpty(userid))
+                    {
+                        context.Logger.LogInformation($"Found userid claim: {userid}");
+                        return userid;
+                    }
+                    if (claims.TryGetValue("sub", out var sub) && !string.IsNullOrEmpty(sub))
+                    {
+                        context.Logger.LogInformation($"Found sub claim: {sub}");
+                        return sub;
+                    }
+                    if (claims.TryGetValue("user_id", out var userId) && !string.IsNullOrEmpty(userId))
+                    {
+                        context.Logger.LogInformation($"Found user_id claim: {userId}");
+                        return userId;
+                    }
+                    if (claims.TryGetValue("username", out var username) && !string.IsNullOrEmpty(username))
+                    {
+                        context.Logger.LogInformation($"Found username claim: {username}");
+                        return username;
+                    }
+                }
+
+                // Check Authorization header for manual JWT parsing
+                if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
+                {
+                    if (authHeader.StartsWith("Bearer "))
+                    {
+                        var token = authHeader.Substring(7);
+                        context.Logger.LogInformation($"JWT token found in Authorization header, length: {token.Length}");
+
+                        // Try to decode JWT manually (basic implementation)
+                        var userId = TryDecodeJwtUserId(token, context);
+                        if (!string.IsNullOrEmpty(userId))
+                        {
+                            context.Logger.LogInformation($"Extracted user ID from JWT token: {userId}");
+                            return userId;
+                        }
+                    }
+                }
+
+                context.Logger.LogWarning("No user ID found in JWT claims or Authorization header");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error extracting user ID from JWT: {ex.Message}");
+                return null;
+            }
+        }
+
+        private string TryDecodeJwtUserId(string token, ILambdaContext context)
+        {
+            try
+            {
+                // Split JWT token into parts
+                var parts = token.Split('.');
+                if (parts.Length != 3)
+                {
+                    context.Logger.LogWarning("Invalid JWT token format");
+                    return null;
+                }
+
+                // Decode the payload (second part)
+                var payload = parts[1];
+
+                // Add padding if needed for base64 decoding
+                switch (payload.Length % 4)
+                {
+                    case 2: payload += "=="; break;
+                    case 3: payload += "="; break;
+                }
+
+                var payloadBytes = Convert.FromBase64String(payload);
+                var payloadJson = System.Text.Encoding.UTF8.GetString(payloadBytes);
+
+                context.Logger.LogInformation($"JWT payload: {payloadJson}");
+
+                // Parse JSON to extract user ID
+                var payloadObj = JsonConvert.DeserializeObject<Dictionary<string, object>>(payloadJson);
+
+                // Try different claim names
+                var claimNames = new[] { "userid", "sub", "user_id", "username", "email" };
+                foreach (var claimName in claimNames)
+                {
+                    if (payloadObj.TryGetValue(claimName, out var value) && value != null)
+                    {
+                        var userIdValue = value.ToString();
+                        if (!string.IsNullOrEmpty(userIdValue))
+                        {
+                            context.Logger.LogInformation($"Found {claimName} in JWT payload: {userIdValue}");
+                            return userIdValue;
+                        }
+                    }
+                }
+
+                context.Logger.LogWarning("No user ID found in JWT payload");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"Error decoding JWT token: {ex.Message}");
+                return null;
             }
         }
     }

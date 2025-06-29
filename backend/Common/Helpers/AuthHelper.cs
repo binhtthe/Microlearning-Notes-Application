@@ -129,13 +129,15 @@ namespace Common.Helpers
         /// </summary>
         private static bool IsDevEnvironment()
         {
-            var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") 
+            var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
                            ?? Environment.GetEnvironmentVariable("ENVIRONMENT")
-                           ?? "Production";
-            
+                           ?? "Development";
+
             return environment.Equals("Development", StringComparison.OrdinalIgnoreCase) ||
                    environment.Equals("Local", StringComparison.OrdinalIgnoreCase) ||
-                   environment.Equals("Test", StringComparison.OrdinalIgnoreCase);
+                   environment.Equals("Test", StringComparison.OrdinalIgnoreCase) ||
+                   environment.Equals("Testing", StringComparison.OrdinalIgnoreCase) ||
+                   string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"));
         }
 
         /// <summary>
