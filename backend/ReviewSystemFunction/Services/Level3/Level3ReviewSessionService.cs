@@ -343,16 +343,30 @@ namespace ReviewSystemFunction.Services.Level3
 
                 // Get atoms for this session using the stored atom IDs
                 var atomsForReview = new List<AtomForLevel3Review>();
+                context.Logger.LogInformation($"[Level3] Session has {session.AtomsToReview?.Count ?? 0} stored atom IDs");
+
                 if (session.AtomsToReview != null && session.AtomsToReview.Any())
                 {
+                    context.Logger.LogInformation($"[Level3] Retrieving atoms: {string.Join(", ", session.AtomsToReview)}");
+
                     foreach (var atomId in session.AtomsToReview)
                     {
+                        context.Logger.LogInformation($"[Level3] Attempting to get atom: {atomId}");
                         var atom = await GetAtomForLevel3ReviewAsync(atomId, context);
                         if (atom != null)
                         {
                             atomsForReview.Add(atom);
+                            context.Logger.LogInformation($"[Level3] Successfully retrieved atom: {atomId}");
+                        }
+                        else
+                        {
+                            context.Logger.LogWarning($"[Level3] Failed to retrieve atom: {atomId}");
                         }
                     }
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[Level3] Session has no stored atom IDs - this shouldn't happen for an existing session");
                 }
 
                 // Get current progress
@@ -903,9 +917,11 @@ namespace ReviewSystemFunction.Services.Level3
         {
             try
             {
+                context.Logger.LogInformation($"[Level3] Getting atom {atomId} from table {_atomsTableName}");
+
                 var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
                 {
-                    TableName = "ReviewAtoms",
+                    TableName = _atomsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         { "AtomId", new AttributeValue { S = atomId } }
@@ -929,11 +945,13 @@ namespace ReviewSystemFunction.Services.Level3
                     };
                 }
 
+                context.Logger.LogWarning($"[Level3] Atom {atomId} not found in table {_atomsTableName}");
                 return null;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"Error getting atom for Level 3 review: {ex.Message}");
+                context.Logger.LogError($"[Level3] Error getting atom {atomId} for Level 3 review: {ex.Message}");
+                context.Logger.LogError($"[Level3] Exception details: {ex}");
                 return null;
             }
         }

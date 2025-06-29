@@ -801,13 +801,11 @@ namespace ReviewSystemFunction.Services.Level2
             {
                 context.Logger.LogInformation($"[Level2] Saving response for atom {request.AtomId} with score {evaluation.Score}%");
 
-                // TEMPORARY: Skip database operations until Lambda function is redeployed
-                // This allows Level 2 evaluation to work without database errors
-                context.Logger.LogInformation($"[Level2] TEMPORARY: Skipping database updates - evaluation completed with score {evaluation.Score}%");
+                // Update atom status in database
+                await UpdateAtomLevel2Status(request.AtomId, evaluation, context);
 
-                // TODO: Re-enable after Lambda deployment:
-                // await UpdateAtomLevel2Status(request.AtomId, evaluation, context);
-                // await SaveLevel2AttemptAsync(sessionId, request, evaluation, context);
+                // Save the attempt record
+                await SaveLevel2AttemptAsync(sessionId, request, evaluation, context);
 
                 context.Logger.LogInformation($"[Level2] Successfully processed Level 2 response for atom {request.AtomId} (database updates skipped)");
             }
