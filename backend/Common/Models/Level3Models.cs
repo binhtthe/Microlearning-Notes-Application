@@ -16,9 +16,15 @@ namespace Common.Models
         public string Level3Status { get; set; } = "not_started"; // not_started, in_progress, completed
         public string LastLevel3QuestionType { get; set; } // "scenario", "problem_solving", "design", "analysis"
         public string LastLevel3Date { get; set; }
-        public int BestLevel3Score { get; set; }
+        public int LastLevel3Score { get; set; } // Renamed from BestLevel3Score to match frontend
         public bool Level3Mastered { get; set; } = false;
         public string LastGeneratedContext { get; set; } // Cache for RAG context
+
+        // Additional fields expected by frontend
+        public int CurrentLevel { get; set; } = 3;
+        public int MaxLevel { get; set; } = 3;
+        public List<string> KeyConcepts { get; set; } = new List<string>();
+        public string Level3CompletionDate { get; set; }
     }
 
     /// <summary>
@@ -58,17 +64,18 @@ namespace Common.Models
     /// </summary>
     public class Level3SessionProgress
     {
+        public int CurrentAtomIndex { get; set; }
+        public int TotalAtoms { get; set; }
+        public int CompletedAtoms { get; set; }
         public int TotalAnswers { get; set; }
         public int CorrectAnswers { get; set; }
         public int PartialAnswers { get; set; }
         public int IncorrectAnswers { get; set; }
         public double AverageScore { get; set; }
-        public int CompletedAtoms { get; set; }
-        public int TotalAtoms { get; set; }
         public int HighScoreCount { get; set; } // Excellent (90+)
         public int MediumScoreCount { get; set; } // Good (70-89)
         public int LowScoreCount { get; set; } // NeedsImprovement + Inadequate (<70)
-        public int AtomsFullyMastered { get; set; } // Atoms that achieved mastery
+        public int AtomsAchievingMastery { get; set; } // Renamed from AtomsFullyMastered to match frontend
     }
 
     /// <summary>

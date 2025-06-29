@@ -709,7 +709,7 @@ namespace ReviewSystemFunction.Services.Level3
                     HighScoreCount = highScoreCount,
                     MediumScoreCount = mediumScoreCount,
                     LowScoreCount = lowScoreCount,
-                    AtomsFullyMastered = evaluation.HasAchievedMastery ? 1 : 0
+                    AtomsAchievingMastery = evaluation.HasAchievedMastery ? 1 : 0
                 };
             }
             catch (Exception ex)
@@ -723,20 +723,24 @@ namespace ReviewSystemFunction.Services.Level3
         {
             try
             {
+                // Get session data to populate progress
+                var session = await GetLevel3SessionAsync(sessionId, context);
+
                 // TODO: In a real implementation, this would aggregate all responses for the session
                 return new Level3SessionProgress
                 {
+                    CurrentAtomIndex = session?.CurrentAtomIndex ?? 0,
+                    TotalAtoms = session?.TotalAtoms ?? 0,
+                    CompletedAtoms = session?.CompletedAtoms ?? 0,
                     TotalAnswers = 0,
                     CorrectAnswers = 0,
                     PartialAnswers = 0,
                     IncorrectAnswers = 0,
                     AverageScore = 0,
-                    CompletedAtoms = 0,
-                    TotalAtoms = 0,
                     HighScoreCount = 0,
                     MediumScoreCount = 0,
                     LowScoreCount = 0,
-                    AtomsFullyMastered = 0
+                    AtomsAchievingMastery = 0
                 };
             }
             catch (Exception ex)
@@ -865,7 +869,7 @@ namespace ReviewSystemFunction.Services.Level3
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
                         LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
                         LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
-                        BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
+                        LastLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
                         Level3Mastered = item.ContainsKey("Level3Mastered") && item["Level3Mastered"].BOOL == true
                     });
                 }
@@ -940,8 +944,14 @@ namespace ReviewSystemFunction.Services.Level3
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "not_started",
                         LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : "",
                         LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : "",
-                        BestLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
-                        Level3Mastered = item.ContainsKey("Level3Mastered") && item["Level3Mastered"].BOOL == true
+                        LastLevel3Score = item.ContainsKey("BestLevel3Score") ? int.Parse(item["BestLevel3Score"].N) : 0,
+                        Level3Mastered = item.ContainsKey("Level3Mastered") && item["Level3Mastered"].BOOL == true,
+
+                        // Additional fields expected by frontend
+                        CurrentLevel = item.ContainsKey("Level") ? int.Parse(item["Level"].N) : 3,
+                        MaxLevel = 3,
+                        KeyConcepts = new List<string>(), // TODO: Extract from content or store separately
+                        Level3CompletionDate = item.ContainsKey("Level3CompletionDate") ? item["Level3CompletionDate"].S : null
                     };
                 }
 

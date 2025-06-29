@@ -10,7 +10,6 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Handlers.Level3
 {
@@ -35,7 +34,7 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var startRequest = JsonConvert.DeserializeObject<StartLevel3ReviewSessionRequest>(request.Body ?? "{}");
+                var startRequest = JsonHelper.Deserialize<StartLevel3ReviewSessionRequest>(request.Body ?? "{}");
 
                 // Extract user ID from JWT token, but allow fallback to request body
                 var jwtUserId = ExtractUserIdFromJwt(request, context);
@@ -51,7 +50,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Unauthorized: User ID not found"
@@ -75,7 +74,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<StartLevel3ReviewSessionResponse>
+                    Body = JsonHelper.Serialize(new ApiResponse<StartLevel3ReviewSessionResponse>
                     {
                         Success = true,
                         Data = response,
@@ -94,7 +93,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Message = "Internal server error occurred while starting Level 3 session"
@@ -124,7 +123,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Unauthorized: User ID not found"
@@ -140,7 +139,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 context.Logger.LogInformation($"Using user ID: {userId}");
 
                 // Parse request body
-                var requestBody = JsonConvert.DeserializeObject<SubmitLevel3ResponseRequest>(request.Body ?? "{}");
+                var requestBody = JsonHelper.Deserialize<SubmitLevel3ResponseRequest>(request.Body ?? "{}");
                 
                 // Validate required fields
                 if (string.IsNullOrEmpty(requestBody.SessionId) || 
@@ -150,7 +149,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Missing required fields: SessionId, AtomId, and UserAnswer are required"
@@ -168,7 +167,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<SubmitLevel3ResponseResponse>
+                    Body = JsonHelper.Serialize(new ApiResponse<SubmitLevel3ResponseResponse>
                     {
                         Success = true,
                         Data = response,
@@ -187,7 +186,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Message = "Internal server error occurred while submitting Level 3 response"
@@ -217,7 +216,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Unauthorized: User ID not found"
@@ -242,7 +241,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Missing required parameters: sessionId and atomId are required"
@@ -269,7 +268,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<GetLevel3QuestionResponse>
+                    Body = JsonHelper.Serialize(new ApiResponse<GetLevel3QuestionResponse>
                     {
                         Success = true,
                         Data = response,
@@ -288,7 +287,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Message = "Internal server error occurred while getting Level 3 question"
@@ -318,7 +317,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Unauthorized: User ID not found"
@@ -340,7 +339,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Missing required parameter: sessionId"
@@ -358,7 +357,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<EndLevel3SessionResponse>
+                    Body = JsonHelper.Serialize(new ApiResponse<EndLevel3SessionResponse>
                     {
                         Success = true,
                         Data = response,
@@ -377,7 +376,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Message = "Internal server error occurred while ending Level 3 session"
@@ -425,7 +424,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
-                        Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
                             Message = "Unauthorized: User ID not found"
@@ -443,7 +442,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<StartLevel3ReviewSessionResponse>
+                    Body = JsonHelper.Serialize(new ApiResponse<StartLevel3ReviewSessionResponse>
                     {
                         Success = true,
                         Data = response,
@@ -462,7 +461,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
-                    Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                    Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
                         Message = "Internal server error occurred while getting Level 3 session status"
@@ -565,7 +564,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                 context.Logger.LogInformation($"JWT payload: {payloadJson}");
 
                 // Parse JSON to extract user ID
-                var payloadObj = JsonConvert.DeserializeObject<Dictionary<string, object>>(payloadJson);
+                var payloadObj = JsonHelper.Deserialize<Dictionary<string, object>>(payloadJson);
 
                 // Try different claim names
                 var claimNames = new[] { "userid", "sub", "user_id", "username", "email" };
@@ -630,7 +629,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     ["Content-Type"] = "application/json",
                     ["Access-Control-Allow-Origin"] = "*"
                 },
-                Body = JsonConvert.SerializeObject(new ApiResponse<T>
+                Body = JsonHelper.Serialize(new ApiResponse<T>
                 {
                     Success = true,
                     Data = data,
@@ -650,7 +649,7 @@ namespace ReviewSystemFunction.Handlers.Level3
                     ["Content-Type"] = "application/json",
                     ["Access-Control-Allow-Origin"] = "*"
                 },
-                Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                Body = JsonHelper.Serialize(new ApiResponse<object>
                 {
                     Success = false,
                     Data = null,
