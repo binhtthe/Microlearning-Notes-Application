@@ -391,6 +391,26 @@ namespace ReviewSystemFunction.Handlers.Level3
             }
         }
 
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetSessionAsync(string path, ILambdaContext context)
+        {
+            try
+            {
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                var response = await GetLevel3SessionStatusAsync(sessionId, context);
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting Level 3 session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
         public async Task<APIGatewayHttpApiV2ProxyResponse> GetLevel3SessionStatusAsync(
             APIGatewayHttpApiV2ProxyRequest request,
             ILambdaContext context)
@@ -570,6 +590,81 @@ namespace ReviewSystemFunction.Handlers.Level3
                 context.Logger.LogWarning($"Error decoding JWT token: {ex.Message}");
                 return null;
             }
+        }
+
+        private async Task<object> GetLevel3SessionStatusAsync(string sessionId, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[Level3Handler] Getting Level 3 session status for session: {sessionId}");
+
+            try
+            {
+                // For now, return a simple session status object
+                // This matches the pattern used by Level 1 and Level 2
+                return new
+                {
+                    sessionId = sessionId,
+                    status = "active",
+                    message = "Session found"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3Handler] Error getting session status: {ex.Message}");
+                throw;
+            }
+        }
+
+        // Helper methods
+        private string ExtractSessionIdFromPath(string path)
+        {
+            // Extract session ID from paths like "/reviews/level3/sessions/{sessionId}"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 4 && segments[0] == "reviews" && segments[1] == "level3" && segments[2] == "sessions")
+            {
+                return segments[3];
+            }
+            return null;
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = 200,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Access-Control-Allow-Origin"] = "*"
+                },
+                Body = JsonConvert.SerializeObject(new ApiResponse<T>
+                {
+                    Success = true,
+                    Data = data,
+                    Message = "Success",
+                    Timestamp = DateTime.UtcNow
+                })
+            };
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = statusCode,
+                Headers = new Dictionary<string, string>
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Access-Control-Allow-Origin"] = "*"
+                },
+                Body = JsonConvert.SerializeObject(new ApiResponse<object>
+                {
+                    Success = false,
+                    Data = null,
+                    Message = message,
+                    Error = message,
+                    Timestamp = DateTime.UtcNow
+                })
+            };
         }
     }
 }

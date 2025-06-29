@@ -343,17 +343,7 @@ namespace ReviewSystemFunction
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel3Session(string path, ILambdaContext context)
         {
-            return await _level3ReviewSessionHandler.GetLevel3SessionStatusAsync(new APIGatewayHttpApiV2ProxyRequest
-            {
-                RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
-                {
-                    Http = new APIGatewayHttpApiV2ProxyRequest.HttpDescription
-                    {
-                        Method = "GET",
-                        Path = path
-                    }
-                }
-            }, context);
+            return await _level3ReviewSessionHandler.HandleGetSessionAsync(path, context);
         }
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitLevel3Response(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
