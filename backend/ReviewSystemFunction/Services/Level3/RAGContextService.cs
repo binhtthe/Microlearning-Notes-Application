@@ -1,11 +1,15 @@
 using Amazon.Lambda.Core;
 using Common.Models;
+using Common.Repositories;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Net.Http;
+using System.Text;
+using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level3
 {
@@ -15,19 +19,26 @@ namespace ReviewSystemFunction.Services.Level3
     /// </summary>
     public class RAGContextService : IRAGContextService
     {
-        private readonly string _notesTableName;
-        private readonly string _atomsTableName;
+        private readonly INoteRepository _noteRepository;
+        private readonly IAtomRepository _atomRepository;
+        private readonly HttpClient _httpClient;
+        private readonly string _openAIApiKey;
         private readonly EmbeddingConfig _embeddingConfig;
         private readonly VectorSearchConfig _vectorSearchConfig;
 
         public RAGContextService(
-            string notesTableName = "Notes",
-            string atomsTableName = "Atoms")
+            INoteRepository noteRepository = null,
+            IAtomRepository atomRepository = null)
         {
-            _notesTableName = notesTableName;
-            _atomsTableName = atomsTableName;
+            _noteRepository = noteRepository;
+            _atomRepository = atomRepository;
             _embeddingConfig = new EmbeddingConfig();
             _vectorSearchConfig = new VectorSearchConfig();
+
+            // Initialize OpenAI integration
+            _openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+            _httpClient = new HttpClient();
+            _httpClient.Timeout = TimeSpan.FromSeconds(30);
         }
 
         public async Task<RAGContextResult> RetrieveContextAsync(
@@ -38,6 +49,31 @@ namespace ReviewSystemFunction.Services.Level3
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[RAG] Retrieving context for atom content: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}...");
+
+            // Input validation
+            if (string.IsNullOrWhiteSpace(atomContent))
+            {
+                context.Logger.LogWarning("[RAG] Atom content is null or empty");
+                return CreateEmptyRAGResult(noteId, "Atom content is null or empty");
+            }
+
+            if (string.IsNullOrWhiteSpace(noteId))
+            {
+                context.Logger.LogWarning("[RAG] Note ID is null or empty");
+                return CreateEmptyRAGResult(noteId, "Note ID is null or empty");
+            }
+
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                context.Logger.LogWarning("[RAG] User ID is null or empty");
+                return CreateEmptyRAGResult(noteId, "User ID is null or empty");
+            }
+
+            if (options == null)
+            {
+                context.Logger.LogWarning("[RAG] RAG retrieval options are null, using defaults");
+                options = new RAGRetrievalOptions();
+            }
 
             try
             {
@@ -159,20 +195,75 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
+                if (string.IsNullOrWhiteSpace(noteId))
+                {
+                    throw new ArgumentException("Note ID cannot be null or empty", nameof(noteId));
+                }
+
+                if (string.IsNullOrWhiteSpace(noteContent))
+                {
+                    context.Logger.LogWarning($"[RAG] Note content is empty for note {noteId}, skipping index update");
+                    return;
+                }
+
                 // Process note into chunks
-                var chunks = await ProcessNoteForRAGAsync(noteId, noteContent, atomIds, context);
+                var chunks = await ProcessNoteForRAGAsync(noteId, noteContent, atomIds ?? new List<string>(), context);
 
-                // TODO: In a real implementation, this would:
-                // 1. Generate embeddings for each chunk using OpenAI or similar
-                // 2. Store embeddings in a vector database (Pinecone, Weaviate, etc.)
-                // 3. Update the search index
+                if (chunks.Count == 0)
+                {
+                    context.Logger.LogWarning($"[RAG] No chunks generated for note {noteId}");
+                    return;
+                }
 
-                // For now, we'll simulate the process
-                context.Logger.LogInformation($"[RAG] Successfully updated index with {chunks.Count} chunks");
+                // Generate embeddings for chunks if OpenAI is available
+                var embeddingCount = 0;
+                if (!string.IsNullOrWhiteSpace(_openAIApiKey))
+                {
+                    foreach (var chunk in chunks)
+                    {
+                        try
+                        {
+                            var embedding = await GetEmbeddingAsync(chunk.Content, context);
+                            if (embedding != null)
+                            {
+                                chunk.Metadata["embedding_generated"] = true;
+                                chunk.Metadata["embedding_dimensions"] = embedding.Length;
+                                embeddingCount++;
+                            }
+                            else
+                            {
+                                chunk.Metadata["embedding_generated"] = false;
+                                chunk.Metadata["embedding_error"] = "Failed to generate embedding";
+                            }
+                        }
+                        catch (Exception embeddingEx)
+                        {
+                            context.Logger.LogWarning($"[RAG] Failed to generate embedding for chunk {chunk.ChunkId}: {embeddingEx.Message}");
+                            chunk.Metadata["embedding_generated"] = false;
+                            chunk.Metadata["embedding_error"] = embeddingEx.Message;
+                        }
+                    }
+                }
+
+                // In a production environment, this is where you would:
+                // 1. Store embeddings in a vector database (Pinecone, Weaviate, etc.)
+                // 2. Update the search index with chunk metadata
+                // 3. Store chunk-to-note mappings for retrieval
+
+                context.Logger.LogInformation($"[RAG] Successfully processed {chunks.Count} chunks for note {noteId}");
+                context.Logger.LogInformation($"[RAG] Generated embeddings for {embeddingCount} chunks");
+
+                // Log chunk statistics
+                var chunkTypes = chunks.GroupBy(c => c.ChunkType).ToDictionary(g => g.Key, g => g.Count());
+                foreach (var chunkType in chunkTypes)
+                {
+                    context.Logger.LogInformation($"[RAG] {chunkType.Key}: {chunkType.Value} chunks");
+                }
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[RAG] Error updating RAG index: {ex.Message}");
+                context.Logger.LogError($"[RAG] Error updating RAG index for note {noteId}: {ex.Message}");
+                context.Logger.LogError($"[RAG] Stack trace: {ex.StackTrace}");
                 throw;
             }
         }
@@ -187,14 +278,40 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // TODO: In a real implementation, this would:
-                // 1. Generate embedding for the query
-                // 2. Search vector database for similar chunks
-                // 3. Apply user-specific filters
-                // 4. Return ranked results
+                if (_noteRepository == null)
+                {
+                    context.Logger.LogWarning("[RAG] NoteRepository not available");
+                    return new List<ContextChunk>();
+                }
 
-                // For now, return empty list
-                return new List<ContextChunk>();
+                var allChunks = new List<ContextChunk>();
+
+                // Get all user notes
+                var userNotes = await _noteRepository.GetByUserIdAsync(userId);
+
+                foreach (var note in userNotes)
+                {
+                    // Create search options for each note
+                    var options = new RAGRetrievalOptions
+                    {
+                        MaxChunks = maxResults,
+                        MinRelevanceScore = 0.2,
+                        UseHybridSearch = true
+                    };
+
+                    // Search within each note
+                    var noteChunks = await SearchContextChunksAsync(query, note.NoteId, userId, options, context);
+                    allChunks.AddRange(noteChunks);
+                }
+
+                // Return top results across all notes
+                var topResults = allChunks
+                    .OrderByDescending(c => c.RelevanceScore)
+                    .Take(maxResults)
+                    .ToList();
+
+                context.Logger.LogInformation($"[RAG] Found {topResults.Count} similar contexts across {userNotes.Count} notes");
+                return topResults;
             }
             catch (Exception ex)
             {
@@ -213,31 +330,76 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // TODO: In a real implementation, this would:
-                // 1. Find the atom's position in the note
-                // 2. Extract context around the atom
-                // 3. Return as a ContextChunk
+                // Get the atom
+                var atom = await GetAtomAsync(atomId, context);
+                if (atom == null)
+                {
+                    context.Logger.LogWarning($"[RAG] Atom {atomId} not found");
+                    return CreateEmptyContextChunk(atomId, noteId, contextWindowSize);
+                }
 
-                // For now, return empty chunk
+                // Get the note
+                var note = await GetNoteAsync(noteId, context);
+                if (note == null)
+                {
+                    context.Logger.LogWarning($"[RAG] Note {noteId} not found");
+                    return CreateEmptyContextChunk(atomId, noteId, contextWindowSize);
+                }
+
+                // Find atom content position in the note
+                var position = FindTextPosition(note.Content, atom.Content ?? "");
+                if (position < 0)
+                {
+                    context.Logger.LogWarning($"[RAG] Atom content not found in note {noteId}");
+                    return CreateEmptyContextChunk(atomId, noteId, contextWindowSize);
+                }
+
+                // Extract context around the atom
+                var contextContent = ExtractContextAroundPosition(note.Content, position, contextWindowSize);
+
                 return new ContextChunk
                 {
-                    ChunkId = $"atom_context_{atomId}",
-                    Content = string.Empty,
+                    ChunkId = $"atom_context_{atomId}_{position}",
+                    Content = contextContent,
                     SourceNoteId = noteId,
                     ChunkType = "atom_centered",
+                    StartPosition = Math.Max(0, position - contextWindowSize),
+                    EndPosition = Math.Min(note.Content.Length, position + contextWindowSize),
                     RelevanceScore = 1.0,
                     Metadata = new Dictionary<string, object>
                     {
                         ["atom_id"] = atomId,
-                        ["context_window_size"] = contextWindowSize
+                        ["atom_title"] = atom.Title ?? "",
+                        ["atom_content"] = atom.Content ?? "",
+                        ["atom_position"] = position,
+                        ["context_window_size"] = contextWindowSize,
+                        ["note_title"] = note.Title ?? ""
                     }
                 };
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[RAG] Error getting atom context: {ex.Message}");
-                throw;
+                return CreateEmptyContextChunk(atomId, noteId, contextWindowSize);
             }
+        }
+
+        private ContextChunk CreateEmptyContextChunk(string atomId, string noteId, int contextWindowSize)
+        {
+            return new ContextChunk
+            {
+                ChunkId = $"atom_context_{atomId}_empty",
+                Content = string.Empty,
+                SourceNoteId = noteId,
+                ChunkType = "atom_centered",
+                RelevanceScore = 0.0,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["atom_id"] = atomId,
+                    ["context_window_size"] = contextWindowSize,
+                    ["error"] = "Atom or note not found"
+                }
+            };
         }
 
         // Private helper methods
@@ -278,9 +440,82 @@ namespace ReviewSystemFunction.Services.Level3
             RAGRetrievalOptions options,
             ILambdaContext context)
         {
-            // TODO: Implement actual vector search
-            // For now, return empty list
-            return new List<ContextChunk>();
+            try
+            {
+                context.Logger.LogInformation($"[RAG] Searching context chunks for query: {query}");
+
+                var allChunks = new List<ContextChunk>();
+
+                // Get the note content
+                var note = await GetNoteAsync(noteId, context);
+                if (note == null)
+                {
+                    context.Logger.LogWarning($"[RAG] Note {noteId} not found");
+                    return allChunks;
+                }
+
+                // Get atoms for the note
+                var atoms = await GetAtomsForNoteAsync(noteId, context);
+
+                // Create chunks from the note using different strategies
+                var chunkingStrategy = new ChunkingStrategy();
+
+                // Semantic chunks
+                var semanticChunks = CreateSemanticChunks(note.Content, chunkingStrategy);
+                allChunks.AddRange(semanticChunks);
+
+                // Atom-centered chunks
+                var atomChunks = await CreateAtomCenteredChunksFromAtomsAsync(note.Content, atoms, chunkingStrategy, context);
+                allChunks.AddRange(atomChunks);
+
+                // Sliding window chunks
+                var slidingChunks = CreateSlidingWindowChunks(note.Content, chunkingStrategy);
+                allChunks.AddRange(slidingChunks);
+
+                // Score chunks based on relevance to query
+                var scoredChunks = new List<ContextChunk>();
+                foreach (var chunk in allChunks)
+                {
+                    double relevanceScore;
+
+                    if (options.UseHybridSearch && !string.IsNullOrWhiteSpace(_openAIApiKey))
+                    {
+                        // Use semantic similarity if available
+                        relevanceScore = await CalculateSemanticSimilarityAsync(query, chunk.Content, context);
+                    }
+                    else
+                    {
+                        // Fallback to text similarity
+                        relevanceScore = CalculateTextSimilarity(query, chunk.Content);
+                    }
+
+                    // Apply keyword boost
+                    var keywordScore = CalculateKeywordScore(query, chunk.Content);
+                    var hybridScore = (relevanceScore * _vectorSearchConfig.SemanticWeight) +
+                                    (keywordScore * _vectorSearchConfig.KeywordWeight);
+
+                    chunk.RelevanceScore = hybridScore;
+
+                    if (chunk.RelevanceScore >= options.MinRelevanceScore)
+                    {
+                        scoredChunks.Add(chunk);
+                    }
+                }
+
+                // Sort by relevance score and return top results
+                var topChunks = scoredChunks
+                    .OrderByDescending(c => c.RelevanceScore)
+                    .Take(options.MaxChunks)
+                    .ToList();
+
+                context.Logger.LogInformation($"[RAG] Found {topChunks.Count} relevant chunks for query");
+                return topChunks;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error searching context chunks: {ex.Message}");
+                return new List<ContextChunk>();
+            }
         }
 
         private List<ContextChunk> DeduplicateChunks(List<ContextChunk> chunks)
@@ -338,8 +573,134 @@ namespace ReviewSystemFunction.Services.Level3
 
         private async Task<List<string>> FindRelatedAtomsAsync(string atomContent, string noteId, ILambdaContext context)
         {
-            // TODO: Implement finding related atoms based on content similarity
-            return new List<string>();
+            try
+            {
+                if (_atomRepository == null)
+                {
+                    context.Logger.LogWarning("[RAG] AtomRepository not available, returning empty related atoms list");
+                    return new List<string>();
+                }
+
+                // Get all atoms for the note
+                var allAtoms = await _atomRepository.GetAllAsync();
+                var noteAtoms = allAtoms.Where(a => a.NoteId == noteId).ToList();
+
+                var relatedAtomIds = new List<string>();
+
+                foreach (var atom in noteAtoms)
+                {
+                    var relationshipScore = 0.0;
+
+                    // Calculate text similarity (weight: 0.6)
+                    var textSimilarity = CalculateTextSimilarity(atomContent, atom.Content ?? "");
+                    relationshipScore += textSimilarity * 0.6;
+
+                    // Calculate tag similarity (weight: 0.3)
+                    var tagSimilarity = CalculateTagSimilarity(ExtractKeywords(atomContent), atom.Tags);
+                    relationshipScore += tagSimilarity * 0.3;
+
+                    // Boost for same atom type (weight: 0.1)
+                    var typeSimilarity = atom.Type?.ToLower() == "concept" ? 0.1 : 0.0;
+                    relationshipScore += typeSimilarity;
+
+                    // Consider atoms with relationship score > 0.3 as related
+                    if (relationshipScore > 0.3)
+                    {
+                        relatedAtomIds.Add(atom.AtomId);
+                    }
+                }
+
+                context.Logger.LogInformation($"[RAG] Found {relatedAtomIds.Count} related atoms for note {noteId}");
+                return relatedAtomIds;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error finding related atoms: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        private double CalculateTagSimilarity(HashSet<string> keywords, HashSet<string> tags)
+        {
+            if (keywords == null || tags == null || keywords.Count == 0 || tags.Count == 0)
+                return 0.0;
+
+            var intersection = keywords.Intersect(tags, StringComparer.OrdinalIgnoreCase).Count();
+            var union = keywords.Union(tags, StringComparer.OrdinalIgnoreCase).Count();
+
+            return union > 0 ? (double)intersection / union : 0.0;
+        }
+
+        private HashSet<string> ExtractKeywords(string content)
+        {
+            if (string.IsNullOrWhiteSpace(content))
+                return new HashSet<string>();
+
+            var words = content.ToLower()
+                .Split(new char[] { ' ', '\t', '\n', '\r', '.', ',', '!', '?', ';', ':', '(', ')', '[', ']', '{', '}' },
+                    StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length > 3) // Filter out very short words
+                .ToHashSet();
+
+            return words;
+        }
+
+        private async Task<Note> GetNoteAsync(string noteId, ILambdaContext context)
+        {
+            try
+            {
+                if (_noteRepository == null)
+                {
+                    context.Logger.LogWarning("[RAG] NoteRepository not available");
+                    return null;
+                }
+
+                return await _noteRepository.GetByIdAsync(noteId);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error getting note {noteId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<Atom> GetAtomAsync(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                if (_atomRepository == null)
+                {
+                    context.Logger.LogWarning("[RAG] AtomRepository not available");
+                    return null;
+                }
+
+                return await _atomRepository.GetByIdAsync(atomId);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error getting atom {atomId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<List<Atom>> GetAtomsForNoteAsync(string noteId, ILambdaContext context)
+        {
+            try
+            {
+                if (_atomRepository == null)
+                {
+                    context.Logger.LogWarning("[RAG] AtomRepository not available");
+                    return new List<Atom>();
+                }
+
+                var allAtoms = await _atomRepository.GetAllAsync();
+                return allAtoms.Where(a => a.NoteId == noteId).ToList();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error getting atoms for note {noteId}: {ex.Message}");
+                return new List<Atom>();
+            }
         }
 
         private List<ContextChunk> CreateSemanticChunks(string noteContent, ChunkingStrategy strategy)
@@ -379,12 +740,112 @@ namespace ReviewSystemFunction.Services.Level3
         {
             var chunks = new List<ContextChunk>();
 
-            // TODO: In a real implementation, this would:
-            // 1. Get atom content for each atomId
-            // 2. Find atom positions in the note
-            // 3. Extract context around each atom
+            try
+            {
+                foreach (var atomId in atomIds)
+                {
+                    var atom = await GetAtomAsync(atomId, context);
+                    if (atom == null || string.IsNullOrWhiteSpace(atom.Content))
+                        continue;
 
-            return chunks;
+                    // Find atom content position in the note
+                    var position = FindTextPosition(noteContent, atom.Content);
+                    if (position >= 0)
+                    {
+                        // Extract context around the atom
+                        var contextContent = ExtractContextAroundPosition(
+                            noteContent,
+                            position,
+                            strategy.AtomContextWindow);
+
+                        if (!string.IsNullOrWhiteSpace(contextContent))
+                        {
+                            chunks.Add(new ContextChunk
+                            {
+                                ChunkId = $"atom_centered_{atomId}_{position}",
+                                Content = contextContent.Trim(),
+                                ChunkType = "atom_centered",
+                                StartPosition = Math.Max(0, position - strategy.AtomContextWindow),
+                                EndPosition = Math.Min(noteContent.Length, position + strategy.AtomContextWindow),
+                                RelevanceScore = 0.8, // Higher default score for atom-centered chunks
+                                Metadata = new Dictionary<string, object>
+                                {
+                                    ["atom_id"] = atomId,
+                                    ["atom_title"] = atom.Title ?? "",
+                                    ["atom_position"] = position,
+                                    ["context_window"] = strategy.AtomContextWindow,
+                                    ["chunk_strategy"] = "atom_centered"
+                                }
+                            });
+                        }
+                    }
+                }
+
+                context.Logger.LogInformation($"[RAG] Created {chunks.Count} atom-centered chunks");
+                return chunks;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error creating atom-centered chunks: {ex.Message}");
+                return chunks;
+            }
+        }
+
+        private async Task<List<ContextChunk>> CreateAtomCenteredChunksFromAtomsAsync(
+            string noteContent,
+            List<Atom> atoms,
+            ChunkingStrategy strategy,
+            ILambdaContext context)
+        {
+            var chunks = new List<ContextChunk>();
+
+            try
+            {
+                foreach (var atom in atoms)
+                {
+                    if (string.IsNullOrWhiteSpace(atom.Content))
+                        continue;
+
+                    // Find atom content position in the note
+                    var position = FindTextPosition(noteContent, atom.Content);
+                    if (position >= 0)
+                    {
+                        // Extract context around the atom
+                        var contextContent = ExtractContextAroundPosition(
+                            noteContent,
+                            position,
+                            strategy.AtomContextWindow);
+
+                        if (!string.IsNullOrWhiteSpace(contextContent))
+                        {
+                            chunks.Add(new ContextChunk
+                            {
+                                ChunkId = $"atom_centered_{atom.AtomId}_{position}",
+                                Content = contextContent.Trim(),
+                                ChunkType = "atom_centered",
+                                StartPosition = Math.Max(0, position - strategy.AtomContextWindow),
+                                EndPosition = Math.Min(noteContent.Length, position + strategy.AtomContextWindow),
+                                RelevanceScore = 0.8, // Higher default score for atom-centered chunks
+                                Metadata = new Dictionary<string, object>
+                                {
+                                    ["atom_id"] = atom.AtomId,
+                                    ["atom_title"] = atom.Title ?? "",
+                                    ["atom_position"] = position,
+                                    ["context_window"] = strategy.AtomContextWindow,
+                                    ["chunk_strategy"] = "atom_centered"
+                                }
+                            });
+                        }
+                    }
+                }
+
+                return chunks;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error creating atom-centered chunks from atoms: {ex.Message}");
+                return chunks;
+            }
         }
 
         private List<ContextChunk> CreateSlidingWindowChunks(string noteContent, ChunkingStrategy strategy)
@@ -420,5 +881,165 @@ namespace ReviewSystemFunction.Services.Level3
 
             return chunks;
         }
+
+        private double CalculateTextSimilarity(string text1, string text2)
+        {
+            if (string.IsNullOrWhiteSpace(text1) || string.IsNullOrWhiteSpace(text2))
+                return 0.0;
+
+            // Simple word-based similarity calculation
+            var words1 = text1.ToLower().Split(new char[] { ' ', '\t', '\n', '\r', '.', ',', '!', '?' },
+                StringSplitOptions.RemoveEmptyEntries);
+            var words2 = text2.ToLower().Split(new char[] { ' ', '\t', '\n', '\r', '.', ',', '!', '?' },
+                StringSplitOptions.RemoveEmptyEntries);
+
+            var set1 = new HashSet<string>(words1);
+            var set2 = new HashSet<string>(words2);
+
+            var intersection = set1.Intersect(set2).Count();
+            var union = set1.Union(set2).Count();
+
+            return union > 0 ? (double)intersection / union : 0.0;
+        }
+
+        private double CalculateKeywordScore(string query, string content)
+        {
+            if (string.IsNullOrWhiteSpace(query) || string.IsNullOrWhiteSpace(content))
+                return 0.0;
+
+            var queryWords = query.ToLower().Split(new char[] { ' ', '\t', '\n', '\r', '.', ',', '!', '?' },
+                StringSplitOptions.RemoveEmptyEntries);
+            var contentLower = content.ToLower();
+
+            var matchCount = 0;
+            var totalWords = queryWords.Length;
+
+            foreach (var word in queryWords)
+            {
+                if (contentLower.Contains(word))
+                {
+                    matchCount++;
+                }
+            }
+
+            return totalWords > 0 ? (double)matchCount / totalWords : 0.0;
+        }
+
+        private int FindTextPosition(string content, string searchText)
+        {
+            if (string.IsNullOrWhiteSpace(content) || string.IsNullOrWhiteSpace(searchText))
+                return -1;
+
+            return content.IndexOf(searchText, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string ExtractContextAroundPosition(string content, int position, int windowSize)
+        {
+            if (string.IsNullOrWhiteSpace(content) || position < 0 || position >= content.Length)
+                return string.Empty;
+
+            var start = Math.Max(0, position - windowSize);
+            var end = Math.Min(content.Length, position + windowSize);
+
+            return content.Substring(start, end - start);
+        }
+
+        private async Task<float[]> GetEmbeddingAsync(string text, ILambdaContext context)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_openAIApiKey))
+                {
+                    context.Logger.LogWarning("[RAG] OpenAI API key not available, skipping embedding generation");
+                    return null;
+                }
+
+                var requestBody = new
+                {
+                    input = text,
+                    model = _embeddingConfig.Model,
+                    dimensions = _embeddingConfig.Dimensions
+                };
+
+                var jsonContent = JsonConvert.SerializeObject(requestBody);
+                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+                _httpClient.DefaultRequestHeaders.Clear();
+                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_openAIApiKey}");
+
+                var response = await _httpClient.PostAsync("https://api.openai.com/v1/embeddings", content);
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    context.Logger.LogError($"[RAG] OpenAI Embeddings API error: {response.StatusCode} - {responseContent}");
+                    return null;
+                }
+
+                var embeddingResponse = JsonConvert.DeserializeObject<OpenAIEmbeddingResponse>(responseContent);
+                return embeddingResponse?.data?[0]?.embedding;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error calling OpenAI Embeddings API: {ex.Message}");
+                return null;
+            }
+        }
+
+        private double CalculateCosineSimilarity(float[] vector1, float[] vector2)
+        {
+            if (vector1 == null || vector2 == null || vector1.Length != vector2.Length)
+                return 0.0;
+
+            double dotProduct = 0.0;
+            double norm1 = 0.0;
+            double norm2 = 0.0;
+
+            for (int i = 0; i < vector1.Length; i++)
+            {
+                dotProduct += vector1[i] * vector2[i];
+                norm1 += vector1[i] * vector1[i];
+                norm2 += vector2[i] * vector2[i];
+            }
+
+            if (norm1 == 0.0 || norm2 == 0.0)
+                return 0.0;
+
+            return dotProduct / (Math.Sqrt(norm1) * Math.Sqrt(norm2));
+        }
+
+        private async Task<double> CalculateSemanticSimilarityAsync(string text1, string text2, ILambdaContext context)
+        {
+            try
+            {
+                var embedding1 = await GetEmbeddingAsync(text1, context);
+                var embedding2 = await GetEmbeddingAsync(text2, context);
+
+                if (embedding1 == null || embedding2 == null)
+                {
+                    // Fallback to text-based similarity
+                    return CalculateTextSimilarity(text1, text2);
+                }
+
+                return CalculateCosineSimilarity(embedding1, embedding2);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error calculating semantic similarity: {ex.Message}");
+                // Fallback to text-based similarity
+                return CalculateTextSimilarity(text1, text2);
+            }
+        }
+    }
+
+    // OpenAI API response models
+    public class OpenAIEmbeddingResponse
+    {
+        public OpenAIEmbeddingData[] data { get; set; }
+    }
+
+    public class OpenAIEmbeddingData
+    {
+        public float[] embedding { get; set; }
     }
 }

@@ -244,7 +244,7 @@ def calculate_overall_score(criterion_scores: List[Dict[str, Any]]) -> int:
 
 def determine_evaluation_level(score: int) -> str:
     """Determine evaluation level based on score"""
-    
+
     if score >= 90:
         return "Excellent"
     elif score >= 70:

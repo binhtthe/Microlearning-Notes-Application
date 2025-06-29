@@ -167,10 +167,10 @@ class Level2NLPEvaluator:
     def determine_evaluation_level(self, semantic_similarity: float, concept_coverage: float) -> str:
         """Determine evaluation level based on metrics"""
         combined_score = (semantic_similarity + concept_coverage) / 2
-        
+
         if combined_score >= 0.90:
             return "Excellent"
-        elif combined_score >= 0.70:
+        elif combined_score >= 0.75:
             return "Good"
         elif combined_score >= 0.50:
             return "NeedsImprovement"
@@ -211,7 +211,7 @@ class Level2NLPEvaluator:
         
         # Determine next action and Level 3 unlock
         is_correct = evaluation_level in ["Excellent", "Good"]
-        should_unlock_level3 = evaluation_level in ["Excellent", "Good"] and score >= 70
+        should_unlock_level3 = evaluation_level in ["Excellent", "Good"] and score >= 75
         next_action = ""  # NextAction now determined by session service based on atom progression
         
         # Calculate review interval

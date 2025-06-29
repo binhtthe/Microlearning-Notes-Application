@@ -92,8 +92,8 @@ namespace Common.Responses
 
         // Level 2 percentage-based evaluation metrics
         public int HighScoreCount { get; set; } // Number of atoms with score >= 90% (Excellent)
-        public int MediumScoreCount { get; set; } // Number of atoms with score 70-89% (Good)
-        public int LowScoreCount { get; set; } // Number of atoms with score < 70% (NeedsImprovement + Inadequate)
+        public int MediumScoreCount { get; set; } // Number of atoms with score 75-89% (Good)
+        public int LowScoreCount { get; set; } // Number of atoms with score < 75% (NeedsImprovement + Inadequate)
 
         public int AtomsUnlockedForLevel3 { get; set; }
     }
@@ -139,8 +139,8 @@ namespace Common.Responses
     public enum Level2EvaluationLevel
     {
         Excellent,        // ≥90% semantic similarity, comprehensive understanding
-        Good,            // 70-89% semantic similarity, good understanding
-        NeedsImprovement, // 50-69% semantic similarity, partial understanding
+        Good,            // 75-89% semantic similarity, good understanding
+        NeedsImprovement, // 50-74% semantic similarity, partial understanding
         Inadequate       // <50% semantic similarity, poor understanding
     }
 

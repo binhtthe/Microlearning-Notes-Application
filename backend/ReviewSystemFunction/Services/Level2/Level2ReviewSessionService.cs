@@ -597,8 +597,8 @@ namespace ReviewSystemFunction.Services.Level2
                 var responses = response.Items;
 
                 var highScoreCount = 0;    // ≥90% (Excellent)
-                var mediumScoreCount = 0;  // 70-89% (Good)
-                var lowScoreCount = 0;     // <70% (NeedsImprovement + Inadequate)
+                var mediumScoreCount = 0;  // 75-89% (Good)
+                var lowScoreCount = 0;     // <75% (NeedsImprovement + Inadequate)
                 var atomsUnlockedForLevel3 = 0;
                 var totalScore = 0.0;
 
@@ -616,7 +616,7 @@ namespace ReviewSystemFunction.Services.Level2
                     {
                         highScoreCount++;
                     }
-                    else if (score >= 70)
+                    else if (score >= 75)
                     {
                         mediumScoreCount++;
                     }
@@ -871,7 +871,7 @@ namespace ReviewSystemFunction.Services.Level2
         {
             double newPriority;
 
-            if (score >= 70) // Passed Level 2
+            if (score >= 75) // Passed Level 2
             {
                 // Priority based on score quality
                 if (score >= 90)
@@ -952,8 +952,8 @@ namespace ReviewSystemFunction.Services.Level2
         {
             // Categorize the score based on Level 2 grading specifications
             var highScoreCount = evaluation.Score >= 90 ? 1 : 0;    // Excellent
-            var mediumScoreCount = evaluation.Score >= 70 && evaluation.Score < 90 ? 1 : 0;  // Good
-            var lowScoreCount = evaluation.Score < 70 ? 1 : 0;      // NeedsImprovement + Inadequate
+            var mediumScoreCount = evaluation.Score >= 75 && evaluation.Score < 90 ? 1 : 0;  // Good
+            var lowScoreCount = evaluation.Score < 75 ? 1 : 0;      // NeedsImprovement + Inadequate
 
             return new Level2SessionProgress
             {

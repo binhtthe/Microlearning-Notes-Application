@@ -248,7 +248,7 @@ namespace ReviewSystemFunction.Tests
             
             Level2EvaluationLevel actualLevel;
             if (score >= 90) actualLevel = Level2EvaluationLevel.Excellent;
-            else if (score >= 70) actualLevel = Level2EvaluationLevel.Good;
+            else if (score >= 75) actualLevel = Level2EvaluationLevel.Good;
             else if (score >= 50) actualLevel = Level2EvaluationLevel.NeedsImprovement;
             else actualLevel = Level2EvaluationLevel.Inadequate;
 
@@ -276,7 +276,7 @@ namespace ReviewSystemFunction.Tests
                 
                 int actualDays;
                 if (score >= 90) actualDays = 7;
-                else if (score >= 70) actualDays = 3;
+                else if (score >= 75) actualDays = 3;
                 else if (score >= 50) actualDays = 1;
                 else actualDays = 0;
 

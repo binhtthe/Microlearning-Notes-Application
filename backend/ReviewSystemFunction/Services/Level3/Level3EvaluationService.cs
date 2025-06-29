@@ -260,7 +260,7 @@ namespace ReviewSystemFunction.Services.Level3
 
         private string DetermineEvaluationLevel(int score)
         {
-            // Use the same evaluation levels as Level 1 and Level 2 for consistency
+            // Level 3 uses 70 as threshold (different from Level 2's 75)
             return score switch
             {
                 >= 90 => "Excellent",
@@ -283,7 +283,7 @@ namespace ReviewSystemFunction.Services.Level3
 
         private int DetermineReviewInterval(int score)
         {
-            // Same intervals as Level 2 for consistency
+            // Level 3 uses 70 as threshold (different from Level 2's 75)
             return score switch
             {
                 >= 90 => 7,  // Excellent: 1 week

@@ -85,15 +85,15 @@ namespace ReviewSystemFunction.Services.Level2
 
                 return new Level2EvaluationResult
                 {
-                    IsCorrect = finalScore >= 70,
+                    IsCorrect = finalScore >= 75,
                     Score = finalScore,
                     EvaluationLevel = evaluationLevel,
                     Feedback = openAIResult.Feedback,
                     DetailedFeedback = openAIResult.DetailedFeedback,
                     NextAction = "", // NextAction now determined by session service based on atom progression
-                    ShouldRetry = finalScore < 70,
-                    ShouldProgress = finalScore >= 70,
-                    ShouldUnlockLevel3 = finalScore >= 70,
+                    ShouldRetry = finalScore < 75,
+                    ShouldProgress = finalScore >= 75,
+                    ShouldUnlockLevel3 = finalScore >= 75,
                     SemanticSimilarity = embeddingScore,
                     ConceptCoverage = openAIResult.ConceptCoverage,
                     IdentifiedConcepts = openAIResult.IdentifiedConcepts,
@@ -351,7 +351,7 @@ Provide your response in this JSON format:
             return score switch
             {
                 >= 90 => Level2EvaluationLevel.Excellent,
-                >= 70 => Level2EvaluationLevel.Good,
+                >= 75 => Level2EvaluationLevel.Good,
                 >= 50 => Level2EvaluationLevel.NeedsImprovement,
                 _ => Level2EvaluationLevel.Inadequate
             };
@@ -359,7 +359,7 @@ Provide your response in this JSON format:
 
         private string DetermineNextAction(int score)
         {
-            return score >= 70 ? "continue" : "retry";
+            return score >= 75 ? "continue" : "retry";
         }
 
         private int DetermineReviewInterval(int score)
@@ -367,7 +367,7 @@ Provide your response in this JSON format:
             return score switch
             {
                 >= 90 => 7,  // Excellent: 1 week
-                >= 70 => 3,  // Good: 3 days
+                >= 75 => 3,  // Good: 3 days
                 >= 50 => 1,  // NeedsImprovement: 1 day
                 _ => 0       // Inadequate: 12 hours
             };

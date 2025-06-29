@@ -65,6 +65,7 @@ namespace ReviewSystemFunction
 
             // Initialize repositories
             var atomRepository = new AtomRepository(_dynamoDbClient);
+            var noteRepository = new NoteRepository(_dynamoDbClient);
             var reviewSessionRepository = new ReviewSessionRepository(_dynamoDbClient);
 
             // Initialize Level 1 specific services
@@ -78,7 +79,7 @@ namespace ReviewSystemFunction
             _level2ReviewSessionService = new Level2ReviewSessionService(_dynamoDbClient, _level2EvaluationService, _level2QuestionGenerationService, atomRepository, reviewSessionRepository);
 
             // Initialize Level 3 specific services
-            _ragContextService = new RAGContextService();
+            _ragContextService = new RAGContextService(noteRepository, atomRepository);
             _level3EvaluationService = new Level3EvaluationService();
             _level3QuestionGenerationService = new Level3QuestionGenerationService(_ragContextService);
             _level3ReviewSessionService = new Level3ReviewSessionService(_dynamoDbClient, _level3QuestionGenerationService, _level3EvaluationService, _ragContextService);

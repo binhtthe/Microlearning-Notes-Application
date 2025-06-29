@@ -36,7 +36,7 @@ public class Level2Content
     public string Question { get; set; }
     public List<string> Keywords { get; set; } = new(); // Keywords to check in user response
     public List<string> SampleAnswers { get; set; } = new(); // Example good answers
-    public int MinimumScore { get; set; } = 70; // Minimum percentage to pass Level 2 and unlock Level 3
+    public int MinimumScore { get; set; } = 75; // Minimum percentage to pass Level 2 and unlock Level 3
     public string Guidance { get; set; } // Instructions for the user
 }
 

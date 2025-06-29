@@ -289,4 +289,42 @@ namespace Common.Models
         public List<string> ExcludeChunkTypes { get; set; } = new List<string>();
         public bool ReRankResults { get; set; } = true;
     }
+
+    /// <summary>
+    /// Chunking strategy for notes
+    /// </summary>
+    public class ChunkingStrategy
+    {
+        public string StrategyType { get; set; } // "semantic", "atom_centered", "sliding_window", "hybrid"
+        public int ChunkSize { get; set; } = 512;
+        public int OverlapSize { get; set; } = 128;
+        public bool PreserveSentenceBoundaries { get; set; } = true;
+        public bool IncludeAtomContext { get; set; } = true;
+        public int AtomContextWindow { get; set; } = 200; // Characters before/after atom
+    }
+
+    /// <summary>
+    /// Embedding configuration for RAG
+    /// </summary>
+    public class EmbeddingConfig
+    {
+        public string Model { get; set; } = "text-embedding-3-large";
+        public int Dimensions { get; set; } = 3072;
+        public bool NormalizeEmbeddings { get; set; } = true;
+        public string Provider { get; set; } = "openai"; // openai, azure, local
+    }
+
+    /// <summary>
+    /// Vector search configuration
+    /// </summary>
+    public class VectorSearchConfig
+    {
+        public string IndexName { get; set; } = "learning-notes";
+        public string SearchType { get; set; } = "hybrid"; // semantic, keyword, hybrid
+        public double SemanticWeight { get; set; } = 0.7;
+        public double KeywordWeight { get; set; } = 0.3;
+        public int TopK { get; set; } = 10;
+        public bool UseReranking { get; set; } = true;
+        public string RerankingModel { get; set; } = "cross-encoder";
+    }
 }
