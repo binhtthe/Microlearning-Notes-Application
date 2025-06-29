@@ -144,6 +144,10 @@ namespace ReviewSystemFunction
                     "PUT" when path.Contains("/reviews/level3/sessions/") && path.Contains("/end") =>
                         await HandleEndLevel3Session(path, context),
 
+                    // Level 3 direct endpoints (for frontend compatibility)
+                    "POST" when path == "/reviews/level3/questions" => await HandleGetLevel3Question(path, request, context),
+                    "POST" when path == "/reviews/level3/responses" => await HandleSubmitLevel3Response(path, request, context),
+
                     "OPTIONS" => CreateCorsResponse(),
 
                     _ => new APIGatewayHttpApiV2ProxyResponse

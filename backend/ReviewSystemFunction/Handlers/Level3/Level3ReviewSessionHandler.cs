@@ -69,7 +69,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Data = response,
                         Message = response.Message
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
             catch (Exception ex)
@@ -83,7 +87,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Success = false,
                         Message = "Internal server error occurred while starting Level 3 session"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
         }
@@ -107,7 +115,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Unauthorized: User ID not found"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -127,7 +139,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Missing required fields: SessionId, AtomId, and UserAnswer are required"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -142,7 +158,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Data = response,
                         Message = "Level 3 response submitted successfully"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
             catch (Exception ex)
@@ -156,7 +176,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Success = false,
                         Message = "Internal server error occurred while submitting Level 3 response"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
         }
@@ -180,7 +204,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Unauthorized: User ID not found"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -199,7 +227,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Missing required parameters: sessionId and atomId are required"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -223,7 +255,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Data = response,
                         Message = "Level 3 question retrieved successfully"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
             catch (Exception ex)
@@ -237,7 +273,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Success = false,
                         Message = "Internal server error occurred while getting Level 3 question"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
         }
@@ -261,7 +301,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Unauthorized: User ID not found"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -277,7 +321,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Missing required parameter: sessionId"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -292,7 +340,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Data = response,
                         Message = "Level 3 session ended successfully"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
             catch (Exception ex)
@@ -306,7 +358,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Success = false,
                         Message = "Internal server error occurred while ending Level 3 session"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
         }
@@ -330,7 +386,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                             Success = false,
                             Message = "Unauthorized: User ID not found"
                         }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
                     };
                 }
 
@@ -345,7 +405,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Data = response,
                         Message = "Level 3 session status retrieved successfully"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
             catch (Exception ex)
@@ -359,7 +423,11 @@ namespace ReviewSystemFunction.Handlers.Level3
                         Success = false,
                         Message = "Internal server error occurred while getting Level 3 session status"
                     }),
-                    Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" }
+                    }
                 };
             }
         }
