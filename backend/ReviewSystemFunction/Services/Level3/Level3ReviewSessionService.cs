@@ -30,18 +30,17 @@ namespace ReviewSystemFunction.Services.Level3
             IAmazonDynamoDB dynamoDbClient,
             ILevel3QuestionGenerationService level3QuestionGenerationService,
             ILevel3EvaluationService level3EvaluationService,
-            IRAGContextService ragContextService,
-            string atomsTableName = "Atoms",
-            string reviewSessionsTableName = "ReviewSessions",
-            string level3ResponsesTableName = "Level3Responses")
+            IRAGContextService ragContextService)
         {
             _dynamoDbClient = dynamoDbClient;
             _level3QuestionGenerationService = level3QuestionGenerationService;
             _level3EvaluationService = level3EvaluationService;
             _ragContextService = ragContextService;
-            _atomsTableName = atomsTableName;
-            _reviewSessionsTableName = reviewSessionsTableName;
-            _level3ResponsesTableName = level3ResponsesTableName;
+
+            // Get table names from environment variables
+            _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _level3ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL3_RESPONSES_TABLE_NAME") ?? "Level3Responses";
         }
 
         public async Task<StartLevel3ReviewSessionResponse> StartLevel3SessionAsync(
@@ -342,8 +341,19 @@ namespace ReviewSystemFunction.Services.Level3
                     };
                 }
 
-                // Get atoms for this session
-                var atomsForReview = await GetAtomsForLevel3ReviewAsync(session.UserId, session.TotalAtoms, context);
+                // Get atoms for this session using the stored atom IDs
+                var atomsForReview = new List<AtomForLevel3Review>();
+                if (session.AtomsToReview != null && session.AtomsToReview.Any())
+                {
+                    foreach (var atomId in session.AtomsToReview)
+                    {
+                        var atom = await GetAtomForLevel3ReviewAsync(atomId, context);
+                        if (atom != null)
+                        {
+                            atomsForReview.Add(atom);
+                        }
+                    }
+                }
 
                 // Get current progress
                 var progress = await CalculateLevel3SessionProgressAsync(sessionId, context);
@@ -815,15 +825,16 @@ namespace ReviewSystemFunction.Services.Level3
                 // Query atoms that are ready for Level 3 review
                 var response = await _dynamoDbClient.QueryAsync(new QueryRequest
                 {
-                    TableName = "ReviewAtoms",
-                    IndexName = "UserIdIndex",
+                    TableName = _atomsTableName,
+                    IndexName = "UserId-CreatedAt-index",
                     KeyConditionExpression = "UserId = :userId",
-                    FilterExpression = "Level2Status = :level2Status AND (attribute_not_exists(Level3Status) OR Level3Status = :notStarted)",
+                    FilterExpression = "Level2Status = :level2Status AND (attribute_not_exists(Level3Status) OR Level3Status = :notStarted OR Level3Status = :locked)",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         { ":userId", new AttributeValue { S = userId } },
-                        { ":level2Status", new AttributeValue { S = "mastered" } },
-                        { ":notStarted", new AttributeValue { S = "not_started" } }
+                        { ":level2Status", new AttributeValue { S = "Completed" } },
+                        { ":notStarted", new AttributeValue { S = "not_started" } },
+                        { ":locked", new AttributeValue { S = "Locked" } }
                     },
                     Limit = maxAtoms
                 });
