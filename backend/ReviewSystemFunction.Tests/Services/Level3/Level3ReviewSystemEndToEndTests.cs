@@ -1140,7 +1140,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             var ragContext = CreateMockRAGContext(testAtom.Content);
             _mockRagContextService.Setup(x => x.RetrieveContextAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<Common.Models.RAGRetrievalOptions>(), It.IsAny<ILambdaContext>()))
+                It.IsAny<RAGRetrievalOptions>(), It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(ragContext);
 
             // Mock question generation

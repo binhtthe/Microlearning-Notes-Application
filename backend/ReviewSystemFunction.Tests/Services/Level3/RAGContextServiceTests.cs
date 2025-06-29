@@ -52,7 +52,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             var atomContent = "Machine learning algorithms";
             var noteId = "note-123";
             var userId = "user-456";
-            var options = new Common.Models.RAGRetrievalOptions
+            var options = new RAGRetrievalOptions
             {
                 MaxChunks = 3,
                 MaxContextLength = 1000,
@@ -115,7 +115,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             string atomContent = null;
             var noteId = "note-123";
             var userId = "user-456";
-            var options = new Common.Models.RAGRetrievalOptions();
+            var options = new RAGRetrievalOptions();
 
             // Act
             var result = await _service.RetrieveContextAsync(atomContent, noteId, userId, options, _mockContext.Object);
@@ -320,7 +320,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         public async Task RetrieveContextAsync_WithInvalidInput_ReturnsEmptyResult(string invalidInput)
         {
             // Arrange
-            var options = new Common.Models.RAGRetrievalOptions();
+            var options = new RAGRetrievalOptions();
 
             // Act
             var result = await _service.RetrieveContextAsync(invalidInput, "note-123", "user-456", options, _mockContext.Object);

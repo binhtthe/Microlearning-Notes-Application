@@ -1030,6 +1030,24 @@ namespace ReviewSystemFunction.Services.Level3
                 return CalculateTextSimilarity(text1, text2);
             }
         }
+
+        private RAGContextResult CreateEmptyRAGResult(string noteId, string errorMessage)
+        {
+            return new RAGContextResult
+            {
+                RetrievedChunks = new List<ContextChunk>(),
+                CombinedContext = string.Empty,
+                RelevanceScore = 0.0,
+                SourceNoteId = noteId,
+                RelatedAtomIds = new List<string>(),
+                Metadata = new Dictionary<string, object>
+                {
+                    ["error"] = errorMessage,
+                    ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    ["chunks_found"] = 0
+                }
+            };
+        }
     }
 
     // OpenAI API response models
