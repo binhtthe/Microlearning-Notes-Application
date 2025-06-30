@@ -45,15 +45,17 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             // Set up context
             _mockContext.Setup(x => x.Logger).Returns(_mockLogger.Object);
             
+            // Set up environment variables for table names
+            Environment.SetEnvironmentVariable("ATOMS_TABLE_NAME", "TestAtoms");
+            Environment.SetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME", "TestReviewSessions");
+            Environment.SetEnvironmentVariable("LEVEL3_RESPONSES_TABLE_NAME", "TestLevel3Responses");
+
             // Create service instance
             _service = new Level3ReviewSessionService(
                 _mockDynamoDbClient.Object,
                 _mockQuestionGenerationService.Object,
                 _mockEvaluationService.Object,
-                _mockRagContextService.Object,
-                "TestAtoms",
-                "TestReviewSessions",
-                "TestLevel3Responses"
+                _mockRagContextService.Object
             );
         }
 

@@ -93,25 +93,35 @@ namespace ReviewSystemFunction.Services.Level3
             Level3QuestionPreferences preferences,
             ILambdaContext lambdaContext)
         {
-            lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Generating question from context with {ragContext.RetrievedChunks.Count} chunks");
+            lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Generating question from context with {ragContext.RetrievedChunks.Count} chunks, relevance score: {ragContext.RelevanceScore}");
 
             try
             {
                 // Call external AI service for question generation
+                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Attempting AI service call for enhanced question generation");
+
                 var aiQuestion = await CallLevel3QuestionGenerationApiAsync(
                     atomContent,
                     ragContext.CombinedContext,
                     preferences,
                     lambdaContext);
 
+                // Set the RAG context on the AI-generated question
+                aiQuestion.UsedContext = ragContext;
+
+                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Successfully generated AI-powered question");
                 return aiQuestion;
             }
             catch (Exception ex)
             {
-                lambdaContext.Logger.LogError($"[Level3QuestionGen] Error calling AI service: {ex.Message}");
+                lambdaContext.Logger.LogWarning($"[Level3QuestionGen] AI service failed ({ex.Message}), falling back to template-based generation");
 
-                // Generate fallback question using templates
-                return GenerateTemplateBasedQuestion(atomContent, ragContext, preferences);
+                // Generate fallback question using enhanced templates
+                var fallbackQuestion = GenerateTemplateBasedQuestion(atomContent, ragContext, preferences);
+
+                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Successfully generated fallback question using template: {fallbackQuestion.QuestionType}");
+
+                return fallbackQuestion;
             }
         }
 
@@ -123,33 +133,56 @@ namespace ReviewSystemFunction.Services.Level3
         {
             context.Logger.LogInformation($"[Level3QuestionGen] Calling external AI service for question generation");
 
-            var requestPayload = new
+            try
             {
-                atom_content = atomContent,
-                context = retrievedContext,
-                question_type = SelectQuestionType(preferences),
-                difficulty_level = preferences.DifficultyLevel,
-                industry_focus = preferences.IndustryFocus,
-                include_real_world = preferences.IncludeRealWorldContext,
-                multi_step = preferences.RequireMultiStepSolution,
-                max_context_length = preferences.MaxContextLength
-            };
+                var requestPayload = new
+                {
+                    atom_content = atomContent,
+                    context = retrievedContext,
+                    question_type = SelectQuestionType(preferences),
+                    difficulty_level = preferences.DifficultyLevel,
+                    industry_focus = preferences.IndustryFocus,
+                    include_real_world = preferences.IncludeRealWorldContext,
+                    multi_step = preferences.RequireMultiStepSolution,
+                    max_context_length = preferences.MaxContextLength
+                };
 
-            var jsonContent = JsonSerializer.Serialize(requestPayload);
-            var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+                var jsonContent = JsonSerializer.Serialize(requestPayload);
+                var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
-            var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, httpContent);
-            
-            if (response.IsSuccessStatusCode)
-            {
-                var responseContent = await response.Content.ReadAsStringAsync();
-                var aiResponse = JsonSerializer.Deserialize<AIQuestionGenerationResponse>(responseContent);
-                
-                return ConvertAIResponseToQuestion(aiResponse);
+                // Set a timeout for the HTTP request (10 seconds)
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+                var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, httpContent, cts.Token);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseContent = await response.Content.ReadAsStringAsync();
+                    var aiResponse = JsonSerializer.Deserialize<AIQuestionGenerationResponse>(responseContent);
+
+                    context.Logger.LogInformation($"[Level3QuestionGen] Successfully received AI-generated question");
+                    return ConvertAIResponseToQuestion(aiResponse);
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[Level3QuestionGen] AI service returned status code: {response.StatusCode}");
+                    throw new Exception($"AI service returned status code: {response.StatusCode}");
+                }
             }
-            else
+            catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || ex.CancellationToken.IsCancellationRequested)
             {
-                throw new Exception($"AI service returned status code: {response.StatusCode}");
+                context.Logger.LogWarning($"[Level3QuestionGen] AI service call timed out after 10 seconds");
+                throw new Exception("AI service call timed out");
+            }
+            catch (HttpRequestException ex)
+            {
+                context.Logger.LogWarning($"[Level3QuestionGen] HTTP request failed: {ex.Message}");
+                throw new Exception($"HTTP request failed: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3QuestionGen] Unexpected error calling AI service: {ex.Message}");
+                throw;
             }
         }
 
@@ -182,12 +215,32 @@ namespace ReviewSystemFunction.Services.Level3
             var questionType = SelectQuestionType(preferences);
             var template = GetQuestionTemplate(questionType);
 
+            // Enhance the question with RAG context if available
+            var enhancedScenario = template.Scenario.Replace("{atom_content}", atomContent);
+            var enhancedTask = template.Task.Replace("{atom_content}", atomContent);
+
+            // If we have good RAG context, incorporate it into the question
+            if (ragContext.RetrievedChunks.Any() && ragContext.RelevanceScore > 0.3)
+            {
+                var contextSummary = CreateContextSummary(ragContext);
+                enhancedScenario += $" Based on the following context: {contextSummary}";
+                enhancedTask += " Make sure to reference the provided context in your solution.";
+            }
+            else if (!string.IsNullOrEmpty(ragContext.CombinedContext))
+            {
+                // Even if chunks are empty, we might have some context
+                var shortContext = ragContext.CombinedContext.Length > 200
+                    ? ragContext.CombinedContext.Substring(0, 200) + "..."
+                    : ragContext.CombinedContext;
+                enhancedScenario += $" Consider this background information: {shortContext}";
+            }
+
             return new Level3QuestionData
             {
                 QuestionId = Guid.NewGuid().ToString(),
                 QuestionType = questionType,
-                Scenario = template.Scenario.Replace("{atom_content}", atomContent),
-                Task = template.Task.Replace("{atom_content}", atomContent),
+                Scenario = enhancedScenario,
+                Task = enhancedTask,
                 Constraints = template.Constraints.Select(c => c.Replace("{atom_content}", atomContent)).ToList(),
                 ExpectedOutput = template.ExpectedOutput.Replace("{atom_content}", atomContent),
                 EvaluationCriteria = CreateDefaultEvaluationCriteria(questionType),
@@ -198,11 +251,31 @@ namespace ReviewSystemFunction.Services.Level3
                 UsedContext = ragContext,
                 Metadata = new Dictionary<string, object>
                 {
-                    ["generation_method"] = "template_based",
+                    ["generation_method"] = "template_based_fallback",
                     ["template_type"] = questionType,
-                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    ["rag_context_used"] = ragContext.RetrievedChunks.Any(),
+                    ["context_relevance_score"] = ragContext.RelevanceScore,
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    ["fallback_reason"] = "AI service unavailable or timeout"
                 }
             };
+        }
+
+        private string CreateContextSummary(RAGContextResult ragContext)
+        {
+            if (!ragContext.RetrievedChunks.Any())
+                return string.Empty;
+
+            // Take the most relevant chunks and create a summary
+            var topChunks = ragContext.RetrievedChunks
+                .OrderByDescending(c => c.RelevanceScore)
+                .Take(2)
+                .ToList();
+
+            var summary = string.Join(" ", topChunks.Select(c =>
+                c.Content.Length > 150 ? c.Content.Substring(0, 150) + "..." : c.Content));
+
+            return summary.Length > 300 ? summary.Substring(0, 300) + "..." : summary;
         }
 
         private QuestionTemplate GetQuestionTemplate(string questionType)
@@ -403,16 +476,22 @@ namespace ReviewSystemFunction.Services.Level3
         {
             return new Level3QuestionData
             {
+                QuestionId = Guid.NewGuid().ToString(),
                 QuestionType = aiResponse.QuestionType,
                 Scenario = aiResponse.Scenario,
                 Task = aiResponse.Task,
-                Constraints = aiResponse.Constraints,
+                Constraints = aiResponse.Constraints ?? new List<string>(),
                 ExpectedOutput = aiResponse.ExpectedOutput,
-                EvaluationCriteria = aiResponse.EvaluationCriteria,
+                EvaluationCriteria = aiResponse.EvaluationCriteria ?? new List<EvaluationCriterion>(),
                 DifficultyLevel = aiResponse.DifficultyLevel,
                 EstimatedTimeMinutes = aiResponse.EstimatedTimeMinutes,
-                Hints = aiResponse.Hints,
-                SampleAnswerOutline = aiResponse.SampleAnswerOutline
+                Hints = aiResponse.Hints ?? new List<string>(),
+                SampleAnswerOutline = aiResponse.SampleAnswerOutline,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["generation_method"] = "ai_powered",
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                }
             };
         }
 
