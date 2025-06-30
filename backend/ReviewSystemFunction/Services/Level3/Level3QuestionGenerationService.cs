@@ -162,51 +162,76 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
+                // Use a longer timeout for RAG context retrieval to allow full functionality
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+
                 var options = new RAGRetrievalOptions
                 {
-                    MaxChunks = 5,
-                    MaxContextLength = 1500,
+                    MaxChunks = 5, // Full functionality restored
+                    MaxContextLength = 1500, // Full functionality restored
                     MinRelevanceScore = 0.3,
-                    QueryTypes = new List<string> { "application", "examples", "scenarios", "problems" },
-                    IncludeRelatedAtoms = true,
-                    UseHybridSearch = true,
-                    ReRankResults = true
+                    QueryTypes = new List<string> { "application", "examples", "scenarios", "problems" }, // Full query types restored
+                    IncludeRelatedAtoms = true, // Re-enabled for better context
+                    UseHybridSearch = true, // Re-enabled for better search
+                    ReRankResults = true // Re-enabled for better ranking
                 };
 
-                var result = await _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
+                context.Logger.LogInformation($"[Level3QuestionGen] Starting RAG context retrieval with 45-second timeout");
 
-                context.Logger.LogInformation($"[Level3QuestionGen] RAG context result - chunks: {result?.RetrievedChunks?.Count ?? 0}, " +
-                                            $"relevance: {result?.RelevanceScore ?? 0:F3}, " +
-                                            $"context length: {result?.CombinedContext?.Length ?? 0}");
+                var ragTask = _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
+                var timeoutTask = Task.Delay(45000, cts.Token);
 
-                if (result?.Metadata?.ContainsKey("error") == true)
+                var completedTask = await Task.WhenAny(ragTask, timeoutTask);
+
+                if (completedTask == ragTask)
                 {
-                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context service reported error: {result.Metadata["error"]}");
-                }
+                    var result = await ragTask;
+                    context.Logger.LogInformation($"[Level3QuestionGen] RAG context result - chunks: {result?.RetrievedChunks?.Count ?? 0}, " +
+                                                $"relevance: {result?.RelevanceScore ?? 0:F3}, " +
+                                                $"context length: {result?.CombinedContext?.Length ?? 0}");
 
-                return result;
+                    if (result?.Metadata?.ContainsKey("error") == true)
+                    {
+                        context.Logger.LogWarning($"[Level3QuestionGen] RAG context service reported error: {result.Metadata["error"]}");
+                    }
+
+                    return result;
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 45 seconds, using fallback");
+                    cts.Cancel();
+
+                    // Return simplified context as fallback
+                    return CreateFallbackContext(atomContent, noteId);
+                }
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3QuestionGen] Error retrieving RAG context: {ex.Message}");
                 context.Logger.LogError($"[Level3QuestionGen] RAG context exception details: {ex}");
 
-                // Return empty context on error
-                return new RAGContextResult
-                {
-                    RetrievedChunks = new List<ContextChunk>(),
-                    CombinedContext = string.Empty,
-                    RelevanceScore = 0.0,
-                    SourceNoteId = noteId,
-                    RelatedAtomIds = new List<string>(),
-                    Metadata = new Dictionary<string, object>
-                    {
-                        ["error"] = ex.Message,
-                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
-                        ["fallback_reason"] = "RAG context service failure"
-                    }
-                };
+                // Return fallback context on error
+                return CreateFallbackContext(atomContent, noteId);
             }
+        }
+
+        private RAGContextResult CreateFallbackContext(string atomContent, string noteId)
+        {
+            return new RAGContextResult
+            {
+                RetrievedChunks = new List<ContextChunk>(),
+                CombinedContext = atomContent,
+                RelevanceScore = 0.5,
+                SourceNoteId = noteId,
+                RelatedAtomIds = new List<string>(),
+                Metadata = new Dictionary<string, object>
+                {
+                    ["fallback_used"] = true,
+                    ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    ["fallback_reason"] = "RAG timeout or error - using atom content only"
+                }
+            };
         }
 
         /// <summary>
