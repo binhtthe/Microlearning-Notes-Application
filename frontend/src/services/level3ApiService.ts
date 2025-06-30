@@ -1,5 +1,5 @@
 import { API_URL } from '@/API/URIB';
-import { getAuthHeaders } from '@/utils/auth';
+import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
 
 // Level 3 API Types
 export interface StartLevel3SessionRequest {
@@ -275,7 +275,8 @@ export const level3ApiService = {
 
     const requestData = {
       atomId,
-      questionType
+      questionType,
+      userId: getCurrentUserId() // Include userId in request body as fallback
     };
 
     // Use session-based URL pattern like Level 1 and Level 2

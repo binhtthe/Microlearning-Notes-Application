@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { getCurrentUserId } from '@/utils/auth';
 import {
   level3ApiService,
   StartLevel3SessionResponse,
@@ -292,7 +293,7 @@ export function useLevel3Session() {
       updateState({ isLoading: true });
       
       // End the session
-      await level3ApiService.endSession(state.sessionId, 'user-id', 'completed');
+      await level3ApiService.endSession(state.sessionId, getCurrentUserId(), 'completed');
       
       updateState({ sessionComplete: true });
       

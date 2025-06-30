@@ -143,6 +143,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 "test-atom-1",
                 "Test concept about machine learning algorithms",
                 "test-note-1",
+                "test-user-1",
                 preferences,
                 _mockContext.Object);
 
@@ -272,6 +273,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 "00cd52c1-d633-4799-8826-2a3312f2c286",
                 "Machine learning algorithms and their applications in data science",
                 "note-030",
+                "07ffc575-70f4-4eba-8ac9-8480f9d1bff6",
                 preferences,
                 _mockContext.Object);
 

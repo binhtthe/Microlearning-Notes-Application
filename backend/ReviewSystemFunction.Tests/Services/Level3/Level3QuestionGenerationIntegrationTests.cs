@@ -73,7 +73,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 _output.WriteLine($"📝 Atom content: {TestAtomContent}");
 
                 var result = await _service.GenerateLevel3QuestionAsync(
-                    TestAtomId, TestAtomContent, TestNoteId, preferences, _context);
+                    TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _context);
 
                 // Assert
                 Assert.NotNull(result);
@@ -225,8 +225,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             };
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, mockContext, preferences, _context);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _context);
 
             // Assert
             Assert.NotNull(result);

@@ -87,6 +87,7 @@ public class Level3QuestionRequestBody
 {
     public string AtomId { get; set; }
     public string QuestionType { get; set; } // Optional: specific question type
+    public string UserId { get; set; } // User ID passed in request body
 }
 
 /// <summary>

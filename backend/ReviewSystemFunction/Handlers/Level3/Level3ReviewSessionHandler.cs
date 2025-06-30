@@ -209,6 +209,7 @@ namespace ReviewSystemFunction.Handlers.Level3
 
                 string atomId = null;
                 string questionType = null;
+                string userId = null;
 
                 if (!string.IsNullOrEmpty(request.Body))
                 {
@@ -225,18 +226,20 @@ namespace ReviewSystemFunction.Handlers.Level3
                                 sessionId = bodyRequest.SessionId;
                                 atomId = bodyRequest.AtomId;
                                 questionType = bodyRequest.QuestionType;
-                                context.Logger.LogInformation($"[Level3Handler] Parsed from full request: sessionId: {sessionId}, atomId: {atomId}, questionType: {questionType}");
+                                userId = bodyRequest.UserId; // Get userId from request body
+                                context.Logger.LogInformation($"[Level3Handler] Parsed from full request: sessionId: {sessionId}, atomId: {atomId}, questionType: {questionType}, userId: {userId}");
                             }
                         }
                         else
                         {
-                            // Session-based endpoint: sessionId from URL, atomId from request body
+                            // Session-based endpoint: sessionId from URL, atomId and userId from request body
                             var bodyRequest = JsonHelper.Deserialize<Level3QuestionRequestBody>(request.Body);
                             if (bodyRequest != null)
                             {
                                 atomId = bodyRequest.AtomId;
                                 questionType = bodyRequest.QuestionType;
-                                context.Logger.LogInformation($"[Level3Handler] Parsed from session-based request: sessionId: {sessionId} (from URL), atomId: {atomId}, questionType: {questionType}");
+                                userId = bodyRequest.UserId; // Get userId from request body
+                                context.Logger.LogInformation($"[Level3Handler] Parsed from session-based request: sessionId: {sessionId} (from URL), atomId: {atomId}, questionType: {questionType}, userId: {userId}");
                             }
                         }
 
@@ -288,18 +291,24 @@ namespace ReviewSystemFunction.Handlers.Level3
 
                 context.Logger.LogInformation($"Processing Level 3 question request for session: {sessionId}, atom: {atomId}");
 
-                // Extract user ID from JWT token (following Level 1 & Level 2 pattern)
-                var userId = ExtractUserIdFromJwt(request, context);
+                // Extract user ID from JWT token, but allow fallback to request body
+                var jwtUserId = ExtractUserIdFromJwt(request, context);
+
+                // Use JWT user ID if available, otherwise use the user ID from request body
+                userId = !string.IsNullOrEmpty(jwtUserId)
+                    ? jwtUserId
+                    : userId;
+
                 if (string.IsNullOrEmpty(userId))
                 {
-                    context.Logger.LogError("Unable to extract user ID from JWT for Level 3 question request");
+                    context.Logger.LogError("Unable to extract user ID from JWT or request body for Level 3 question request");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
                         Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
-                            Message = "User authentication required"
+                            Message = "User ID required (provide in request body or JWT token)"
                         }),
                         Headers = new Dictionary<string, string>
                         {

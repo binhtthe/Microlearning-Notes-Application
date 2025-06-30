@@ -152,7 +152,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithValidRAGContext_ReturnsAIGeneratedQuestion()
+        public async Task GenerateLevel3QuestionAsync_WithValidRAGContext_ReturnsAIGeneratedQuestion()
         {
             // Arrange
             _output.WriteLine("🧪 Testing AI service success scenario");
@@ -174,8 +174,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 });
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -198,7 +198,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WhenAIServiceFails_ReturnsFallbackQuestion()
+        public async Task GenerateLevel3QuestionAsync_WhenAIServiceFails_ReturnsFallbackQuestion()
         {
             // Arrange
             _output.WriteLine("🧪 Testing AI service failure and fallback scenario");
@@ -215,8 +215,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new TaskCanceledException("Request timed out"));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -241,7 +241,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithEmptyRAGContext_GeneratesFallbackWithoutContext()
+        public async Task GenerateLevel3QuestionAsync_WithEmptyRAGContext_GeneratesFallbackWithoutContext()
         {
             // Arrange
             _output.WriteLine("🧪 Testing fallback with empty RAG context");
@@ -258,8 +258,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new HttpRequestException("Service unavailable"));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -278,7 +278,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithHttpTimeout_ReturnsFallbackQuestion()
+        public async Task GenerateLevel3QuestionAsync_WithHttpTimeout_ReturnsFallbackQuestion()
         {
             // Arrange
             _output.WriteLine("🧪 Testing HTTP timeout scenario");
@@ -295,8 +295,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new TaskCanceledException("The operation was canceled.", new TimeoutException()));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -311,7 +311,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithInvalidAIResponse_ReturnsFallbackQuestion()
+        public async Task GenerateLevel3QuestionAsync_WithInvalidAIResponse_ReturnsFallbackQuestion()
         {
             // Arrange
             _output.WriteLine("🧪 Testing invalid AI response scenario");
@@ -332,8 +332,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 });
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -343,7 +343,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithDifferentQuestionTypes_GeneratesVariedQuestions()
+        public async Task GenerateLevel3QuestionAsync_WithDifferentQuestionTypes_GeneratesVariedQuestions()
         {
             // Arrange
             _output.WriteLine("🧪 Testing different question types");
@@ -365,8 +365,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                     .ThrowsAsync(new HttpRequestException("Service unavailable"));
 
                 // Act
-                var result = await _service.GenerateQuestionFromContextAsync(
-                    TestAtomContent, ragContext, preferences, _mockContext.Object);
+                var result = await _service.GenerateLevel3QuestionAsync(
+                    TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
                 // Assert
                 Assert.NotNull(result);
@@ -377,7 +377,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_WithRAGContextIntegration_IncludesContextInQuestion()
+        public async Task GenerateLevel3QuestionAsync_WithRAGContextIntegration_IncludesContextInQuestion()
         {
             // Arrange
             _output.WriteLine("🧪 Testing RAG context integration in fallback questions");
@@ -394,8 +394,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new HttpRequestException("Service unavailable"));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -412,7 +412,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         [InlineData("beginner")]
         [InlineData("intermediate")]
         [InlineData("advanced")]
-        public async Task GenerateQuestionFromContextAsync_WithDifferentDifficultyLevels_AdjustsQuestionComplexity(string difficultyLevel)
+        public async Task GenerateLevel3QuestionAsync_WithDifferentDifficultyLevels_AdjustsQuestionComplexity(string difficultyLevel)
         {
             // Arrange
             _output.WriteLine($"🧪 Testing difficulty level: {difficultyLevel}");
@@ -430,8 +430,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new HttpRequestException("Service unavailable"));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -471,7 +471,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
 
             // Act
             var result = await _service.GenerateLevel3QuestionAsync(
-                TestAtomId, TestAtomContent, TestNoteId, preferences, _mockContext.Object);
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);
@@ -542,7 +542,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         }
 
         [Fact]
-        public async Task GenerateQuestionFromContextAsync_LogsDetailedInformation()
+        public async Task GenerateLevel3QuestionAsync_LogsDetailedInformation()
         {
             // Arrange
             _output.WriteLine("🧪 Testing detailed logging");
@@ -559,8 +559,8 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 .ThrowsAsync(new HttpRequestException("Service unavailable"));
 
             // Act
-            var result = await _service.GenerateQuestionFromContextAsync(
-                TestAtomContent, ragContext, preferences, _mockContext.Object);
+            var result = await _service.GenerateLevel3QuestionAsync(
+                TestAtomId, TestAtomContent, TestNoteId, TestUserId, preferences, _mockContext.Object);
 
             // Assert
             Assert.NotNull(result);

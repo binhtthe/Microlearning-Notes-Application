@@ -360,6 +360,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 testAtom.AtomId,
                 testAtom.Content,
                 TestNoteId,
+                TestUserId,
                 It.IsAny<Level3QuestionPreferences>(),
                 It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(expectedQuestion);
@@ -369,6 +370,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 testAtom.AtomId,
                 testAtom.Content,
                 TestNoteId,
+                TestUserId,
                 new Level3QuestionPreferences
                 {
                     PreferredQuestionTypes = new List<string> { "scenario" },
@@ -448,6 +450,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 atomWithMinimalContent.AtomId,
                 atomWithMinimalContent.Content,
                 TestNoteId,
+                TestUserId,
                 It.IsAny<Level3QuestionPreferences>(),
                 It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(fallbackQuestion);
@@ -457,6 +460,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 atomWithMinimalContent.AtomId,
                 atomWithMinimalContent.Content,
                 TestNoteId,
+                TestUserId,
                 new Level3QuestionPreferences(),
                 _mockContext.Object);
 
@@ -491,6 +495,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                     It.Is<string>(id => string.IsNullOrEmpty(id) || id == malformedAtom.AtomId),
                     It.Is<string>(content => content == malformedAtom.Content),
                     It.IsAny<string>(),
+                    It.IsAny<string>(),
                     It.IsAny<Level3QuestionPreferences>(),
                     It.IsAny<ILambdaContext>()))
                     .ThrowsAsync(new ArgumentException("Invalid atom data provided"));
@@ -502,6 +507,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                         malformedAtom.AtomId,
                         malformedAtom.Content,
                         TestNoteId,
+                        TestUserId,
                         new Level3QuestionPreferences(),
                         _mockContext.Object);
                 });
@@ -1156,7 +1162,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             };
 
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel3QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<Level3QuestionPreferences>(), It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(question);
 
@@ -1584,7 +1590,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             // Step 2: Question Generation
             _output.WriteLine("\n❓ STEP 2: Question Generation");
             var question = await _mockQuestionGenerationService.Object.GenerateLevel3QuestionAsync(
-                targetAtom.AtomId, targetAtom.Content, targetNote.NoteId,
+                targetAtom.AtomId, targetAtom.Content, targetNote.NoteId, TestUserId,
                 new Level3QuestionPreferences { PreferredQuestionTypes = new List<string> { "scenario" } }, _mockContext.Object);
 
             Assert.NotNull(question);
@@ -1691,7 +1697,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             };
 
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel3QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<Level3QuestionPreferences>(), It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(question);
 

@@ -105,7 +105,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
 
             // Mock question generation
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel3QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), 
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<Level3QuestionPreferences>(), It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(new Level3QuestionData
                 {
@@ -289,7 +289,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             };
 
             _mockQuestionGenerationService.Setup(x => x.GenerateLevel3QuestionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), 
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<Level3QuestionPreferences>(), It.IsAny<ILambdaContext>()))
                 .ReturnsAsync(mockQuestion);
 
