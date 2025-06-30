@@ -18,6 +18,7 @@ import {
   Settings,
   Clock,
   MessageCircle,
+  Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { API_URL } from "@/API/URIB";
@@ -515,6 +516,20 @@ export default function Sidebar({
                 />
                 {!sidebarCollapsed && (
                   <span className="text-sm">All Notes</span>
+                )}
+              </Link>
+              <Link
+                href="/notes/recyclebin"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                title={sidebarCollapsed ? "Recycle Bin" : ""}
+              >
+                <Trash2 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                {!sidebarCollapsed && (
+                  <span className="text-sm">Recycle Bin</span>
                 )}
               </Link>
               {/* Import Button */}

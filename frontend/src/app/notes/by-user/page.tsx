@@ -160,14 +160,41 @@ export default function NotesListPage() {
   const handleDelete = async () => {
     if (!selectedNoteIdToDelete) return;
     try {
-      await axios.delete(`${API_URL}/notes/${selectedNoteIdToDelete}`);
-      toast.success('Note deleted successfully!');
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.warn('No token found');
+        return;
+      }
+      let userId = '';
+      try {
+        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || '';
+      } catch {
+        userId = token;
+      }
+      await axios.post(`${API_URL}/notes/soft-delete`, {
+        NoteId: selectedNoteIdToDelete,
+        UserId: userId
+      }, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      setNotification({
+        title: 'Moved to Recycle Bin',
+        message: 'The note has been moved to the recycle bin successfully!',
+        type: 'success'
+      });
       setNotes(prevNotes =>
-      prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
-    );
+        prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
+      );
+      setFilteredNotes(prevNotes =>
+        prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
+      );
       setSelectedNoteIdToDelete(null);
     } catch (error) {
-      console.error('Error deleting note', error);
+      console.error('Error moving note to recycle bin', error);
+      toast.error('Failed to move note to recycle bin');
     }
   };
 
