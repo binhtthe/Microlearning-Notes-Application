@@ -188,34 +188,83 @@ namespace ReviewSystemFunction.Handlers.Level3
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> GetLevel3QuestionAsync(
+            string path,
             APIGatewayHttpApiV2ProxyRequest request,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level3Handler] Getting Level 3 question");
-
             try
             {
-                // Get parameters from query string or request body
-                var sessionId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "sessionId");
-                var atomId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "atomId");
-                var questionType = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "questionType");
+                context.Logger.LogInformation($"[Level3Handler] Getting Level 3 question");
+                context.Logger.LogInformation($"[Level3Handler] Request method: {request.RequestContext?.Http?.Method}");
+                context.Logger.LogInformation($"[Level3Handler] Request path: {path}");
+                context.Logger.LogInformation($"[Level3Handler] Request body: {request.Body}");
 
-                // If not in query string, try to get from request body
-                if ((string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(atomId)) && !string.IsNullOrEmpty(request.Body))
+                // Extract sessionId from URL path (like Level 1 and Level 2)
+                var sessionId = ExtractSessionIdFromPath(path);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    // Fallback: try to get sessionId from request body (for backward compatibility)
+                    context.Logger.LogInformation($"[Level3Handler] SessionId not found in path, trying request body");
+                }
+
+                string atomId = null;
+                string questionType = null;
+
+                if (!string.IsNullOrEmpty(request.Body))
                 {
                     try
                     {
-                        var bodyRequest = JsonHelper.Deserialize<GetLevel3QuestionRequest>(request.Body);
-                        if (bodyRequest != null)
+                        context.Logger.LogInformation($"[Level3Handler] Parsing request body: {request.Body}");
+
+                        if (string.IsNullOrEmpty(sessionId))
                         {
-                            sessionId = sessionId ?? bodyRequest.SessionId;
-                            atomId = atomId ?? bodyRequest.AtomId;
-                            questionType = questionType ?? bodyRequest.QuestionType;
+                            // Direct endpoint: expect sessionId in request body
+                            var bodyRequest = JsonHelper.Deserialize<GetLevel3QuestionRequest>(request.Body);
+                            if (bodyRequest != null)
+                            {
+                                sessionId = bodyRequest.SessionId;
+                                atomId = bodyRequest.AtomId;
+                                questionType = bodyRequest.QuestionType;
+                                context.Logger.LogInformation($"[Level3Handler] Parsed from full request: sessionId: {sessionId}, atomId: {atomId}, questionType: {questionType}");
+                            }
+                        }
+                        else
+                        {
+                            // Session-based endpoint: sessionId from URL, atomId from request body
+                            var bodyRequest = JsonHelper.Deserialize<Level3QuestionRequestBody>(request.Body);
+                            if (bodyRequest != null)
+                            {
+                                atomId = bodyRequest.AtomId;
+                                questionType = bodyRequest.QuestionType;
+                                context.Logger.LogInformation($"[Level3Handler] Parsed from session-based request: sessionId: {sessionId} (from URL), atomId: {atomId}, questionType: {questionType}");
+                            }
+                        }
+
+                        if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(atomId))
+                        {
+                            context.Logger.LogWarning($"[Level3Handler] Missing parameters after parsing: sessionId={sessionId}, atomId={atomId}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        context.Logger.LogWarning($"Failed to parse request body: {ex.Message}");
+                        context.Logger.LogError($"[Level3Handler] Failed to parse request body: {ex.Message}");
+                        context.Logger.LogError($"[Level3Handler] Request body content: {request.Body}");
+                        context.Logger.LogError($"[Level3Handler] Exception details: {ex}");
+
+                        return new APIGatewayHttpApiV2ProxyResponse
+                        {
+                            StatusCode = 400,
+                            Body = JsonHelper.Serialize(new ApiResponse<object>
+                            {
+                                Success = false,
+                                Message = $"Failed to parse request body: {ex.Message}"
+                            }),
+                            Headers = new Dictionary<string, string>
+                            {
+                                { "Content-Type", "application/json" },
+                                { "Access-Control-Allow-Origin", "*" }
+                            }
+                        };
                     }
                 }
 
@@ -269,6 +318,7 @@ namespace ReviewSystemFunction.Handlers.Level3
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3Handler] Error getting Level 3 question: {ex.Message}");
+                context.Logger.LogError($"[Level3Handler] Exception details: {ex}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,

@@ -273,13 +273,13 @@ export const level3ApiService = {
   async getQuestion(sessionId: string, atomId: string, questionType?: string): Promise<GetLevel3QuestionResponse> {
     console.log('📝 Getting Level 3 question for atom:', atomId);
 
-    const requestData: GetLevel3QuestionRequest = {
-      sessionId,
+    const requestData = {
       atomId,
       questionType
     };
 
-    const response = await fetch(`${API_URL}/reviews/level3/questions`, {
+    // Use session-based URL pattern like Level 1 and Level 2
+    const response = await fetch(`${API_URL}/reviews/level3/sessions/${sessionId}/questions`, {
       method: 'POST',
       headers: {
         ...getAuthHeaders(),

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Common.Requests;
 
@@ -53,16 +54,36 @@ public class SubmitLevel3ResponseRequest
 }
 
 /// <summary>
-/// Request to get a Level 3 question
+/// Request to get a Level 3 question (for session-based endpoints)
 /// </summary>
 public class GetLevel3QuestionRequest
 {
+    [JsonPropertyName("sessionId")]
     public string SessionId { get; set; }
+
+    [JsonPropertyName("atomId")]
+    public string AtomId { get; set; }
+
+    [JsonPropertyName("questionType")]
+    public string QuestionType { get; set; } // Optional: specific question type
+
+    [JsonPropertyName("useRAGContext")]
+    public bool UseRAGContext { get; set; } = true;
+
+    [JsonPropertyName("regenerateQuestion")]
+    public bool RegenerateQuestion { get; set; } = false; // Force regeneration
+
+    [JsonPropertyName("preferences")]
+    public Dictionary<string, object> Preferences { get; set; } = new Dictionary<string, object>();
+}
+
+/// <summary>
+/// Request body for Level 3 question endpoint (sessionId comes from URL path)
+/// </summary>
+public class Level3QuestionRequestBody
+{
     public string AtomId { get; set; }
     public string QuestionType { get; set; } // Optional: specific question type
-    public bool UseRAGContext { get; set; } = true;
-    public bool RegenerateQuestion { get; set; } = false; // Force regeneration
-    public Dictionary<string, object> Preferences { get; set; } = new Dictionary<string, object>();
 }
 
 /// <summary>

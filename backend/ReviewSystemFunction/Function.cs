@@ -100,6 +100,12 @@ namespace ReviewSystemFunction
 
                 context.Logger.LogInformation($"Processing {method} {path}");
 
+                // Debug logging for Level 3 routing
+                if (method == "POST" && path.Contains("/reviews/level3/sessions/") && path.Contains("/questions"))
+                {
+                    context.Logger.LogInformation($"[DEBUG] Level 3 session question pattern matched for path: {path}");
+                }
+
                 // Route based on HTTP method and path
                 return method switch
                 {
@@ -139,7 +145,7 @@ namespace ReviewSystemFunction
                     "GET" when path.StartsWith("/reviews/level3/sessions/") => await HandleGetLevel3Session(path, context),
                     "POST" when path.Contains("/reviews/level3/sessions/") && path.Contains("/responses") =>
                         await HandleSubmitLevel3Response(path, request, context),
-                    "GET" when path.Contains("/reviews/level3/sessions/") && path.Contains("/questions") =>
+                    "POST" when path.Contains("/reviews/level3/sessions/") && path.Contains("/questions") =>
                         await HandleGetLevel3Question(path, request, context),
                     "PUT" when path.Contains("/reviews/level3/sessions/") && path.Contains("/end") =>
                         await HandleEndLevel3Session(path, context),
@@ -353,7 +359,7 @@ namespace ReviewSystemFunction
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetLevel3Question(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            return await _level3ReviewSessionHandler.GetLevel3QuestionAsync(request, context);
+            return await _level3ReviewSessionHandler.GetLevel3QuestionAsync(path, request, context);
         }
 
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleEndLevel3Session(string path, ILambdaContext context)

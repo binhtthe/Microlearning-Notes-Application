@@ -28,6 +28,7 @@ namespace ReviewSystemFunction.Handlers.Level3
         /// Handle get Level 3 question request
         /// </summary>
         Task<APIGatewayHttpApiV2ProxyResponse> GetLevel3QuestionAsync(
+            string path,
             APIGatewayHttpApiV2ProxyRequest request,
             ILambdaContext context);
 
