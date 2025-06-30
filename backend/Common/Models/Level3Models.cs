@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Newtonsoft.Json;
 
 namespace Common.Models
 {
@@ -133,25 +132,12 @@ namespace Common.Models
     /// </summary>
     public class EvaluationCriterion
     {
-        [JsonProperty("name")]
         public string Name { get; set; }
-
-        [JsonProperty("description")]
         public string Description { get; set; }
-
-        [JsonProperty("weight")]
         public double Weight { get; set; } // 0.0 to 1.0
-
-        [JsonProperty("max_score")]
         public int MaxScore { get; set; } // typically 4 or 5
-
-        [JsonProperty("rubric_levels")]
         public Dictionary<int, string> RubricLevels { get; set; } = new Dictionary<int, string>(); // score -> description
-
-        [JsonProperty("keywords")]
         public List<string> Keywords { get; set; } = new List<string>(); // Key terms to look for
-
-        [JsonProperty("required")]
         public bool Required { get; set; } = false; // Must be present for passing grade
     }
 

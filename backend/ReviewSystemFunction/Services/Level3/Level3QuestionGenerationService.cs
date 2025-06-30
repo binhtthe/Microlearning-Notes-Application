@@ -1,5 +1,6 @@
 using Common.Responses;
 using Common.Models;
+using Common.Helpers;
 using Amazon.Lambda.Core;
 using System;
 using System.Collections.Generic;
@@ -9,7 +10,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Net.Http;
 using System.Text;
-using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level3
 {
@@ -92,18 +92,18 @@ namespace ReviewSystemFunction.Services.Level3
         /// <summary>
         /// Convert Python Lambda response to Level3QuestionData (following Level 1 pattern)
         /// </summary>
-        private Level3QuestionData ConvertPythonResponseToLevel3Question(dynamic pythonResult, RAGContextResult ragContext)
+        private Level3QuestionData ConvertPythonResponseToLevel3Question(JsonElement pythonResult, RAGContextResult ragContext, ILambdaContext context)
         {
             var questionData = new Level3QuestionData
             {
                 QuestionId = Guid.NewGuid().ToString(),
-                QuestionType = pythonResult.question_type?.ToString() ?? "scenario",
-                Scenario = pythonResult.scenario?.ToString() ?? "",
-                Task = pythonResult.task?.ToString() ?? "",
-                ExpectedOutput = pythonResult.expected_output?.ToString() ?? "",
-                DifficultyLevel = pythonResult.difficulty_level?.ToString() ?? "intermediate",
-                EstimatedTimeMinutes = pythonResult.estimated_time_minutes ?? 20,
-                SampleAnswerOutline = pythonResult.sample_answer_outline?.ToString() ?? "",
+                QuestionType = GetStringProperty(pythonResult, "questionType") ?? "scenario",
+                Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
+                Task = GetStringProperty(pythonResult, "task") ?? "",
+                ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? "",
+                DifficultyLevel = GetStringProperty(pythonResult, "difficultyLevel") ?? "intermediate",
+                EstimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? 20,
+                SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? "",
                 UsedContext = ragContext,
                 Metadata = new Dictionary<string, object>
                 {
@@ -114,22 +114,29 @@ namespace ReviewSystemFunction.Services.Level3
             };
 
             // Handle constraints array
-            if (pythonResult.constraints != null)
-            {
-                questionData.Constraints = pythonResult.constraints.ToObject<List<string>>() ?? new List<string>();
-            }
+            questionData.Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? new List<string>();
 
             // Handle hints array
-            if (pythonResult.hints != null)
-            {
-                questionData.Hints = pythonResult.hints.ToObject<List<string>>() ?? new List<string>();
-            }
+            questionData.Hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
 
-            // Handle evaluation criteria array
-            if (pythonResult.evaluation_criteria != null)
+            // Handle evaluation criteria array - Python returns objects, not strings
+            try
             {
-                var criteria = pythonResult.evaluation_criteria.ToObject<List<string>>() ?? new List<string>();
-                questionData.EvaluationCriteria = ConvertEvaluationCriteria(criteria);
+                var criteriaArray = GetArrayProperty(pythonResult, "evaluationCriteria");
+                if (criteriaArray != null)
+                {
+                    questionData.EvaluationCriteria = JsonHelper.Deserialize<List<EvaluationCriterion>>(criteriaArray) ?? new List<EvaluationCriterion>();
+                }
+                else
+                {
+                    questionData.EvaluationCriteria = new List<EvaluationCriterion>();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Fallback: if deserialization fails, create default criteria
+                context.Logger.LogWarning($"[Level3QuestionGen] Failed to deserialize evaluation criteria: {ex.Message}");
+                questionData.EvaluationCriteria = CreateDefaultEvaluationCriteria(questionData.QuestionType);
             }
 
             return questionData;
@@ -260,7 +267,7 @@ namespace ReviewSystemFunction.Services.Level3
                     multi_step = preferences.RequireMultiStepSolution
                 };
 
-                var jsonPayload = JsonConvert.SerializeObject(requestPayload);
+                var jsonPayload = JsonHelper.Serialize(requestPayload);
                 var httpContent = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
                 context.Logger.LogInformation($"[Level3QuestionGen] API URL: {_level3QuestionGenerationApiUrl}");
@@ -279,11 +286,11 @@ namespace ReviewSystemFunction.Services.Level3
                     throw new HttpRequestException($"Level3QuestionGenerationFunction returned error: {response.StatusCode} - {responseContent}");
                 }
 
-                // Parse response from Python Lambda (following Level 1 pattern)
-                var pythonResult = JsonConvert.DeserializeObject<dynamic>(responseContent);
+                // Parse response from Python Lambda using JsonHelper
+                var pythonResult = JsonHelper.Deserialize<JsonElement>(responseContent);
 
                 // Convert Python response to Level3QuestionData format
-                return ConvertPythonResponseToLevel3Question(pythonResult, ragContext);
+                return ConvertPythonResponseToLevel3Question(pythonResult, ragContext, context);
             }
             catch (Exception ex)
             {
@@ -586,6 +593,50 @@ namespace ReviewSystemFunction.Services.Level3
 
 
 
+        // Helper methods for JsonElement property access
+        private static string? GetStringProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property))
+            {
+                return property.GetString();
+            }
+            return null;
+        }
+
+        private static int? GetIntProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.TryGetInt32(out var value))
+            {
+                return value;
+            }
+            return null;
+        }
+
+        private static List<string>? GetStringArrayProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array)
+            {
+                var list = new List<string>();
+                foreach (var item in property.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        list.Add(item.GetString() ?? "");
+                    }
+                }
+                return list;
+            }
+            return null;
+        }
+
+        private static string? GetArrayProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array)
+            {
+                return property.GetRawText();
+            }
+            return null;
+        }
     }
 
     // Supporting classes
@@ -612,6 +663,5 @@ namespace ReviewSystemFunction.Services.Level3
         public List<string> Hints { get; set; } = new();
         public string SampleAnswerOutline { get; set; }
     }
-
 
 }
