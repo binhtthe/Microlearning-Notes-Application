@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Handlers.Level3
 {
@@ -552,10 +553,9 @@ namespace ReviewSystemFunction.Handlers.Level3
                 var payload = parts[1];
 
                 // Add padding if needed for base64 decoding
-                switch (payload.Length % 4)
+                while (payload.Length % 4 != 0)
                 {
-                    case 2: payload += "=="; break;
-                    case 3: payload += "="; break;
+                    payload += "=";
                 }
 
                 var payloadBytes = Convert.FromBase64String(payload);
@@ -563,8 +563,9 @@ namespace ReviewSystemFunction.Handlers.Level3
 
                 context.Logger.LogInformation($"JWT payload: {payloadJson}");
 
-                // Parse JSON to extract user ID
-                var payloadObj = JsonHelper.Deserialize<Dictionary<string, object>>(payloadJson);
+                // Parse JSON to extract user ID - use Newtonsoft.Json for JWT parsing (same as Level 1)
+                // JWT payloads use standard claim names, not camelCase
+                var payloadObj = JsonConvert.DeserializeObject<Dictionary<string, object>>(payloadJson);
 
                 // Try different claim names
                 var claimNames = new[] { "userid", "sub", "user_id", "username", "email" };
