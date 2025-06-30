@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level3
@@ -26,6 +27,12 @@ namespace ReviewSystemFunction.Services.Level3
         private readonly EmbeddingConfig _embeddingConfig;
         private readonly VectorSearchConfig _vectorSearchConfig;
 
+        // Circuit breaker for OpenAI API calls
+        private static DateTime _lastOpenAIFailure = DateTime.MinValue;
+        private static int _consecutiveFailures = 0;
+        private const int MAX_CONSECUTIVE_FAILURES = 3;
+        private const int CIRCUIT_BREAKER_TIMEOUT_MINUTES = 5;
+
         public RAGContextService(
             INoteRepository noteRepository = null,
             IAtomRepository atomRepository = null)
@@ -38,7 +45,8 @@ namespace ReviewSystemFunction.Services.Level3
             // Initialize OpenAI integration
             _openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
             _httpClient = new HttpClient();
-            _httpClient.Timeout = TimeSpan.FromSeconds(30);
+            // Reduce timeout to 5 seconds for individual API calls to prevent Lambda timeout
+            _httpClient.Timeout = TimeSpan.FromSeconds(5);
         }
 
         public async Task<RAGContextResult> RetrieveContextAsync(
@@ -474,14 +482,18 @@ namespace ReviewSystemFunction.Services.Level3
 
                 // Score chunks based on relevance to query
                 var scoredChunks = new List<ContextChunk>();
+                var useSemanticSimilarity = options.UseHybridSearch &&
+                                          !string.IsNullOrWhiteSpace(_openAIApiKey) &&
+                                          IsOpenAICircuitBreakerOpen();
+
                 foreach (var chunk in allChunks)
                 {
                     double relevanceScore;
 
-                    if (options.UseHybridSearch && !string.IsNullOrWhiteSpace(_openAIApiKey))
+                    if (useSemanticSimilarity)
                     {
-                        // Use semantic similarity if available
-                        relevanceScore = await CalculateSemanticSimilarityAsync(query, chunk.Content, context);
+                        // Use semantic similarity with timeout protection
+                        relevanceScore = await CalculateSemanticSimilarityWithTimeoutAsync(query, chunk.Content, context);
                     }
                     else
                     {
@@ -967,7 +979,9 @@ namespace ReviewSystemFunction.Services.Level3
                 _httpClient.DefaultRequestHeaders.Clear();
                 _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_openAIApiKey}");
 
-                var response = await _httpClient.PostAsync("https://api.openai.com/v1/embeddings", content);
+                // Use timeout for the HTTP request
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                var response = await _httpClient.PostAsync("https://api.openai.com/v1/embeddings", content, cts.Token);
                 var responseContent = await response.Content.ReadAsStringAsync();
 
                 if (!response.IsSuccessStatusCode)
@@ -978,6 +992,11 @@ namespace ReviewSystemFunction.Services.Level3
 
                 var embeddingResponse = JsonConvert.DeserializeObject<OpenAIEmbeddingResponse>(responseContent);
                 return embeddingResponse?.data?[0]?.embedding;
+            }
+            catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || ex.CancellationToken.IsCancellationRequested)
+            {
+                context.Logger.LogWarning($"[RAG] OpenAI Embeddings API call timed out");
+                return null;
             }
             catch (Exception ex)
             {
@@ -1026,9 +1045,61 @@ namespace ReviewSystemFunction.Services.Level3
             catch (Exception ex)
             {
                 context.Logger.LogError($"[RAG] Error calculating semantic similarity: {ex.Message}");
+                RecordOpenAIFailure();
                 // Fallback to text-based similarity
                 return CalculateTextSimilarity(text1, text2);
             }
+        }
+
+        private async Task<double> CalculateSemanticSimilarityWithTimeoutAsync(string text1, string text2, ILambdaContext context)
+        {
+            try
+            {
+                // Use a shorter timeout for individual similarity calculations
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+
+                var task = CalculateSemanticSimilarityAsync(text1, text2, context);
+                var completedTask = await Task.WhenAny(task, Task.Delay(3000, cts.Token));
+
+                if (completedTask == task)
+                {
+                    return await task;
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[RAG] Semantic similarity calculation timed out, falling back to text similarity");
+                    RecordOpenAIFailure();
+                    return CalculateTextSimilarity(text1, text2);
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error in timeout-protected semantic similarity: {ex.Message}");
+                RecordOpenAIFailure();
+                return CalculateTextSimilarity(text1, text2);
+            }
+        }
+
+        private bool IsOpenAICircuitBreakerOpen()
+        {
+            if (_consecutiveFailures < MAX_CONSECUTIVE_FAILURES)
+                return true;
+
+            var timeSinceLastFailure = DateTime.UtcNow - _lastOpenAIFailure;
+            if (timeSinceLastFailure.TotalMinutes >= CIRCUIT_BREAKER_TIMEOUT_MINUTES)
+            {
+                // Reset circuit breaker
+                _consecutiveFailures = 0;
+                return true;
+            }
+
+            return false; // Circuit breaker is open (blocking calls)
+        }
+
+        private void RecordOpenAIFailure()
+        {
+            _consecutiveFailures++;
+            _lastOpenAIFailure = DateTime.UtcNow;
         }
 
         private RAGContextResult CreateEmptyRAGResult(string noteId, string errorMessage)
