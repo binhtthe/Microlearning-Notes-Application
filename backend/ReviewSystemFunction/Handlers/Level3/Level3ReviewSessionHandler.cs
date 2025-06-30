@@ -288,13 +288,37 @@ namespace ReviewSystemFunction.Handlers.Level3
 
                 context.Logger.LogInformation($"Processing Level 3 question request for session: {sessionId}, atom: {atomId}");
 
+                // Extract user ID from JWT token (following Level 1 & Level 2 pattern)
+                var userId = ExtractUserIdFromJwt(request, context);
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogError("Unable to extract user ID from JWT for Level 3 question request");
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 401,
+                        Body = JsonHelper.Serialize(new ApiResponse<object>
+                        {
+                            Success = false,
+                            Message = "User authentication required"
+                        }),
+                        Headers = new Dictionary<string, string>
+                        {
+                            { "Content-Type", "application/json" },
+                            { "Access-Control-Allow-Origin", "*" }
+                        }
+                    };
+                }
+
+                context.Logger.LogInformation($"[Level3Handler] Using userId: {userId} for question generation");
+
                 var requestBody = new GetLevel3QuestionRequest
                 {
                     SessionId = sessionId,
                     AtomId = atomId,
                     QuestionType = questionType,
                     UseRAGContext = true,
-                    RegenerateQuestion = false
+                    RegenerateQuestion = false,
+                    UserId = userId // Add userId to the request
                 };
 
                 var response = await _level3ReviewSessionService.GetLevel3QuestionAsync(requestBody, context);

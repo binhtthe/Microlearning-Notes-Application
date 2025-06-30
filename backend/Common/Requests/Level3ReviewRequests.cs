@@ -64,6 +64,9 @@ public class GetLevel3QuestionRequest
     [JsonPropertyName("atomId")]
     public string AtomId { get; set; }
 
+    [JsonPropertyName("userId")]
+    public string UserId { get; set; } // User ID extracted from JWT
+
     [JsonPropertyName("questionType")]
     public string QuestionType { get; set; } // Optional: specific question type
 

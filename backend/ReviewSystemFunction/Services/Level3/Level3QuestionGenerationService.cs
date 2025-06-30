@@ -6,8 +6,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Net.Http;
 using System.Text;
+using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level3
 {
@@ -35,18 +37,41 @@ namespace ReviewSystemFunction.Services.Level3
             string atomId,
             string atomContent,
             string noteId,
+            string userId,
             Level3QuestionPreferences preferences,
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level3QuestionGen] Generating Level 3 question for atom: {atomId}");
+            context.Logger.LogInformation($"[Level3QuestionGen] Input parameters - atomContent: {atomContent?.Substring(0, Math.Min(100, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}");
 
             try
             {
-                // Step 1: Retrieve relevant context using RAG
-                var ragContext = await RetrieveContextAsync(atomContent, noteId, "user", context);
+                // Validate input parameters
+                if (string.IsNullOrWhiteSpace(atomId))
+                {
+                    throw new ArgumentException("AtomId cannot be null or empty", nameof(atomId));
+                }
+                if (string.IsNullOrWhiteSpace(atomContent))
+                {
+                    throw new ArgumentException("AtomContent cannot be null or empty", nameof(atomContent));
+                }
+                if (string.IsNullOrWhiteSpace(noteId))
+                {
+                    throw new ArgumentException("NoteId cannot be null or empty", nameof(noteId));
+                }
+                if (string.IsNullOrWhiteSpace(userId))
+                {
+                    throw new ArgumentException("UserId cannot be null or empty", nameof(userId));
+                }
 
-                // Step 2: Generate question based on context and preferences
-                var question = await GenerateQuestionFromContextAsync(atomContent, ragContext, preferences, context);
+                // Step 1: Retrieve relevant context using RAG
+                context.Logger.LogInformation($"[Level3QuestionGen] Retrieving RAG context for userId: {userId}");
+                var ragContext = await RetrieveContextAsync(atomContent, noteId, userId, context);
+                context.Logger.LogInformation($"[Level3QuestionGen] RAG context retrieved - chunks: {ragContext?.RetrievedChunks?.Count ?? 0}, relevance: {ragContext?.RelevanceScore ?? 0:F3}");
+
+                // Step 2: Call dedicated Level3QuestionGenerationFunction Lambda
+                context.Logger.LogInformation($"[Level3QuestionGen] Calling Level3QuestionGenerationFunction Lambda");
+                var question = await CallLevel3QuestionGenerationLambdaAsync(atomContent, ragContext, preferences, context);
 
                 // Step 3: Enhance question with metadata
                 question.AtomId = atomId;
@@ -59,10 +84,71 @@ namespace ReviewSystemFunction.Services.Level3
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3QuestionGen] Error generating Level 3 question: {ex.Message}");
-                
-                // Return fallback question
-                return CreateFallbackQuestion(atomId, atomContent, preferences);
+                context.Logger.LogError($"[Level3QuestionGen] Full exception details: {ex}");
+                throw; // Don't fallback, let the error bubble up for proper handling
             }
+        }
+
+        /// <summary>
+        /// Convert Python Lambda response to Level3QuestionData (following Level 1 pattern)
+        /// </summary>
+        private Level3QuestionData ConvertPythonResponseToLevel3Question(dynamic pythonResult, RAGContextResult ragContext)
+        {
+            var questionData = new Level3QuestionData
+            {
+                QuestionId = Guid.NewGuid().ToString(),
+                QuestionType = pythonResult.question_type?.ToString() ?? "scenario",
+                Scenario = pythonResult.scenario?.ToString() ?? "",
+                Task = pythonResult.task?.ToString() ?? "",
+                ExpectedOutput = pythonResult.expected_output?.ToString() ?? "",
+                DifficultyLevel = pythonResult.difficulty_level?.ToString() ?? "intermediate",
+                EstimatedTimeMinutes = pythonResult.estimated_time_minutes ?? 20,
+                SampleAnswerOutline = pythonResult.sample_answer_outline?.ToString() ?? "",
+                UsedContext = ragContext,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["generation_method"] = "python_lambda",
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    ["source_lambda"] = "Level3QuestionGenerationFunction"
+                }
+            };
+
+            // Handle constraints array
+            if (pythonResult.constraints != null)
+            {
+                questionData.Constraints = pythonResult.constraints.ToObject<List<string>>() ?? new List<string>();
+            }
+
+            // Handle hints array
+            if (pythonResult.hints != null)
+            {
+                questionData.Hints = pythonResult.hints.ToObject<List<string>>() ?? new List<string>();
+            }
+
+            // Handle evaluation criteria array
+            if (pythonResult.evaluation_criteria != null)
+            {
+                var criteria = pythonResult.evaluation_criteria.ToObject<List<string>>() ?? new List<string>();
+                questionData.EvaluationCriteria = ConvertEvaluationCriteria(criteria);
+            }
+
+            return questionData;
+        }
+
+        /// <summary>
+        /// Convert Python evaluation criteria to .NET format
+        /// </summary>
+        private List<EvaluationCriterion> ConvertEvaluationCriteria(List<string> pythonCriteria)
+        {
+            if (pythonCriteria == null) return new List<EvaluationCriterion>();
+
+            return pythonCriteria.Select((criterion, index) => new EvaluationCriterion
+            {
+                Name = criterion,
+                Weight = 1.0 / pythonCriteria.Count, // Equal weight distribution
+                Description = criterion,
+                MaxScore = 4
+            }).ToList();
         }
 
         public async Task<RAGContextResult> RetrieveContextAsync(
@@ -72,119 +158,117 @@ namespace ReviewSystemFunction.Services.Level3
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level3QuestionGen] Retrieving RAG context for atom content");
+            context.Logger.LogInformation($"[Level3QuestionGen] RAG parameters - noteId: {noteId}, userId: {userId}");
 
-            var options = new RAGRetrievalOptions
+            try
             {
-                MaxChunks = 5,
-                MaxContextLength = 1500,
-                MinRelevanceScore = 0.3,
-                QueryTypes = new List<string> { "application", "examples", "scenarios", "problems" },
-                IncludeRelatedAtoms = true,
-                UseHybridSearch = true,
-                ReRankResults = true
-            };
+                var options = new RAGRetrievalOptions
+                {
+                    MaxChunks = 5,
+                    MaxContextLength = 1500,
+                    MinRelevanceScore = 0.3,
+                    QueryTypes = new List<string> { "application", "examples", "scenarios", "problems" },
+                    IncludeRelatedAtoms = true,
+                    UseHybridSearch = true,
+                    ReRankResults = true
+                };
 
-            return await _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
+                var result = await _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
+
+                context.Logger.LogInformation($"[Level3QuestionGen] RAG context result - chunks: {result?.RetrievedChunks?.Count ?? 0}, " +
+                                            $"relevance: {result?.RelevanceScore ?? 0:F3}, " +
+                                            $"context length: {result?.CombinedContext?.Length ?? 0}");
+
+                if (result?.Metadata?.ContainsKey("error") == true)
+                {
+                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context service reported error: {result.Metadata["error"]}");
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3QuestionGen] Error retrieving RAG context: {ex.Message}");
+                context.Logger.LogError($"[Level3QuestionGen] RAG context exception details: {ex}");
+
+                // Return empty context on error
+                return new RAGContextResult
+                {
+                    RetrievedChunks = new List<ContextChunk>(),
+                    CombinedContext = string.Empty,
+                    RelevanceScore = 0.0,
+                    SourceNoteId = noteId,
+                    RelatedAtomIds = new List<string>(),
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["error"] = ex.Message,
+                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                        ["fallback_reason"] = "RAG context service failure"
+                    }
+                };
+            }
         }
 
-        public async Task<Level3QuestionData> GenerateQuestionFromContextAsync(
+        /// <summary>
+        /// Call the dedicated Level3QuestionGenerationFunction Lambda to generate questions
+        /// This follows the same pattern as Level 1 and Level 2 services
+        /// </summary>
+        private async Task<Level3QuestionData> CallLevel3QuestionGenerationLambdaAsync(
             string atomContent,
             RAGContextResult ragContext,
             Level3QuestionPreferences preferences,
-            ILambdaContext lambdaContext)
-        {
-            lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Generating question from context with {ragContext.RetrievedChunks.Count} chunks, relevance score: {ragContext.RelevanceScore}");
-
-            try
-            {
-                // Call external AI service for question generation
-                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Attempting AI service call for enhanced question generation");
-
-                var aiQuestion = await CallLevel3QuestionGenerationApiAsync(
-                    atomContent,
-                    ragContext.CombinedContext,
-                    preferences,
-                    lambdaContext);
-
-                // Set the RAG context on the AI-generated question
-                aiQuestion.UsedContext = ragContext;
-
-                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Successfully generated AI-powered question");
-                return aiQuestion;
-            }
-            catch (Exception ex)
-            {
-                lambdaContext.Logger.LogWarning($"[Level3QuestionGen] AI service failed ({ex.Message}), falling back to template-based generation");
-
-                // Generate fallback question using enhanced templates
-                var fallbackQuestion = GenerateTemplateBasedQuestion(atomContent, ragContext, preferences);
-
-                lambdaContext.Logger.LogInformation($"[Level3QuestionGen] Successfully generated fallback question using template: {fallbackQuestion.QuestionType}");
-
-                return fallbackQuestion;
-            }
-        }
-
-        private async Task<Level3QuestionData> CallLevel3QuestionGenerationApiAsync(
-            string atomContent,
-            string retrievedContext,
-            Level3QuestionPreferences preferences,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level3QuestionGen] Calling external AI service for question generation");
+            context.Logger.LogInformation($"[Level3QuestionGen] Calling Level3QuestionGenerationFunction Lambda with {ragContext.RetrievedChunks.Count} context chunks");
 
             try
             {
+                // Prepare request payload matching the Python Lambda function's expected format
                 var requestPayload = new
                 {
                     atom_content = atomContent,
-                    context = retrievedContext,
+                    context = ragContext.CombinedContext,
                     question_type = SelectQuestionType(preferences),
-                    difficulty_level = preferences.DifficultyLevel,
-                    industry_focus = preferences.IndustryFocus,
+                    difficulty_level = preferences.DifficultyLevel ?? "intermediate",
+                    industry_focus = preferences.IndustryFocus ?? "general",
                     include_real_world = preferences.IncludeRealWorldContext,
-                    multi_step = preferences.RequireMultiStepSolution,
-                    max_context_length = preferences.MaxContextLength
+                    multi_step = preferences.RequireMultiStepSolution
                 };
 
-                var jsonContent = JsonSerializer.Serialize(requestPayload);
-                var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+                var jsonPayload = JsonConvert.SerializeObject(requestPayload);
+                var httpContent = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
-                // Set a timeout for the HTTP request (10 seconds)
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                context.Logger.LogInformation($"[Level3QuestionGen] API URL: {_level3QuestionGenerationApiUrl}");
+                context.Logger.LogInformation($"[Level3QuestionGen] Request payload: {jsonPayload}");
 
-                var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, httpContent, cts.Token);
+                // Call Python Lambda function (following Level 1 pattern)
+                var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, httpContent);
+                var responseContent = await response.Content.ReadAsStringAsync();
 
-                if (response.IsSuccessStatusCode)
+                context.Logger.LogInformation($"[Level3QuestionGen] Response status: {response.StatusCode}");
+                context.Logger.LogInformation($"[Level3QuestionGen] Response content: {responseContent}");
+
+                if (!response.IsSuccessStatusCode)
                 {
-                    var responseContent = await response.Content.ReadAsStringAsync();
-                    var aiResponse = JsonSerializer.Deserialize<AIQuestionGenerationResponse>(responseContent);
+                    context.Logger.LogError($"[Level3QuestionGen] Python API error: {response.StatusCode} - {responseContent}");
+                    throw new HttpRequestException($"Level3QuestionGenerationFunction returned error: {response.StatusCode} - {responseContent}");
+                }
 
-                    context.Logger.LogInformation($"[Level3QuestionGen] Successfully received AI-generated question");
-                    return ConvertAIResponseToQuestion(aiResponse);
-                }
-                else
-                {
-                    context.Logger.LogWarning($"[Level3QuestionGen] AI service returned status code: {response.StatusCode}");
-                    throw new Exception($"AI service returned status code: {response.StatusCode}");
-                }
-            }
-            catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || ex.CancellationToken.IsCancellationRequested)
-            {
-                context.Logger.LogWarning($"[Level3QuestionGen] AI service call timed out after 10 seconds");
-                throw new Exception("AI service call timed out");
-            }
-            catch (HttpRequestException ex)
-            {
-                context.Logger.LogWarning($"[Level3QuestionGen] HTTP request failed: {ex.Message}");
-                throw new Exception($"HTTP request failed: {ex.Message}");
+                // Parse response from Python Lambda (following Level 1 pattern)
+                var pythonResult = JsonConvert.DeserializeObject<dynamic>(responseContent);
+
+                // Convert Python response to Level3QuestionData format
+                return ConvertPythonResponseToLevel3Question(pythonResult, ragContext);
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level3QuestionGen] Unexpected error calling AI service: {ex.Message}");
+                context.Logger.LogError($"[Level3QuestionGen] Error calling Python API: {ex.Message}");
+                context.Logger.LogError($"[Level3QuestionGen] Full exception: {ex}");
                 throw;
             }
         }
+
+
 
         private string SelectQuestionType(Level3QuestionPreferences preferences)
         {
@@ -472,45 +556,11 @@ namespace ReviewSystemFunction.Services.Level3
             };
         }
 
-        private Level3QuestionData ConvertAIResponseToQuestion(AIQuestionGenerationResponse aiResponse)
-        {
-            return new Level3QuestionData
-            {
-                QuestionId = Guid.NewGuid().ToString(),
-                QuestionType = aiResponse.QuestionType,
-                Scenario = aiResponse.Scenario,
-                Task = aiResponse.Task,
-                Constraints = aiResponse.Constraints ?? new List<string>(),
-                ExpectedOutput = aiResponse.ExpectedOutput,
-                EvaluationCriteria = aiResponse.EvaluationCriteria ?? new List<EvaluationCriterion>(),
-                DifficultyLevel = aiResponse.DifficultyLevel,
-                EstimatedTimeMinutes = aiResponse.EstimatedTimeMinutes,
-                Hints = aiResponse.Hints ?? new List<string>(),
-                SampleAnswerOutline = aiResponse.SampleAnswerOutline,
-                Metadata = new Dictionary<string, object>
-                {
-                    ["generation_method"] = "ai_powered",
-                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-                }
-            };
-        }
 
-        private Level3QuestionData CreateFallbackQuestion(string atomId, string atomContent, Level3QuestionPreferences preferences)
-        {
-            return new Level3QuestionData
-            {
-                QuestionId = Guid.NewGuid().ToString(),
-                AtomId = atomId,
-                QuestionType = "scenario",
-                Scenario = "You are working on a project where you need to apply this concept in practice.",
-                Task = $"How would you apply the concept of '{atomContent}' in a real-world scenario? Provide a detailed example with implementation steps.",
-                ExpectedOutput = "A comprehensive response that demonstrates practical understanding with specific examples and implementation details.",
-                DifficultyLevel = "intermediate",
-                EstimatedTimeMinutes = 15,
-                Hints = new List<string> { "Think about specific use cases and implementation details", "Consider both benefits and challenges" },
-                SampleAnswerOutline = "1. Identify the scenario, 2. Explain the application, 3. Provide implementation steps, 4. Discuss potential challenges"
-            };
-        }
+
+
+
+
     }
 
     // Supporting classes
@@ -537,4 +587,6 @@ namespace ReviewSystemFunction.Services.Level3
         public List<string> Hints { get; set; } = new();
         public string SampleAnswerOutline { get; set; }
     }
+
+
 }

@@ -107,7 +107,7 @@ namespace ReviewSystemFunction.Services.Level3
 
                 // Generate first question
                 var firstAtom = atomsForReview.First();
-                var currentQuestion = await GenerateLevel3QuestionAsync(firstAtom, session.Settings, context);
+                var currentQuestion = await GenerateLevel3QuestionAsync(firstAtom, session.Settings, request.UserId, context);
 
                 context.Logger.LogInformation($"[Level3] Created new Level 3 session {sessionId} with {atomsForReview.Count} atoms");
 
@@ -158,6 +158,9 @@ namespace ReviewSystemFunction.Services.Level3
                     throw new ArgumentException($"Session {request.SessionId} not found");
                 }
 
+                // Extract userId from session
+                var userId = session.UserId;
+
                 // Get the question data
                 var questionData = await GetLevel3QuestionDataAsync(request.QuestionId, context);
                 if (questionData == null)
@@ -190,7 +193,7 @@ namespace ReviewSystemFunction.Services.Level3
                     var atomForRetry = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
                     if (atomForRetry != null)
                     {
-                        var retryQuestionData = await GenerateLevel3QuestionAsync(atomForRetry, session.Settings, context);
+                        var retryQuestionData = await GenerateLevel3QuestionAsync(atomForRetry, session.Settings, userId, context);
                         retryQuestion = new Level3QuestionResponse
                         {
                             Question = retryQuestionData,
@@ -246,19 +249,50 @@ namespace ReviewSystemFunction.Services.Level3
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level3] Getting Level 3 question for atom: {request.AtomId}");
+            context.Logger.LogInformation($"[Level3] Request details - sessionId: {request.SessionId}, questionType: {request.QuestionType}, userId: {request.UserId}");
+
+            // Validate userId
+            if (string.IsNullOrWhiteSpace(request.UserId))
+            {
+                context.Logger.LogError($"[Level3] UserId is required for Level 3 question generation");
+                throw new ArgumentException("UserId is required for Level 3 question generation");
+            }
 
             try
             {
+                // Step 1: Get atom data
+                context.Logger.LogInformation($"[Level3] Retrieving atom data for: {request.AtomId}");
                 var atom = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
                 if (atom == null)
                 {
+                    context.Logger.LogError($"[Level3] Atom {request.AtomId} not found or not ready for Level 3");
                     throw new ArgumentException($"Atom {request.AtomId} not found or not ready for Level 3");
                 }
+                context.Logger.LogInformation($"[Level3] Atom retrieved - title: {atom.Title}, noteId: {atom.NoteId}");
 
+                // Step 2: Get session data
+                context.Logger.LogInformation($"[Level3] Retrieving session data for: {request.SessionId}");
                 var session = await GetLevel3SessionAsync(request.SessionId, context);
-                var preferences = CreateQuestionPreferences(session?.Settings, request.QuestionType);
+                if (session == null)
+                {
+                    context.Logger.LogWarning($"[Level3] Session {request.SessionId} not found, using default settings");
+                }
 
-                var questionData = await GenerateLevel3QuestionAsync(atom, session?.Settings ?? new Level3SessionSettings(), context);
+                // Step 3: Create preferences
+                var preferences = CreateQuestionPreferences(session?.Settings, request.QuestionType);
+                context.Logger.LogInformation($"[Level3] Question preferences created - difficulty: {preferences.DifficultyLevel}, types: {string.Join(",", preferences.PreferredQuestionTypes)}");
+
+                // Step 4: Generate question
+                context.Logger.LogInformation($"[Level3] Starting question generation for atom: {request.AtomId}");
+                var questionData = await GenerateLevel3QuestionAsync(atom, session?.Settings ?? new Level3SessionSettings(), request.UserId, context);
+
+                if (questionData == null)
+                {
+                    context.Logger.LogError($"[Level3] Question generation returned null for atom: {request.AtomId}");
+                    throw new InvalidOperationException($"Failed to generate question for atom {request.AtomId}");
+                }
+
+                context.Logger.LogInformation($"[Level3] Question generated successfully - type: {questionData.QuestionType}, id: {questionData.QuestionId}");
 
                 return new GetLevel3QuestionResponse
                 {
@@ -274,6 +308,8 @@ namespace ReviewSystemFunction.Services.Level3
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3] Error getting Level 3 question: {ex.Message}");
+                context.Logger.LogError($"[Level3] Full exception details: {ex}");
+                context.Logger.LogError($"[Level3] Request context - atomId: {request.AtomId}, sessionId: {request.SessionId}");
                 throw;
             }
         }
@@ -426,7 +462,7 @@ namespace ReviewSystemFunction.Services.Level3
                 if (session.Status == "active" && session.CurrentAtomIndex < atomsForReview.Count)
                 {
                     var currentAtom = atomsForReview[session.CurrentAtomIndex];
-                    currentQuestion = await GenerateLevel3QuestionAsync(currentAtom, session.Settings, context);
+                    currentQuestion = await GenerateLevel3QuestionAsync(currentAtom, session.Settings, userId, context);
                 }
 
                 return new StartLevel3ReviewSessionResponse
@@ -499,6 +535,7 @@ namespace ReviewSystemFunction.Services.Level3
         private async Task<Level3QuestionData> GenerateLevel3QuestionAsync(
             AtomForLevel3Review atom,
             Level3SessionSettings settings,
+            string userId,
             ILambdaContext context)
         {
             try
@@ -515,8 +552,10 @@ namespace ReviewSystemFunction.Services.Level3
                     IndustryFocus = "general"
                 };
 
+                context.Logger.LogInformation($"[Level3] Using userId: {userId} for question generation");
+
                 var questionData = await _level3QuestionGenerationService.GenerateLevel3QuestionAsync(
-                    atom.AtomId, atom.Content, atom.NoteId, preferences, context);
+                    atom.AtomId, atom.Content, atom.NoteId, userId, preferences, context);
 
                 return questionData;
             }

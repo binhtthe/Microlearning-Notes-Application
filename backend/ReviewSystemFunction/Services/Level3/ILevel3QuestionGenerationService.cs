@@ -19,6 +19,7 @@ namespace ReviewSystemFunction.Services.Level3
             string atomId,
             string atomContent,
             string noteId,
+            string userId,
             Level3QuestionPreferences preferences,
             ILambdaContext context);
 
@@ -31,14 +32,7 @@ namespace ReviewSystemFunction.Services.Level3
             string userId,
             ILambdaContext context);
 
-        /// <summary>
-        /// Generate question based on retrieved context and atom
-        /// </summary>
-        Task<Level3QuestionData> GenerateQuestionFromContextAsync(
-            string atomContent,
-            RAGContextResult ragContext,
-            Level3QuestionPreferences preferences,
-            ILambdaContext lambdaContext);
+
     }
 
 
