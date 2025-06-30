@@ -51,12 +51,17 @@ namespace ReviewSystemFunction.Handlers.Level3
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 401,
+                        Headers = new Dictionary<string, string>
+                        {
+                            ["Content-Type"] = "application/json",
+                            ["Access-Control-Allow-Origin"] = "*"
+                        },
                         Body = JsonHelper.Serialize(new ApiResponse<object>
                         {
                             Success = false,
-                            Message = "Unauthorized: User ID not found"
-                        }),
-                        Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
+                            Message = "User ID required",
+                            Timestamp = DateTime.UtcNow
+                        })
                     };
                 }
 
@@ -75,17 +80,18 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
+                    Headers = new Dictionary<string, string>
+                    {
+                        ["Content-Type"] = "application/json",
+                        ["Access-Control-Allow-Origin"] = "*"
+                    },
                     Body = JsonHelper.Serialize(new ApiResponse<StartLevel3ReviewSessionResponse>
                     {
                         Success = true,
                         Data = response,
-                        Message = response.Message
-                    }),
-                    Headers = new Dictionary<string, string>
-                    {
-                        { "Content-Type", "application/json" },
-                        { "Access-Control-Allow-Origin", "*" }
-                    }
+                        Message = response.Message,
+                        Timestamp = DateTime.UtcNow
+                    })
                 };
             }
             catch (Exception ex)
@@ -94,16 +100,17 @@ namespace ReviewSystemFunction.Handlers.Level3
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 500,
+                    Headers = new Dictionary<string, string>
+                    {
+                        ["Content-Type"] = "application/json",
+                        ["Access-Control-Allow-Origin"] = "*"
+                    },
                     Body = JsonHelper.Serialize(new ApiResponse<object>
                     {
                         Success = false,
-                        Message = "Internal server error occurred while starting Level 3 session"
-                    }),
-                    Headers = new Dictionary<string, string>
-                    {
-                        { "Content-Type", "application/json" },
-                        { "Access-Control-Allow-Origin", "*" }
-                    }
+                        Message = $"Internal server error: {ex.Message}",
+                        Timestamp = DateTime.UtcNow
+                    })
                 };
             }
         }
@@ -116,35 +123,12 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                // Extract user ID from JWT token
-                var userId = ExtractUserIdFromJwt(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogError("Unable to extract user ID from JWT");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Message = "Unauthorized: User ID not found"
-                        }),
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Content-Type", "application/json" },
-                            { "Access-Control-Allow-Origin", "*" }
-                        }
-                    };
-                }
-
-                context.Logger.LogInformation($"Using user ID: {userId}");
-
                 // Parse request body
                 var requestBody = JsonHelper.Deserialize<SubmitLevel3ResponseRequest>(request.Body ?? "{}");
-                
+
                 // Validate required fields
-                if (string.IsNullOrEmpty(requestBody.SessionId) || 
-                    string.IsNullOrEmpty(requestBody.AtomId) || 
+                if (string.IsNullOrEmpty(requestBody.SessionId) ||
+                    string.IsNullOrEmpty(requestBody.AtomId) ||
                     string.IsNullOrEmpty(requestBody.UserAnswer))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -162,6 +146,8 @@ namespace ReviewSystemFunction.Handlers.Level3
                         }
                     };
                 }
+
+                context.Logger.LogInformation($"Processing Level 3 response submission for session: {requestBody.SessionId}, atom: {requestBody.AtomId}");
 
                 var response = await _level3ReviewSessionService.SubmitLevel3ResponseAsync(requestBody, context);
 
@@ -209,33 +195,29 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                // Extract user ID from JWT token
-                var userId = ExtractUserIdFromJwt(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogError("Unable to extract user ID from JWT");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Message = "Unauthorized: User ID not found"
-                        }),
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Content-Type", "application/json" },
-                            { "Access-Control-Allow-Origin", "*" }
-                        }
-                    };
-                }
-
-                context.Logger.LogInformation($"Using user ID: {userId}");
-
-                // Get parameters from query string or body
+                // Get parameters from query string or request body
                 var sessionId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "sessionId");
                 var atomId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "atomId");
                 var questionType = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "questionType");
+
+                // If not in query string, try to get from request body
+                if ((string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(atomId)) && !string.IsNullOrEmpty(request.Body))
+                {
+                    try
+                    {
+                        var bodyRequest = JsonHelper.Deserialize<GetLevel3QuestionRequest>(request.Body);
+                        if (bodyRequest != null)
+                        {
+                            sessionId = sessionId ?? bodyRequest.SessionId;
+                            atomId = atomId ?? bodyRequest.AtomId;
+                            questionType = questionType ?? bodyRequest.QuestionType;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"Failed to parse request body: {ex.Message}");
+                    }
+                }
 
                 if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(atomId))
                 {
@@ -254,6 +236,8 @@ namespace ReviewSystemFunction.Handlers.Level3
                         }
                     };
                 }
+
+                context.Logger.LogInformation($"Processing Level 3 question request for session: {sessionId}, atom: {atomId}");
 
                 var requestBody = new GetLevel3QuestionRequest
                 {
@@ -310,31 +294,8 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                // Extract user ID from JWT token
-                var userId = ExtractUserIdFromJwt(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogError("Unable to extract user ID from JWT");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Message = "Unauthorized: User ID not found"
-                        }),
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Content-Type", "application/json" },
-                            { "Access-Control-Allow-Origin", "*" }
-                        }
-                    };
-                }
-
-                context.Logger.LogInformation($"Using user ID: {userId}");
-
                 var sessionId = AuthHelper.GetValueOrDefault(request.QueryStringParameters, "sessionId");
-                
+
                 if (string.IsNullOrEmpty(sessionId))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -353,7 +314,10 @@ namespace ReviewSystemFunction.Handlers.Level3
                     };
                 }
 
-                var response = await _level3ReviewSessionService.EndLevel3SessionAsync(sessionId, userId, context);
+                context.Logger.LogInformation($"Processing Level 3 session end for session: {sessionId}");
+
+                // For consistency with Level 1 and Level 2, we'll pass null for userId since it's not required
+                var response = await _level3ReviewSessionService.EndLevel3SessionAsync(sessionId, null, context);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
@@ -419,26 +383,8 @@ namespace ReviewSystemFunction.Handlers.Level3
 
             try
             {
-                var userId = ExtractUserIdFromJwt(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 401,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Message = "Unauthorized: User ID not found"
-                        }),
-                        Headers = new Dictionary<string, string>
-                        {
-                            { "Content-Type", "application/json" },
-                            { "Access-Control-Allow-Origin", "*" }
-                        }
-                    };
-                }
-
-                var response = await _level3ReviewSessionService.GetLevel3SessionStatusAsync(userId, context);
+                // For consistency with Level 1 and Level 2, we'll pass null for userId since it's not required
+                var response = await _level3ReviewSessionService.GetLevel3SessionStatusAsync(null, context);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
