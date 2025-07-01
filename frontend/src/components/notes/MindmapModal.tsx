@@ -1,26 +1,17 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { X } from "lucide-react";
 import axios from "axios";
 import { API_URL } from "@/API/URIB";
 import { toast } from "react-toastify";
-
-const Tree = dynamic(() => import("react-d3-tree").then((mod) => mod.Tree), {
-  ssr: false,
-});
-
-interface MindmapNode {
-  title: string;
-  atomIds: string[];
-  children: MindmapNode[];
-}
-
-interface TreeNode {
-  name: string;
-  children?: TreeNode[];
-}
+  // import Picker from "@emoji-mart/react";
+  // import data from "@emoji-mart/data";
+import { useMindmapStore } from "@/hooks/useMindmapStore";
+import type { MindmapNode, TreeNode } from "@/types/MindmapTypes";
+// import AtomListSidebar from "../mindmap/AtomListSidebar";
+import MindmapToolbar from "../mindmap/MindmapToolbar";
+import NodeTooltip from "../mindmap/NodeTooltip";
+import MindmapTree from "../mindmap/MindmapTree";
+import NodeEditPanel from "./NodeEditPanel";
 
 interface MindmapModalProps {
   noteId: string;
@@ -33,22 +24,22 @@ interface MindmapModalProps {
 function convertMindmapToTree(node: MindmapNode): TreeNode {
   return {
     name: node.title,
+    icon: node.icon,
+    nodeRef: node,
     children: node.children?.map(convertMindmapToTree) || [],
   };
 }
 
-export default function MindmapModal({
-  noteId,
-  title,
-  content,
-  onClose,
-  mode,
-}: MindmapModalProps) {
+export default function MindmapModal({ noteId, onClose, mode }: MindmapModalProps) {
   const [mindmap, setMindmap] = useState<MindmapNode | null>(null);
-  const [treeData, setTreeData] = useState<TreeNode[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-
   const isFetchingRef = useRef(false);
+
+  const treeData = useMindmapStore((state) => state.treeData);
+  const setTreeData = useMindmapStore((state) => state.setTreeData);
+  const selectedNode = useMindmapStore((state) => state.selectedNode);
+  const setSelectedNode = useMindmapStore((state) => state.setSelectedNode);
+  const theme = useMindmapStore((state) => state.theme);
 
   useEffect(() => {
     if (isFetchingRef.current) return;
@@ -75,7 +66,6 @@ export default function MindmapModal({
           const raw = res.data?.data?.mindmap;
           if (raw) {
             const parsed = JSON.parse(raw);
-            console.log("🧠 Mindmap raw response:", parsed);
             const fetchedMindmap =
               parsed?.mindmap && parsed?.mindmap?.title
                 ? parsed.mindmap
@@ -116,15 +106,16 @@ export default function MindmapModal({
         const raw = res.data?.data?.mindmap;
         if (raw) {
           const parsed = JSON.parse(raw);
-          const mindmap =
+          const mindmapData =
             parsed?.mindmap && parsed?.mindmap?.title
               ? parsed.mindmap
               : parsed?.title
               ? parsed
               : null;
-          if (mindmap?.title) {
-            setMindmap(mindmap);
-            const tree = convertMindmapToTree(mindmap);
+
+          if (mindmapData?.title) {
+            setMindmap(mindmapData);
+            const tree = convertMindmapToTree(mindmapData);
             setTreeData([tree]);
           } else {
             toast.error("No mindmap data available.");
@@ -146,7 +137,7 @@ export default function MindmapModal({
     } else {
       fetchMindmap();
     }
-  }, [noteId, title, content, mode]);
+  }, [noteId, mode, setTreeData]);
 
   const handleSaveMindmap = async () => {
     try {
@@ -163,50 +154,86 @@ export default function MindmapModal({
     }
   };
 
+  const handleNodeClick = (node: TreeNode) => {
+    setSelectedNode(node);
+  };
+
+  // const handleSelectEmoji = (emoji: { native: string }) => {
+  //   if (selectedNode && selectedNode.nodeRef) {
+  //     selectedNode.nodeRef.icon = emoji.native;
+  //     setTreeData(treeData ? [...treeData] : null);
+  //     setSelectedNode(null);
+  //   }
+  // };
+
+  const getThemeBackground = () => {
+    switch (theme) {
+      case "dark":
+        return "bg-[#111827]";
+      // case "biology":
+      //   return "bg-[#e3fcec]";
+      // case "history":
+      //   return "bg-[#fff7e6]";
+      default:
+        return "bg-[#f0f4f8]";
+    }
+  };
+
+  const getCanvasBackground = () => {
+    switch (theme) {
+      case "dark":
+        return "bg-[#1e293b]";
+      // case "biology":
+      //   return "bg-[#e6f4ea]";
+      // case "history":
+      //   return "bg-[#fff8e1]";
+      default:
+        return "bg-white";
+    }
+  };
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-lg p-4 w-[90vw] h-[80vh] relative overflow-hidden">
+    <div className={`fixed inset-0 flex items-center justify-center z-50 transition-colors duration-300 ${getThemeBackground()}`}>
+      <div className="rounded-lg shadow-md border border-gray-300 p-4 w-[90vw] h-[80vh] relative overflow-hidden">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-gray-600 hover:text-black"
         >
           <X />
         </button>
+
+        <MindmapToolbar />
+
         <h2 className="text-xl font-semibold mb-4">Mindmap</h2>
-        <div className="w-full h-full">
+
+        <div className={`w-full h-full rounded-lg p-2 transition-colors duration-300 ${getCanvasBackground()}`}>
           {isLoading ? (
-            <div className="w-full h-full flex items-center justify-center">
-              <div className="text-gray-500 text-lg animate-pulse">
-                {mode === "create"
-                  ? "Generating mindmap..."
-                  : "Loading mindmap..."}
+            <div className="w-full h-full flex flex-col items-center justify-center gap-3 animate-pulse text-center">
+              <div className="text-5xl">🧠</div>
+              <div className="text-lg text-gray-500">
+                {mode === "create" ? "Generating Mindmap..." : "Mindmap is being generated..."}
+              </div>
+              {mode === "create" && (
+                <div className="text-sm text-gray-400">
+                  This may take 1–2 minutes depending on note length. Please wait.
+                </div>
+              )}
+              <div className="h-1.5 w-40 bg-gray-200 rounded-full overflow-hidden">
+                <div className="h-full w-2/3 bg-blue-400 animate-pulse rounded-full" />
               </div>
             </div>
           ) : treeData ? (
-            <Tree
-              data={treeData}
-              orientation="vertical"
-              zoomable
-              collapsible
-              translate={{ x: window.innerWidth / 2.5, y: 100 }}
-              scaleExtent={{ min: 0.3, max: 2 }}
-              separation={{ siblings: 1.5, nonSiblings: 2 }}
-              pathFunc="diagonal"
-              renderCustomNodeElement={({ nodeDatum }) => (
-                <g>
-                  <circle r={8} fill="#4f46e5" />
-                  <text fill="#1f2937" fontSize={14} x={10} dy=".35em">
-                    {nodeDatum.name}
-                  </text>
-                </g>
-              )}
-            />
+            <>
+              <MindmapTree treeData={treeData} onNodeClick={handleNodeClick} />
+              <NodeTooltip />
+            </>
           ) : (
             <div className="text-center py-10 text-muted-foreground">
               No mindmap available.
             </div>
           )}
         </div>
+
         {mode === "create" && mindmap && (
           <div className="absolute bottom-6 right-6">
             <button
@@ -216,6 +243,20 @@ export default function MindmapModal({
               💾 Save Mindmap
             </button>
           </div>
+        )}
+
+        {/* {selectedNode && (
+          <div className="absolute bottom-20 right-6 bg-white shadow-lg rounded-lg p-2 z-50">
+            <Picker data={data} onEmojiSelect={handleSelectEmoji} />
+          </div>
+        )} */}
+
+        {selectedNode && (
+          <NodeEditPanel
+            node={selectedNode}
+            onSave={() => setSelectedNode(null)}
+            onCancel={() => setSelectedNode(null)}
+          />
         )}
       </div>
     </div>
