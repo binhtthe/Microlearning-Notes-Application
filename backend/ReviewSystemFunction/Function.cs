@@ -154,6 +154,22 @@ namespace ReviewSystemFunction
                     "POST" when path == "/reviews/level3/questions" => await HandleGetLevel3Question(path, request, context),
                     "POST" when path == "/reviews/level3/responses" => await HandleSubmitLevel3Response(path, request, context),
 
+                    // Unified review orchestration endpoints
+                    "GET" when path.StartsWith("/reviews/unified/atoms/") && path.EndsWith("/progression") =>
+                        await HandleGetAtomProgression(path, context),
+                    "GET" when path.StartsWith("/reviews/unified/sessions/") && path.Contains("/atoms/") && path.EndsWith("/question") =>
+                        await HandleGetUnifiedQuestion(path, context),
+                    "POST" when path.StartsWith("/reviews/unified/sessions/") && path.EndsWith("/responses") =>
+                        await HandleSubmitUnifiedResponse(path, request, context),
+                    "GET" when path.StartsWith("/reviews/unified/sessions/") && path.Contains("/next-atom") =>
+                        await HandleGetNextAtomRecommendation(path, context),
+                    "GET" when path.StartsWith("/reviews/unified/atoms/") && path.EndsWith("/ready") =>
+                        await HandleIsAtomReady(path, context),
+                    "GET" when path.StartsWith("/reviews/unified/users/") && path.EndsWith("/atoms-with-levels") =>
+                        await HandleGetAtomsWithLevels(path, context),
+                    "POST" when path == "/reviews/unified/sessions" =>
+                        await HandleStartUnifiedSession(request, context),
+
                     "OPTIONS" => CreateCorsResponse(),
 
                     _ => new APIGatewayHttpApiV2ProxyResponse
@@ -375,6 +391,234 @@ namespace ReviewSystemFunction
                     }
                 }
             }, context);
+        }
+
+        // Unified Review Orchestration Handler Methods
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetAtomProgression(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract atomId from path: /reviews/unified/atoms/{atomId}/progression
+                var pathParts = path.Split('/');
+                var atomId = pathParts[4];
+
+                var progression = await _atomLevelProgressionService.DetermineReviewLevelAsync(atomId, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(progression)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting atom progression: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to get atom progression");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetUnifiedQuestion(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract sessionId and atomId from path: /reviews/unified/sessions/{sessionId}/atoms/{atomId}/question
+                var pathParts = path.Split('/');
+                var sessionId = pathParts[4];
+                var atomId = pathParts[6];
+
+                var questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(questionResponse)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting unified question: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to get question");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleSubmitUnifiedResponse(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                // Extract sessionId from path: /reviews/unified/sessions/{sessionId}/responses
+                var pathParts = path.Split('/');
+                var sessionId = pathParts[4];
+
+                var submissionRequest = JsonHelper.Deserialize<UnifiedSubmissionRequest>(request.Body);
+                var submissionResponse = await _unifiedReviewOrchestrationService.SubmitResponseAsync(sessionId, submissionRequest, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(submissionResponse)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error submitting unified response: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to submit response");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetNextAtomRecommendation(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract sessionId and currentAtomId from path: /reviews/unified/sessions/{sessionId}/next-atom?currentAtomId={atomId}
+                var pathParts = path.Split('/');
+                var sessionId = pathParts[4];
+
+                // Extract currentAtomId from query parameters
+                var queryString = path.Contains('?') ? path.Split('?')[1] : "";
+                var currentAtomId = "";
+                if (queryString.Contains("currentAtomId="))
+                {
+                    currentAtomId = queryString.Split("currentAtomId=")[1].Split('&')[0];
+                }
+
+                var recommendation = await _unifiedReviewOrchestrationService.GetNextAtomRecommendationAsync(sessionId, currentAtomId, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(recommendation)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting next atom recommendation: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to get next atom recommendation");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleIsAtomReady(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract atomId from path: /reviews/unified/atoms/{atomId}/ready
+                var pathParts = path.Split('/');
+                var atomId = pathParts[4];
+
+                var isReady = await _atomLevelProgressionService.IsAtomReadyForReviewAsync(atomId, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(new { isReady })
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error checking atom readiness: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to check atom readiness");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetAtomsWithLevels(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract userId from path: /reviews/unified/users/{userId}/atoms-with-levels?maxAtoms={count}
+                var pathParts = path.Split('/');
+                var userId = pathParts[4];
+
+                // Extract maxAtoms from query parameters
+                var queryString = path.Contains('?') ? path.Split('?')[1] : "";
+                var maxAtoms = 20; // default
+                if (queryString.Contains("maxAtoms="))
+                {
+                    int.TryParse(queryString.Split("maxAtoms=")[1].Split('&')[0], out maxAtoms);
+                }
+
+                // Get atoms for review with their appropriate levels
+                var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
+
+                var atomsWithLevels = new List<object>();
+                foreach (var atom in reviewData.SortedAtoms)
+                {
+                    var progression = await _atomLevelProgressionService.DetermineReviewLevelAsync(atom.AtomId, context);
+                    atomsWithLevels.Add(new
+                    {
+                        atomId = atom.AtomId,
+                        title = atom.Title ?? atom.Content?.Substring(0, Math.Min(50, atom.Content.Length)) + "..." ?? "Untitled Atom",
+                        content = atom.Content ?? "",
+                        currentReviewLevel = progression.CurrentReviewLevel,
+                        progressionStatus = progression.ProgressionStatus.ToString(),
+                        canProgress = progression.CanProgress
+                    });
+                }
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(atomsWithLevels)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting atoms with levels: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to get atoms with levels");
+            }
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartUnifiedSession(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var requestData = JsonHelper.Deserialize<dynamic>(request.Body);
+                var userId = (string)requestData.userId;
+                var maxAtoms = (int)(requestData.maxAtoms ?? 20);
+
+                // Get atoms for review with their appropriate levels
+                var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
+
+                var sessionId = Guid.NewGuid().ToString();
+                var atomsWithLevels = new List<object>();
+
+                foreach (var atom in reviewData.SortedAtoms)
+                {
+                    var progression = await _atomLevelProgressionService.DetermineReviewLevelAsync(atom.AtomId, context);
+                    atomsWithLevels.Add(new
+                    {
+                        atomId = atom.AtomId,
+                        title = atom.Title ?? atom.Content?.Substring(0, Math.Min(50, atom.Content.Length)) + "..." ?? "Untitled Atom",
+                        content = atom.Content ?? "",
+                        currentReviewLevel = progression.CurrentReviewLevel,
+                        progressionStatus = progression.ProgressionStatus.ToString()
+                    });
+                }
+
+                var sessionResponse = new
+                {
+                    sessionId,
+                    atoms = atomsWithLevels,
+                    totalAtoms = atomsWithLevels.Count,
+                    estimatedTimeMinutes = atomsWithLevels.Count * 3 // Rough estimate
+                };
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(sessionResponse)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error starting unified session: {ex.Message}");
+                return CreateErrorResponse(500, "Failed to start unified session");
+            }
         }
 
     }

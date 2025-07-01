@@ -174,7 +174,50 @@ namespace ReviewSystemFunction.Services.Level2
                 if (atom != null && atom.Level2Status == Common.Enums.AtomLevelStatus.Completed)
                 {
                     context.Logger.LogWarning($"[Level2] Attempt to submit response for already completed atom: {request.AtomId}");
-                    throw new InvalidOperationException($"Atom {request.AtomId} has already been completed for Level 2. Level 2 allows only one attempt per atom.");
+
+                    // Return a user-friendly response instead of throwing an exception
+                    return new SubmitLevel2ResponseResponse
+                    {
+                        IsCorrect = true, // Mark as correct since it was already completed
+                        Feedback = "This atom has already been completed for Level 2. Great job on your previous attempt!",
+                        Score = 100, // Use a high score since it was previously completed
+                        CorrectAnswer = "Already completed",
+                        Explanation = "Level 2 allows only one attempt per atom, and you have already successfully completed this atom.",
+                        SemanticSimilarity = 1.0,
+                        ConceptCoverage = 1.0,
+                        IdentifiedConcepts = new List<string> { "Previously mastered" },
+                        MissingConcepts = new List<string>(),
+                        DetailedFeedback = "You have already completed this atom in Level 2. Your previous performance was sufficient to unlock Level 3. You can now focus on other atoms or proceed to Level 3 for this content.",
+                        EvaluationLevel = Level2EvaluationLevel.Excellent,
+                        NextAction = "level_2_already_completed",
+                        HasNextQuestion = false,
+                        ShouldUnlockLevel3 = true, // Already unlocked from previous attempt
+                        Performance = new Level2PerformanceMetrics
+                        {
+                            TotalQuestions = 1,
+                            CorrectAnswers = 1,
+                            PartialAnswers = 0,
+                            IncorrectAnswers = 0,
+                            AccuracyRate = 100.0,
+                            AverageScore = 100.0,
+                            AverageResponseTime = 0,
+                            ConceptMasteryRate = 100.0,
+                            ImprovementTrend = "Already mastered"
+                        },
+                        ReviewInterval = "No review needed - already mastered",
+                        Progress = new Level2SessionProgress
+                        {
+                            CurrentAtomIndex = 0,
+                            TotalAtoms = 1,
+                            CompletedAtoms = 1,
+                            TotalAnswers = 1,
+                            AverageScore = 100.0,
+                            HighScoreCount = 1,
+                            MediumScoreCount = 0,
+                            LowScoreCount = 0,
+                            AtomsUnlockedForLevel3 = 1
+                        }
+                    };
                 }
 
                 // Get the current question for evaluation
@@ -377,10 +420,12 @@ namespace ReviewSystemFunction.Services.Level2
                 // Get all atoms from the unified session
                 var allAtoms = await GetAtomsForUnifiedSession(level1Session.UserId, level1Session.AtomsToReview, context);
 
-                // Filter atoms that are ready for Level 2 (completed Level 1)
-                var level2Atoms = allAtoms.Where(a => a.CurrentLevel >= 2 || a.Level1Status == "completed").ToArray();
+                // Filter atoms that are ready for Level 2 (completed Level 1 but not completed Level 2)
+                var level2Atoms = allAtoms.Where(a =>
+                    (a.CurrentLevel >= 2 || a.Level1Status == "completed") &&
+                    a.Level2Status != Common.Enums.AtomLevelStatus.Completed).ToArray();
 
-                context.Logger.LogInformation($"[Level2] Found {level2Atoms.Length} atoms ready for Level 2 in unified session");
+                context.Logger.LogInformation($"[Level2] Found {level2Atoms.Length} atoms ready for Level 2 in unified session (filtered out completed Level 2 atoms)");
 
                 // Calculate Level 2 progress
                 var progress = await CalculateLevel2SessionProgressAsync(sessionId, context);
