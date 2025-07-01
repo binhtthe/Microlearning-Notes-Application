@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag, SkipForward } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { useUnifiedLevelSession } from '@/hooks/useUnifiedLevelSession';
+import { QuestionType } from '@/types/level1Session';
 import { QuestionRenderer } from './QuestionRenderer';
-import { UnifiedLevel1QuestionRenderer } from '@/components/review/unified/UnifiedLevel1QuestionRenderer';
+
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
 import { MaxAttemptsModal } from './modals/MaxAttemptsModal';
 import { questionTypeOptions, getNotificationStyle } from '@/utils/level1Utils';
@@ -44,10 +45,9 @@ export function Level1SessionContent() {
   const regularLevel1Session = useLevel1Session();
   const unifiedLevelSession = useUnifiedLevelSession();
 
-  // State for unified session UI
-  const [selectedAnswer, setSelectedAnswer] = React.useState('');
-  const [showFlashcardBack, setShowFlashcardBack] = React.useState(false);
 
+
+  // Choose which session to use based on context
   const {
     state,
     updateState,
@@ -62,7 +62,65 @@ export function Level1SessionContent() {
     handleNextLevel,
     handleSkipAtom,
     handleRequestHint
-  } = regularLevel1Session; // For now, keep using regular session for non-unified functionality
+  } = isUnifiedSession ? {
+    // For unified sessions, we'll create a bridge to use Level 1 functionality
+    state: {
+      ...regularLevel1Session.state,
+      // Override with unified session data when available
+      sessionId: unifiedLevelSession.state.sessionId,
+      currentAtom: unifiedLevelSession.state.atomData ? {
+        atomId: unifiedLevelSession.state.atomData.atomId,
+        title: unifiedLevelSession.state.atomData.title,
+        content: unifiedLevelSession.state.atomData.content,
+        currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
+        userId: '',
+        type: 'concept',
+        maxLevel: 3,
+        attemptCount: unifiedLevelSession.state.currentAttempt,
+        maxAttempts: unifiedLevelSession.state.maxAttempts,
+        priority: 0.5
+      } : null,
+      selectedQuestionType: unifiedLevelSession.state.selectedQuestionType as QuestionType | null,
+      questionTypesLocked: unifiedLevelSession.state.questionTypesLocked,
+      currentAttempt: unifiedLevelSession.state.currentAttempt,
+      maxAttempts: unifiedLevelSession.state.maxAttempts,
+      hasAnswered: unifiedLevelSession.state.hasAnswered,
+      feedback: unifiedLevelSession.state.feedback ? {
+        isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
+        message: unifiedLevelSession.state.feedback,
+        explanation: undefined
+      } : null,
+      currentQuestion: unifiedLevelSession.state.currentQuestion ? {
+        level: 1,
+        atomId: unifiedLevelSession.state.atomData?.atomId || '',
+        question: unifiedLevelSession.state.currentQuestion.questionText,
+        questionType: unifiedLevelSession.state.currentQuestion.questionType,
+        options: unifiedLevelSession.state.currentQuestion.options || [],
+        correctAnswer: unifiedLevelSession.state.currentQuestion.correctAnswer,
+        guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
+        hint: unifiedLevelSession.state.currentQuestion.hint || '',
+        showHint: false,
+        attemptNumber: unifiedLevelSession.state.currentAttempt,
+        maxAttempts: unifiedLevelSession.state.maxAttempts,
+        front: unifiedLevelSession.state.currentQuestion.front,
+        back: unifiedLevelSession.state.currentQuestion.back
+      } : null,
+      isLoading: unifiedLevelSession.state.isLoading,
+      error: unifiedLevelSession.state.error
+    },
+    updateState: regularLevel1Session.updateState,
+    initializeSession: regularLevel1Session.initializeSession,
+    loadExistingSession: regularLevel1Session.loadExistingSession,
+    handleQuestionTypeSelect: unifiedLevelSession.handleQuestionTypeSelect,
+    handleSubmitAnswer: regularLevel1Session.handleSubmitAnswer,
+    handleFlashcardAnswer: regularLevel1Session.handleFlashcardAnswer,
+    handleContinueChoice: regularLevel1Session.handleContinueChoice,
+    handleMaxAttemptsChoice: regularLevel1Session.handleMaxAttemptsChoice,
+    handleBackToReview: unifiedLevelSession.backToUnifiedSession,
+    handleNextLevel: regularLevel1Session.handleNextLevel,
+    handleSkipAtom: regularLevel1Session.handleSkipAtom,
+    handleRequestHint: regularLevel1Session.handleRequestHint
+  } : regularLevel1Session;
 
   // Ref to prevent multiple initializations
   const initializationRef = useRef(false);
@@ -91,6 +149,41 @@ export function Level1SessionContent() {
         console.log('🎯 Loading unified session for Level 1 review:', { sessionId, atomId });
         // Initialize unified session for Level 1
         unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 1);
+
+        // Also initialize the regular Level 1 session state for UI consistency
+        // This allows us to use the existing Level 1 interface components
+        updateState({
+          sessionId: sessionId,
+          sessionData: {
+            sessionId: sessionId,
+            atomsToReview: [{
+              atomId: atomId,
+              title: 'Loading...',
+              content: 'Loading...',
+              userId: '',
+              type: 'concept',
+              currentLevel: 1,
+              maxLevel: 3,
+              attemptCount: 0,
+              maxAttempts: 3,
+              priority: 0.5
+            }],
+            progress: {
+              totalAtoms: 1,
+              completedAtoms: 0,
+              currentAtomIndex: 0,
+              sessionStartTime: new Date().toISOString(),
+              estimatedTimeMinutes: 5
+            },
+            sessionSettings: {
+              maxAtoms: 1,
+              shuffleOrder: false,
+              showHints: true,
+              preferredQuestionTypes: [],
+              disabledQuestionTypes: []
+            }
+          }
+        });
       } else if (sessionId) {
         console.log('🔄 Loading existing Level 1 session:', sessionId);
         // If we have a session ID, load the existing session instead of creating a new one
@@ -108,49 +201,7 @@ export function Level1SessionContent() {
     }
   }, [searchParams, initializeSession, loadExistingSession, isUnifiedSession, sessionId, atomId, updateState]);
 
-  // Unified session handlers
-  const handleUnifiedSubmitAnswer = async () => {
-    if (!selectedAnswer || !unifiedLevelSession.state.currentQuestion) return;
 
-    try {
-      const response = await unifiedLevelSession.submitResponse(
-        selectedAnswer,
-        5000, // responseTimeMs - could be tracked more accurately
-        false  // usedHint
-      );
-
-      if (response) {
-        // Reset for next question
-        setSelectedAnswer('');
-        setShowFlashcardBack(false);
-
-        // Could show feedback or progress to next question
-        console.log('✅ Unified response submitted:', response);
-      }
-    } catch (error) {
-      console.error('❌ Error submitting unified response:', error);
-    }
-  };
-
-  const handleUnifiedFlashcardAnswer = async (remembered: boolean) => {
-    try {
-      const response = await unifiedLevelSession.submitResponse(
-        remembered ? 'remembered' : 'not_remembered',
-        5000, // responseTimeMs
-        false  // usedHint
-      );
-
-      if (response) {
-        // Reset for next question
-        setSelectedAnswer('');
-        setShowFlashcardBack(false);
-
-        console.log('✅ Unified flashcard response submitted:', response);
-      }
-    } catch (error) {
-      console.error('❌ Error submitting unified flashcard response:', error);
-    }
-  };
 
   // Get the appropriate state based on session type
   const currentState = isUnifiedSession ? unifiedLevelSession.state : state;
@@ -241,90 +292,7 @@ export function Level1SessionContent() {
     );
   }
 
-  // Render unified session interface
-  if (isUnifiedSession && unifiedLevelSession.state.atomData) {
-    return (
-      <div className="min-h-screen bg-[var(--background-secondary)]">
-        {/* Header */}
-        <div className="bg-[var(--card)] border-b border-[var(--border)] px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <button
-                onClick={unifiedLevelSession.backToUnifiedSession}
-                className="p-2 rounded-lg hover:bg-[var(--accent)] transition-colors"
-              >
-                <ArrowLeft className="w-5 h-5 text-[var(--foreground-secondary)]" />
-              </button>
-              <div>
-                <h1 className="text-xl font-bold text-[var(--foreground)]">Level 1 Review</h1>
-                <p className="text-sm text-[var(--foreground-secondary)]">
-                  Unified Session: {unifiedLevelSession.state.sessionId?.substring(0, 8)}...
-                </p>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm text-[var(--foreground-secondary)]">
-                Status: {unifiedLevelSession.state.atomData.progressionStatus}
-              </div>
-              <div className="text-sm text-[var(--foreground-secondary)]">
-                Level: {unifiedLevelSession.state.atomData.currentReviewLevel}
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Content */}
-        <div className="max-w-4xl mx-auto p-6">
-          <div className="bg-[var(--card)] rounded-xl p-8 shadow-sm">
-            <h2 className="text-2xl font-bold text-[var(--foreground)] mb-4">
-              {unifiedLevelSession.state.atomData.title}
-            </h2>
-            <div className="prose prose-gray max-w-none mb-8">
-              <p className="text-[var(--foreground-secondary)] leading-relaxed">
-                {unifiedLevelSession.state.atomData.content}
-              </p>
-            </div>
-
-            {/* Question Section */}
-            {unifiedLevelSession.state.currentQuestion ? (
-              <div className="border-t border-[var(--border)] pt-6">
-                <UnifiedLevel1QuestionRenderer
-                  currentQuestion={unifiedLevelSession.state.currentQuestion}
-                  selectedAnswer={selectedAnswer}
-                  setSelectedAnswer={setSelectedAnswer}
-                  showFlashcardBack={showFlashcardBack}
-                  setShowFlashcardBack={setShowFlashcardBack}
-                  hasAnswered={unifiedLevelSession.state.hasAnswered}
-                  currentAttempt={unifiedLevelSession.state.currentAttempt}
-                  maxAttempts={unifiedLevelSession.state.maxAttempts}
-                  onFlashcardAnswer={handleUnifiedFlashcardAnswer}
-                  onSubmitAnswer={handleUnifiedSubmitAnswer}
-                  isLoading={unifiedLevelSession.state.isLoading}
-                />
-              </div>
-            ) : (
-              <div className="border-t border-[var(--border)] pt-6">
-                <button
-                  onClick={unifiedLevelSession.getNextQuestion}
-                  disabled={unifiedLevelSession.state.isLoading}
-                  className="bg-[var(--primary)] text-white px-6 py-3 rounded-lg hover:bg-[var(--primary-hover)] transition-colors font-medium disabled:opacity-50"
-                >
-                  {unifiedLevelSession.state.isLoading ? 'Loading...' : 'Generate Question'}
-                </button>
-              </div>
-            )}
-
-            {/* Error Display */}
-            {unifiedLevelSession.state.error && (
-              <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-red-700">{unifiedLevelSession.state.error}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // Main render for regular sessions
   return (
@@ -364,8 +332,17 @@ export function Level1SessionContent() {
                   <Brain className="w-4 h-4 text-[var(--primary)]" />
                 </div>
                 <div>
-                  <h1 className="text-base font-bold text-[var(--foreground)]">Level 1: Recognition</h1>
-                  <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">{state.currentAtom?.title || 'Loading...'}</p>
+                  <h1 className="text-base font-bold text-[var(--foreground)]">
+                    Level 1: Recognition {isUnifiedSession && '(Unified Session)'}
+                  </h1>
+                  <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">
+                    {state.currentAtom?.title || 'Loading...'}
+                    {isUnifiedSession && sessionId && (
+                      <span className="ml-2 text-[var(--primary)]">
+                        • {sessionId.substring(0, 8)}...
+                      </span>
+                    )}
+                  </p>
                 </div>
               </div>
             </div>

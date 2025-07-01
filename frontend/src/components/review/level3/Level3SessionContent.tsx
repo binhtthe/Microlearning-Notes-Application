@@ -28,7 +28,114 @@ export function Level3SessionContent() {
   const regularLevel3Session = useLevel3Session();
   const unifiedLevelSession = useUnifiedLevelSession();
 
-  const { state, actions } = regularLevel3Session; // For now, keep using regular session for non-unified functionality
+  // Choose which session to use based on context
+  const { state, actions } = isUnifiedSession ? {
+    // For unified sessions, create a bridge to use Level 3 functionality
+    state: {
+      ...regularLevel3Session.state,
+      // Override with unified session data when available
+      sessionId: unifiedLevelSession.state.sessionId,
+      currentAtom: unifiedLevelSession.state.atomData ? {
+        atomId: unifiedLevelSession.state.atomData.atomId,
+        title: unifiedLevelSession.state.atomData.title,
+        content: unifiedLevelSession.state.atomData.content,
+        level3Status: unifiedLevelSession.state.atomData.progressionStatus,
+        currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
+        maxLevel: 3,
+        keyConcepts: [],
+        lastLevel3Score: undefined,
+        level3CompletionDate: undefined
+      } : null,
+      currentQuestion: unifiedLevelSession.state.currentQuestion ? {
+        question: {
+          questionId: 'unified-question',
+          atomId: unifiedLevelSession.state.atomData?.atomId || '',
+          questionType: 'scenario',
+          scenario: unifiedLevelSession.state.currentQuestion.questionText,
+          task: 'Provide a comprehensive response demonstrating your understanding and application of the concept.',
+          constraints: ['Minimum 100 words', 'Maximum 2000 characters', 'Include practical examples'],
+          expectedOutput: 'A detailed response showing mastery-level understanding',
+          evaluationCriteria: [
+            { criterion: 'Understanding', description: 'Demonstrates clear comprehension', maxPoints: 25, weight: 0.3 },
+            { criterion: 'Application', description: 'Shows practical application', maxPoints: 25, weight: 0.3 },
+            { criterion: 'Analysis', description: 'Provides thoughtful analysis', maxPoints: 25, weight: 0.2 },
+            { criterion: 'Communication', description: 'Clear and effective communication', maxPoints: 25, weight: 0.2 }
+          ],
+          difficultyLevel: 'advanced',
+          estimatedTimeMinutes: 15,
+          hints: unifiedLevelSession.state.currentQuestion.hint ? [unifiedLevelSession.state.currentQuestion.hint] : [],
+          usedContext: undefined
+        },
+        atomId: unifiedLevelSession.state.atomData?.atomId || '',
+        atomTitle: unifiedLevelSession.state.atomData?.title || '',
+        atomContent: unifiedLevelSession.state.atomData?.content || '',
+        context: {
+          combinedContext: unifiedLevelSession.state.atomData?.content || '',
+          sources: [],
+          relevanceScore: 1.0
+        },
+        showHint: false,
+        guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
+        metadata: {
+          source: 'unified_session',
+          generatedAt: new Date().toISOString()
+        }
+      } : null,
+      hasAnswered: unifiedLevelSession.state.hasAnswered,
+      feedback: unifiedLevelSession.state.feedback ? {
+        isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
+        score: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 55,
+        feedback: unifiedLevelSession.state.feedback,
+        detailedFeedback: unifiedLevelSession.state.feedback,
+        evaluationLevel: unifiedLevelSession.state.hasCorrectAnswer ? 'proficient' : 'developing',
+        criterionScores: [
+          { criterion: 'Understanding', score: unifiedLevelSession.state.hasCorrectAnswer ? 22 : 15, maxScore: 25, feedback: 'Good comprehension shown' },
+          { criterion: 'Application', score: unifiedLevelSession.state.hasCorrectAnswer ? 21 : 14, maxScore: 25, feedback: 'Practical application demonstrated' },
+          { criterion: 'Analysis', score: unifiedLevelSession.state.hasCorrectAnswer ? 20 : 13, maxScore: 25, feedback: 'Analytical thinking evident' },
+          { criterion: 'Communication', score: unifiedLevelSession.state.hasCorrectAnswer ? 22 : 13, maxScore: 25, feedback: 'Clear communication' }
+        ],
+        nextAction: unifiedLevelSession.state.hasCorrectAnswer ? 'mastery_achieved' : 'needs_improvement',
+        hasAchievedMastery: unifiedLevelSession.state.hasCorrectAnswer,
+        conceptualUnderstanding: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
+        applicationSkill: unifiedLevelSession.state.hasCorrectAnswer ? 0.80 : 0.50,
+        practicalRelevance: unifiedLevelSession.state.hasCorrectAnswer ? 0.90 : 0.60,
+        confidenceScore: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
+        performance: {
+          overallAccuracy: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
+          averageScore: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 55,
+          totalTimeSpent: 5000,
+          averageTimePerQuestion: 5000,
+          conceptualMastery: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
+          applicationSkill: unifiedLevelSession.state.hasCorrectAnswer ? 0.80 : 0.50,
+          practicalRelevance: unifiedLevelSession.state.hasCorrectAnswer ? 0.90 : 0.60
+        },
+        reviewIntervalDescription: unifiedLevelSession.state.hasCorrectAnswer ? 'Mastery achieved' : 'Needs improvement'
+      } : null,
+      isLoading: unifiedLevelSession.state.isLoading,
+      error: unifiedLevelSession.state.error
+    },
+    actions: {
+      ...regularLevel3Session.actions,
+      initializeSession: async (sessionId?: string) => {
+        if (sessionId && atomId) {
+          await unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3);
+        }
+        return sessionId || '';
+      },
+      loadQuestion: async (_atomId: string, _sessionId?: string) => {
+        await unifiedLevelSession.getNextQuestion();
+      },
+      submitResponse: async () => {
+        // For unified sessions, the Level3QuestionDisplay component will handle the submission
+        // through the onSubmitResponse prop, so this function should not be called
+        console.warn('Regular submitResponse called in unified session - this should not happen');
+      },
+      handleBackToReview: () => {
+        unifiedLevelSession.backToUnifiedSession();
+      }
+    }
+  } : regularLevel3Session;
+
   const initializationRef = useRef(false);
 
   // Initialize session on mount
@@ -37,20 +144,15 @@ export function Level3SessionContent() {
     initializationRef.current = true;
 
     if (sessionId && atomId) {
-      if (isUnifiedSession) {
-        console.log('🚀 Initializing Level 3 unified session:', { sessionId, atomId });
-        // Initialize unified session for Level 3
-        unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3);
-      } else {
-        console.log('🚀 Initializing regular Level 3 session:', { sessionId, atomId });
-        actions.initializeSession(sessionId).then((initializedSessionId) => {
-          console.log('✅ Session initialized, now loading question for atom:', atomId);
-          // Load question for the specific atom, passing the sessionId
-          actions.loadQuestion(atomId, initializedSessionId);
-        }).catch((error) => {
-          console.error('❌ Failed to initialize session:', error);
-        });
-      }
+      console.log('🚀 Initializing Level 3 session:', { sessionId, atomId, isUnifiedSession });
+
+      actions.initializeSession(sessionId).then((initializedSessionId) => {
+        console.log('✅ Level 3 session initialized, now loading question for atom:', atomId);
+        // Load question for the specific atom
+        actions.loadQuestion(atomId, initializedSessionId);
+      }).catch((error) => {
+        console.error('❌ Failed to initialize Level 3 session:', error);
+      });
     } else {
       console.log('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
     }
@@ -145,154 +247,12 @@ export function Level3SessionContent() {
     );
   }
 
-  // Get the appropriate state based on session type
-  const currentState = isUnifiedSession ? unifiedLevelSession.state : state;
-  const currentAtomData = isUnifiedSession ? unifiedLevelSession.state.atomData : state.currentAtom;
-
   // Get current atom index for regular sessions
-  const currentAtomIndex = !isUnifiedSession && state.sessionData ?
+  const currentAtomIndex = state.sessionData ?
     state.sessionData.atomsToReview.findIndex(
       (atom: { atomId: string }) => atom.atomId === state.currentAtom?.atomId
     ) : 0;
 
-  // Handle unified session rendering
-  if (isUnifiedSession) {
-    // Loading state for unified session
-    if (currentState.isLoading) {
-      return (
-        <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-16 h-16 bg-gradient-to-r from-pink-500 to-purple-500 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
-              <Trophy className="w-8 h-8 text-white" />
-            </div>
-            <p className="text-[var(--foreground-secondary)] font-medium">Loading Level 3 unified session...</p>
-          </div>
-        </div>
-      );
-    }
-
-    // Error state for unified session
-    if (currentState.error) {
-      return (
-        <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
-          <div className="text-center max-w-md mx-auto p-6">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <X className="w-8 h-8 text-red-600" />
-            </div>
-            <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
-              Unified Session Error
-            </h3>
-            <p className="text-[var(--foreground-secondary)] mb-6">
-              {currentState.error}
-            </p>
-            <button
-              onClick={unifiedLevelSession.backToUnifiedSession}
-              className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors"
-            >
-              Back to Unified Session
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // No atom data for unified session
-    if (!currentAtomData) {
-      return (
-        <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
-          <div className="text-center max-w-md mx-auto p-6">
-            <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <AlertCircle className="w-8 h-8 text-yellow-600" />
-            </div>
-            <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
-              No Atom Data
-            </h3>
-            <p className="text-[var(--foreground-secondary)] mb-6">
-              Unable to load atom data for Level 3 unified session.
-            </p>
-            <button
-              onClick={unifiedLevelSession.backToUnifiedSession}
-              className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors"
-            >
-              Back to Unified Session
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // Render unified Level 3 session
-    return (
-      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        <Level3SessionHeader
-          sessionId={sessionId || ''}
-          atomTitle={currentAtomData.title}
-          atomIndex={1}
-          totalAtoms={1}
-          isUnified={true}
-          onBackToUnified={unifiedLevelSession.backToUnifiedSession}
-        />
-
-        <main className="p-6 bg-[var(--background-secondary)] min-h-screen">
-          <div className="max-w-4xl mx-auto">
-            {/* Question Display */}
-            {currentState.currentQuestion ? (
-              <Level3QuestionDisplay
-                question={currentState.currentQuestion}
-                atomData={currentAtomData}
-                onSubmitResponse={async (userAnswer: string, responseTimeMs: number) => {
-                  const response = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
-                  return response;
-                }}
-                isLoading={currentState.isLoading}
-                hasAnswered={currentState.hasAnswered}
-                feedback={currentState.feedback}
-                isUnified={true}
-              />
-            ) : (
-              <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-8 text-center">
-                <div className="w-16 h-16 bg-gradient-to-r from-pink-500 to-purple-500 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Crown className="w-8 h-8 text-white" />
-                </div>
-                <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">
-                  Ready for Level 3 Challenge
-                </h3>
-                <p className="text-[var(--foreground-secondary)] mb-6">
-                  Level 3 focuses on real-world application and deep understanding. Click below to generate your advanced question.
-                </p>
-                <button
-                  onClick={unifiedLevelSession.getNextQuestion}
-                  disabled={currentState.isLoading}
-                  className="bg-gradient-to-r from-pink-500 to-purple-500 text-white px-6 py-3 rounded-lg hover:from-pink-600 hover:to-purple-600 transition-colors font-medium disabled:opacity-50"
-                >
-                  {currentState.isLoading ? 'Loading...' : 'Generate Level 3 Question'}
-                </button>
-              </div>
-            )}
-
-            {/* Error Display */}
-            {currentState.error && (
-              <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-red-700">
-                  <strong>Error:</strong> {currentState.error}
-                </p>
-              </div>
-            )}
-
-            {/* Navigation */}
-            <div className="border-t border-[var(--border)] pt-6 mt-6">
-              <button
-                onClick={unifiedLevelSession.backToUnifiedSession}
-                className="px-4 py-2 text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors"
-              >
-                ← Back to Unified Session
-              </button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
 
   // Main session interface (regular Level 3 sessions)
   return (
@@ -300,9 +260,13 @@ export function Level3SessionContent() {
       {/* Header */}
       <Level3SessionHeader
         atomIndex={currentAtomIndex}
-        totalAtoms={state.sessionData.atomsToReview.length}
+        totalAtoms={state.sessionData?.atomsToReview.length || 1}
         currentAtom={state.currentAtom}
+        sessionId={state.sessionId || undefined}
+        atomTitle={state.currentAtom?.title}
+        isUnified={isUnifiedSession}
         onBackToReview={actions.handleBackToReview}
+        onBackToUnified={isUnifiedSession ? unifiedLevelSession.backToUnifiedSession : undefined}
         onEndSession={actions.handleSessionComplete}
       />
 
@@ -351,11 +315,15 @@ export function Level3SessionContent() {
                 userResponse={state.userResponse}
                 onResponseChange={actions.handleResponseChange}
                 onSubmit={actions.submitResponse}
+                onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
+                  return await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                } : undefined}
                 isSubmitting={state.isSubmitting}
                 showContentPreview={state.showContentPreview}
                 contentPreviewTimeLeft={state.contentPreviewTimeLeft}
                 canStartTyping={state.canStartTyping}
                 previewPhase={state.previewPhase}
+                isUnified={isUnifiedSession}
                 config={{
                   previewDurationSeconds: 8,
                   waitDurationSeconds: 3,

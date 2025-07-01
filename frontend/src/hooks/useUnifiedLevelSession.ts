@@ -10,7 +10,7 @@ export interface UnifiedLevelSessionState {
   currentLevel: number | null;
   isLoading: boolean;
   error: string | null;
-  
+
   // Atom data
   atomData: {
     atomId: string;
@@ -20,7 +20,7 @@ export interface UnifiedLevelSessionState {
     progressionStatus: string;
     canProgress: boolean;
   } | null;
-  
+
   // Question state
   currentQuestion: {
     questionType: string;
@@ -34,11 +34,15 @@ export interface UnifiedLevelSessionState {
   } | null;
   hasAnswered: boolean;
   feedback: string | null;
-  
+
   // Progress state
   currentAttempt: number;
   maxAttempts: number;
   hasCorrectAnswer: boolean;
+
+  // Level 1 specific state for question type selection
+  selectedQuestionType: string | null;
+  questionTypesLocked: boolean;
 }
 
 export function useUnifiedLevelSession() {
@@ -56,7 +60,9 @@ export function useUnifiedLevelSession() {
     feedback: null,
     currentAttempt: 1,
     maxAttempts: 3,
-    hasCorrectAnswer: false
+    hasCorrectAnswer: false,
+    selectedQuestionType: null,
+    questionTypesLocked: false
   });
 
   const updateState = useCallback((updates: Partial<UnifiedLevelSessionState>) => {
@@ -138,14 +144,14 @@ export function useUnifiedLevelSession() {
 
       updateState({
         currentQuestion: {
-          questionType: questionData.questionType,
-          questionText: questionData.questionText,
-          correctAnswer: questionData.correctAnswer,
-          options: questionData.options || [],
-          hint: questionData.hint,
-          explanation: questionData.explanation,
-          front: questionData.front,
-          back: questionData.back
+          questionType: (questionData as any)?.questionType || (questionData as any)?.type || 'multiple_choice',
+          questionText: (questionData as any)?.questionText || (questionData as any)?.question || '',
+          correctAnswer: (questionData as any)?.correctAnswer || '',
+          options: (questionData as any)?.options || [],
+          hint: (questionData as any)?.hint || '',
+          explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
+          front: (questionData as any)?.front || '',
+          back: (questionData as any)?.back || ''
         },
         hasAnswered: false,
         feedback: null,
@@ -239,11 +245,95 @@ export function useUnifiedLevelSession() {
     }
   }, [state.sessionId, state.atomId]);
 
+  // Handle question type selection for Level 1
+  const handleQuestionTypeSelect = useCallback(async (questionType: string) => {
+    if (state.currentLevel !== 1) {
+      console.warn('⚠️ Question type selection is only available for Level 1');
+      return;
+    }
+
+    try {
+      updateState({
+        selectedQuestionType: questionType,
+        questionTypesLocked: true,
+        isLoading: true,
+        error: null,
+        currentQuestion: null,
+        hasAnswered: false,
+        feedback: null
+      });
+
+      console.log(`🎯 Selected question type: ${questionType} for Level 1`);
+
+      // Generate question with specific type
+      await getNextQuestionWithType(questionType);
+
+    } catch (error) {
+      console.error('❌ Error selecting question type:', error);
+      updateState({
+        error: error instanceof Error ? error.message : 'Failed to select question type',
+        isLoading: false,
+        questionTypesLocked: false
+      });
+    }
+  }, [state.currentLevel, updateState]);
+
+  // Get next question with specific type for Level 1
+  const getNextQuestionWithType = useCallback(async (questionType?: string) => {
+    if (!state.sessionId || !state.atomId) {
+      console.error('❌ No session ID or atom ID available for question generation');
+      return;
+    }
+
+    try {
+      updateState({ isLoading: true, error: null });
+
+      console.log(`🎯 Getting Level ${state.currentLevel} question for atom:`, state.atomId, questionType ? `with type: ${questionType}` : '');
+
+      // For Level 1, we can pass the question type preference
+      // For now, use the regular getNextQuestion method until backend supports question type
+      const questionResponse = await unifiedReviewService.getNextQuestion(
+        state.sessionId,
+        state.atomId
+      );
+
+      // Extract question data from the unified response
+      const questionData = questionResponse.questionData || questionResponse;
+
+      updateState({
+        currentQuestion: {
+          questionType: (questionData as any)?.questionType || (questionData as any)?.type || 'multiple_choice',
+          questionText: (questionData as any)?.questionText || (questionData as any)?.question || '',
+          correctAnswer: (questionData as any)?.correctAnswer || '',
+          options: (questionData as any)?.options || [],
+          hint: (questionData as any)?.hint || '',
+          explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
+          front: (questionData as any)?.front || '',
+          back: (questionData as any)?.back || ''
+        },
+        hasAnswered: false,
+        feedback: null,
+        isLoading: false
+      });
+
+      console.log(`✅ Level ${state.currentLevel} question generated:`, questionData);
+
+    } catch (error) {
+      console.error(`❌ Error getting Level ${state.currentLevel} question:`, error);
+      updateState({
+        error: error instanceof Error ? error.message : 'Failed to get question',
+        isLoading: false
+      });
+    }
+  }, [state.sessionId, state.atomId, state.currentLevel, updateState]);
+
   return {
     state,
     updateState,
     initializeUnifiedLevelSession,
     getNextQuestion,
+    getNextQuestionWithType,
+    handleQuestionTypeSelect,
     submitResponse,
     backToUnifiedSession,
     getNextAtomRecommendation
