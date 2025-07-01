@@ -124,16 +124,24 @@ export interface Level2SessionContentProps {
 
 export interface Level2QuestionDisplayProps {
   question: Level2QuestionResponse;
-  currentAtom: AtomForLevel2Review | null;
-  userAnswer: string;
-  onAnswerChange: (answer: string) => void;
-  onSubmit: () => void;
-  isSubmitting: boolean;
-  showContentPreview: boolean;
-  contentPreviewTimeLeft: number;
-  canStartTyping: boolean;
-  previewPhase: 'showing' | 'waiting' | 'ready' | 'completed';
-  config: ContentPreviewConfig;
+  currentAtom?: AtomForLevel2Review | null;
+  userAnswer?: string;
+  onAnswerChange?: (answer: string) => void;
+  onSubmit?: () => void;
+  isSubmitting?: boolean;
+  showContentPreview?: boolean;
+  contentPreviewTimeLeft?: number;
+  canStartTyping?: boolean;
+  previewPhase?: 'showing' | 'waiting' | 'ready' | 'completed';
+  config?: ContentPreviewConfig;
+
+  // Unified session props
+  atomData?: any;
+  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<any>;
+  isLoading?: boolean;
+  hasAnswered?: boolean;
+  feedback?: any;
+  isUnified?: boolean;
 }
 
 export interface Level2FeedbackDisplayProps {
@@ -145,11 +153,16 @@ export interface Level2FeedbackDisplayProps {
 // Level2ProgressSidebar removed - Level 2 now uses full width layout
 
 export interface Level2SessionHeaderProps {
-  atomIndex: number;
-  totalAtoms: number;
-  currentAtom: AtomForLevel2Review | null;
-  onBackToReview: () => void;
-  onEndSession: () => void;
+  atomIndex?: number;
+  totalAtoms?: number;
+  currentAtom?: AtomForLevel2Review | null;
+  onBackToReview?: () => void;
+  onEndSession?: () => void;
+  // Unified session props
+  sessionId?: string;
+  atomTitle?: string;
+  isUnified?: boolean;
+  onBackToUnified?: () => void;
 }
 
 // Validation helpers

@@ -13,11 +13,16 @@ import {
 import { AtomForLevel3Review } from '@/services/level3ApiService';
 
 export interface Level3SessionHeaderProps {
-  atomIndex: number;
-  totalAtoms: number;
-  currentAtom: AtomForLevel3Review | null;
-  onBackToReview: () => void;
-  onEndSession: () => void;
+  atomIndex?: number;
+  totalAtoms?: number;
+  currentAtom?: AtomForLevel3Review | null;
+  onBackToReview?: () => void;
+  onEndSession?: () => void;
+  // Unified session props
+  sessionId?: string;
+  atomTitle?: string;
+  isUnified?: boolean;
+  onBackToUnified?: () => void;
 }
 
 export function Level3SessionHeader({
@@ -25,57 +30,90 @@ export function Level3SessionHeader({
   totalAtoms,
   currentAtom,
   onBackToReview,
-  onEndSession
+  onEndSession,
+  sessionId,
+  atomTitle,
+  isUnified = false,
+  onBackToUnified
 }: Level3SessionHeaderProps) {
+  const handleBackClick = () => {
+    if (isUnified && onBackToUnified) {
+      onBackToUnified();
+    } else if (onBackToReview) {
+      onBackToReview();
+    }
+  };
+
+  const displayTitle = isUnified ? atomTitle : (currentAtom?.title || 'Loading...');
+  const headerTitle = isUnified ? 'Level 3: Application (Unified)' : 'Level 3: Application';
+
   return (
     <div className="bg-[var(--card)] border-b border-[var(--border)] px-6 py-4">
       <div className="flex items-center justify-between">
         {/* Left Section - Navigation and Title */}
         <div className="flex items-center space-x-4">
           <button
-            onClick={onBackToReview}
+            onClick={handleBackClick}
             className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-            title="Back to Review"
+            title={isUnified ? "Back to Unified Session" : "Back to Review"}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          
+
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 bg-gradient-to-r from-pink-500 to-purple-500 rounded-full flex items-center justify-center">
               <Trophy className="w-4 h-4 text-white" />
             </div>
             <div>
               <h1 className="text-lg font-semibold text-[var(--foreground)] flex items-center space-x-2">
-                <span>Level 3: Application</span>
+                <span>{headerTitle}</span>
                 <Crown className="w-4 h-4 text-yellow-500" />
               </h1>
               <p className="text-sm text-[var(--foreground-secondary)]">
-                {currentAtom?.title || 'Loading...'}
+                {displayTitle}
               </p>
             </div>
           </div>
         </div>
 
         {/* Center Section - Current Atom Info */}
-        {currentAtom && (
+        {(currentAtom || isUnified) && (
           <div className="hidden md:flex items-center space-x-4 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg px-4 py-2 border border-pink-200">
             <BookOpen className="w-4 h-4 text-pink-600" />
             <div className="text-center">
               <p className="text-sm font-medium text-[var(--foreground)] truncate max-w-48">
-                {currentAtom.title}
+                {displayTitle}
               </p>
               <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
-                <span>Level {currentAtom.currentLevel}</span>
-                <span>•</span>
-                <span>Status: {currentAtom.level3Status}</span>
-                {currentAtom.lastLevel3Score !== undefined && (
+                {isUnified ? (
                   <>
+                    <span>Unified Session</span>
                     <span>•</span>
-                    <span>Score: {currentAtom.lastLevel3Score}%</span>
+                    <span>Level 3</span>
+                    {sessionId && (
+                      <>
+                        <span>•</span>
+                        <span className="font-mono">{sessionId.slice(-8)}</span>
+                      </>
+                    )}
+                    <span>•</span>
+                    <span>Single Attempt</span>
                   </>
-                )}
-                <span>•</span>
-                <span>Single Attempt</span>
+                ) : currentAtom ? (
+                  <>
+                    <span>Level {currentAtom.currentLevel}</span>
+                    <span>•</span>
+                    <span>Status: {currentAtom.level3Status}</span>
+                    {currentAtom.lastLevel3Score !== undefined && (
+                      <>
+                        <span>•</span>
+                        <span>Score: {currentAtom.lastLevel3Score}%</span>
+                      </>
+                    )}
+                    <span>•</span>
+                    <span>Single Attempt</span>
+                  </>
+                ) : null}
               </div>
             </div>
           </div>
@@ -83,49 +121,74 @@ export function Level3SessionHeader({
 
         {/* Right Section - Progress and Actions */}
         <div className="flex items-center space-x-4">
-          {/* Progress Indicator */}
-          <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
-            <Target className="w-4 h-4" />
-            <span>{atomIndex + 1} / {totalAtoms}</span>
-          </div>
+          {/* Progress Indicator - Only show for non-unified sessions */}
+          {!isUnified && atomIndex !== undefined && totalAtoms !== undefined && (
+            <>
+              <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
+                <Target className="w-4 h-4" />
+                <span>{atomIndex + 1} / {totalAtoms}</span>
+              </div>
 
-          {/* Progress Bar */}
-          <div className="hidden md:block w-24">
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div 
-                className="bg-gradient-to-r from-pink-500 to-purple-500 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${((atomIndex + 1) / totalAtoms) * 100}%` }}
-              />
+              {/* Progress Bar */}
+              <div className="hidden md:block w-24">
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className="bg-gradient-to-r from-pink-500 to-purple-500 h-2 rounded-full transition-all duration-300"
+                    style={{ width: `${((atomIndex + 1) / totalAtoms) * 100}%` }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Unified session indicator */}
+          {isUnified && (
+            <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
+              <Crown className="w-4 h-4" />
+              <span>Unified Level 3</span>
             </div>
-          </div>
+          )}
 
-          {/* End Session Button */}
-          <button
-            onClick={onEndSession}
-            className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
-            title="End Session"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {/* End Session Button - Only show for non-unified sessions */}
+          {!isUnified && onEndSession && (
+            <button
+              onClick={onEndSession}
+              className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
+              title="End Session"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Mobile Atom Info */}
-      {currentAtom && (
+      {(currentAtom || isUnified) && (
         <div className="md:hidden mt-3 p-3 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg border border-pink-200">
           <div className="flex items-center space-x-2 mb-1">
             <BookOpen className="w-4 h-4 text-pink-600" />
             <p className="text-sm font-medium text-[var(--foreground)] truncate">
-              {currentAtom.title}
+              {displayTitle}
             </p>
           </div>
           <div className="flex items-center space-x-4 text-xs text-[var(--foreground-secondary)]">
-            <span>Level {currentAtom.currentLevel}</span>
-            <span>Status: {currentAtom.level3Status}</span>
-            {currentAtom.lastLevel3Score !== undefined && (
-              <span>Score: {currentAtom.lastLevel3Score}%</span>
-            )}
-            <span>Single Attempt</span>
+            {isUnified ? (
+              <>
+                <span>Unified Session</span>
+                <span>Level 3</span>
+                {sessionId && <span className="font-mono">{sessionId.slice(-8)}</span>}
+                <span>Single Attempt</span>
+              </>
+            ) : currentAtom ? (
+              <>
+                <span>Level {currentAtom.currentLevel}</span>
+                <span>Status: {currentAtom.level3Status}</span>
+                {currentAtom.lastLevel3Score !== undefined && (
+                  <span>Score: {currentAtom.lastLevel3Score}%</span>
+                )}
+                <span>Single Attempt</span>
+              </>
+            ) : null}
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Send, AlertCircle, CheckCircle, Clock, FileText, Lightbulb, Target } from 'lucide-react';
+import { Send, AlertCircle, CheckCircle, Clock, FileText, Lightbulb, Target, RefreshCw } from 'lucide-react';
 import { Level2ContentPreview } from './Level2ContentPreview';
 import {
   Level2QuestionDisplayProps,
@@ -13,32 +13,57 @@ import {
 export function Level2QuestionDisplay({
   question,
   currentAtom,
-  userAnswer,
+  userAnswer = '',
   onAnswerChange,
   onSubmit,
-  isSubmitting,
-  showContentPreview,
-  contentPreviewTimeLeft,
-  canStartTyping,
-  previewPhase,
-  config = DEFAULT_CONTENT_PREVIEW_CONFIG
+  isSubmitting = false,
+  showContentPreview = false,
+  contentPreviewTimeLeft = 0,
+  canStartTyping = true,
+  previewPhase = 'ready',
+  config = DEFAULT_CONTENT_PREVIEW_CONFIG,
+  // Unified session props
+  atomData,
+  onSubmitResponse,
+  isLoading = false,
+  hasAnswered = false,
+  feedback,
+  isUnified = false
 }: Level2QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel2Response(''));
   const [showValidation, setShowValidation] = useState(false);
+  const [unifiedAnswer, setUnifiedAnswer] = useState('');
+  const [startTime] = useState(Date.now());
+
+  // Get the current answer based on session type
+  const currentAnswer = isUnified ? unifiedAnswer : userAnswer;
 
   // Update validation when answer changes
   useEffect(() => {
-    const newValidation = validateLevel2Response(userAnswer);
+    const newValidation = validateLevel2Response(currentAnswer);
     setValidation(newValidation);
-    setShowValidation(userAnswer.length > 0);
-  }, [userAnswer]);
+    setShowValidation(currentAnswer.length > 0);
+  }, [currentAnswer]);
 
   const handleSubmit = () => {
-    const currentValidation = validateLevel2Response(userAnswer);
+    const currentValidation = validateLevel2Response(currentAnswer);
     if (currentValidation.isValid) {
-      onSubmit();
+      if (isUnified && onSubmitResponse) {
+        const responseTime = Date.now() - startTime;
+        onSubmitResponse(currentAnswer, responseTime);
+      } else if (onSubmit) {
+        onSubmit();
+      }
     } else {
       setShowValidation(true);
+    }
+  };
+
+  const handleAnswerChange = (answer: string) => {
+    if (isUnified) {
+      setUnifiedAnswer(answer);
+    } else if (onAnswerChange) {
+      onAnswerChange(answer);
     }
   };
 
@@ -54,6 +79,94 @@ export function Level2QuestionDisplay({
     if (validation.wordCount < LEVEL2_CONSTANTS.RECOMMENDED_WORDS) return 'text-orange-600';
     return 'text-green-600';
   };
+
+  // Handle unified session rendering
+  if (isUnified) {
+    return (
+      <div className="space-y-6">
+        {/* Unified Session Question Display */}
+        <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-6">
+          <div className="flex items-center space-x-2 mb-4">
+            <FileText className="w-5 h-5 text-[var(--primary)]" />
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">Level 2 Expression</h3>
+          </div>
+
+          <div className="space-y-4">
+            <div className="p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
+              <p className="text-[var(--foreground)] leading-relaxed">
+                {question.questionText}
+              </p>
+            </div>
+
+            {/* Answer Input */}
+            <div className="space-y-3">
+              <label className="block text-sm font-medium text-[var(--foreground)]">
+                Your Response
+              </label>
+              <textarea
+                value={currentAnswer}
+                onChange={(e) => handleAnswerChange(e.target.value)}
+                placeholder="Express the concept in your own words..."
+                className="w-full h-40 p-4 border border-[var(--border)] rounded-lg resize-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent"
+                disabled={isLoading || hasAnswered}
+              />
+
+              {/* Character Count */}
+              <div className="flex justify-between items-center text-sm">
+                <span className={getCharacterCountColor()}>
+                  {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS} characters
+                </span>
+                <span className="text-[var(--foreground-secondary)]">
+                  {validation.wordCount} words
+                </span>
+              </div>
+
+              {/* Validation Messages */}
+              {showValidation && !validation.isValid && (
+                <div className="space-y-2">
+                  {validation.errors.map((error, index) => (
+                    <div key={index} className="flex items-center space-x-2 text-red-600 text-sm">
+                      <AlertCircle className="w-4 h-4" />
+                      <span>{error}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Submit Button */}
+            <div className="flex justify-end">
+              <button
+                onClick={handleSubmit}
+                disabled={!validation.isValid || isLoading || hasAnswered}
+                className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Submitting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>Submit Response</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Feedback Display */}
+            {hasAnswered && feedback && (
+              <div className="mt-6 p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
+                <h4 className="font-medium text-[var(--foreground)] mb-2">Feedback</h4>
+                <p className="text-[var(--foreground-secondary)]">{feedback.message || 'Response submitted successfully!'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Determine if we should show the horizontal layout (after preview phase)
   const showHorizontalLayout = previewPhase === 'ready' || previewPhase === 'completed';
@@ -169,7 +282,7 @@ export function Level2QuestionDisplay({
                 <div className="relative">
                   <textarea
                     value={userAnswer}
-                    onChange={(e) => onAnswerChange(e.target.value)}
+                    onChange={(e) => onAnswerChange?.(e.target.value)}
                     disabled={isSubmitting}
                     placeholder="Express the content in your own words from memory. Focus on the key concepts and demonstrate your understanding..."
                     className={`w-full h-64 p-4 border-2 border-gray-300 rounded-lg resize-none transition-colors ${
@@ -323,7 +436,7 @@ export function Level2QuestionDisplay({
               <div className="relative">
                 <textarea
                   value={userAnswer}
-                  onChange={(e) => onAnswerChange(e.target.value)}
+                  onChange={(e) => onAnswerChange?.(e.target.value)}
                   disabled={!canStartTyping || isSubmitting}
                   placeholder={
                     !canStartTyping

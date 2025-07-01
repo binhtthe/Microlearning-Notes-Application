@@ -70,12 +70,22 @@ function UnifiedSessionContentInner() {
         let sessionData;
         try {
           // Try to retrieve existing session
+          console.log('🔍 Attempting to retrieve existing unified session:', sessionId);
           sessionData = await unifiedReviewService.getUnifiedSession(sessionId);
           console.log('✅ Retrieved existing unified session:', sessionData.sessionId);
-        } catch {
-          console.log('⚠️ Session not found, creating new unified session');
+        } catch (error) {
+          console.log('⚠️ Session not found, creating new unified session. Error:', error);
           // Create new session if not found
-          sessionData = await unifiedReviewService.startUnifiedSession(userId, 20);
+          try {
+            sessionData = await unifiedReviewService.startUnifiedSession(userId, 20);
+            console.log('✅ Created new unified session:', sessionData.sessionId);
+            // Update the URL with the new session ID
+            const newUrl = `/review/session/unified?sessionId=${sessionData.sessionId}`;
+            window.history.replaceState({}, '', newUrl);
+          } catch (createError) {
+            console.error('❌ Failed to create new unified session:', createError);
+            throw createError;
+          }
         }
 
         if (!sessionData || !sessionData.atoms || sessionData.atoms.length === 0) {
@@ -152,12 +162,12 @@ function UnifiedSessionContentInner() {
     initializeUnifiedSession();
   }, [searchParams]);
 
-  // Smart routing function with progression awareness
+  // Smart routing function with progression awareness - routes to existing level-specific components
   const routeToLevel = useCallback((atom: UnifiedAtom) => {
     const level = atom.currentReviewLevel;
     const status = atom.progressionStatus;
 
-    console.log(`🎯 Routing atom "${atom.title}" to Level ${level} (Status: ${status})`);
+    console.log(`🎯 Smart routing atom "${atom.title}" to Level ${level} (Status: ${status})`);
 
     // Check if atom can progress
     if (!atom.canProgress) {
@@ -176,16 +186,16 @@ function UnifiedSessionContentInner() {
       }
     }
 
-    // Route to appropriate level
+    // Smart route to appropriate level-specific component with unified session ID
     switch (level) {
       case 1:
-        router.push(`/review/session/level1?sessionId=${state.sessionId}&atomId=${atom.atomId}`);
+        router.push(`/review/session/level1?sessionId=${state.sessionId}&atomId=${atom.atomId}&unified=true`);
         break;
       case 2:
-        router.push(`/review/session/level2?sessionId=${state.sessionId}&atomId=${atom.atomId}`);
+        router.push(`/review/session/level2?sessionId=${state.sessionId}&atomId=${atom.atomId}&unified=true`);
         break;
       case 3:
-        router.push(`/review/session/level3?sessionId=${state.sessionId}&atomId=${atom.atomId}`);
+        router.push(`/review/session/level3?sessionId=${state.sessionId}&atomId=${atom.atomId}&unified=true`);
         break;
       default:
         console.error('❌ Unknown review level:', level);

@@ -19,22 +19,30 @@ import { Level3QuestionResponse, AtomForLevel3Review } from '@/services/level3Ap
 
 export interface Level3QuestionDisplayProps {
   question: Level3QuestionResponse;
-  currentAtom: AtomForLevel3Review | null;
-  userResponse: string;
-  onResponseChange: (response: string) => void;
-  onSubmit: () => void;
-  isSubmitting: boolean;
-  showContentPreview: boolean;
-  contentPreviewTimeLeft: number;
-  canStartTyping: boolean;
-  previewPhase: 'preview' | 'wait' | 'ready';
-  config: {
+  currentAtom?: AtomForLevel3Review | null;
+  userResponse?: string;
+  onResponseChange?: (response: string) => void;
+  onSubmit?: () => void;
+  isSubmitting?: boolean;
+  showContentPreview?: boolean;
+  contentPreviewTimeLeft?: number;
+  canStartTyping?: boolean;
+  previewPhase?: 'preview' | 'wait' | 'ready';
+  config?: {
     previewDurationSeconds: number;
     waitDurationSeconds: number;
     showProgressBar: boolean;
     allowSkipPreview: boolean;
     allowSkipWait: boolean;
   };
+
+  // Unified session props
+  atomData?: any;
+  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<any>;
+  isLoading?: boolean;
+  hasAnswered?: boolean;
+  feedback?: any;
+  isUnified?: boolean;
 }
 
 // Level 3 validation constants
@@ -87,29 +95,47 @@ function validateLevel3Response(response: string): Level3ValidationResult {
 export function Level3QuestionDisplay({
   question,
   currentAtom,
-  userResponse,
+  userResponse = '',
   onResponseChange,
   onSubmit,
-  isSubmitting,
-  showContentPreview,
-  contentPreviewTimeLeft,
-  canStartTyping,
-  previewPhase
+  isSubmitting = false,
+  showContentPreview = false,
+  contentPreviewTimeLeft = 0,
+  canStartTyping = true,
+  previewPhase = 'ready',
+  config,
+  // Unified session props
+  atomData,
+  onSubmitResponse,
+  isLoading = false,
+  hasAnswered = false,
+  feedback,
+  isUnified = false
 }: Level3QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Response(''));
   const [showValidation, setShowValidation] = useState(false);
+  const [unifiedResponse, setUnifiedResponse] = useState('');
+  const [startTime] = useState(Date.now());
+
+  // Get the current response based on session type
+  const currentResponse = isUnified ? unifiedResponse : userResponse;
 
   // Update validation when response changes
   useEffect(() => {
-    const newValidation = validateLevel3Response(userResponse);
+    const newValidation = validateLevel3Response(currentResponse);
     setValidation(newValidation);
-    setShowValidation(userResponse.length > 0);
-  }, [userResponse]);
+    setShowValidation(currentResponse.length > 0);
+  }, [currentResponse]);
 
   const handleSubmit = () => {
-    const currentValidation = validateLevel3Response(userResponse);
+    const currentValidation = validateLevel3Response(currentResponse);
     if (currentValidation.isValid) {
-      onSubmit();
+      if (isUnified && onSubmitResponse) {
+        const responseTime = Date.now() - startTime;
+        onSubmitResponse(currentResponse, responseTime);
+      } else if (onSubmit) {
+        onSubmit();
+      }
     } else {
       setShowValidation(true);
     }
@@ -127,6 +153,159 @@ export function Level3QuestionDisplay({
     if (validation.wordCount < LEVEL3_CONSTANTS.RECOMMENDED_WORDS) return 'text-orange-600';
     return 'text-green-600';
   };
+
+  const handleResponseChange = (response: string) => {
+    if (isUnified) {
+      setUnifiedResponse(response);
+    } else if (onResponseChange) {
+      onResponseChange(response);
+    }
+  };
+
+  // Handle unified session rendering
+  if (isUnified) {
+    return (
+      <div className="space-y-6">
+        {/* Unified Session Question Display */}
+        <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-6">
+          <div className="flex items-center space-x-2 mb-6">
+            <div className="w-8 h-8 bg-gradient-to-r from-pink-500 to-purple-500 rounded-full flex items-center justify-center">
+              <Crown className="w-4 h-4 text-white" />
+            </div>
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">Level 3 Application Challenge</h3>
+          </div>
+
+          <div className="space-y-6">
+            {/* Scenario Section */}
+            {question.question?.scenario && (
+              <div className="p-4 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg border border-pink-200">
+                <div className="flex items-center space-x-2 mb-3">
+                  <Briefcase className="w-5 h-5 text-pink-600" />
+                  <h4 className="font-semibold text-pink-800">Scenario</h4>
+                </div>
+                <p className="text-[var(--foreground)] leading-relaxed">
+                  {question.question.scenario}
+                </p>
+              </div>
+            )}
+
+            {/* Task Section */}
+            {question.question?.task && (
+              <div className="p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
+                <div className="flex items-center space-x-2 mb-3">
+                  <Target className="w-5 h-5 text-[var(--primary)]" />
+                  <h4 className="font-semibold text-[var(--foreground)]">Your Task</h4>
+                </div>
+                <p className="text-[var(--foreground)] leading-relaxed">
+                  {question.question.task}
+                </p>
+              </div>
+            )}
+
+            {/* Constraints */}
+            {question.question?.constraints && question.question.constraints.length > 0 && (
+              <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                <div className="flex items-center space-x-2 mb-3">
+                  <Settings className="w-5 h-5 text-yellow-600" />
+                  <h4 className="font-semibold text-yellow-800">Constraints & Requirements</h4>
+                </div>
+                <ul className="space-y-2">
+                  {question.question.constraints.map((constraint: string, index: number) => (
+                    <li key={index} className="flex items-start space-x-2 text-yellow-700">
+                      <CheckSquare className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                      <span>{constraint}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Response Input */}
+            <div className="space-y-3">
+              <label className="block text-sm font-medium text-[var(--foreground)]">
+                Your Solution
+              </label>
+              <textarea
+                value={currentResponse}
+                onChange={(e) => handleResponseChange(e.target.value)}
+                placeholder="Provide a comprehensive solution that addresses the scenario, task, and constraints..."
+                className="w-full h-48 p-4 border border-[var(--border)] rounded-lg resize-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent"
+                disabled={isLoading || hasAnswered}
+              />
+
+              {/* Character and Word Count */}
+              <div className="flex justify-between items-center text-sm">
+                <div className="flex items-center space-x-4">
+                  <span className={getCharacterCountColor()}>
+                    {validation.characterCount} / {LEVEL3_CONSTANTS.MAX_CHARACTERS} characters
+                  </span>
+                  <span className={getWordCountColor()}>
+                    {validation.wordCount} words (min: {LEVEL3_CONSTANTS.MIN_WORDS})
+                  </span>
+                </div>
+                <span className="text-[var(--foreground-secondary)]">
+                  Recommended: {LEVEL3_CONSTANTS.RECOMMENDED_WORDS}+ words
+                </span>
+              </div>
+
+              {/* Validation Messages */}
+              {showValidation && !validation.isValid && (
+                <div className="space-y-2">
+                  {validation.errors.map((error, index) => (
+                    <div key={index} className="flex items-center space-x-2 text-red-600 text-sm">
+                      <AlertCircle className="w-4 h-4" />
+                      <span>{error}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Warnings */}
+              {showValidation && validation.warnings.length > 0 && (
+                <div className="space-y-2">
+                  {validation.warnings.map((warning, index) => (
+                    <div key={index} className="flex items-center space-x-2 text-orange-600 text-sm">
+                      <Lightbulb className="w-4 h-4" />
+                      <span>{warning}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Submit Button */}
+            <div className="flex justify-end">
+              <button
+                onClick={handleSubmit}
+                disabled={!validation.isValid || isLoading || hasAnswered}
+                className="px-6 py-3 bg-gradient-to-r from-pink-500 to-purple-500 text-white rounded-lg hover:from-pink-600 hover:to-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+              >
+                {isLoading ? (
+                  <>
+                    <Clock className="w-4 h-4 animate-spin" />
+                    <span>Submitting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>Submit Solution</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Feedback Display */}
+            {hasAnswered && feedback && (
+              <div className="mt-6 p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
+                <h4 className="font-medium text-[var(--foreground)] mb-2">Feedback</h4>
+                <p className="text-[var(--foreground-secondary)]">{feedback.message || 'Solution submitted successfully!'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Content preview phase
   if (previewPhase === 'preview' || previewPhase === 'wait') {
@@ -254,7 +433,7 @@ export function Level3QuestionDisplay({
 
             <textarea
               value={userResponse}
-              onChange={(e) => onResponseChange(e.target.value)}
+              onChange={(e) => onResponseChange?.(e.target.value)}
               placeholder="Provide a detailed response that demonstrates your understanding and application of the concept..."
               className="w-full h-64 p-4 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
               disabled={!canStartTyping || isSubmitting}

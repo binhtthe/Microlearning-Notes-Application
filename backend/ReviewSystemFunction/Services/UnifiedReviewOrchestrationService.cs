@@ -1,11 +1,16 @@
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.Core;
+using Common.Helpers;
 using Common.Models;
+using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
 using ReviewSystemFunction.Services.Level1;
 using ReviewSystemFunction.Services.Level2;
 using ReviewSystemFunction.Services.Level3;
+using ReviewSystemFunction.Handlers.Level1;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
@@ -20,17 +25,26 @@ namespace ReviewSystemFunction.Services
         private readonly ILevel1ReviewSessionService _level1Service;
         private readonly ILevel2ReviewSessionService _level2Service;
         private readonly ILevel3ReviewSessionService _level3Service;
+        private readonly Level1ReviewSessionHandler _level1Handler;
+        private readonly IAtomRepository _atomRepository;
+        private readonly IAmazonDynamoDB _dynamoDbClient;
 
         public UnifiedReviewOrchestrationService(
             IAtomLevelProgressionService progressionService,
             ILevel1ReviewSessionService level1Service,
             ILevel2ReviewSessionService level2Service,
-            ILevel3ReviewSessionService level3Service)
+            ILevel3ReviewSessionService level3Service,
+            Level1ReviewSessionHandler level1Handler,
+            IAtomRepository atomRepository,
+            IAmazonDynamoDB dynamoDbClient)
         {
             _progressionService = progressionService ?? throw new ArgumentNullException(nameof(progressionService));
             _level1Service = level1Service ?? throw new ArgumentNullException(nameof(level1Service));
             _level2Service = level2Service ?? throw new ArgumentNullException(nameof(level2Service));
             _level3Service = level3Service ?? throw new ArgumentNullException(nameof(level3Service));
+            _level1Handler = level1Handler ?? throw new ArgumentNullException(nameof(level1Handler));
+            _atomRepository = atomRepository ?? throw new ArgumentNullException(nameof(atomRepository));
+            _dynamoDbClient = dynamoDbClient ?? throw new ArgumentNullException(nameof(dynamoDbClient));
         }
 
         /// <summary>
@@ -124,34 +138,111 @@ namespace ReviewSystemFunction.Services
         {
             context.Logger.LogInformation($"[UnifiedOrchestration] Getting next atom recommendation after: {currentAtomId}");
 
-            // This would integrate with the session management to get the next atom
-            // and determine its appropriate review level
-            // Implementation would depend on session structure
-
-            return new NextAtomRecommendation
+            try
             {
-                HasNextAtom = false, // Placeholder
-                NextAtomId = null,
-                NextReviewLevel = 1,
-                Message = "Session management integration needed"
-            };
+                // Get the unified session to find the next atom
+                var session = await GetUnifiedSessionFromDbAsync(sessionId, context);
+                if (session == null)
+                {
+                    return new NextAtomRecommendation
+                    {
+                        HasNextAtom = false,
+                        NextAtomId = null,
+                        NextReviewLevel = 1,
+                        Message = "Session not found"
+                    };
+                }
+
+                // Find current atom index
+                var currentIndex = session.AtomsToReview.IndexOf(currentAtomId);
+                if (currentIndex == -1)
+                {
+                    context.Logger.LogWarning($"[UnifiedOrchestration] Current atom {currentAtomId} not found in session");
+                    currentIndex = session.CurrentAtomIndex;
+                }
+
+                // Get next atom
+                var nextIndex = currentIndex + 1;
+                if (nextIndex >= session.AtomsToReview.Count)
+                {
+                    return new NextAtomRecommendation
+                    {
+                        HasNextAtom = false,
+                        NextAtomId = null,
+                        NextReviewLevel = 1,
+                        Message = "No more atoms in session"
+                    };
+                }
+
+                var nextAtomId = session.AtomsToReview[nextIndex];
+
+                // Determine the appropriate level for the next atom
+                var progression = await _progressionService.DetermineReviewLevelAsync(nextAtomId, context);
+
+                return new NextAtomRecommendation
+                {
+                    HasNextAtom = true,
+                    NextAtomId = nextAtomId,
+                    NextReviewLevel = progression.CurrentReviewLevel,
+                    Message = $"Next atom ready for Level {progression.CurrentReviewLevel}"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedOrchestration] Error getting next atom recommendation: {ex.Message}");
+                return new NextAtomRecommendation
+                {
+                    HasNextAtom = false,
+                    NextAtomId = null,
+                    NextReviewLevel = 1,
+                    Message = "Error determining next atom"
+                };
+            }
         }
 
         private async Task<UnifiedQuestionResponse> GetLevel1QuestionAsync(string sessionId, string atomId, ILambdaContext context)
         {
             try
             {
-                // Level 1 doesn't have a separate GetNextQuestion method in the current implementation
-                // This would need to be implemented or we'd need to use the session-based approach
-                context.Logger.LogInformation($"[UnifiedOrchestration] Level 1 question generation not yet implemented in unified approach");
+                context.Logger.LogInformation($"[UnifiedOrchestration] Generating Level 1 question for atom: {atomId} using Level1Service");
+
+                // Use the existing Level 1 service to generate questions
+                // Create preferences for question generation
+                var preferences = new Level1QuestionPreferencesRequest
+                {
+                    SessionId = sessionId,
+                    PreferredQuestionTypes = new List<string>(), // Let the service choose
+                    ShowHints = true
+                };
+
+                // Call the Level 1 handler to generate the question
+                var level1Question = await _level1Handler.GetLevel1QuestionAsync(sessionId, atomId, preferences, context);
+
+                // Convert Level1QuestionResponse to UnifiedQuestionResponse
+                var questionData = new LevelQuestionData
+                {
+                    Level = 1,
+                    AtomId = atomId,
+                    QuestionType = level1Question.QuestionType,
+                    Question = level1Question.QuestionText,
+                    CorrectAnswer = level1Question.CorrectAnswer,
+                    Options = level1Question.Options ?? new List<string>(),
+                    Hint = level1Question.Hint,
+                    Guidance = level1Question.Explanation,
+                    Front = level1Question.QuestionType == "flashcard" ? level1Question.QuestionText : null,
+                    Back = level1Question.QuestionType == "flashcard" ? level1Question.CorrectAnswer : null,
+                    AttemptNumber = 1,
+                    MaxAttempts = 3
+                };
 
                 return new UnifiedQuestionResponse
                 {
                     AtomId = atomId,
                     ReviewLevel = 1,
-                    HasQuestion = false,
-                    Message = "Level 1 question generation needs session-based approach",
-                    NextAction = "use_session_approach"
+                    HasQuestion = true,
+                    QuestionData = questionData,
+                    Message = $"Level 1 {level1Question.QuestionType} question generated",
+                    NextAction = "answer_question"
                 };
             }
             catch (Exception ex)
@@ -346,5 +437,84 @@ namespace ReviewSystemFunction.Services
                 ProgressionStatus = progression.ProgressionStatus.ToString()
             };
         }
+
+        /// <summary>
+        /// Helper method to get atom data for question generation
+        /// </summary>
+        private async Task<Atom> GetAtomDataAsync(string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedOrchestration] Getting atom data for: {atomId}");
+
+                // Use the AtomRepository directly to get complete atom data
+                var atom = await _atomRepository.GetByIdAsync(atomId);
+
+                if (atom == null)
+                {
+                    context.Logger.LogWarning($"[UnifiedOrchestration] Atom not found: {atomId}");
+                    return null;
+                }
+
+                context.Logger.LogInformation($"[UnifiedOrchestration] Retrieved atom: {atom.AtomId}, Title: {atom.Title}, Content length: {atom.Content?.Length ?? 0}");
+                return atom;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedOrchestration] Error getting atom data: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Helper method to get unified session from database
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetUnifiedSessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getRequest = new Amazon.DynamoDBv2.Model.GetItemRequest
+                {
+                    TableName = "UnifiedReviewSessions",
+                    Key = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        { "SessionId", new Amazon.DynamoDBv2.Model.AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Common.Models.UnifiedReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "unified_mixed_levels",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S) ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") ?
+                        JsonHelper.Deserialize<List<string>>(item["AtomsToReview"].S) ?? new List<string>() :
+                        new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    SessionDate = item.ContainsKey("SessionDate") ? item["SessionDate"].S : DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                    EstimatedTimeMinutes = item.ContainsKey("EstimatedTimeMinutes") ? int.Parse(item["EstimatedTimeMinutes"].N) : 0,
+                    ActualTimeMinutes = item.ContainsKey("ActualTimeMinutes") ? int.Parse(item["ActualTimeMinutes"].N) : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedOrchestration] Error getting unified session from DB: {ex.Message}");
+                return null;
+            }
+        }
+
     }
 }

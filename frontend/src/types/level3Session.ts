@@ -48,11 +48,16 @@ export type {
 
 // UI-specific types
 export interface Level3SessionHeaderProps {
-  atomIndex: number;
-  totalAtoms: number;
-  currentAtom: AtomForLevel3Review | null;
-  onBackToReview: () => void;
-  onEndSession: () => void;
+  atomIndex?: number;
+  totalAtoms?: number;
+  currentAtom?: AtomForLevel3Review | null;
+  onBackToReview?: () => void;
+  onEndSession?: () => void;
+  // Unified session props
+  sessionId?: string;
+  atomTitle?: string;
+  isUnified?: boolean;
+  onBackToUnified?: () => void;
 }
 
 export interface Level3QuestionDisplayProps {

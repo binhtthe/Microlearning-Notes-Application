@@ -98,7 +98,10 @@ namespace ReviewSystemFunction
                 _atomLevelProgressionService,
                 _level1ReviewSessionService,
                 _level2ReviewSessionService,
-                _level3ReviewSessionService
+                _level3ReviewSessionService,
+                _level1ReviewSessionHandler,
+                atomRepository,
+                _dynamoDbClient
             );
 
             // Initialize the Handlers with their dependencies

@@ -34,6 +34,7 @@ namespace Common.Requests
     /// </summary>
     public class SubmitUnifiedResponseRequest
     {
+        public string SessionId { get; set; } = string.Empty;
         public string AtomId { get; set; } = string.Empty;
         public string UserAnswer { get; set; } = string.Empty;
         public int ReviewLevel { get; set; }

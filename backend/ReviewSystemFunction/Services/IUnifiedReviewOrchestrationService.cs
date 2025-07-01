@@ -70,6 +70,25 @@ namespace ReviewSystemFunction.Services
     }
 
     /// <summary>
+    /// Response for atom progression across levels
+    /// </summary>
+    public class AtomProgressionResponse
+    {
+        public string AtomId { get; set; } = string.Empty;
+        public int CurrentLevel { get; set; }
+        public int CurrentReviewLevel { get; set; } // Alias for CurrentLevel for compatibility
+        public int NextLevel { get; set; }
+        public bool CanProgress { get; set; }
+        public string ProgressionReason { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public DateTime LastReviewDate { get; set; }
+        public DateTime? NextReviewDate { get; set; }
+        public double MasteryScore { get; set; }
+        public int TotalAttempts { get; set; }
+        public int SuccessfulAttempts { get; set; }
+    }
+
+    /// <summary>
     /// Recommendation for the next atom to review
     /// </summary>
     public class NextAtomRecommendation
