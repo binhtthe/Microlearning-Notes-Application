@@ -236,7 +236,7 @@ export function useLevel3Session() {
     } finally {
       updateState({ isSubmitting: false });
     }
-  }, [state.currentQuestion, state.sessionId, state.userResponse, state.questionStartTime, state.currentAttempt, updateState]);
+  }, [state.currentQuestion, state.sessionId, state.userResponse, state.questionStartTime, updateState]);
 
   // Handle next action based on feedback
   const handleNext = useCallback(async () => {

@@ -73,7 +73,7 @@ export function useUnifiedSession() {
       }
 
       // Process atoms to determine level progression
-      const atoms = sessionData.atomsToReview.map(createAtomProgression);
+      const atoms = sessionData.atoms.map(createAtomProgression);
       
       // Find first atom and its starting level
       const firstAtom = atoms[0];
@@ -317,7 +317,7 @@ export function useUnifiedSession() {
         handleSessionComplete();
         break;
     }
-  }, [state, loadQuestion]);
+  }, [state, loadQuestion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Handle answer change
   const handleAnswerChange = useCallback((answer: string) => {

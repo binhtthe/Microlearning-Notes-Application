@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Brain, RefreshCw, ArrowRight, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import { Brain, ArrowRight, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 import { unifiedReviewService, AtomProgression } from '@/services/unifiedReviewService';
 import { getCurrentUserId } from '@/utils/auth';
 
@@ -72,7 +72,7 @@ function UnifiedSessionContentInner() {
           // Try to retrieve existing session
           sessionData = await unifiedReviewService.getUnifiedSession(sessionId);
           console.log('✅ Retrieved existing unified session:', sessionData.sessionId);
-        } catch (error) {
+        } catch {
           console.log('⚠️ Session not found, creating new unified session');
           // Create new session if not found
           sessionData = await unifiedReviewService.startUnifiedSession(userId, 20);

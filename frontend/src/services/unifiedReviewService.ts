@@ -18,9 +18,9 @@ export interface UnifiedQuestionResponse {
   atomId: string;
   reviewLevel: number;
   hasQuestion: boolean;
-  questionData?: any; // Level 1 question data
-  level2Question?: any; // Level 2 question data
-  level3Question?: any; // Level 3 question data
+  questionData?: unknown; // Level 1 question data
+  level2Question?: unknown; // Level 2 question data
+  level3Question?: unknown; // Level 3 question data
   message: string;
   nextAction: string;
 }
@@ -214,8 +214,8 @@ class UnifiedReviewService {
       currentReviewLevel: number;
       progressionStatus: string;
     }>;
-    settings: any;
-    atomProgress: any;
+    settings: unknown;
+    atomProgress: unknown;
   }> {
     const response = await fetch(`${this.baseUrl}/sessions/${sessionId}`, {
       method: 'GET',

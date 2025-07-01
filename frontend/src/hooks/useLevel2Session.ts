@@ -163,7 +163,7 @@ export function useLevel2Session() {
         error: error instanceof Error ? error.message : 'Failed to load question'
       }));
     }
-  }, []);
+  }, [state.sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Content preview timer logic
   const startContentPreview = useCallback(() => {
