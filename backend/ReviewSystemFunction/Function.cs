@@ -42,6 +42,10 @@ namespace ReviewSystemFunction
         private readonly Level2ReviewSessionHandler _level2ReviewSessionHandler;
         private readonly Level3ReviewSessionHandler _level3ReviewSessionHandler;
 
+        // New unified services
+        private readonly IAtomLevelProgressionService _atomLevelProgressionService;
+        private readonly IUnifiedReviewOrchestrationService _unifiedReviewOrchestrationService;
+
         /// <summary>
         /// Constructor that initializes the dependency chain:
         /// DynamoDBClient -> Services -> Handlers
@@ -83,6 +87,15 @@ namespace ReviewSystemFunction
             _level3EvaluationService = new Level3EvaluationService();
             _level3QuestionGenerationService = new Level3QuestionGenerationService(_ragContextService);
             _level3ReviewSessionService = new Level3ReviewSessionService(_dynamoDbClient, _level3QuestionGenerationService, _level3EvaluationService, _ragContextService);
+
+            // Initialize new unified services
+            _atomLevelProgressionService = new AtomLevelProgressionService(atomRepository);
+            _unifiedReviewOrchestrationService = new UnifiedReviewOrchestrationService(
+                _atomLevelProgressionService,
+                _level1ReviewSessionService,
+                _level2ReviewSessionService,
+                _level3ReviewSessionService
+            );
 
             // Initialize the Handlers with their dependencies
             _getDueReviewsHandler = new GetDueReviewsHandler(_threeLevelReviewService);
@@ -541,7 +554,7 @@ namespace ReviewSystemFunction
                 }
 
                 // Get atoms for review with their appropriate levels
-                var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
+                var reviewData = await _threeLevelReviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
 
                 var atomsWithLevels = new List<object>();
                 foreach (var atom in reviewData.SortedAtoms)
@@ -581,7 +594,7 @@ namespace ReviewSystemFunction
                 var maxAtoms = (int)(requestData.maxAtoms ?? 20);
 
                 // Get atoms for review with their appropriate levels
-                var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
+                var reviewData = await _threeLevelReviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
 
                 var sessionId = Guid.NewGuid().ToString();
                 var atomsWithLevels = new List<object>();
@@ -619,6 +632,20 @@ namespace ReviewSystemFunction
                 context.Logger.LogError($"Error starting unified session: {ex.Message}");
                 return CreateErrorResponse(500, "Failed to start unified session");
             }
+        }
+
+        /// <summary>
+        /// Creates CORS headers for API responses
+        /// </summary>
+        private Dictionary<string, string> CreateCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" },
+                { "Content-Type", "application/json" }
+            };
         }
 
     }

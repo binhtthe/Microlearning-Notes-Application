@@ -2,6 +2,7 @@ import { ExtractedAtom } from '../types/atom';
 import { LevelResult } from '../types/reviewSession';
 import { API_URL } from '@/API/URIB';
 import { getAuthHeaders, getCurrentUserId } from '@/utils/auth';
+import { unifiedReviewService } from './unifiedReviewService';
 
 export interface ReviewResult {
   atomId: string;
@@ -286,7 +287,7 @@ export const reviewService = {
   },
 
   /**
-   * Start a new review session
+   * Start a new review session (now uses unified progression system)
    */
   async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: ExtractedAtom[]; estimatedTimeMinutes: number }> {
     try {
@@ -296,47 +297,153 @@ export const reviewService = {
         throw new Error('No user ID available for starting review session');
       }
 
-      console.log('Starting review session for user:', currentUserId);
+      console.log('🚀 Starting unified review session for user:', currentUserId);
 
-      const requestBody = {
-        UserId: currentUserId,
-        SessionType: 'regular',
-        MaxAtoms: maxAtoms,
-        TimeLimitMinutes: 30,
-        ShuffleOrder: true,
-        ShowHints: false
-      };
+      // Use the unified review service for session creation
+      const unifiedSessionData = await unifiedReviewService.startUnifiedSession(currentUserId, maxAtoms);
 
-      const response = await fetch(`${API_URL}/reviews/sessions`, {
-        method: 'POST',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(requestBody)
-      });
+      console.log('✅ Unified review session started successfully:', unifiedSessionData);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('API error response:', errorText);
-        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
-      }
-
-      const apiResponse: ApiResponse<{ sessionId: string; atomsToReview: ReviewAtom[]; estimatedTimeMinutes: number }> = await response.json();
-
-      if (!apiResponse.success || !apiResponse.data) {
-        throw new Error(apiResponse.error || 'Failed to start review session');
-      }
-
-      console.log('Review session started successfully:', apiResponse.data);
+      // Convert unified session data to the expected format
+      const atomsToReview: ExtractedAtom[] = unifiedSessionData.atoms.map(atom => ({
+        atomId: atom.atomId,
+        userId: currentUserId,
+        title: atom.title,
+        content: atom.content,
+        type: 'concept',
+        importanceScore: 0.5,
+        difficultyScore: 0.5,
+        currentInterval: 1,
+        easeFactor: 2.5,
+        reviewCount: 0,
+        lastReviewDate: undefined,
+        tags: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        noteId: undefined,
+        reviewLevel: atom.currentReviewLevel
+      }));
 
       return {
-        sessionId: apiResponse.data.sessionId,
-        atomsToReview: (apiResponse.data.atomsToReview || []).map(convertReviewAtomToExtractedAtom),
-        estimatedTimeMinutes: apiResponse.data.estimatedTimeMinutes || 0
+        sessionId: unifiedSessionData.sessionId,
+        atomsToReview,
+        estimatedTimeMinutes: unifiedSessionData.estimatedTimeMinutes
       };
     } catch (error) {
-      console.error('Error starting review session:', error);
+      console.error('❌ Error starting unified review session:', error);
+
+      // Fallback to original session creation if unified fails
+      console.log('🔄 Falling back to original session creation...');
+      try {
+        const requestBody = {
+          UserId: userId || getCurrentUserId(),
+          SessionType: 'regular',
+          MaxAtoms: maxAtoms,
+          TimeLimitMinutes: 30,
+          ShuffleOrder: true,
+          ShowHints: false
+        };
+
+        const response = await fetch(`${API_URL}/reviews/sessions`, {
+          method: 'POST',
+          headers: {
+            ...getAuthHeaders(),
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+        }
+
+        const apiResponse: ApiResponse<{ sessionId: string; atomsToReview: ReviewAtom[]; estimatedTimeMinutes: number }> = await response.json();
+
+        if (!apiResponse.success || !apiResponse.data) {
+          throw new Error(apiResponse.error || 'Failed to start review session');
+        }
+
+        return {
+          sessionId: apiResponse.data.sessionId,
+          atomsToReview: (apiResponse.data.atomsToReview || []).map(convertReviewAtomToExtractedAtom),
+          estimatedTimeMinutes: apiResponse.data.estimatedTimeMinutes || 0
+        };
+      } catch (fallbackError) {
+        console.error('❌ Fallback session creation also failed:', fallbackError);
+        throw error; // Throw original error
+      }
+    }
+  },
+
+  /**
+   * Get atoms with their progression levels for unified session creation
+   */
+  async getAtomsWithProgression(userId?: string, maxAtoms: number = 20): Promise<Array<{
+    atomId: string;
+    title: string;
+    content: string;
+    currentReviewLevel: number;
+    progressionStatus: string;
+    canProgress: boolean;
+  }>> {
+    try {
+      const currentUserId = userId || getCurrentUserId();
+
+      if (!currentUserId) {
+        throw new Error('No user ID available for getting atoms with progression');
+      }
+
+      console.log('🎯 Getting atoms with progression levels for user:', currentUserId);
+
+      // Use the unified review service to get atoms with their levels
+      const atomsWithLevels = await unifiedReviewService.getAtomsWithLevels(currentUserId, maxAtoms);
+
+      console.log('✅ Retrieved atoms with progression levels:', atomsWithLevels.length);
+
+      return atomsWithLevels;
+    } catch (error) {
+      console.error('❌ Error getting atoms with progression:', error);
+
+      // Fallback to regular due atoms without progression info
+      console.log('🔄 Falling back to regular due atoms...');
+      try {
+        const dueAtoms = await this.getScheduledAtoms(userId);
+        return dueAtoms.map(atom => ({
+          atomId: atom.atomId,
+          title: atom.title,
+          content: atom.content,
+          currentReviewLevel: atom.reviewLevel || 1,
+          progressionStatus: 'ReadyForReview',
+          canProgress: true
+        }));
+      } catch (fallbackError) {
+        console.error('❌ Fallback also failed:', fallbackError);
+        return [];
+      }
+    }
+  },
+
+  /**
+   * Check if an atom is ready for review at any level
+   */
+  async isAtomReadyForReview(atomId: string): Promise<boolean> {
+    try {
+      return await unifiedReviewService.isAtomReadyForReview(atomId);
+    } catch (error) {
+      console.error('❌ Error checking atom readiness:', error);
+      return true; // Default to ready if check fails
+    }
+  },
+
+  /**
+   * Get atom progression information
+   */
+  async getAtomProgression(atomId: string) {
+    try {
+      return await unifiedReviewService.getAtomProgression(atomId);
+    } catch (error) {
+      console.error('❌ Error getting atom progression:', error);
       throw error;
     }
   },

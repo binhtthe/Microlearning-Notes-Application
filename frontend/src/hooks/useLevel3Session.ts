@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCurrentUserId } from '@/utils/auth';
+import { unifiedReviewService } from '@/services/unifiedReviewService';
 import {
   level3ApiService,
   StartLevel3SessionResponse,
@@ -238,33 +239,53 @@ export function useLevel3Session() {
   }, [state.currentQuestion, state.sessionId, state.userResponse, state.questionStartTime, state.currentAttempt, updateState]);
 
   // Handle next action based on feedback
-  const handleNext = useCallback(() => {
-    if (!state.feedback) return;
+  const handleNext = useCallback(async () => {
+    if (!state.feedback || !state.currentAtom?.atomId) return;
 
     const nextAction = state.feedback.nextAction;
 
-    if (nextAction === 'level_3_completed_mastery_achieved') {
-      // Atom achieved mastery - redirect to self-evaluation
-      console.log('✅ Level 3 completed with mastery, moving to self-evaluation');
-      router.push(`/review/session/evaluation?sessionId=${state.sessionId}&atomId=${state.currentAtom?.atomId}`);
-    } else if (nextAction === 'level_3_failed_user_choice') {
-      // Atom failed Level 3 - show user choice (like Level 1 and Level 2)
-      console.log('❌ Level 3 failed, showing user choice');
-      updateState({
-        showFailureChoice: true,
-        currentAtomForChoice: state.currentAtom
-      });
-    } else if (nextAction === 'retry_level_3') {
-      // Allow retry with new question
-      console.log('🔄 Retrying Level 3 with new question');
-      if (state.currentAtom && state.sessionId) {
-        loadQuestion(state.currentAtom.atomId, state.sessionId);
+    try {
+      updateState({ isLoading: true });
+
+      // Get atom progression to determine next level
+      const progression = await unifiedReviewService.getAtomProgression(state.currentAtom.atomId);
+
+      console.log('🎯 Atom progression after Level 3 completion:', progression);
+
+      // Route based on progression status
+      if (progression.progressionStatus === 'AllLevelsCompleted') {
+        // Atom achieved mastery - all levels completed
+        console.log('✅ Level 3 completed with mastery - all levels done!');
+        router.push(`/review/session/unified?sessionId=${state.sessionId}`);
+      } else if (progression.progressionStatus === 'WaitingForRetry') {
+        // Atom failed Level 3 - show user choice
+        console.log('❌ Level 3 failed, showing user choice');
+        updateState({
+          showFailureChoice: true,
+          currentAtomForChoice: state.currentAtom,
+          isLoading: false
+        });
+      } else if (progression.progressionStatus === 'ReadyForNextLevel') {
+        // This shouldn't happen at Level 3, but handle gracefully
+        console.log('🔄 Level 3 progression indicates ready for next level (unexpected)');
+        router.push(`/review/session/unified?sessionId=${state.sessionId}`);
+      } else {
+        // Default: back to review
+        console.log('🔄 Level 3 continuing to review');
+        router.push('/review');
       }
-    } else {
-      // Default: back to review
-      router.push('/review');
+    } catch (error) {
+      console.error('Error getting atom progression:', error);
+      // Fallback based on original next action
+      if (nextAction === 'level_3_completed_mastery_achieved') {
+        router.push(`/review/session/unified?sessionId=${state.sessionId}`);
+      } else {
+        router.push('/review');
+      }
+    } finally {
+      updateState({ isLoading: false });
     }
-  }, [state.feedback, state.sessionId, state.currentAtom, router, updateState, loadQuestion]);
+  }, [state.feedback, state.sessionId, state.currentAtom, router, updateState]);
 
   // Handle failure choice (like Level 1 and Level 2)
   const handleFailureChoice = useCallback((choice: 'back_to_home' | 'continue_next_atom') => {
