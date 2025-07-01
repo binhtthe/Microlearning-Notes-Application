@@ -31,6 +31,7 @@ export interface UnifiedLevelSessionState {
     explanation?: string;
     front?: string; // For flashcards
     back?: string;  // For flashcards
+    pairs?: Array<{ term: string; description: string }>; // For matching questions
   } | null;
   hasAnswered: boolean;
   feedback: string | null;
@@ -151,7 +152,8 @@ export function useUnifiedLevelSession() {
           hint: (questionData as any)?.hint || '',
           explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
           front: (questionData as any)?.front || '',
-          back: (questionData as any)?.back || ''
+          back: (questionData as any)?.back || '',
+          pairs: (questionData as any)?.pairs || []
         },
         hasAnswered: false,
         feedback: null,
@@ -291,11 +293,16 @@ export function useUnifiedLevelSession() {
       console.log(`🎯 Getting Level ${state.currentLevel} question for atom:`, state.atomId, questionType ? `with type: ${questionType}` : '');
 
       // For Level 1, we can pass the question type preference
-      // For now, use the regular getNextQuestion method until backend supports question type
-      const questionResponse = await unifiedReviewService.getNextQuestion(
-        state.sessionId,
-        state.atomId
-      );
+      const questionResponse = questionType
+        ? await unifiedReviewService.getNextQuestionWithType(
+            state.sessionId,
+            state.atomId,
+            questionType
+          )
+        : await unifiedReviewService.getNextQuestion(
+            state.sessionId,
+            state.atomId
+          );
 
       // Extract question data from the unified response
       const questionData = questionResponse.questionData || questionResponse;
@@ -309,7 +316,8 @@ export function useUnifiedLevelSession() {
           hint: (questionData as any)?.hint || '',
           explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
           front: (questionData as any)?.front || '',
-          back: (questionData as any)?.back || ''
+          back: (questionData as any)?.back || '',
+          pairs: (questionData as any)?.pairs || []
         },
         hasAnswered: false,
         feedback: null,

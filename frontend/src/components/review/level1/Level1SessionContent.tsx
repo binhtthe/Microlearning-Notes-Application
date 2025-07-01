@@ -90,7 +90,7 @@ export function Level1SessionContent() {
         message: unifiedLevelSession.state.feedback,
         explanation: undefined
       } : null,
-      currentQuestion: unifiedLevelSession.state.currentQuestion ? {
+      currentQuestion: (unifiedLevelSession.state.currentQuestion && unifiedLevelSession.state.selectedQuestionType) ? {
         level: 1,
         atomId: unifiedLevelSession.state.atomData?.atomId || '',
         question: unifiedLevelSession.state.currentQuestion.questionText,
@@ -103,7 +103,8 @@ export function Level1SessionContent() {
         attemptNumber: unifiedLevelSession.state.currentAttempt,
         maxAttempts: unifiedLevelSession.state.maxAttempts,
         front: unifiedLevelSession.state.currentQuestion.front,
-        back: unifiedLevelSession.state.currentQuestion.back
+        back: unifiedLevelSession.state.currentQuestion.back,
+        pairs: (unifiedLevelSession.state.currentQuestion as any)?.pairs || []
       } : null,
       isLoading: unifiedLevelSession.state.isLoading,
       error: unifiedLevelSession.state.error
@@ -112,7 +113,40 @@ export function Level1SessionContent() {
     initializeSession: regularLevel1Session.initializeSession,
     loadExistingSession: regularLevel1Session.loadExistingSession,
     handleQuestionTypeSelect: unifiedLevelSession.handleQuestionTypeSelect,
-    handleSubmitAnswer: regularLevel1Session.handleSubmitAnswer,
+    handleSubmitAnswer: isUnifiedSession ? async () => {
+      // Bridge unified session submit response to Level 1 interface
+      if (!unifiedLevelSession.state.sessionId || !unifiedLevelSession.state.atomId || !state.selectedAnswer) {
+        console.error('❌ Missing data for unified session submit');
+        return;
+      }
+
+      try {
+        const responseTimeMs = Date.now() - state.questionStartTime;
+        const submissionResponse = await unifiedLevelSession.submitResponse(
+          state.selectedAnswer,
+          responseTimeMs,
+          state.showHint
+        );
+
+        if (submissionResponse) {
+          // Update the regular Level 1 session state to reflect the submission
+          updateState({
+            hasAnswered: true,
+            feedback: {
+              isCorrect: submissionResponse.isCorrect,
+              message: submissionResponse.feedback,
+              explanation: submissionResponse.feedback
+            },
+            hasCorrectAnswer: submissionResponse.isCorrect
+          });
+        }
+      } catch (error) {
+        console.error('❌ Error submitting unified session response:', error);
+        updateState({
+          error: error instanceof Error ? error.message : 'Failed to submit answer'
+        });
+      }
+    } : regularLevel1Session.handleSubmitAnswer,
     handleFlashcardAnswer: regularLevel1Session.handleFlashcardAnswer,
     handleContinueChoice: regularLevel1Session.handleContinueChoice,
     handleMaxAttemptsChoice: regularLevel1Session.handleMaxAttemptsChoice,
@@ -500,7 +534,7 @@ export function Level1SessionContent() {
                   Creating your {questionTypeOptions.find(q => q.id === state.selectedQuestionType)?.name.toLowerCase()} question
                 </p>
               </div>
-            ) : state.currentQuestion ? (
+            ) : state.currentQuestion && state.selectedQuestionType ? (
               // Show question content
               <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] overflow-hidden">
                 {/* Question Type Header */}
@@ -627,17 +661,7 @@ export function Level1SessionContent() {
                             </div>
                           )}
 
-                          {/* Show correct answer prominently for incorrect responses */}
-                          {!state.feedback.isCorrect && state.currentQuestion?.correctAnswer && (
-                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
-                              <p className="text-xs font-medium text-[var(--error)] mb-1">
-                                💡 Correct Answer:
-                              </p>
-                              <p className="text-sm font-semibold text-[var(--error)]">
-                                {state.currentQuestion.correctAnswer}
-                              </p>
-                            </div>
-                          )}
+
 
                           {/* Learning tip for correct answers */}
                           {state.feedback.isCorrect && state.currentQuestion?.hint && (

@@ -102,6 +102,57 @@ namespace ReviewSystemFunction.Services
         }
 
         /// <summary>
+        /// Gets the next question for an atom with specific question type preference (Level 1 only)
+        /// </summary>
+        public async Task<UnifiedQuestionResponse> GetNextQuestionAsync(
+            string sessionId,
+            string atomId,
+            string questionType,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedOrchestration] Getting next question for atom: {atomId} with question type: {questionType}");
+
+            // Determine which level this atom should be reviewed at
+            var progression = await _progressionService.DetermineReviewLevelAsync(atomId, context);
+
+            if (progression.ProgressionStatus == AtomProgressionStatus.AllLevelsCompleted)
+            {
+                return new UnifiedQuestionResponse
+                {
+                    AtomId = atomId,
+                    ReviewLevel = 3,
+                    HasQuestion = false,
+                    Message = "This atom has been mastered at all levels!",
+                    NextAction = "atom_completed"
+                };
+            }
+
+            if (progression.ProgressionStatus == AtomProgressionStatus.WaitingForRetry)
+            {
+                return new UnifiedQuestionResponse
+                {
+                    AtomId = atomId,
+                    ReviewLevel = progression.CurrentReviewLevel,
+                    HasQuestion = false,
+                    Message = $"This atom is waiting for retry at Level {progression.CurrentReviewLevel}. Please try again later.",
+                    NextAction = "wait_for_retry"
+                };
+            }
+
+            // Only Level 1 supports specific question types for now
+            if (progression.CurrentReviewLevel == 1)
+            {
+                return await GetLevel1QuestionAsync(sessionId, atomId, questionType, context);
+            }
+            else
+            {
+                // For other levels, fall back to regular question generation
+                context.Logger.LogWarning($"[UnifiedOrchestration] Question type preference not supported for Level {progression.CurrentReviewLevel}, using default generation");
+                return await GetNextQuestionAsync(sessionId, atomId, context);
+            }
+        }
+
+        /// <summary>
         /// Submits a response for an atom, routing to the appropriate level service
         /// </summary>
         public async Task<UnifiedSubmissionResponse> SubmitResponseAsync(
@@ -235,6 +286,12 @@ namespace ReviewSystemFunction.Services
                     MaxAttempts = 3
                 };
 
+                // Add pairs for matching questions
+                if (level1Question.QuestionType == "matching" && level1Question.Pairs != null)
+                {
+                    questionData.Pairs = level1Question.Pairs;
+                }
+
                 return new UnifiedQuestionResponse
                 {
                     AtomId = atomId,
@@ -254,6 +311,71 @@ namespace ReviewSystemFunction.Services
                     ReviewLevel = 1,
                     HasQuestion = false,
                     Message = "Error generating Level 1 question",
+                    NextAction = "error"
+                };
+            }
+        }
+
+        private async Task<UnifiedQuestionResponse> GetLevel1QuestionAsync(string sessionId, string atomId, string questionType, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedOrchestration] Generating Level 1 question for atom: {atomId} with question type: {questionType} using Level1Service");
+
+                // Use the existing Level 1 service to generate questions with specific type preference
+                // Create preferences for question generation with the specified question type
+                var preferences = new Level1QuestionPreferencesRequest
+                {
+                    SessionId = sessionId,
+                    PreferredQuestionTypes = new List<string> { questionType }, // Use the specified question type
+                    ShowHints = true
+                };
+
+                // Call the Level 1 handler to generate the question
+                var level1Question = await _level1Handler.GetLevel1QuestionAsync(sessionId, atomId, preferences, context);
+
+                // Convert Level1QuestionResponse to UnifiedQuestionResponse
+                var questionData = new LevelQuestionData
+                {
+                    Level = 1,
+                    AtomId = atomId,
+                    QuestionType = level1Question.QuestionType,
+                    Question = level1Question.QuestionText,
+                    CorrectAnswer = level1Question.CorrectAnswer,
+                    Options = level1Question.Options ?? new List<string>(),
+                    Hint = level1Question.Hint,
+                    Guidance = level1Question.Explanation,
+                    Front = level1Question.QuestionType == "flashcard" ? level1Question.QuestionText : null,
+                    Back = level1Question.QuestionType == "flashcard" ? level1Question.CorrectAnswer : null,
+                    AttemptNumber = 1,
+                    MaxAttempts = 3
+                };
+
+                // Add pairs for matching questions
+                if (level1Question.QuestionType == "matching" && level1Question.Pairs != null)
+                {
+                    questionData.Pairs = level1Question.Pairs;
+                }
+
+                return new UnifiedQuestionResponse
+                {
+                    AtomId = atomId,
+                    ReviewLevel = 1,
+                    HasQuestion = true,
+                    QuestionData = questionData,
+                    Message = $"Level 1 {level1Question.QuestionType} question generated",
+                    NextAction = "answer_question"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedOrchestration] Error getting Level 1 question with type {questionType}: {ex.Message}");
+                return new UnifiedQuestionResponse
+                {
+                    AtomId = atomId,
+                    ReviewLevel = 1,
+                    HasQuestion = false,
+                    Message = $"Error generating Level 1 {questionType} question",
                     NextAction = "error"
                 };
             }

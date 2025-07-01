@@ -16,6 +16,11 @@ namespace ReviewSystemFunction.Services
         Task<UnifiedQuestionResponse> GetNextQuestionAsync(string sessionId, string atomId, ILambdaContext context);
 
         /// <summary>
+        /// Gets the next question for an atom with specific question type preference (Level 1 only)
+        /// </summary>
+        Task<UnifiedQuestionResponse> GetNextQuestionAsync(string sessionId, string atomId, string questionType, ILambdaContext context);
+
+        /// <summary>
         /// Submits a response for an atom, routing to the appropriate level service
         /// </summary>
         Task<UnifiedSubmissionResponse> SubmitResponseAsync(string sessionId, UnifiedSubmissionRequest request, ILambdaContext context);

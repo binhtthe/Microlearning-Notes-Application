@@ -88,6 +88,25 @@ class UnifiedReviewService {
   }
 
   /**
+   * Gets the next question for an atom with specific question type preference (Level 1 only)
+   */
+  async getNextQuestionWithType(sessionId: string, atomId: string, questionType: string): Promise<UnifiedQuestionResponse> {
+    const url = new URL(`${this.baseUrl}/sessions/${sessionId}/atoms/${atomId}/question`);
+    url.searchParams.append('questionType', questionType);
+
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to get next question with type ${questionType}: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  /**
    * Submits a response for an atom, automatically routed to the correct level
    */
   async submitResponse(sessionId: string, request: UnifiedSubmissionRequest): Promise<UnifiedSubmissionResponse> {

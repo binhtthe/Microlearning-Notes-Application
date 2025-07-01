@@ -178,7 +178,7 @@ namespace ReviewSystemFunction
                     "GET" when path.StartsWith("/reviews/unified/atoms/") && path.EndsWith("/progression") =>
                         await HandleGetAtomProgression(path, context),
                     "GET" when path.StartsWith("/reviews/unified/sessions/") && path.Contains("/atoms/") && path.EndsWith("/question") =>
-                        await HandleGetUnifiedQuestion(path, context),
+                        await HandleGetUnifiedQuestion(path, request, context),
                     "POST" when path.StartsWith("/reviews/unified/sessions/") && path.EndsWith("/responses") =>
                         await HandleSubmitUnifiedResponse(path, request, context),
                     "GET" when path.StartsWith("/reviews/unified/sessions/") && path.Contains("/next-atom") =>
@@ -440,7 +440,7 @@ namespace ReviewSystemFunction
             }
         }
 
-        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetUnifiedQuestion(string path, ILambdaContext context)
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetUnifiedQuestion(string path, APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
@@ -449,7 +449,25 @@ namespace ReviewSystemFunction
                 var sessionId = pathParts[4];
                 var atomId = pathParts[6];
 
-                var questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, context);
+                // Check for question type parameter in query string
+                string questionType = null;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("questionType"))
+                {
+                    questionType = request.QueryStringParameters["questionType"];
+                    context.Logger.LogInformation($"Question type parameter provided: {questionType}");
+                }
+
+                UnifiedQuestionResponse questionResponse;
+                if (!string.IsNullOrEmpty(questionType))
+                {
+                    // Use the overloaded method with question type preference
+                    questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, questionType, context);
+                }
+                else
+                {
+                    // Use the regular method without question type preference
+                    questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, context);
+                }
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
