@@ -23,6 +23,10 @@ using Newtonsoft.Json;
 
 namespace ReviewSystemFunction
 {
+
+
+
+
     public class Function
     {
         private readonly IAmazonDynamoDB _dynamoDbClient;
@@ -464,7 +468,19 @@ namespace ReviewSystemFunction
                 var pathParts = path.Split('/');
                 var sessionId = pathParts[4];
 
-                var submissionRequest = JsonHelper.Deserialize<UnifiedSubmissionRequest>(request.Body);
+                // Parse the API request
+                var apiRequest = JsonHelper.Deserialize<SubmitUnifiedResponseRequest>(request.Body);
+
+                // Map to the service request model
+                var submissionRequest = new Services.UnifiedSubmissionRequest
+                {
+                    AtomId = apiRequest.AtomId,
+                    ReviewLevel = apiRequest.ReviewLevel,
+                    UserAnswer = apiRequest.UserAnswer,
+                    ResponseTimeMs = apiRequest.ResponseTimeMs,
+                    UsedHint = apiRequest.UsedHint
+                };
+
                 var submissionResponse = await _unifiedReviewOrchestrationService.SubmitResponseAsync(sessionId, submissionRequest, context);
 
                 return new APIGatewayHttpApiV2ProxyResponse
@@ -589,9 +605,20 @@ namespace ReviewSystemFunction
         {
             try
             {
-                var requestData = JsonHelper.Deserialize<dynamic>(request.Body);
-                var userId = (string)requestData.userId;
-                var maxAtoms = (int)(requestData.maxAtoms ?? 20);
+                // Parse the request body properly
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                var requestBody = JsonHelper.Deserialize<StartUnifiedSessionRequest>(request.Body);
+                if (requestBody == null || string.IsNullOrEmpty(requestBody.UserId))
+                {
+                    return CreateErrorResponse(400, "UserId is required");
+                }
+
+                var userId = requestBody.UserId;
+                var maxAtoms = requestBody.MaxAtoms ?? 20;
 
                 // Get atoms for review with their appropriate levels
                 var reviewData = await _threeLevelReviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
