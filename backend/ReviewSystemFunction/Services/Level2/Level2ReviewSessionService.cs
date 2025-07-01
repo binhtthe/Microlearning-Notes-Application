@@ -268,16 +268,18 @@ namespace ReviewSystemFunction.Services.Level2
             {
                 if (string.IsNullOrEmpty(request.CurrentAtomId))
                 {
-                    context.Logger.LogWarning($"[Level2] No atom ID provided in request");
-                    return null;
+                    context.Logger.LogError($"[Level2] No atom ID provided in request");
+                    throw new ArgumentException("CurrentAtomId is required");
                 }
 
                 // Get atom content for the requested atom
                 var atomContent = await GetAtomContent(request.CurrentAtomId, context);
+                context.Logger.LogInformation($"[Level2] Retrieved atom content for {request.CurrentAtomId}: {atomContent?.Length ?? 0} characters");
+
                 if (string.IsNullOrEmpty(atomContent))
                 {
-                    context.Logger.LogWarning($"[Level2] No content found for atom {request.CurrentAtomId}");
-                    return null;
+                    context.Logger.LogError($"[Level2] No valid content found for atom {request.CurrentAtomId}");
+                    throw new InvalidOperationException($"No content found for atom {request.CurrentAtomId}");
                 }
 
                 // Generate Level 2 question for the specific atom
@@ -292,12 +294,19 @@ namespace ReviewSystemFunction.Services.Level2
                     preferences,
                     context);
 
-                context.Logger.LogInformation($"[Level2] Generated Level 2 question for atom {request.CurrentAtomId}");
+                if (question == null)
+                {
+                    context.Logger.LogError($"[Level2] Question generation returned null for atom {request.CurrentAtomId}");
+                    throw new InvalidOperationException($"Failed to generate question for atom {request.CurrentAtomId}");
+                }
+
+                context.Logger.LogInformation($"[Level2] Successfully generated Level 2 question for atom {request.CurrentAtomId}");
                 return question;
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level2] Error getting next Level 2 question: {ex.Message}");
+                context.Logger.LogError($"[Level2] Full exception: {ex}");
                 throw;
             }
         }
@@ -700,8 +709,66 @@ namespace ReviewSystemFunction.Services.Level2
 
         private async Task<string> GetAtomContent(string atomId, ILambdaContext context)
         {
-            var atom = await _atomRepository.GetByIdAsync(atomId);
-            return atom?.Content ?? "Default content for question generation";
+            try
+            {
+                context.Logger.LogInformation($"[Level2] Getting atom content for atom: {atomId}");
+                var atom = await _atomRepository.GetByIdAsync(atomId);
+
+                if (atom == null)
+                {
+                    context.Logger.LogWarning($"[Level2] Atom not found: {atomId}");
+                    return null;
+                }
+
+                if (string.IsNullOrEmpty(atom.Content))
+                {
+                    context.Logger.LogWarning($"[Level2] Atom {atomId} has no content");
+                    return null;
+                }
+
+                context.Logger.LogInformation($"[Level2] Retrieved atom content for {atomId}: {atom.Content.Length} characters");
+                return atom.Content;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting atom content for {atomId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<string> GetAtomContentForUser(string atomId, string userId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level2] Getting atom content for atom: {atomId}, user: {userId}");
+                var atom = await _atomRepository.GetByIdAsync(atomId);
+
+                if (atom == null)
+                {
+                    context.Logger.LogWarning($"[Level2] Atom not found: {atomId}");
+                    return null;
+                }
+
+                if (atom.UserId != userId)
+                {
+                    context.Logger.LogWarning($"[Level2] Atom {atomId} does not belong to user {userId} (belongs to {atom.UserId})");
+                    return null;
+                }
+
+                if (string.IsNullOrEmpty(atom.Content))
+                {
+                    context.Logger.LogWarning($"[Level2] Atom {atomId} has no content");
+                    return null;
+                }
+
+                context.Logger.LogInformation($"[Level2] Retrieved atom content for {atomId}: {atom.Content.Length} characters");
+                return atom.Content;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level2] Error getting atom content for {atomId}: {ex.Message}");
+                return null;
+            }
         }
 
         private async Task<string> GetNoteParagraphForAtom(string atomId, ILambdaContext context)

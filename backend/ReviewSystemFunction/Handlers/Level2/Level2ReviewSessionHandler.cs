@@ -254,6 +254,7 @@ namespace ReviewSystemFunction.Handlers.Level2
                 }
 
                 var response = await GetNextLevel2QuestionAsync(sessionId, nextRequest, context);
+                context.Logger.LogInformation($"[Level2Handler] Generated response for session {sessionId}: {response?.QuestionText?.Substring(0, Math.Min(50, response?.QuestionText?.Length ?? 0))}...");
                 return CreateSuccessResponse(response);
             }
             catch (Exception ex)
