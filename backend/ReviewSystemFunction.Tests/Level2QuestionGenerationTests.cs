@@ -196,7 +196,7 @@ namespace ReviewSystemFunction.Tests
                 Logger = new TestLambdaLogger()
             };
 
-            // First create a Level 1 session (unified session)
+            // First create a Level 1 session (Level 1 focused session)
             var createSessionRequest = new APIGatewayHttpApiV2ProxyRequest
             {
                 RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
@@ -214,7 +214,7 @@ namespace ReviewSystemFunction.Tests
                 Body = JsonHelper.Serialize(new
                 {
                     UserId = "user-123",
-                    SessionType = "unified_mixed_levels",
+                    SessionType = "level1_focused",
                     MaxAtoms = 5,
                     ShowHints = true,
                     PreferredQuestionTypes = new string[] { },

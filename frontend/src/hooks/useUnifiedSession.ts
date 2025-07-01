@@ -11,7 +11,9 @@ import {
   createAtomProgression
 } from '@/types/unifiedSession';
 
-// Import level-specific services
+// Import unified review service
+import { unifiedReviewService } from '@/services/unifiedReviewService';
+// Import level-specific services for question handling
 import { level1ApiService } from '@/services/level1ApiService';
 import { level2ApiService, Level2QuestionResponse } from '@/services/level2ApiService';
 // import { level3ApiService } from '@/services/level3ApiService'; // Will be created later
@@ -324,22 +326,18 @@ export function useUnifiedSession() {
 
   // Helper functions
   const loadExistingSession = async (sessionId: string) => {
-    // Try to load from Level 1 service first (most sessions start there)
+    // Use the unified review service to load existing sessions
     try {
-      return await level1ApiService.getSession(sessionId);
-    } catch {
-      // If not found in Level 1, try Level 2
-      try {
-        return await level2ApiService.getSession(sessionId);
-      } catch {
-        throw new Error(`Session ${sessionId} not found`);
-      }
+      return await unifiedReviewService.getUnifiedSession(sessionId);
+    } catch (error) {
+      console.error('Failed to load unified session:', error);
+      throw new Error(`Session ${sessionId} not found`);
     }
   };
 
   const createNewSession = async (userId: string) => {
-    // Create new session using Level 1 service (it handles mixed levels)
-    return await level1ApiService.startSession(userId);
+    // Create new session using unified review service
+    return await unifiedReviewService.startUnifiedSession(userId, 20);
   };
 
   const calculateEstimatedTime = (atoms: AtomLevelProgression[]): number => {

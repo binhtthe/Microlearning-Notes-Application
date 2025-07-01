@@ -153,7 +153,7 @@ export default function ReviewPage() {
         throw new Error('User not authenticated');
       }
 
-      console.log('🚀 Starting Level 1 review session...');
+      console.log('🚀 Starting unified review session...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
       // Check if we have atoms available for review
@@ -161,13 +161,14 @@ export default function ReviewPage() {
         throw new Error('No atoms available for review');
       }
 
-      console.log('🎯 Creating unified session with due atoms');
+      console.log('🎯 Creating daily unified session with due atoms');
 
-      // Create the unified session first, then navigate with the session ID
-      const { level1ApiService } = await import('@/services/level1ApiService');
-      const sessionResponse = await level1ApiService.startSession(userId);
+      // Create the unified session using the new unified service
+      const { unifiedReviewService } = await import('@/services/unifiedReviewService');
+      const sessionResponse = await unifiedReviewService.startUnifiedSession(userId, 20);
 
-      console.log('✅ Unified session created:', sessionResponse.sessionId);
+      console.log('✅ Daily unified session created:', sessionResponse.sessionId);
+      console.log('📊 Session contains atoms:', sessionResponse.atoms.length);
 
       // Navigate to unified session with the session ID
       const unifiedUrl = `/review/session/unified?sessionId=${sessionResponse.sessionId}`;

@@ -66,8 +66,17 @@ function UnifiedSessionContentInner() {
 
         console.log('🚀 Initializing unified session with progression system:', sessionId);
 
-        // Start or get unified session with level progression
-        const sessionData = await unifiedReviewService.startUnifiedSession(userId, 20);
+        // Try to get existing session first, then create new one if needed
+        let sessionData;
+        try {
+          // Try to retrieve existing session
+          sessionData = await unifiedReviewService.getUnifiedSession(sessionId);
+          console.log('✅ Retrieved existing unified session:', sessionData.sessionId);
+        } catch (error) {
+          console.log('⚠️ Session not found, creating new unified session');
+          // Create new session if not found
+          sessionData = await unifiedReviewService.startUnifiedSession(userId, 20);
+        }
 
         if (!sessionData || !sessionData.atoms || sessionData.atoms.length === 0) {
           setState(prev => ({

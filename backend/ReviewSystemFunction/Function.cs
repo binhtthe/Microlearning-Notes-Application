@@ -186,6 +186,8 @@ namespace ReviewSystemFunction
                         await HandleGetAtomsWithLevels(path, context),
                     "POST" when path == "/reviews/unified/sessions" =>
                         await HandleStartUnifiedSession(request, context),
+                    "GET" when path.StartsWith("/reviews/unified/sessions/") && !path.Contains("/atoms/") && !path.Contains("/next-atom") =>
+                        await HandleGetUnifiedSession(path, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 
@@ -601,6 +603,67 @@ namespace ReviewSystemFunction
             }
         }
 
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleGetUnifiedSession(string path, ILambdaContext context)
+        {
+            try
+            {
+                // Extract sessionId from path: /reviews/unified/sessions/{sessionId}
+                var pathParts = path.Split('/');
+                if (pathParts.Length < 5)
+                {
+                    return CreateErrorResponse(400, "Invalid path format");
+                }
+
+                var sessionId = pathParts[4];
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Session ID is required");
+                }
+
+                context.Logger.LogInformation($"[UnifiedSession] Getting unified session: {sessionId}");
+
+                // Get the unified session from database
+                var session = await GetUnifiedSessionByIdAsync(sessionId, context);
+                if (session == null)
+                {
+                    return CreateErrorResponse(404, $"Unified session {sessionId} not found");
+                }
+
+                // Get atoms with their current progression levels for the session
+                var atomsWithLevels = await GetAtomsWithProgressionForSession(session.AtomsToReview, context);
+
+                var response = new
+                {
+                    sessionId = session.SessionId,
+                    userId = session.UserId,
+                    sessionType = session.SessionType,
+                    status = session.Status,
+                    createdAt = session.CreatedAt,
+                    sessionDate = session.SessionDate,
+                    totalAtoms = session.TotalAtoms,
+                    currentAtomIndex = session.CurrentAtomIndex,
+                    completedAtoms = session.CompletedAtoms,
+                    estimatedTimeMinutes = session.EstimatedTimeMinutes,
+                    actualTimeMinutes = session.ActualTimeMinutes,
+                    atoms = atomsWithLevels,
+                    settings = session.Settings,
+                    atomProgress = session.AtomProgress
+                };
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = CreateCorsHeaders(),
+                    Body = JsonHelper.Serialize(response)
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting unified session: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
+        }
+
         private async Task<APIGatewayHttpApiV2ProxyResponse> HandleStartUnifiedSession(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
@@ -620,31 +683,111 @@ namespace ReviewSystemFunction
                 var userId = requestBody.UserId;
                 var maxAtoms = requestBody.MaxAtoms ?? 20;
 
+                context.Logger.LogInformation($"[UnifiedSession] Starting unified session for user: {userId}, maxAtoms: {maxAtoms}");
+
+                // Check if there's already an active unified session for today
+                var existingSession = await GetTodaysUnifiedSessionAsync(userId, context);
+                if (existingSession != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedSession] Found existing session for today: {existingSession.SessionId}");
+
+                    // Get atoms with their current progression levels for the existing session
+                    var existingAtoms = await GetAtomsWithProgressionForSession(existingSession.AtomsToReview, context);
+
+                    var existingResponse = new
+                    {
+                        sessionId = existingSession.SessionId,
+                        atoms = existingAtoms,
+                        totalAtoms = existingAtoms.Count,
+                        estimatedTimeMinutes = CalculateEstimatedTimeForUnified(existingAtoms),
+                        message = $"Continuing today's unified review session with {existingAtoms.Count} atoms"
+                    };
+
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 200,
+                        Headers = CreateCorsHeaders(),
+                        Body = JsonHelper.Serialize(existingResponse)
+                    };
+                }
+
+                // Create new unified session for today
+                context.Logger.LogInformation($"[UnifiedSession] Creating new unified session for today");
+
                 // Get atoms for review with their appropriate levels
                 var reviewData = await _threeLevelReviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
 
-                var sessionId = Guid.NewGuid().ToString();
-                var atomsWithLevels = new List<object>();
-
-                foreach (var atom in reviewData.SortedAtoms)
+                if (reviewData.SortedAtoms.Count == 0)
                 {
-                    var progression = await _atomLevelProgressionService.DetermineReviewLevelAsync(atom.AtomId, context);
-                    atomsWithLevels.Add(new
+                    context.Logger.LogInformation($"[UnifiedSession] No atoms due for review for user: {userId}");
+                    return new APIGatewayHttpApiV2ProxyResponse
                     {
-                        atomId = atom.AtomId,
-                        title = atom.Title ?? atom.Content?.Substring(0, Math.Min(50, atom.Content.Length)) + "..." ?? "Untitled Atom",
-                        content = atom.Content ?? "",
-                        currentReviewLevel = progression.CurrentReviewLevel,
-                        progressionStatus = progression.ProgressionStatus.ToString()
-                    });
+                        StatusCode = 200,
+                        Headers = CreateCorsHeaders(),
+                        Body = JsonHelper.Serialize(new
+                        {
+                            sessionId = "",
+                            atoms = new List<object>(),
+                            totalAtoms = 0,
+                            estimatedTimeMinutes = 0,
+                            message = "No atoms are due for review today"
+                        })
+                    };
                 }
+
+                var sessionId = Guid.NewGuid().ToString();
+                var atomsWithLevels = await GetAtomsWithProgressionForSession(
+                    reviewData.SortedAtoms.Select(a => a.AtomId).ToList(), context);
+
+                // Create and save the unified session using proper UnifiedReviewSession model
+                var unifiedSession = new Common.Models.UnifiedReviewSession
+                {
+                    SessionId = sessionId,
+                    UserId = userId,
+                    SessionType = "unified_mixed_levels",
+                    Status = "active",
+                    CreatedAt = DateTime.UtcNow,
+                    AtomsToReview = reviewData.SortedAtoms.Select(a => a.AtomId).ToList(),
+                    TotalAtoms = reviewData.SortedAtoms.Count,
+                    CurrentAtomIndex = 0,
+                    CompletedAtoms = 0,
+                    SessionDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                    EstimatedTimeMinutes = CalculateEstimatedTimeForUnified(atomsWithLevels),
+                    Settings = new Common.Models.UnifiedSessionSettings
+                    {
+                        ShowHints = requestBody.ShowHints ?? true,
+                        ShuffleOrder = requestBody.ShuffleOrder ?? false,
+                        TimeLimitMinutes = requestBody.TimeLimitMinutes,
+                        MaxAttemptsPerAtom = 3,
+                        AutoProgressOnCorrect = true
+                    }
+                };
+
+                // Initialize atom progress tracking
+                foreach (var atom in atomsWithLevels)
+                {
+                    dynamic atomData = atom;
+                    unifiedSession.AtomProgress[atomData.atomId] = new Common.Models.AtomProgressInfo
+                    {
+                        AtomId = atomData.atomId,
+                        CurrentReviewLevel = atomData.currentReviewLevel,
+                        ProgressionStatus = atomData.progressionStatus,
+                        LastActivity = DateTime.UtcNow
+                    };
+                }
+
+                // Save the session to database
+                await SaveUnifiedSessionAsync(unifiedSession, context);
+
+                context.Logger.LogInformation($"[UnifiedSession] Created and saved unified session: {sessionId} with {atomsWithLevels.Count} atoms");
 
                 var sessionResponse = new
                 {
                     sessionId,
                     atoms = atomsWithLevels,
                     totalAtoms = atomsWithLevels.Count,
-                    estimatedTimeMinutes = atomsWithLevels.Count * 3 // Rough estimate
+                    estimatedTimeMinutes = CalculateEstimatedTimeForUnified(atomsWithLevels),
+                    message = $"New unified review session created with {atomsWithLevels.Count} atoms"
                 };
 
                 return new APIGatewayHttpApiV2ProxyResponse
@@ -673,6 +816,327 @@ namespace ReviewSystemFunction
                 { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" },
                 { "Content-Type", "application/json" }
             };
+        }
+
+        /// <summary>
+        /// Gets a unified session by session ID
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetUnifiedSessionByIdAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedSession] Getting unified session by ID: {sessionId}");
+
+                var getRequest = new Amazon.DynamoDBv2.Model.GetItemRequest
+                {
+                    TableName = "UnifiedReviewSessions",
+                    Key = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        { "SessionId", new Amazon.DynamoDBv2.Model.AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item == null || response.Item.Count == 0)
+                {
+                    context.Logger.LogInformation($"[UnifiedSession] Unified session {sessionId} not found");
+                    return null;
+                }
+
+                context.Logger.LogInformation($"[UnifiedSession] Found unified session: {sessionId}");
+                return MapDynamoItemToUnifiedSession(response.Item);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSession] Error getting unified session by ID: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Gets today's unified session for a user (if exists)
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetTodaysUnifiedSessionAsync(string userId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedSession] Checking for existing unified session for user: {userId}");
+
+                var todayDate = DateTime.UtcNow.ToString("yyyy-MM-dd");
+
+                // Scan DynamoDB for unified sessions created today for this user
+                var scanRequest = new Amazon.DynamoDBv2.Model.ScanRequest
+                {
+                    TableName = "UnifiedReviewSessions",
+                    FilterExpression = "UserId = :userId AND SessionDate = :sessionDate AND #status = :status",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        { "#status", "Status" }
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        { ":userId", new Amazon.DynamoDBv2.Model.AttributeValue { S = userId } },
+                        { ":sessionDate", new Amazon.DynamoDBv2.Model.AttributeValue { S = todayDate } },
+                        { ":status", new Amazon.DynamoDBv2.Model.AttributeValue { S = "active" } }
+                    },
+                    Limit = 1
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+
+                if (response.Items.Count > 0)
+                {
+                    var item = response.Items[0];
+                    context.Logger.LogInformation($"[UnifiedSession] Found existing unified session: {item["SessionId"].S}");
+                    return MapDynamoItemToUnifiedSession(item);
+                }
+
+                context.Logger.LogInformation($"[UnifiedSession] No existing unified session found for today");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSession] Error checking for existing session: {ex.Message}");
+                return null; // Return null if we can't check, will create new session
+            }
+        }
+
+        /// <summary>
+        /// Gets atoms with their progression levels for a session
+        /// </summary>
+        private async Task<List<object>> GetAtomsWithProgressionForSession(List<string> atomIds, ILambdaContext context)
+        {
+            var atomsWithLevels = new List<object>();
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    // Use the Common.Repositories.AtomRepository with DynamoDB client
+                    var atomRepository = new Common.Repositories.AtomRepository(_dynamoDbClient);
+                    var atom = await atomRepository.GetByIdAsync(atomId);
+                    if (atom != null)
+                    {
+                        var progression = await _atomLevelProgressionService.DetermineReviewLevelAsync(atomId, context);
+                        atomsWithLevels.Add(new
+                        {
+                            atomId = atom.AtomId,
+                            title = atom.Title ?? atom.Content?.Substring(0, Math.Min(50, atom.Content.Length)) + "..." ?? "Untitled Atom",
+                            content = atom.Content ?? "",
+                            currentReviewLevel = progression.CurrentReviewLevel,
+                            progressionStatus = progression.ProgressionStatus.ToString()
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogWarning($"[UnifiedSession] Error getting progression for atom {atomId}: {ex.Message}");
+                }
+            }
+
+            return atomsWithLevels;
+        }
+
+        /// <summary>
+        /// Calculates estimated time for atoms based on their review levels
+        /// </summary>
+        private int CalculateEstimatedTime(List<object> atoms)
+        {
+            int totalMinutes = 0;
+            foreach (dynamic atom in atoms)
+            {
+                int level = atom.currentReviewLevel;
+                switch (level)
+                {
+                    case 1:
+                        totalMinutes += 3; // 3 minutes for Level 1
+                        break;
+                    case 2:
+                        totalMinutes += 5; // 5 minutes for Level 2
+                        break;
+                    case 3:
+                        totalMinutes += 7; // 7 minutes for Level 3
+                        break;
+                    default:
+                        totalMinutes += 3; // Default to Level 1 time
+                        break;
+                }
+            }
+            return totalMinutes;
+        }
+
+        /// <summary>
+        /// Saves a unified session to DynamoDB
+        /// </summary>
+        private async Task SaveUnifiedSessionAsync(Common.Models.UnifiedReviewSession session, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedSession] Saving unified session to database: {session.SessionId}");
+
+                var item = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                {
+                    { "SessionId", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.SessionId } },
+                    { "UserId", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.UserId } },
+                    { "SessionType", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.SessionType } },
+                    { "Status", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.Status } },
+                    { "CreatedAt", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") } },
+                    { "SessionDate", new Amazon.DynamoDBv2.Model.AttributeValue { S = session.SessionDate } },
+                    { "TotalAtoms", new Amazon.DynamoDBv2.Model.AttributeValue { N = session.TotalAtoms.ToString() } },
+                    { "CurrentAtomIndex", new Amazon.DynamoDBv2.Model.AttributeValue { N = session.CurrentAtomIndex.ToString() } },
+                    { "CompletedAtoms", new Amazon.DynamoDBv2.Model.AttributeValue { N = session.CompletedAtoms.ToString() } },
+                    { "EstimatedTimeMinutes", new Amazon.DynamoDBv2.Model.AttributeValue { N = session.EstimatedTimeMinutes.ToString() } },
+                    { "ActualTimeMinutes", new Amazon.DynamoDBv2.Model.AttributeValue { N = session.ActualTimeMinutes.ToString() } }
+                };
+
+                // Add atoms to review as a string set
+                if (session.AtomsToReview != null && session.AtomsToReview.Count > 0)
+                {
+                    item["AtomsToReview"] = new Amazon.DynamoDBv2.Model.AttributeValue
+                    {
+                        SS = session.AtomsToReview
+                    };
+                }
+
+                // Add settings as JSON
+                if (session.Settings != null)
+                {
+                    item["Settings"] = new Amazon.DynamoDBv2.Model.AttributeValue
+                    {
+                        S = JsonHelper.Serialize(session.Settings)
+                    };
+                }
+
+                // Add atom progress as JSON
+                if (session.AtomProgress != null && session.AtomProgress.Count > 0)
+                {
+                    item["AtomProgress"] = new Amazon.DynamoDBv2.Model.AttributeValue
+                    {
+                        S = JsonHelper.Serialize(session.AtomProgress)
+                    };
+                }
+
+                var putRequest = new Amazon.DynamoDBv2.Model.PutItemRequest
+                {
+                    TableName = "UnifiedReviewSessions",
+                    Item = item
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[UnifiedSession] Successfully saved unified session: {session.SessionId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSession] Error saving unified session: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Maps DynamoDB item to Level1ReviewSession object
+        /// </summary>
+        private ReviewSystemFunction.Services.Level1.Level1ReviewSession MapDynamoItemToLevel1Session(Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> item)
+        {
+            return new ReviewSystemFunction.Services.Level1.Level1ReviewSession
+            {
+                SessionId = item.ContainsKey("SessionId") ? item["SessionId"].S : "",
+                UserId = item.ContainsKey("UserId") ? item["UserId"].S : "",
+                SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "",
+                Status = item.ContainsKey("Status") ? item["Status"].S : "",
+                CreatedAt = item.ContainsKey("CreatedAt") ? DateTime.Parse(item["CreatedAt"].S) : DateTime.UtcNow,
+                EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
+                AtomsToReview = item.ContainsKey("AtomsToReview") ? item["AtomsToReview"].SS : new List<string>(),
+                TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                Settings = new ReviewSystemFunction.Services.Level1.Level1SessionSettings
+                {
+                    ShowHints = item.ContainsKey("ShowHints") ? (item["ShowHints"].BOOL ?? true) : true,
+                    PreferredQuestionTypes = new List<string>(),
+                    DisabledQuestionTypes = new List<string>(),
+                    MaxAttemptsPerAtom = 3,
+                    AutoProgressOnCorrect = true
+                }
+            };
+        }
+
+        /// <summary>
+        /// Maps DynamoDB item to UnifiedReviewSession object
+        /// </summary>
+        private Common.Models.UnifiedReviewSession MapDynamoItemToUnifiedSession(Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> item)
+        {
+            var session = new Common.Models.UnifiedReviewSession
+            {
+                SessionId = item.ContainsKey("SessionId") ? item["SessionId"].S : "",
+                UserId = item.ContainsKey("UserId") ? item["UserId"].S : "",
+                SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "unified_mixed_levels",
+                Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                CreatedAt = item.ContainsKey("CreatedAt") ? DateTime.Parse(item["CreatedAt"].S) : DateTime.UtcNow,
+                SessionDate = item.ContainsKey("SessionDate") ? item["SessionDate"].S : DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                EstimatedTimeMinutes = item.ContainsKey("EstimatedTimeMinutes") ? int.Parse(item["EstimatedTimeMinutes"].N) : 0,
+                ActualTimeMinutes = item.ContainsKey("ActualTimeMinutes") ? int.Parse(item["ActualTimeMinutes"].N) : 0,
+                AtomsToReview = item.ContainsKey("AtomsToReview") ? item["AtomsToReview"].SS : new List<string>()
+            };
+
+            // Deserialize settings if present
+            if (item.ContainsKey("Settings") && !string.IsNullOrEmpty(item["Settings"].S))
+            {
+                try
+                {
+                    session.Settings = JsonHelper.Deserialize<Common.Models.UnifiedSessionSettings>(item["Settings"].S);
+                }
+                catch
+                {
+                    session.Settings = new Common.Models.UnifiedSessionSettings();
+                }
+            }
+
+            // Deserialize atom progress if present
+            if (item.ContainsKey("AtomProgress") && !string.IsNullOrEmpty(item["AtomProgress"].S))
+            {
+                try
+                {
+                    session.AtomProgress = JsonHelper.Deserialize<Dictionary<string, Common.Models.AtomProgressInfo>>(item["AtomProgress"].S);
+                }
+                catch
+                {
+                    session.AtomProgress = new Dictionary<string, Common.Models.AtomProgressInfo>();
+                }
+            }
+
+            return session;
+        }
+
+        /// <summary>
+        /// Helper method to calculate estimated time for unified session atoms based on their review levels
+        /// </summary>
+        private int CalculateEstimatedTimeForUnified(List<object> atoms)
+        {
+            int totalMinutes = 0;
+            foreach (dynamic atom in atoms)
+            {
+                int level = atom.currentReviewLevel;
+                switch (level)
+                {
+                    case 1:
+                        totalMinutes += 3; // 3 minutes for Level 1
+                        break;
+                    case 2:
+                        totalMinutes += 5; // 5 minutes for Level 2
+                        break;
+                    case 3:
+                        totalMinutes += 7; // 7 minutes for Level 3
+                        break;
+                    default:
+                        totalMinutes += 3; // Default to Level 1 time
+                        break;
+                }
+            }
+            return totalMinutes;
         }
 
     }

@@ -191,6 +191,43 @@ class UnifiedReviewService {
 
     return response.json();
   }
+
+  /**
+   * Retrieves an existing unified session by ID
+   */
+  async getUnifiedSession(sessionId: string): Promise<{
+    sessionId: string;
+    userId: string;
+    sessionType: string;
+    status: string;
+    createdAt: string;
+    sessionDate: string;
+    totalAtoms: number;
+    currentAtomIndex: number;
+    completedAtoms: number;
+    estimatedTimeMinutes: number;
+    actualTimeMinutes: number;
+    atoms: Array<{
+      atomId: string;
+      title: string;
+      content: string;
+      currentReviewLevel: number;
+      progressionStatus: string;
+    }>;
+    settings: any;
+    atomProgress: any;
+  }> {
+    const response = await fetch(`${this.baseUrl}/sessions/${sessionId}`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to get unified session: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
 }
 
 export const unifiedReviewService = new UnifiedReviewService();

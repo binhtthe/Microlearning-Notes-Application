@@ -97,13 +97,13 @@ namespace ReviewSystemFunction.Services.Level1
                 };
             }
 
-            // Create new unified session for today (supports all levels)
+            // Create new Level 1 only session for today
             var sessionId = Guid.NewGuid().ToString();
             var session = new Level1ReviewSession
             {
                 SessionId = sessionId,
                 UserId = request.UserId,
-                SessionType = "unified_mixed_levels", // Mark as unified session
+                SessionType = "level1_focused", // Level 1 only session
                 Status = "active",
                 CreatedAt = DateTime.UtcNow,
                 AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
@@ -140,7 +140,7 @@ namespace ReviewSystemFunction.Services.Level1
                     firstAtom.AtomId, firstAtom.Content, preferences, context);
             }
 
-            context.Logger.LogInformation($"[Level1] Created unified session {sessionId} with {atomsForReview.Length} atoms");
+            context.Logger.LogInformation($"[Level1] Created Level 1 session {sessionId} with {atomsForReview.Length} atoms");
 
             return new StartLevel1ReviewSessionResponse
             {
@@ -341,15 +341,16 @@ namespace ReviewSystemFunction.Services.Level1
         public async Task<AtomForLevel1Review[]> GetAtomsForLevel1ReviewAsync(
             string userId, int maxAtoms, ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level1] Getting atoms for multi-level review session for user: {userId}, maxAtoms: {maxAtoms}");
+            context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review session for user: {userId}, maxAtoms: {maxAtoms}");
 
-            // Use the new priority-based system to get atoms from ALL levels for the review session
+            // Use the priority-based system to get atoms that need Level 1 review
             var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
-            context.Logger.LogInformation($"[Level1] Retrieved {reviewData.SortedAtoms.Count} atoms from priority-based system (all levels)");
+            context.Logger.LogInformation($"[Level1] Retrieved {reviewData.SortedAtoms.Count} atoms from priority-based system");
 
-            // Include atoms from ALL levels (1, 2, and 3) - this is a multi-level review session
-            var allLevelAtoms = reviewData.SortedAtoms
-                .Take(maxAtoms) // Take up to maxAtoms from all levels
+            // Filter to only include atoms that need Level 1 review
+            var level1Atoms = reviewData.SortedAtoms
+                .Where(atom => atom.Level == 1) // Only Level 1 atoms
+                .Take(maxAtoms) // Take up to maxAtoms
                 .Select(atom => new AtomForLevel1Review
                 {
                     AtomId = atom.AtomId,
@@ -363,18 +364,13 @@ namespace ReviewSystemFunction.Services.Level1
                     LastLevel1Date = GetLastLevel1Date(atom),
                     // Add level information for tracking
                     CurrentLevel = atom.Level,
-                    MaxLevel = 3
+                    MaxLevel = 1 // Level 1 sessions only handle Level 1
                 })
                 .ToArray();
 
-            // Log level breakdown for debugging
-            var level1Count = allLevelAtoms.Count(a => a.CurrentLevel == 1);
-            var level2Count = allLevelAtoms.Count(a => a.CurrentLevel == 2);
-            var level3Count = allLevelAtoms.Count(a => a.CurrentLevel == 3);
+            context.Logger.LogInformation($"[Level1] Found {level1Atoms.Length} atoms for Level 1 review session");
 
-            context.Logger.LogInformation($"[Level1] Multi-level session atoms - Level 1: {level1Count}, Level 2: {level2Count}, Level 3: {level3Count}, Total: {allLevelAtoms.Length}");
-
-            return allLevelAtoms;
+            return level1Atoms;
         }
 
         // Old database query method removed - now using priority-based system via ReviewService
@@ -1507,7 +1503,7 @@ namespace ReviewSystemFunction.Services.Level1
 
         // CalculateIntervalFromPriority method removed - no longer needed with priority-based system
 
-        // Helper methods for unified session support
+        // Helper methods for Level 1 session support
         private int DetermineStartingLevel(AtomForLevel1Review atom)
         {
             // Determine which level this atom should start at based on its current status
@@ -1527,7 +1523,7 @@ namespace ReviewSystemFunction.Services.Level1
             return 1; // Default to Level 1 if all are completed (shouldn't happen in normal flow)
         }
 
-        private int CalculateUnifiedSessionTime(AtomForLevel1Review[] atoms)
+        private int CalculateLevel1SessionTime(AtomForLevel1Review[] atoms)
         {
             int totalMinutes = 0;
 
