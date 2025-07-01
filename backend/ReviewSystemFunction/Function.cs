@@ -92,7 +92,13 @@ namespace ReviewSystemFunction
             _level3QuestionGenerationService = new Level3QuestionGenerationService(_ragContextService);
             _level3ReviewSessionService = new Level3ReviewSessionService(_dynamoDbClient, _level3QuestionGenerationService, _level3EvaluationService, _ragContextService);
 
-            // Initialize new unified services
+            // Initialize the Handlers with their dependencies FIRST (before unified services that depend on them)
+            _getDueReviewsHandler = new GetDueReviewsHandler(_threeLevelReviewService);
+            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, _level1QuestionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
+            _level3ReviewSessionHandler = new Level3ReviewSessionHandler(_level3ReviewSessionService);
+
+            // Initialize new unified services AFTER handlers are initialized
             _atomLevelProgressionService = new AtomLevelProgressionService(atomRepository);
             _unifiedReviewOrchestrationService = new UnifiedReviewOrchestrationService(
                 _atomLevelProgressionService,
@@ -103,12 +109,6 @@ namespace ReviewSystemFunction
                 atomRepository,
                 _dynamoDbClient
             );
-
-            // Initialize the Handlers with their dependencies
-            _getDueReviewsHandler = new GetDueReviewsHandler(_threeLevelReviewService);
-            _level1ReviewSessionHandler = new Level1ReviewSessionHandler(_level1ReviewSessionService, _level1QuestionGenerationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
-            _level2ReviewSessionHandler = new Level2ReviewSessionHandler(_level2ReviewSessionService, _level2QuestionGenerationService, _level2EvaluationService, atomRepository, reviewSessionRepository, _dynamoDbClient);
-            _level3ReviewSessionHandler = new Level3ReviewSessionHandler(_level3ReviewSessionService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
