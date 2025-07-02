@@ -35,6 +35,10 @@ export function Level3SessionContent() {
       ...regularLevel3Session.state,
       // Override with unified session data when available
       sessionId: unifiedLevelSession.state.sessionId,
+      sessionData: unifiedLevelSession.state.sessionId ? {
+        sessionId: unifiedLevelSession.state.sessionId,
+        atomsToReview: unifiedLevelSession.state.atomData ? [unifiedLevelSession.state.atomData] : []
+      } : null,
       currentAtom: unifiedLevelSession.state.atomData ? {
         atomId: unifiedLevelSession.state.atomData.atomId,
         title: unifiedLevelSession.state.atomData.title,
@@ -122,7 +126,8 @@ export function Level3SessionContent() {
         }
         return sessionId || '';
       },
-      loadQuestion: async (_atomId: string, _sessionId?: string) => {
+      loadQuestion: async () => {
+        // For unified sessions, use the unified hook
         await unifiedLevelSession.getNextQuestion();
       },
       submitResponse: async () => {
@@ -146,17 +151,31 @@ export function Level3SessionContent() {
     if (sessionId && atomId) {
       console.log('🚀 Initializing Level 3 session:', { sessionId, atomId, isUnifiedSession });
 
-      actions.initializeSession(sessionId).then((initializedSessionId) => {
-        console.log('✅ Level 3 session initialized, now loading question for atom:', atomId);
-        // Load question for the specific atom
-        actions.loadQuestion(atomId, initializedSessionId);
-      }).catch((error) => {
-        console.error('❌ Failed to initialize Level 3 session:', error);
-      });
+      if (isUnifiedSession) {
+        // For unified sessions, initialize the unified session hook
+        console.log('🔗 Initializing unified Level 3 session');
+        unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3).then(() => {
+          console.log('✅ Unified Level 3 session initialized, now getting question');
+          // Get the first question using the unified hook
+          unifiedLevelSession.getNextQuestion();
+        }).catch((error) => {
+          console.error('❌ Failed to initialize unified Level 3 session:', error);
+        });
+      } else {
+        // For regular Level 3 sessions, use the regular hook
+        console.log('🔗 Initializing regular Level 3 session');
+        regularLevel3Session.actions.initializeSession(sessionId).then((initializedSessionId) => {
+          console.log('✅ Level 3 session initialized, now loading question for atom:', atomId);
+          // Load question for the specific atom
+          regularLevel3Session.actions.loadQuestion(atomId, initializedSessionId);
+        }).catch((error) => {
+          console.error('❌ Failed to initialize Level 3 session:', error);
+        });
+      }
     } else {
       console.log('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
     }
-  }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession]);
+  }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession, regularLevel3Session.actions]);
 
   // Loading state
   if (state.isLoading && !state.sessionData) {
@@ -316,7 +335,13 @@ export function Level3SessionContent() {
                 onResponseChange={actions.handleResponseChange}
                 onSubmit={actions.submitResponse}
                 onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
-                  return await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                  const result = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                  // Transform the result to match the expected type
+                  return {
+                    isCorrect: result?.isCorrect || false,
+                    score: result?.score || 0,
+                    feedback: result?.feedback || 'Response submitted'
+                  };
                 } : undefined}
                 isSubmitting={state.isSubmitting}
                 showContentPreview={state.showContentPreview}

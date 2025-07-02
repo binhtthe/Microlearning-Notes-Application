@@ -1,7 +1,21 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
-import { getCurrentUserId } from '@/utils/auth';
+
+interface QuestionData {
+  questionType?: string;
+  type?: string;
+  questionText?: string;
+  question?: string;
+  correctAnswer?: string;
+  options?: string[];
+  hint?: string;
+  explanation?: string;
+  guidance?: string;
+  front?: string;
+  back?: string;
+  pairs?: Array<{ term: string; description: string }>;
+}
 
 export interface UnifiedLevelSessionState {
   // Session state
@@ -142,18 +156,19 @@ export function useUnifiedLevelSession() {
 
       // Extract question data from the unified response
       const questionData = questionResponse.questionData || questionResponse;
+      const typedQuestionData = questionData as QuestionData;
 
       updateState({
         currentQuestion: {
-          questionType: (questionData as any)?.questionType || (questionData as any)?.type || 'multiple_choice',
-          questionText: (questionData as any)?.questionText || (questionData as any)?.question || '',
-          correctAnswer: (questionData as any)?.correctAnswer || '',
-          options: (questionData as any)?.options || [],
-          hint: (questionData as any)?.hint || '',
-          explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
-          front: (questionData as any)?.front || '',
-          back: (questionData as any)?.back || '',
-          pairs: (questionData as any)?.pairs || []
+          questionType: typedQuestionData?.questionType || typedQuestionData?.type || 'multiple_choice',
+          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          correctAnswer: typedQuestionData?.correctAnswer || '',
+          options: typedQuestionData?.options || [],
+          hint: typedQuestionData?.hint || '',
+          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
+          front: typedQuestionData?.front || '',
+          back: typedQuestionData?.back || '',
+          pairs: typedQuestionData?.pairs || []
         },
         hasAnswered: false,
         feedback: null,
@@ -267,8 +282,38 @@ export function useUnifiedLevelSession() {
 
       console.log(`🎯 Selected question type: ${questionType} for Level 1`);
 
-      // Generate question with specific type
-      await getNextQuestionWithType(questionType);
+      // Generate question with specific type inline to avoid dependency issues
+      if (!state.sessionId || !state.atomId) {
+        console.error('❌ No session ID or atom ID available for question generation');
+        return;
+      }
+
+      const questionResponse = await unifiedReviewService.getNextQuestionWithType(
+        state.sessionId,
+        state.atomId,
+        questionType
+      );
+
+      // Extract question data from the unified response
+      const questionData = questionResponse.questionData || questionResponse;
+      const typedQuestionData = questionData as QuestionData;
+
+      updateState({
+        currentQuestion: {
+          questionType: typedQuestionData?.questionType || typedQuestionData?.type || 'multiple_choice',
+          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          correctAnswer: typedQuestionData?.correctAnswer || '',
+          options: typedQuestionData?.options || [],
+          hint: typedQuestionData?.hint || '',
+          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
+          front: typedQuestionData?.front || '',
+          back: typedQuestionData?.back || '',
+          pairs: typedQuestionData?.pairs || []
+        },
+        hasAnswered: false,
+        feedback: null,
+        isLoading: false
+      });
 
     } catch (error) {
       console.error('❌ Error selecting question type:', error);
@@ -278,7 +323,7 @@ export function useUnifiedLevelSession() {
         questionTypesLocked: false
       });
     }
-  }, [state.currentLevel, updateState]);
+  }, [state.currentLevel, state.sessionId, state.atomId, updateState]);
 
   // Get next question with specific type for Level 1
   const getNextQuestionWithType = useCallback(async (questionType?: string) => {
@@ -307,17 +352,19 @@ export function useUnifiedLevelSession() {
       // Extract question data from the unified response
       const questionData = questionResponse.questionData || questionResponse;
 
+      const typedQuestionData2 = questionData as QuestionData;
+
       updateState({
         currentQuestion: {
-          questionType: (questionData as any)?.questionType || (questionData as any)?.type || 'multiple_choice',
-          questionText: (questionData as any)?.questionText || (questionData as any)?.question || '',
-          correctAnswer: (questionData as any)?.correctAnswer || '',
-          options: (questionData as any)?.options || [],
-          hint: (questionData as any)?.hint || '',
-          explanation: (questionData as any)?.explanation || (questionData as any)?.guidance || '',
-          front: (questionData as any)?.front || '',
-          back: (questionData as any)?.back || '',
-          pairs: (questionData as any)?.pairs || []
+          questionType: typedQuestionData2?.questionType || typedQuestionData2?.type || 'multiple_choice',
+          questionText: typedQuestionData2?.questionText || typedQuestionData2?.question || '',
+          correctAnswer: typedQuestionData2?.correctAnswer || '',
+          options: typedQuestionData2?.options || [],
+          hint: typedQuestionData2?.hint || '',
+          explanation: typedQuestionData2?.explanation || typedQuestionData2?.guidance || '',
+          front: typedQuestionData2?.front || '',
+          back: typedQuestionData2?.back || '',
+          pairs: typedQuestionData2?.pairs || []
         },
         hasAnswered: false,
         feedback: null,

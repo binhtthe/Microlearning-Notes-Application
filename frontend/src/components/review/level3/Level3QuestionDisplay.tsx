@@ -37,11 +37,26 @@ export interface Level3QuestionDisplayProps {
   };
 
   // Unified session props
-  atomData?: any;
-  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<any>;
+  atomData?: {
+    atomId: string;
+    title: string;
+    content: string;
+    currentReviewLevel: number;
+    progressionStatus: string;
+  };
+  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<{
+    isCorrect: boolean;
+    score: number;
+    feedback: string;
+  }>;
   isLoading?: boolean;
   hasAnswered?: boolean;
-  feedback?: any;
+  feedback?: {
+    isCorrect: boolean;
+    score: number;
+    feedback: string;
+    message?: string;
+  };
   isUnified?: boolean;
 }
 
@@ -103,9 +118,9 @@ export function Level3QuestionDisplay({
   contentPreviewTimeLeft = 0,
   canStartTyping = true,
   previewPhase = 'ready',
-  config,
+  config: _config, // eslint-disable-line @typescript-eslint/no-unused-vars
   // Unified session props
-  atomData,
+  atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
   onSubmitResponse,
   isLoading = false,
   hasAnswered = false,

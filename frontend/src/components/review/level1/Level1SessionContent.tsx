@@ -104,7 +104,7 @@ export function Level1SessionContent() {
         maxAttempts: unifiedLevelSession.state.maxAttempts,
         front: unifiedLevelSession.state.currentQuestion.front,
         back: unifiedLevelSession.state.currentQuestion.back,
-        pairs: (unifiedLevelSession.state.currentQuestion as any)?.pairs || []
+        pairs: (unifiedLevelSession.state.currentQuestion as { pairs?: Array<{ term: string; description: string }> })?.pairs || []
       } : null,
       isLoading: unifiedLevelSession.state.isLoading,
       error: unifiedLevelSession.state.error
@@ -233,7 +233,7 @@ export function Level1SessionContent() {
         initializeSession();
       }
     }
-  }, [searchParams, initializeSession, loadExistingSession, isUnifiedSession, sessionId, atomId, updateState]);
+  }, [searchParams, initializeSession, loadExistingSession, isUnifiedSession, sessionId, atomId, updateState, unifiedLevelSession]);
 
 
 

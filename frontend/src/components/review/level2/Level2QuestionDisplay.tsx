@@ -23,7 +23,7 @@ export function Level2QuestionDisplay({
   previewPhase = 'ready',
   config = DEFAULT_CONTENT_PREVIEW_CONFIG,
   // Unified session props
-  atomData,
+  atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
   onSubmitResponse,
   isLoading = false,
   hasAnswered = false,

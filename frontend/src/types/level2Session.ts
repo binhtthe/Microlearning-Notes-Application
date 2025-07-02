@@ -136,11 +136,26 @@ export interface Level2QuestionDisplayProps {
   config?: ContentPreviewConfig;
 
   // Unified session props
-  atomData?: any;
-  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<any>;
+  atomData?: {
+    atomId: string;
+    title: string;
+    content: string;
+    currentReviewLevel: number;
+    progressionStatus: string;
+  };
+  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<{
+    isCorrect: boolean;
+    score: number;
+    feedback: string;
+  }>;
   isLoading?: boolean;
   hasAnswered?: boolean;
-  feedback?: any;
+  feedback?: {
+    isCorrect: boolean;
+    score: number;
+    feedback: string;
+    message?: string;
+  };
   isUnified?: boolean;
 }
 

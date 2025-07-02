@@ -95,7 +95,7 @@ export function Level2SessionContent() {
           }
           return sessionId || '';
         },
-        loadQuestion: async (_atomId: string, _sessionId?: string) => {
+        loadQuestion: async () => {
           await unifiedLevelSession.getNextQuestion();
         },
         submitResponse: async () => {
@@ -287,7 +287,13 @@ export function Level2SessionContent() {
                 onAnswerChange={actions.handleAnswerChange}
                 onSubmit={actions.submitResponse}
                 onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
-                  return await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                  const result = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                  // Transform the result to match the expected type
+                  return {
+                    isCorrect: result?.isCorrect || false,
+                    score: result?.score || 0,
+                    feedback: result?.feedback || 'Response submitted'
+                  };
                 } : undefined}
                 isSubmitting={state.isSubmitting}
                 showContentPreview={state.showContentPreview}
