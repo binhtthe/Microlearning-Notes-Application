@@ -385,11 +385,6 @@ export function Level1SessionContent() {
                   </h1>
                   <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">
                     {state.currentAtom?.title || 'Loading...'}
-                    {isUnifiedSession && sessionId && (
-                      <span className="ml-2 text-[var(--primary)]">
-                        • {sessionId.substring(0, 8)}...
-                      </span>
-                    )}
                   </p>
                 </div>
               </div>
@@ -620,9 +615,6 @@ export function Level1SessionContent() {
                         {state.currentQuestion.question}
                       </h2>
                     )}
-                    {state.currentQuestion.guidance && (
-                      <p className="text-[var(--foreground-secondary)] text-sm">{state.currentQuestion.guidance}</p>
-                    )}
                   </div>
 
                   {/* Question content rendered based on type */}
@@ -662,24 +654,6 @@ export function Level1SessionContent() {
                           }`}>
                             {state.feedback.message}
                           </p>
-
-                          {/* Detailed explanation */}
-                          {state.feedback.explanation && (
-                            <div className={`text-xs leading-relaxed ${
-                              state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
-                            }`}>
-                              {/* Parse and render explanation with formatting */}
-                              {state.feedback.explanation.split('**').map((part, index) => {
-                                if (index % 2 === 1) {
-                                  // Bold text between **
-                                  return <strong key={index} className="font-semibold">{part}</strong>;
-                                }
-                                return <span key={index}>{part}</span>;
-                              })}
-                            </div>
-                          )}
-
-
 
                           {/* Learning tip for correct answers */}
                           {state.feedback.isCorrect && state.currentQuestion?.hint && (

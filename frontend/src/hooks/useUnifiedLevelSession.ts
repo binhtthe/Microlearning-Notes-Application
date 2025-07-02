@@ -6,6 +6,7 @@ import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
 interface QuestionData {
   questionType: string;
   questionText: string;
+  question: string;
   correctAnswer: string;
   options?: string[];
   hint?: string;
@@ -38,6 +39,7 @@ export interface UnifiedLevelSessionState {
   currentQuestion: {
     questionType: string;
     questionText: string;
+    question: string;
     correctAnswer: string;
     options?: string[];
     hint?: string;
@@ -187,7 +189,18 @@ export function useUnifiedLevelSession() {
       const typedQuestionData = questionData as QuestionData;
 
       updateState({
-        currentQuestion: typedQuestionData,
+        currentQuestion: {
+          questionType: typedQuestionData?.questionType || 'multiple_choice',
+          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          question: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          correctAnswer: typedQuestionData?.correctAnswer || '',
+          options: typedQuestionData?.options || [],
+          hint: typedQuestionData?.hint || '',
+          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
+          front: typedQuestionData?.front || '',
+          back: typedQuestionData?.back || '',
+          pairs: typedQuestionData?.pairs || []
+        },
         hasAnswered: false,
         feedback: null,
         isLoading: false
@@ -328,7 +341,18 @@ export function useUnifiedLevelSession() {
       const typedQuestionData = questionData as QuestionData;
 
       updateState({
-        currentQuestion: typedQuestionData,
+        currentQuestion: {
+          questionType: typedQuestionData?.questionType || 'multiple_choice',
+          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          question: typedQuestionData?.questionText || typedQuestionData?.question || '',
+          correctAnswer: typedQuestionData?.correctAnswer || '',
+          options: typedQuestionData?.options || [],
+          hint: typedQuestionData?.hint || '',
+          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
+          front: typedQuestionData?.front || '',
+          back: typedQuestionData?.back || '',
+          pairs: typedQuestionData?.pairs || []
+        },
         hasAnswered: false,
         feedback: null,
         isLoading: false
@@ -374,7 +398,18 @@ export function useUnifiedLevelSession() {
       const typedQuestionData2 = questionData as QuestionData;
 
       updateState({
-        currentQuestion: typedQuestionData2,
+        currentQuestion: {
+          questionType: typedQuestionData2?.questionType || 'multiple_choice',
+          questionText: typedQuestionData2?.questionText || typedQuestionData2?.question || '',
+          question: typedQuestionData2?.questionText || typedQuestionData2?.question || '',
+          correctAnswer: typedQuestionData2?.correctAnswer || '',
+          options: typedQuestionData2?.options || [],
+          hint: typedQuestionData2?.hint || '',
+          explanation: typedQuestionData2?.explanation || typedQuestionData2?.guidance || '',
+          front: typedQuestionData2?.front || '',
+          back: typedQuestionData2?.back || '',
+          pairs: typedQuestionData2?.pairs || []
+        },
         hasAnswered: false,
         feedback: null,
         isLoading: false
