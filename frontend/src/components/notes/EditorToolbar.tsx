@@ -8,7 +8,6 @@ import {
   List,
   ListOrdered,
   Type,
-  Upload,
   MicOff,
   Mic,
 } from "lucide-react";
@@ -23,7 +22,6 @@ interface EditorToolbarProps {
   onFormatting: (format: string) => void;
   onToggleRecording: () => void;
   onImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onExport?: () => void;
 }
 
 export function EditorToolbar({
@@ -33,7 +31,6 @@ export function EditorToolbar({
   onFormatting,
   onToggleRecording,
   onImageUpload,
-  onExport,
 }: EditorToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -234,16 +231,6 @@ export function EditorToolbar({
             >
               <Type className="w-4 h-4 text-[var(--foreground-secondary)]" />
             </button>
-            {/* Export Button */}
-            {onExport && (
-              <button
-                onClick={onExport}
-                className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors"
-                title="Export Note"
-              >
-                <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
-              </button>
-            )}
           </div>
 
           {/* Word Count */}

@@ -28,6 +28,11 @@ public class Function
     private readonly BatchArchiveAtomsHandler _batchArchiveAtomsHandler;
     private readonly BatchDeleteAtomsHandler _batchDeleteAtomsHandler;
     private readonly SearchAtomsHandler _searchAtomsHandler;
+    private readonly SoftDeleteAtomHandler _softDeleteAtomHandler;
+    private readonly RestoreAtomFromTrashHandler _restoreAtomFromTrashHandler;
+    private readonly GetTrashAtomsHandler _getTrashAtomsHandler;
+    private readonly EmptyTrashHandler _emptyTrashHandler;
+    private readonly PermanentlyDeleteAtomHandler _permanentlyDeleteAtomHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -65,6 +70,11 @@ public class Function
             "micronotes-atom-index",
             "atom-index"
         ));
+        _softDeleteAtomHandler = new SoftDeleteAtomHandler(_atomService);
+        _restoreAtomFromTrashHandler = new RestoreAtomFromTrashHandler(_atomService);
+        _getTrashAtomsHandler = new GetTrashAtomsHandler(_atomService);
+        _emptyTrashHandler = new EmptyTrashHandler(_atomService);
+        _permanentlyDeleteAtomHandler = new PermanentlyDeleteAtomHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -170,6 +180,26 @@ public class Function
                     "atom-index"
                 ));
                 response = await reindexHandler.HandleAsync(request);
+            }
+            else if (method == "POST" && path == "/atoms/soft-delete")
+            {
+                response = await _softDeleteAtomHandler.HandleAsync(request);
+            }
+            else if (method == "POST" && path == "/atoms/restore-from-trash")
+            {
+                response = await _restoreAtomFromTrashHandler.HandleAsync(request);
+            }
+            else if (method == "POST" && path == "/atoms/trash")
+            {
+                response = await _getTrashAtomsHandler.HandleAsync(request);
+            }
+            else if (method == "DELETE" && path == "/atoms/trash")
+            {
+                response = await _emptyTrashHandler.HandleAsync(request);
+            }
+            else if (method == "DELETE" && path == "/atoms/permanent-delete")
+            {
+                response = await _permanentlyDeleteAtomHandler.HandleAsync(request);
             }
             else
             {

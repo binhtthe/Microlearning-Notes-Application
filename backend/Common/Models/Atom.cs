@@ -53,4 +53,7 @@ public class Atom
 
     public AtomMasteryStatus MasteryStatus { get; set; } = AtomMasteryStatus.NotStarted;
     public AtomLevelContent LevelContent { get; set; } = new();
+
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAt { get; set; }
 }

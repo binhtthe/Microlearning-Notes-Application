@@ -20,9 +20,11 @@ import {
 interface SlideOutMenuProps {
   isOpen: boolean;
   onClose: () => void;
+  onImportClick?: () => void;
+  onExportClick?: () => void;
 }
 
-export function SlideOutMenu({ isOpen, onClose }: SlideOutMenuProps) {
+export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: SlideOutMenuProps) {
   if (!isOpen) return null;
 
   return (
@@ -65,11 +67,13 @@ export function SlideOutMenu({ isOpen, onClose }: SlideOutMenuProps) {
                 </div>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onImportClick}
+              >
                 <div className="flex items-center space-x-2">
                   <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
-                    Upload file
+                    Upload/Import file
                   </span>
                 </div>
                 <span className="text-xs text-[var(--muted)]">
@@ -77,15 +81,17 @@ export function SlideOutMenu({ isOpen, onClose }: SlideOutMenuProps) {
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onExportClick}
+              >
                 <div className="flex items-center space-x-2">
                   <Download className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
-                    Download
+                    Export / Download
                   </span>
                 </div>
                 <span className="text-xs text-[var(--muted)]">
-                  as .docx
+                  Export as Word, PDF, Google Docs
                 </span>
               </button>
 

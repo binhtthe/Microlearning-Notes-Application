@@ -199,7 +199,9 @@ public class AtomRepository : IAtomRepository
             Priority = ParseDouble(item.GetValueOrDefault("Priority")),
             Level = ParseInt(item.GetValueOrDefault("Level")) > 0 ? ParseInt(item.GetValueOrDefault("Level")) : 1,
             MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
-            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S)
+            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S),
+            IsDeleted = item.GetValueOrDefault("IsDeleted")?.BOOL ?? false,
+            DeletedAt = ParseDateTime(item.GetValueOrDefault("DeletedAt"))
         };
     }
 
@@ -218,7 +220,9 @@ public class AtomRepository : IAtomRepository
             ["ReviewCount"] = new AttributeValue { N = atom.ReviewCount.ToString() },
             ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") },
             ["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.HasValue ? atom.UpdatedAt.Value.ToString("o") : string.Empty },
-            ["IsArchived"] = new AttributeValue { BOOL = atom.IsArchived }
+            ["IsArchived"] = new AttributeValue { BOOL = atom.IsArchived },
+            ["IsDeleted"] = new AttributeValue { BOOL = atom.IsDeleted },
+            ["DeletedAt"] = new AttributeValue { S = atom.DeletedAt.HasValue && atom.DeletedAt.Value != DateTime.MinValue ? atom.DeletedAt.Value.ToString("o") : string.Empty }
         };
         //Add path for children of atom
         if (atom.Path != null && atom.Path.Any())
