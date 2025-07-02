@@ -674,6 +674,19 @@ namespace ReviewSystemFunction.Services
                 }
 
                 var item = response.Item;
+                // Defensive: handle null/empty AtomsToReview
+                string atomsToReviewRaw = item.ContainsKey("AtomsToReview") ? item["AtomsToReview"].S : null;
+                List<string> atomsToReviewList = new List<string>();
+                if (!string.IsNullOrEmpty(atomsToReviewRaw)) {
+                    try {
+                        atomsToReviewList = JsonHelper.Deserialize<List<string>>(atomsToReviewRaw) ?? new List<string>();
+                    } catch (Exception ex) {
+                        context.Logger.LogError($"[UnifiedOrchestration] Error deserializing AtomsToReview: {ex.Message} | Raw: {atomsToReviewRaw}");
+                        atomsToReviewList = new List<string>();
+                    }
+                } else {
+                    context.Logger.LogWarning($"[UnifiedOrchestration] AtomsToReview is null or empty for session {sessionId}. Raw value: {atomsToReviewRaw}");
+                }
                 return new Common.Models.UnifiedReviewSession
                 {
                     SessionId = item["SessionId"].S,
@@ -682,9 +695,7 @@ namespace ReviewSystemFunction.Services
                     Status = item.ContainsKey("Status") ? item["Status"].S : "active",
                     CreatedAt = DateTime.Parse(item["CreatedAt"].S),
                     EndedAt = item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S) ? DateTime.Parse(item["EndedAt"].S) : null,
-                    AtomsToReview = item.ContainsKey("AtomsToReview") ?
-                        JsonHelper.Deserialize<List<string>>(item["AtomsToReview"].S) ?? new List<string>() :
-                        new List<string>(),
+                    AtomsToReview = atomsToReviewList,
                     TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
                     CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
                     CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
