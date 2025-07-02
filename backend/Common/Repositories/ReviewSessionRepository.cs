@@ -22,7 +22,7 @@ namespace Common.Repositories
         private readonly string _sessionProgressTableName;
         private readonly string _level1ResponsesTableName;
         private readonly string _atomAttemptsTableName;
-        private readonly string _reviewSessionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
 
         public ReviewSessionRepository(IAmazonDynamoDB dynamoDbClient)
         {
@@ -31,7 +31,7 @@ namespace Common.Repositories
             _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
             _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
             _atomAttemptsTableName = Environment.GetEnvironmentVariable("ATOM_ATTEMPTS_TABLE_NAME") ?? "AtomAttempts";
-            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
         }
 
         public async Task SaveQuestionHistoryAsync(QuestionHistory questionHistory, ILambdaContext context)
@@ -690,7 +690,7 @@ namespace Common.Repositories
 
                 var putItemRequest = new PutItemRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     Item = new Dictionary<string, AttributeValue>
                     {
                         { "SessionId", new AttributeValue { S = session.SessionId } },

@@ -47,7 +47,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             
             // Set up environment variables for table names
             Environment.SetEnvironmentVariable("ATOMS_TABLE_NAME", "TestAtoms");
-            Environment.SetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME", "TestReviewSessions");
+            Environment.SetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME", "TestUnifiedReviewSessions");
             Environment.SetEnvironmentVariable("LEVEL3_RESPONSES_TABLE_NAME", "TestLevel3Responses");
 
             // Create service instance

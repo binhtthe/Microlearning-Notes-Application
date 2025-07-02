@@ -26,7 +26,7 @@ namespace ReviewSystemFunction.Services.Level1
         private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
         private readonly IThreeLevelReviewService _reviewService;
         private readonly string _atomsTableName;
-        private readonly string _reviewSessionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
         private readonly string _level1ResponsesTableName;
 
         public Level1ReviewSessionService(
@@ -41,7 +41,7 @@ namespace ReviewSystemFunction.Services.Level1
             _reviewService = reviewService;
             
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
-            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
         }
 
@@ -180,11 +180,21 @@ namespace ReviewSystemFunction.Services.Level1
         {
             context.Logger.LogInformation($"[Level1] Submitting Level 1 response for session: {sessionId}");
 
-            // Get session
+            // Try to get Level 1 session first, then check for unified session
             var session = await GetLevel1SessionFromDbAsync(sessionId, context);
             if (session == null)
             {
-                throw new ArgumentException($"Level 1 session not found: {sessionId}");
+                // Check if this is a unified session
+                var unifiedSession = await GetUnifiedSessionFromDbAsync(sessionId, context);
+                if (unifiedSession != null)
+                {
+                    context.Logger.LogInformation($"[Level1] Found unified session, converting to Level 1 session format: {sessionId}");
+                    session = ConvertUnifiedToLevel1Session(unifiedSession);
+                }
+                else
+                {
+                    throw new ArgumentException($"Level 1 session not found: {sessionId}");
+                }
             }
 
             // Get current atom
@@ -769,7 +779,7 @@ namespace ReviewSystemFunction.Services.Level1
 
             var request = new GetItemRequest
             {
-                TableName = _reviewSessionsTableName,
+                TableName = _unifiedReviewSessionsTableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
                     ["SessionId"] = new AttributeValue { S = sessionId }
@@ -902,7 +912,7 @@ namespace ReviewSystemFunction.Services.Level1
 
             await _dynamoDbClient.PutItemAsync(new PutItemRequest
             {
-                TableName = _reviewSessionsTableName,
+                TableName = _unifiedReviewSessionsTableName,
                 Item = item
             });
 
@@ -1213,12 +1223,12 @@ namespace ReviewSystemFunction.Services.Level1
                 var todayEnd = today.AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
 
                 context.Logger.LogInformation($"[Level1SessionCheck] Searching for sessions between {todayStart} and {todayEnd}");
-                context.Logger.LogInformation($"[Level1SessionCheck] Using table: {_reviewSessionsTableName}");
+                context.Logger.LogInformation($"[Level1SessionCheck] Using table: {_unifiedReviewSessionsTableName}");
 
                 // Query sessions for this user created today
                 var scanRequest = new ScanRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     FilterExpression = "UserId = :userId AND SessionType = :sessionType AND CreatedAt BETWEEN :startDate AND :endDate AND #status = :status",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
@@ -1545,6 +1555,84 @@ namespace ReviewSystemFunction.Services.Level1
             }
 
             return totalMinutes;
+        }
+
+        /// <summary>
+        /// Helper method to get unified session from database for Level 1 integration
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetUnifiedSessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getRequest = new Amazon.DynamoDBv2.Model.GetItemRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    Key = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        { "SessionId", new Amazon.DynamoDBv2.Model.AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Common.Models.UnifiedReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "unified_mixed_levels",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S) ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") ?
+                        JsonHelper.Deserialize<List<string>>(item["AtomsToReview"].S) ?? new List<string>() :
+                        new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    SessionDate = item.ContainsKey("SessionDate") ? item["SessionDate"].S : DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                    EstimatedTimeMinutes = item.ContainsKey("EstimatedTimeMinutes") ? int.Parse(item["EstimatedTimeMinutes"].N) : 0,
+                    ActualTimeMinutes = item.ContainsKey("ActualTimeMinutes") ? int.Parse(item["ActualTimeMinutes"].N) : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error getting unified session from DB: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Converts a unified session to Level 1 session format for compatibility
+        /// </summary>
+        private Level1ReviewSession ConvertUnifiedToLevel1Session(Common.Models.UnifiedReviewSession unifiedSession)
+        {
+            return new Level1ReviewSession
+            {
+                SessionId = unifiedSession.SessionId,
+                UserId = unifiedSession.UserId,
+                SessionType = "unified_level1", // Mark as unified for tracking
+                Status = unifiedSession.Status,
+                CreatedAt = unifiedSession.CreatedAt,
+                EndedAt = unifiedSession.EndedAt,
+                AtomsToReview = unifiedSession.AtomsToReview,
+                TotalAtoms = unifiedSession.TotalAtoms,
+                CurrentAtomIndex = unifiedSession.CurrentAtomIndex,
+                CompletedAtoms = unifiedSession.CompletedAtoms,
+                Settings = new Level1SessionSettings
+                {
+                    ShowHints = unifiedSession.Settings?.ShowHints ?? true,
+                    PreferredQuestionTypes = unifiedSession.Settings?.Level1?.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = unifiedSession.Settings?.Level1?.DisabledQuestionTypes ?? new List<string>(),
+                    MaxAttemptsPerAtom = unifiedSession.Settings?.MaxAttemptsPerAtom ?? 3,
+                    AutoProgressOnCorrect = unifiedSession.Settings?.AutoProgressOnCorrect ?? true
+                }
+            };
         }
     }
 }

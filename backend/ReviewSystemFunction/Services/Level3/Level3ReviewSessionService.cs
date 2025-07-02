@@ -23,7 +23,7 @@ namespace ReviewSystemFunction.Services.Level3
         private readonly ILevel3EvaluationService _level3EvaluationService;
         private readonly IRAGContextService _ragContextService;
         private readonly string _atomsTableName;
-        private readonly string _reviewSessionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
         private readonly string _level3ResponsesTableName;
 
         public Level3ReviewSessionService(
@@ -39,7 +39,7 @@ namespace ReviewSystemFunction.Services.Level3
 
             // Get table names from environment variables
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
-            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _level3ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL3_RESPONSES_TABLE_NAME") ?? "Level3Responses";
         }
 
@@ -493,7 +493,7 @@ namespace ReviewSystemFunction.Services.Level3
             {
                 var getRequest = new GetItemRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["SessionId"] = new AttributeValue { S = sessionId }
@@ -837,7 +837,7 @@ namespace ReviewSystemFunction.Services.Level3
                 var today = DateTime.UtcNow.Date.ToString("yyyy-MM-dd");
                 var response = await _dynamoDbClient.QueryAsync(new QueryRequest
                 {
-                    TableName = "ReviewSessions",
+                    TableName = _unifiedReviewSessionsTableName,
                     IndexName = "UserIdIndex",
                     KeyConditionExpression = "UserId = :userId",
                     FilterExpression = "SessionType = :sessionType AND begins_with(SessionId, :datePrefix)",
@@ -945,7 +945,7 @@ namespace ReviewSystemFunction.Services.Level3
 
                 await _dynamoDbClient.PutItemAsync(new PutItemRequest
                 {
-                    TableName = "ReviewSessions",
+                    TableName = _unifiedReviewSessionsTableName,
                     Item = item
                 });
             }

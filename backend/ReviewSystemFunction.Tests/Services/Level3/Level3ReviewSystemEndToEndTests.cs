@@ -42,7 +42,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             // Set up environment
             Environment.SetEnvironmentVariable("AWS_REGION", "ap-southeast-1");
             Environment.SetEnvironmentVariable("ATOMS_TABLE_NAME", "Atoms");
-            Environment.SetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME", "ReviewSessions");
+            Environment.SetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME", "UnifiedReviewSessions");
             Environment.SetEnvironmentVariable("LEVEL3_RESPONSES_TABLE_NAME", "Level3Responses");
             Environment.SetEnvironmentVariable("NOTES_TABLE_NAME", "Notes");
             

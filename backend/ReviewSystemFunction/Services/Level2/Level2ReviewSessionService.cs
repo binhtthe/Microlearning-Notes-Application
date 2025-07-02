@@ -26,7 +26,7 @@ namespace ReviewSystemFunction.Services.Level2
         private readonly IAtomRepository _atomRepository;
         private readonly IReviewSessionRepository _reviewSessionRepository;
         private readonly string _atomsTableName;
-        private readonly string _reviewSessionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
         private readonly string _level2ResponsesTableName;
 
         public Level2ReviewSessionService(
@@ -43,7 +43,7 @@ namespace ReviewSystemFunction.Services.Level2
             _reviewSessionRepository = reviewSessionRepository ?? throw new ArgumentNullException(nameof(reviewSessionRepository));
 
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
-            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _level2ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL2_RESPONSES_TABLE_NAME") ?? "Level2Responses";
         }
 
@@ -475,7 +475,7 @@ namespace ReviewSystemFunction.Services.Level2
             {
                 var getItemRequest = new GetItemRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         { "SessionId", new AttributeValue { S = sessionId } }
@@ -558,7 +558,7 @@ namespace ReviewSystemFunction.Services.Level2
             {
                 var getItemRequest = new GetItemRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         { "SessionId", new AttributeValue { S = sessionId } }
