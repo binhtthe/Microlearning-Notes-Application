@@ -194,42 +194,22 @@ export function Level3SessionContent() {
     }
   }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession, regularLevel3Session.actions]);
 
-  // New: Only call getNextQuestion when unifiedLevelSession.state.sessionId and atomId are both set
+  // Only call getNextQuestion when unifiedLevelSession.state.sessionId and atomId are both set and ready
   useEffect(() => {
     if (!isUnifiedSession) return;
     const sid = unifiedLevelSession.state.sessionId;
     const aid = unifiedLevelSession.state.atomId;
-    if (sid && aid) {
-      // Only call if currentQuestion is not set and not loading
-      if (!unifiedLevelSession.state.currentQuestion && !unifiedLevelSession.state.isLoading) {
-        console.log('[Level3Unified] Calling getNextQuestion after state is ready:', { sid, aid });
-        unifiedLevelSession.getNextQuestion().then(() => {
-          console.log('[Level3Unified] getNextQuestion finished');
-        });
-      }
-    } else {
-      console.log('[Level3Unified] Waiting for state.sessionId and atomId to be set:', { sid, aid });
+    if (
+      sid &&
+      aid &&
+      !unifiedLevelSession.state.currentQuestion &&
+      !unifiedLevelSession.state.isLoading &&
+      !unifiedLevelSession.state.error
+    ) {
+      console.log('[Level3Unified] All conditions met, calling getNextQuestion:', { sid, aid });
+      unifiedLevelSession.getNextQuestion();
     }
-  }, [isUnifiedSession, unifiedLevelSession.state.sessionId, unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentQuestion, unifiedLevelSession.state.isLoading]);
-
-  // Fallback: If currentQuestion is still null after init, try to get question again
-  useEffect(() => {
-    // Helper to get atomId for both session types
-    let fallbackAtomId: string | null = null;
-    if (isUnifiedSession && (state as any).atomData) {
-      fallbackAtomId = (state as any).atomData?.atomId || null;
-    } else if (!isUnifiedSession && (state as any).currentAtom) {
-      fallbackAtomId = (state as any).currentAtom?.atomId || null;
-    }
-    if (isUnifiedSession && state.sessionId && fallbackAtomId && !state.currentQuestion && !state.isLoading && !state.error) {
-      console.warn('[Fallback] currentQuestion is null after init, retrying getNextQuestion');
-      unifiedLevelSession.getNextQuestion().then(() => {
-        console.log('[Fallback] getNextQuestion called successfully');
-      }).catch((err) => {
-        console.error('[Fallback] Error in getNextQuestion:', err);
-      });
-    }
-  }, [isUnifiedSession, state.sessionId, state.currentQuestion, state.isLoading, state.error, state, unifiedLevelSession]);
+  }, [isUnifiedSession, unifiedLevelSession.state.sessionId, unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentQuestion, unifiedLevelSession.state.isLoading, unifiedLevelSession.state.error]);
 
   // Loading state
   if (state.isLoading && !state.sessionData) {
