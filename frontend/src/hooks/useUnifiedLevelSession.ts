@@ -208,11 +208,16 @@ export function useUnifiedLevelSession() {
 
       updateState({
         hasAnswered: true,
-        feedback: submissionResponse.feedback,
+        feedback: submissionResponse.feedback ||
+          (!submissionResponse.isCorrect
+            ? generateFeedbackMessage(false, submissionResponse.correctAnswer, submissionResponse.currentAttempt, submissionResponse.maxAttempts)
+            : 'Correct!'),
         hasCorrectAnswer: submissionResponse.isCorrect,
         currentAttempt: submissionResponse.currentAttempt || state.currentAttempt,
         maxAttempts: submissionResponse.maxAttempts || state.maxAttempts,
-        isLoading: false
+        isLoading: false,
+        // Unlock question type nếu trả lời sai và còn attempt
+        questionTypesLocked: submissionResponse.isCorrect || (submissionResponse.currentAttempt >= submissionResponse.maxAttempts)
       });
 
       console.log(`✅ Level ${state.currentLevel} response submitted:`, {

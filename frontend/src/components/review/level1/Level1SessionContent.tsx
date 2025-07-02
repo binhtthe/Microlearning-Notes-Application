@@ -465,6 +465,10 @@ export function Level1SessionContent() {
           <div className="lg:col-span-1">
             <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-4">
               <h2 className="text-base font-semibold text-[var(--foreground)] mb-2">Question Types</h2>
+              {/* Attempt counter */}
+              <div className="mb-2 text-xs text-[var(--primary)] font-semibold">
+                Attempt: {state.currentAttempt} / {state.maxAttempts}
+              </div>
               {state.currentAttempt > state.maxAttempts ? (
                 <p className="text-xs text-[var(--error)] mb-3">Maximum attempts reached. Please choose an option below.</p>
               ) : state.currentAttempt > 1 ? (
