@@ -4,11 +4,9 @@ import { unifiedReviewService } from '@/services/unifiedReviewService';
 import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
 
 interface QuestionData {
-  questionType?: string;
-  type?: string;
-  questionText?: string;
-  question?: string;
-  correctAnswer?: string;
+  questionType: string;
+  questionText: string;
+  correctAnswer: string;
   options?: string[];
   hint?: string;
   explanation?: string;
@@ -161,21 +159,35 @@ export function useUnifiedLevelSession() {
       );
 
       // Extract question data from the unified response
-      const questionData = questionResponse.questionData || questionResponse;
+      let questionData = questionResponse.questionData || questionResponse;
+      // If Level 3, use level3Question.question if present
+      if (
+        state.currentLevel === 3 &&
+        typeof questionResponse.level3Question === 'object' &&
+        questionResponse.level3Question !== null &&
+        'question' in questionResponse.level3Question &&
+        questionResponse.level3Question.question
+      ) {
+        const q = questionResponse.level3Question.question as any;
+        questionData = {
+          questionType: typeof q.questionType === 'string' ? q.questionType : 'application',
+          questionText: typeof q.scenario === 'string' ? q.scenario : '',
+          correctAnswer: typeof q.correctAnswer === 'string' ? q.correctAnswer : '',
+          options: Array.isArray(q.options) ? q.options : [],
+          hint: Array.isArray(q.hints) && q.hints.length > 0 ? q.hints[0] : '',
+          explanation: typeof q.task === 'string' ? q.task : '',
+          front: typeof q.front === 'string' ? q.front : '',
+          back: typeof q.back === 'string' ? q.back : '',
+          pairs: Array.isArray(q.pairs) ? q.pairs : []
+        };
+        console.log('[UnifiedLevelSession] Using level3Question.question for Level 3:', questionData);
+      } else {
+        console.log('[UnifiedLevelSession] Using questionData:', questionData);
+      }
       const typedQuestionData = questionData as QuestionData;
 
       updateState({
-        currentQuestion: {
-          questionType: typedQuestionData?.questionType || typedQuestionData?.type || 'multiple_choice',
-          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
-          correctAnswer: typedQuestionData?.correctAnswer || '',
-          options: typedQuestionData?.options || [],
-          hint: typedQuestionData?.hint || '',
-          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
-          front: typedQuestionData?.front || '',
-          back: typedQuestionData?.back || '',
-          pairs: typedQuestionData?.pairs || []
-        },
+        currentQuestion: typedQuestionData,
         hasAnswered: false,
         feedback: null,
         isLoading: false
@@ -316,17 +328,7 @@ export function useUnifiedLevelSession() {
       const typedQuestionData = questionData as QuestionData;
 
       updateState({
-        currentQuestion: {
-          questionType: typedQuestionData?.questionType || typedQuestionData?.type || 'multiple_choice',
-          questionText: typedQuestionData?.questionText || typedQuestionData?.question || '',
-          correctAnswer: typedQuestionData?.correctAnswer || '',
-          options: typedQuestionData?.options || [],
-          hint: typedQuestionData?.hint || '',
-          explanation: typedQuestionData?.explanation || typedQuestionData?.guidance || '',
-          front: typedQuestionData?.front || '',
-          back: typedQuestionData?.back || '',
-          pairs: typedQuestionData?.pairs || []
-        },
+        currentQuestion: typedQuestionData,
         hasAnswered: false,
         feedback: null,
         isLoading: false
@@ -372,17 +374,7 @@ export function useUnifiedLevelSession() {
       const typedQuestionData2 = questionData as QuestionData;
 
       updateState({
-        currentQuestion: {
-          questionType: typedQuestionData2?.questionType || typedQuestionData2?.type || 'multiple_choice',
-          questionText: typedQuestionData2?.questionText || typedQuestionData2?.question || '',
-          correctAnswer: typedQuestionData2?.correctAnswer || '',
-          options: typedQuestionData2?.options || [],
-          hint: typedQuestionData2?.hint || '',
-          explanation: typedQuestionData2?.explanation || typedQuestionData2?.guidance || '',
-          front: typedQuestionData2?.front || '',
-          back: typedQuestionData2?.back || '',
-          pairs: typedQuestionData2?.pairs || []
-        },
+        currentQuestion: typedQuestionData2,
         hasAnswered: false,
         feedback: null,
         isLoading: false

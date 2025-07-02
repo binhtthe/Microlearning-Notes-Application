@@ -28,6 +28,40 @@ export function Level3SessionContent() {
   const regularLevel3Session = useLevel3Session();
   const unifiedLevelSession = useUnifiedLevelSession();
 
+  // Map currentQuestion to Level3QuestionResponse shape for unified session
+  let mappedCurrentQuestion = null;
+  if (isUnifiedSession && unifiedLevelSession.state.currentQuestion && unifiedLevelSession.state.atomData) {
+    const cq = unifiedLevelSession.state.currentQuestion;
+    mappedCurrentQuestion = {
+      question: {
+        questionId: 'unified-level3-question',
+        atomId: unifiedLevelSession.state.atomData.atomId,
+        questionType: cq.questionType || 'application',
+        scenario: cq.questionText || 'Scenario not provided',
+        task: cq.explanation || 'Explain and apply the concept in a practical situation.',
+        constraints: [],
+        expectedOutput: '',
+        evaluationCriteria: [],
+        difficultyLevel: 'intermediate',
+        estimatedTimeMinutes: 15,
+        hints: []
+      },
+      atomId: unifiedLevelSession.state.atomData.atomId,
+      atomTitle: unifiedLevelSession.state.atomData.title,
+      atomContent: unifiedLevelSession.state.atomData.content,
+      context: {
+        combinedContext: '',
+        sources: [],
+        relevanceScore: 1.0
+      },
+      showHint: false,
+      guidance: cq.explanation || '',
+      metadata: {}
+    };
+  } else if (!isUnifiedSession && regularLevel3Session.state.currentQuestion) {
+    mappedCurrentQuestion = regularLevel3Session.state.currentQuestion;
+  }
+
   // Choose which session to use based on context
   const { state, actions } = isUnifiedSession ? {
     // For unified sessions, create a bridge to use Level 3 functionality
@@ -50,41 +84,7 @@ export function Level3SessionContent() {
         lastLevel3Score: undefined,
         level3CompletionDate: undefined
       } : null,
-      currentQuestion: unifiedLevelSession.state.currentQuestion ? {
-        question: {
-          questionId: 'unified-question',
-          atomId: unifiedLevelSession.state.atomData?.atomId || '',
-          questionType: 'scenario',
-          scenario: unifiedLevelSession.state.currentQuestion.questionText,
-          task: 'Provide a comprehensive response demonstrating your understanding and application of the concept.',
-          constraints: ['Minimum 100 words', 'Maximum 2000 characters', 'Include practical examples'],
-          expectedOutput: 'A detailed response showing mastery-level understanding',
-          evaluationCriteria: [
-            { criterion: 'Understanding', description: 'Demonstrates clear comprehension', maxPoints: 25, weight: 0.3 },
-            { criterion: 'Application', description: 'Shows practical application', maxPoints: 25, weight: 0.3 },
-            { criterion: 'Analysis', description: 'Provides thoughtful analysis', maxPoints: 25, weight: 0.2 },
-            { criterion: 'Communication', description: 'Clear and effective communication', maxPoints: 25, weight: 0.2 }
-          ],
-          difficultyLevel: 'advanced',
-          estimatedTimeMinutes: 15,
-          hints: unifiedLevelSession.state.currentQuestion.hint ? [unifiedLevelSession.state.currentQuestion.hint] : [],
-          usedContext: undefined
-        },
-        atomId: unifiedLevelSession.state.atomData?.atomId || '',
-        atomTitle: unifiedLevelSession.state.atomData?.title || '',
-        atomContent: unifiedLevelSession.state.atomData?.content || '',
-        context: {
-          combinedContext: unifiedLevelSession.state.atomData?.content || '',
-          sources: [],
-          relevanceScore: 1.0
-        },
-        showHint: false,
-        guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
-        metadata: {
-          source: 'unified_session',
-          generatedAt: new Date().toISOString()
-        }
-      } : null,
+      currentQuestion: mappedCurrentQuestion,
       hasAnswered: unifiedLevelSession.state.hasAnswered,
       feedback: unifiedLevelSession.state.feedback ? {
         isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
