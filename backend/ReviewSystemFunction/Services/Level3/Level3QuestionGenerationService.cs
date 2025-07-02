@@ -279,12 +279,40 @@ namespace ReviewSystemFunction.Services.Level3
                     "Address potential challenges"
                 },
                 ExpectedOutput = "A comprehensive analysis and application strategy (minimum 150 words)",
-                EvaluationCriteria = new List<string>
+                EvaluationCriteria = new List<EvaluationCriterion>
                 {
-                    "Understanding of the concept",
-                    "Practical application approach",
-                    "Consideration of real-world constraints",
-                    "Clarity of explanation"
+                    new EvaluationCriterion
+                    {
+                        Name = "Understanding of the concept",
+                        Description = "Demonstrates clear understanding of the core concept",
+                        Weight = 0.25,
+                        MaxScore = 4,
+                        Required = true
+                    },
+                    new EvaluationCriterion
+                    {
+                        Name = "Practical application approach",
+                        Description = "Shows how to apply the concept in practice",
+                        Weight = 0.25,
+                        MaxScore = 4,
+                        Required = true
+                    },
+                    new EvaluationCriterion
+                    {
+                        Name = "Consideration of real-world constraints",
+                        Description = "Acknowledges practical limitations and challenges",
+                        Weight = 0.25,
+                        MaxScore = 4,
+                        Required = false
+                    },
+                    new EvaluationCriterion
+                    {
+                        Name = "Clarity of explanation",
+                        Description = "Presents ideas clearly and coherently",
+                        Weight = 0.25,
+                        MaxScore = 4,
+                        Required = false
+                    }
                 },
                 DifficultyLevel = preferences.DifficultyLevel ?? "intermediate",
                 EstimatedTimeMinutes = 15,
