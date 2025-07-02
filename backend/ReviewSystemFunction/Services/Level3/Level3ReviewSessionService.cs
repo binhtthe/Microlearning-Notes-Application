@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
+using System.Text;
 using Common.Helpers;
 
 namespace ReviewSystemFunction.Services.Level3
@@ -162,16 +163,15 @@ namespace ReviewSystemFunction.Services.Level3
                 // Extract userId from unified session
                 var userId = unifiedSession.UserId;
 
-                // Get the question data
-                var questionData = await GetLevel3QuestionDataAsync(request.QuestionId, context);
-                if (questionData == null)
-                {
-                    throw new ArgumentException($"Question {request.QuestionId} not found");
-                }
+                // For unified sessions, use direct AI evaluation like Level 2
+                context.Logger.LogInformation($"[Level3] Evaluating response using AI service for atom: {request.AtomId}");
 
-                // Evaluate the response
-                var evaluation = await _level3EvaluationService.EvaluateLevel3ResponseAsync(
-                    questionData, request.UserAnswer, context);
+                // Call Level 3 AI evaluation service directly (like Level 2 does)
+                var evaluation = await CallLevel3EvaluationApiAsync(
+                    atom.Content,
+                    atom.Title,
+                    request.UserAnswer,
+                    context);
 
                 // Save the response
                 await SaveLevel3ResponseAsync(request, evaluation, context);
@@ -499,6 +499,155 @@ namespace ReviewSystemFunction.Services.Level3
         }
 
         // Private helper methods - Part 1
+
+        /// <summary>
+        /// Call Level 3 AI evaluation service directly (like Level 2 does)
+        /// </summary>
+        private async Task<Level3EvaluationResult> CallLevel3EvaluationApiAsync(
+            string atomContent,
+            string atomTitle,
+            string userAnswer,
+            ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level3] Calling Level3EvaluationFunction Lambda for AI evaluation");
+
+                // Prepare request payload for Python Lambda
+                var requestPayload = new
+                {
+                    question = $"Analyze and provide a comprehensive solution for: {atomTitle}",
+                    user_response = userAnswer,
+                    atom_content = atomContent,
+                    context = "",
+                    criteria = new object[0], // Empty array, will use defaults
+                    question_type = "scenario",
+                    difficulty_level = "intermediate"
+                };
+
+                var jsonPayload = JsonSerializer.Serialize(requestPayload);
+                context.Logger.LogInformation($"[Level3] Evaluation request payload: {jsonPayload}");
+
+                // Invoke Level3EvaluationFunction Lambda
+                var invokeRequest = new Amazon.Lambda.Model.InvokeRequest
+                {
+                    FunctionName = "Level3EvaluationFunction",
+                    Payload = jsonPayload
+                };
+
+                using var lambdaClient = new Amazon.Lambda.AmazonLambdaClient();
+                var response = await lambdaClient.InvokeAsync(invokeRequest);
+
+                if (response.StatusCode == 200)
+                {
+                    var responsePayload = Encoding.UTF8.GetString(response.Payload.ToArray());
+                    context.Logger.LogInformation($"[Level3] AI evaluation response: {responsePayload}");
+
+                    var pythonResult = JsonSerializer.Deserialize<JsonElement>(responsePayload);
+
+                    // Extract percentage score from Python response
+                    var score = pythonResult.GetProperty("overall_score").GetInt32();
+                    var evaluationLevel = pythonResult.GetProperty("evaluation_level").GetString();
+                    var feedback = pythonResult.GetProperty("detailed_feedback").GetString();
+
+                    context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
+
+                    // Create Level 3 evaluation result with percentage scoring like Level 2
+                    return new Level3EvaluationResult
+                    {
+                        IsCorrect = score >= 70, // 70% threshold like Level 2
+                        Score = score, // Percentage score 0-100
+                        EvaluationLevel = evaluationLevel,
+                        Feedback = feedback,
+                        DetailedFeedback = feedback,
+                        Strengths = ExtractListFromJson(pythonResult, "strengths"),
+                        AreasForImprovement = ExtractListFromJson(pythonResult, "improvements"),
+                        NextSteps = ExtractListFromJson(pythonResult, "next_steps"),
+                        NextAction = score >= 70 ? "continue" : "retry",
+                        ShouldRetry = score < 70,
+                        ShouldProgress = score >= 70,
+                        HasAchievedMastery = score >= 90,
+                        ConceptualUnderstanding = score / 100.0,
+                        ApplicationSkill = score / 100.0,
+                        PracticalRelevance = score / 100.0,
+                        ReviewIntervalDays = DetermineReviewInterval(score),
+                        ReviewIntervalDescription = GetReviewIntervalDescription(score),
+                        CriterionScores = new List<CriterionScore>()
+                    };
+                }
+                else
+                {
+                    context.Logger.LogError($"[Level3] Level3EvaluationFunction returned status code: {response.StatusCode}");
+                    return CreateFallbackEvaluation(context);
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error calling AI evaluation service: {ex.Message}");
+                return CreateFallbackEvaluation(context);
+            }
+        }
+
+        private List<string> ExtractListFromJson(JsonElement json, string propertyName)
+        {
+            try
+            {
+                if (json.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array)
+                {
+                    return property.EnumerateArray().Select(item => item.GetString()).ToList();
+                }
+            }
+            catch { }
+            return new List<string>();
+        }
+
+        private Level3EvaluationResult CreateFallbackEvaluation(ILambdaContext context)
+        {
+            context.Logger.LogWarning("[Level3] Creating fallback evaluation due to AI service error");
+            return new Level3EvaluationResult
+            {
+                IsCorrect = false,
+                Score = 50, // Default 50% score
+                EvaluationLevel = "NeedsImprovement",
+                Feedback = "Unable to complete AI evaluation. Please try again.",
+                DetailedFeedback = "Technical error occurred during evaluation. Your response has been saved.",
+                Strengths = new List<string>(),
+                AreasForImprovement = new List<string> { "Please try submitting your response again" },
+                NextSteps = new List<string> { "Review the concept and resubmit" },
+                NextAction = "retry",
+                ShouldRetry = true,
+                ShouldProgress = false,
+                HasAchievedMastery = false,
+                ConceptualUnderstanding = 0.5,
+                ApplicationSkill = 0.5,
+                PracticalRelevance = 0.5,
+                ReviewIntervalDays = 1,
+                ReviewIntervalDescription = "1 day",
+                CriterionScores = new List<CriterionScore>()
+            };
+        }
+
+        private int DetermineReviewInterval(int score)
+        {
+            return score switch
+            {
+                >= 90 => 7,  // 1 week for excellent
+                >= 75 => 3,  // 3 days for good
+                >= 50 => 1,  // 1 day for needs improvement
+                _ => 0       // Same day for inadequate
+            };
+        }
+
+        private string GetReviewIntervalDescription(int score)
+        {
+            return score switch
+            {
+                >= 90 => "1 week",
+                >= 75 => "3 days",
+                >= 50 => "1 day",
+                _ => "12 hours"
+            };
+        }
 
         /// <summary>
         /// Helper method to get unified session from database for Level 3 integration
