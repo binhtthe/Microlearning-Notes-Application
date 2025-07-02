@@ -187,24 +187,24 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // Use a longer timeout for RAG context retrieval to allow full functionality
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                // Use a shorter timeout for RAG context retrieval for better performance
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
                 var options = new RAGRetrievalOptions
                 {
-                    MaxChunks = 5, // Full functionality restored
-                    MaxContextLength = 1500, // Full functionality restored
-                    MinRelevanceScore = 0.3,
-                    QueryTypes = new List<string> { "application", "examples", "scenarios", "problems" }, // Full query types restored
-                    IncludeRelatedAtoms = true, // Re-enabled for better context
-                    UseHybridSearch = true, // Re-enabled for better search
-                    ReRankResults = true // Re-enabled for better ranking
+                    MaxChunks = 3, // Reduced for faster retrieval
+                    MaxContextLength = 800, // Reduced for faster processing
+                    MinRelevanceScore = 0.4,
+                    QueryTypes = new List<string> { "application", "scenarios" }, // Reduced query types for speed
+                    IncludeRelatedAtoms = false, // Disabled for speed
+                    UseHybridSearch = false, // Disabled for speed
+                    ReRankResults = false // Disabled for speed
                 };
 
-                context.Logger.LogInformation($"[Level3QuestionGen] Starting RAG context retrieval with 45-second timeout");
+                context.Logger.LogInformation($"[Level3QuestionGen] Starting RAG context retrieval with 20-second timeout");
 
                 var ragTask = _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
-                var timeoutTask = Task.Delay(45000, cts.Token);
+                var timeoutTask = Task.Delay(20000, cts.Token);
 
                 var completedTask = await Task.WhenAny(ragTask, timeoutTask);
 
@@ -224,7 +224,7 @@ namespace ReviewSystemFunction.Services.Level3
                 }
                 else
                 {
-                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 45 seconds, using fallback");
+                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 20 seconds, using fallback");
                     cts.Cancel();
 
                     // Return simplified context as fallback
