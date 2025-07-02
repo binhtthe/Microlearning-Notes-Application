@@ -210,7 +210,8 @@ export function useUnifiedLevelSession() {
         hasAnswered: true,
         feedback: submissionResponse.feedback,
         hasCorrectAnswer: submissionResponse.isCorrect,
-        currentAttempt: state.currentAttempt + 1,
+        currentAttempt: submissionResponse.currentAttempt || state.currentAttempt,
+        maxAttempts: submissionResponse.maxAttempts || state.maxAttempts,
         isLoading: false
       });
 

@@ -68,10 +68,18 @@ namespace ReviewSystemFunction.Services
         public bool IsCorrect { get; set; }
         public int Score { get; set; }
         public string Feedback { get; set; } = string.Empty;
+        public string Explanation { get; set; } = string.Empty;
+        public string CorrectAnswer { get; set; } = string.Empty;
         public string NextAction { get; set; } = string.Empty;
         public int NextReviewLevel { get; set; }
         public bool CanProgressToNextLevel { get; set; }
         public string ProgressionStatus { get; set; } = string.Empty;
+
+        // Level 1 attempt tracking fields
+        public int CurrentAttempt { get; set; }
+        public int MaxAttempts { get; set; } = 3;
+        public bool AtomComplete { get; set; }
+        public bool PassedLevel { get; set; }
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Brain, CheckCircle, XCircle, HelpCircle, ChevronRight, Target, MessageSquare, Star, Flag, SkipForward } from 'lucide-react';
 import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { useUnifiedLevelSession } from '@/hooks/useUnifiedLevelSession';
@@ -28,6 +28,7 @@ const getIconComponent = (iconName: string) => {
 
 export function Level1SessionContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [totalDueAtoms, setTotalDueAtoms] = React.useState(0);
 
   // Check if this is part of a unified session
@@ -135,9 +136,15 @@ export function Level1SessionContent() {
             feedback: {
               isCorrect: submissionResponse.isCorrect,
               message: submissionResponse.feedback,
-              explanation: submissionResponse.feedback
+              explanation: submissionResponse.explanation || submissionResponse.feedback
             },
-            hasCorrectAnswer: submissionResponse.isCorrect
+            hasCorrectAnswer: submissionResponse.isCorrect,
+            currentAttempt: submissionResponse.currentAttempt || state.currentAttempt,
+            maxAttempts: submissionResponse.maxAttempts || state.maxAttempts,
+            // Unlock question types if incorrect and still has attempts
+            questionTypesLocked: submissionResponse.isCorrect ||
+              (submissionResponse.currentAttempt !== undefined && submissionResponse.maxAttempts !== undefined &&
+               submissionResponse.currentAttempt >= submissionResponse.maxAttempts)
           });
         }
       } catch (error) {
@@ -151,7 +158,14 @@ export function Level1SessionContent() {
     handleContinueChoice: regularLevel1Session.handleContinueChoice,
     handleMaxAttemptsChoice: regularLevel1Session.handleMaxAttemptsChoice,
     handleBackToReview: unifiedLevelSession.backToUnifiedSession,
-    handleNextLevel: regularLevel1Session.handleNextLevel,
+    handleNextLevel: isUnifiedSession ? async () => {
+      // For unified sessions, navigate to Level 2 for this atom
+      if (unifiedLevelSession.state.sessionId && unifiedLevelSession.state.atomId) {
+        router.push(`/review/session/level2?sessionId=${unifiedLevelSession.state.sessionId}&atomId=${unifiedLevelSession.state.atomId}&unified=true`);
+      } else {
+        unifiedLevelSession.backToUnifiedSession();
+      }
+    } : regularLevel1Session.handleNextLevel,
     handleSkipAtom: regularLevel1Session.handleSkipAtom,
     handleRequestHint: regularLevel1Session.handleRequestHint
   } : regularLevel1Session;
@@ -367,7 +381,7 @@ export function Level1SessionContent() {
                 </div>
                 <div>
                   <h1 className="text-base font-bold text-[var(--foreground)]">
-                    Level 1: Recognition {isUnifiedSession && '(Unified Session)'}
+                    Level 1: Recognition
                   </h1>
                   <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">
                     {state.currentAtom?.title || 'Loading...'}

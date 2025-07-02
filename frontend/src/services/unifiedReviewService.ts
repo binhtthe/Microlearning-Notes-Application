@@ -39,10 +39,17 @@ export interface UnifiedSubmissionResponse {
   isCorrect: boolean;
   score: number;
   feedback: string;
+  explanation?: string;
+  correctAnswer?: string;
   nextAction: string;
   nextReviewLevel: number;
   canProgressToNextLevel: boolean;
   progressionStatus: string;
+  // Level 1 attempt tracking fields
+  currentAttempt?: number;
+  maxAttempts?: number;
+  atomComplete?: boolean;
+  passedLevel?: boolean;
 }
 
 export interface NextAtomRecommendation {

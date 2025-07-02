@@ -270,6 +270,9 @@ namespace ReviewSystemFunction.Services
                 // Call the Level 1 handler to generate the question
                 var level1Question = await _level1Handler.GetLevel1QuestionAsync(sessionId, atomId, preferences, context);
 
+                // Get current attempt count for this atom in this session
+                var currentAttemptCount = await GetCurrentAttemptCountAsync(sessionId, atomId, context);
+
                 // Convert Level1QuestionResponse to UnifiedQuestionResponse
                 var questionData = new LevelQuestionData
                 {
@@ -283,7 +286,7 @@ namespace ReviewSystemFunction.Services
                     Guidance = level1Question.Explanation,
                     Front = level1Question.QuestionType == "flashcard" ? level1Question.QuestionText : null,
                     Back = level1Question.QuestionType == "flashcard" ? level1Question.CorrectAnswer : null,
-                    AttemptNumber = 1,
+                    AttemptNumber = currentAttemptCount + 1,
                     MaxAttempts = 3
                 };
 
@@ -335,6 +338,9 @@ namespace ReviewSystemFunction.Services
                 // Call the Level 1 handler to generate the question
                 var level1Question = await _level1Handler.GetLevel1QuestionAsync(sessionId, atomId, preferences, context);
 
+                // Get current attempt count for this atom in this session
+                var currentAttemptCount = await GetCurrentAttemptCountAsync(sessionId, atomId, context);
+
                 // Convert Level1QuestionResponse to UnifiedQuestionResponse
                 var questionData = new LevelQuestionData
                 {
@@ -348,7 +354,7 @@ namespace ReviewSystemFunction.Services
                     Guidance = level1Question.Explanation,
                     Front = level1Question.QuestionType == "flashcard" ? level1Question.QuestionText : null,
                     Back = level1Question.QuestionType == "flashcard" ? level1Question.CorrectAnswer : null,
-                    AttemptNumber = 1,
+                    AttemptNumber = currentAttemptCount + 1,
                     MaxAttempts = 3
                 };
 
@@ -509,6 +515,24 @@ namespace ReviewSystemFunction.Services
             var progression = await _progressionService.DetermineNextLevelAsync(
                 request.AtomId, 1, level1Response.IsCorrect, context);
 
+            // Determine next action based on Level 1 response and attempt tracking
+            string nextAction = level1Response.NextAction;
+            if (level1Response.AtomComplete)
+            {
+                if (level1Response.PassedLevel1)
+                {
+                    nextAction = "level_1_completed_move_to_level_2";
+                }
+                else
+                {
+                    nextAction = "level_1_failed_user_choice";
+                }
+            }
+            else if (!level1Response.IsCorrect && level1Response.CurrentAttempt < level1Response.MaxAttempts)
+            {
+                nextAction = "continue_attempts";
+            }
+
             return new UnifiedSubmissionResponse
             {
                 AtomId = request.AtomId,
@@ -516,10 +540,17 @@ namespace ReviewSystemFunction.Services
                 IsCorrect = level1Response.IsCorrect,
                 Score = level1Response.IsCorrect ? 100 : 0,
                 Feedback = level1Response.Feedback,
-                NextAction = progression.NextAction,
+                Explanation = level1Response.Explanation,
+                CorrectAnswer = level1Response.CorrectAnswer,
+                NextAction = nextAction,
                 NextReviewLevel = progression.CurrentReviewLevel,
                 CanProgressToNextLevel = progression.CanProgress,
-                ProgressionStatus = progression.ProgressionStatus.ToString()
+                ProgressionStatus = progression.ProgressionStatus.ToString(),
+                // Add Level 1 attempt tracking information
+                CurrentAttempt = level1Response.CurrentAttempt,
+                MaxAttempts = level1Response.MaxAttempts,
+                AtomComplete = level1Response.AtomComplete,
+                PassedLevel = level1Response.PassedLevel1
             };
         }
 
@@ -663,6 +694,35 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogError($"[UnifiedOrchestration] Error getting unified session from DB: {ex.Message}");
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Get current attempt count for an atom in a session
+        /// </summary>
+        private async Task<int> GetCurrentAttemptCountAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                // Query the AtomAttempts table directly to get attempt count
+                var scanRequest = new Amazon.DynamoDBv2.Model.ScanRequest
+                {
+                    TableName = "AtomAttempts",
+                    FilterExpression = "SessionId = :sessionId AND AtomId = :atomId",
+                    ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        [":sessionId"] = new Amazon.DynamoDBv2.Model.AttributeValue { S = sessionId },
+                        [":atomId"] = new Amazon.DynamoDBv2.Model.AttributeValue { S = atomId }
+                    }
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                return response.Items?.Count ?? 0;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"[UnifiedOrchestration] Could not get attempt count for atom {atomId}: {ex.Message}");
+                return 0;
             }
         }
 
