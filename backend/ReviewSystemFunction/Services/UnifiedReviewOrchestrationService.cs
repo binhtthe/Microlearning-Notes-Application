@@ -51,9 +51,10 @@ namespace ReviewSystemFunction.Services
         /// Gets the next question for an atom, routing to the appropriate level service
         /// </summary>
         public async Task<UnifiedQuestionResponse> GetNextQuestionAsync(
-            string sessionId, 
-            string atomId, 
-            ILambdaContext context)
+            string sessionId,
+            string atomId,
+            ILambdaContext context,
+            string userId = null)
         {
             context.Logger.LogInformation($"[UnifiedOrchestration] Getting next question for atom: {atomId}");
 
@@ -94,7 +95,7 @@ namespace ReviewSystemFunction.Services
                     return await GetLevel2QuestionAsync(sessionId, atomId, context);
 
                 case 3:
-                    return await GetLevel3QuestionAsync(sessionId, atomId, context);
+                    return await GetLevel3QuestionAsync(sessionId, atomId, userId, context);
 
                 default:
                     throw new InvalidOperationException($"Invalid review level: {progression.CurrentReviewLevel}");
@@ -416,15 +417,38 @@ namespace ReviewSystemFunction.Services
             }
         }
 
-        private async Task<UnifiedQuestionResponse> GetLevel3QuestionAsync(string sessionId, string atomId, ILambdaContext context)
+        private async Task<UnifiedQuestionResponse> GetLevel3QuestionAsync(string sessionId, string atomId, string userId, ILambdaContext context)
         {
             try
             {
+                // If userId is not provided, get it from the session
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogInformation($"[UnifiedOrchestration] UserId not provided, retrieving from session: {sessionId}");
+                    var session = await GetUnifiedSessionFromDbAsync(sessionId, context);
+                    if (session != null)
+                    {
+                        userId = session.UserId;
+                        context.Logger.LogInformation($"[UnifiedOrchestration] Retrieved userId from session: {userId}");
+                    }
+                    else
+                    {
+                        context.Logger.LogError($"[UnifiedOrchestration] Could not find session {sessionId} to retrieve userId");
+                        throw new InvalidOperationException($"Session {sessionId} not found");
+                    }
+                }
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogError($"[UnifiedOrchestration] No session ID or atom ID available for question generation");
+                    throw new ArgumentException("UserId is required for Level 3 question generation");
+                }
+
                 var request = new GetLevel3QuestionRequest
                 {
                     AtomId = atomId,
                     SessionId = sessionId,
-                    UserId = "placeholder", // This would need to be passed in
+                    UserId = userId,
                     QuestionType = "application"
                 };
 

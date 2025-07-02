@@ -449,6 +449,10 @@ namespace ReviewSystemFunction
                 var sessionId = pathParts[4];
                 var atomId = pathParts[6];
 
+                // Extract user ID from JWT token
+                var userId = ExtractUserIdFromJwt(request, context);
+                context.Logger.LogInformation($"[UnifiedQuestion] Extracted userId: {userId ?? "null"} for session: {sessionId}, atom: {atomId}");
+
                 // Check for question type parameter in query string
                 string questionType = null;
                 if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("questionType"))
@@ -465,8 +469,8 @@ namespace ReviewSystemFunction
                 }
                 else
                 {
-                    // Use the regular method without question type preference
-                    questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, context);
+                    // Use the method with user ID (will retrieve from session if userId is null)
+                    questionResponse = await _unifiedReviewOrchestrationService.GetNextQuestionAsync(sessionId, atomId, context, userId);
                 }
 
                 return new APIGatewayHttpApiV2ProxyResponse
