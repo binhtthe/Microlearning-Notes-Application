@@ -76,6 +76,9 @@ namespace ReviewSystemFunction.Services.Level3
                     context.Logger.LogInformation($"[Level3QuestionGen] Calling Level3QuestionGenerationFunction Lambda");
                     question = await CallLevel3QuestionGenerationLambdaAsync(atomContent, ragContext, preferences, context);
                     context.Logger.LogInformation($"[Level3QuestionGen] Successfully called Python API for question generation");
+
+                    // Generate demo answers for testing purposes
+                    Level3DemoAnswerGenerator.GenerateDemoAnswers(question, atomContent, context);
                 }
                 catch (Exception apiEx)
                 {
@@ -755,6 +758,109 @@ namespace ReviewSystemFunction.Services.Level3
         public int EstimatedTimeMinutes { get; set; }
         public List<string> Hints { get; set; } = new();
         public string SampleAnswerOutline { get; set; }
+    }
+}
+
+public static class Level3DemoAnswerGenerator
+{
+    /// <summary>
+    /// Generates demo answers for testing Level 3 questions without manual writing
+    /// </summary>
+    public static void GenerateDemoAnswers(Level3QuestionData question, string atomContent, ILambdaContext context)
+    {
+        try
+        {
+            context.Logger.LogInformation($"[Level3Demo] ========================================");
+            context.Logger.LogInformation($"[Level3Demo] DEMO ANSWERS FOR TESTING");
+            context.Logger.LogInformation($"[Level3Demo] Question: {question.Scenario}");
+            context.Logger.LogInformation($"[Level3Demo] Task: {question.Task}");
+            context.Logger.LogInformation($"[Level3Demo] ========================================");
+
+            // Generate weak answer
+            var weakAnswer = GenerateWeakAnswer(question, atomContent);
+            context.Logger.LogInformation($"[Level3Demo] 🔴 WEAK ANSWER (Score: 1-2/4):");
+            context.Logger.LogInformation($"[Level3Demo] {weakAnswer}");
+            context.Logger.LogInformation($"[Level3Demo] ----------------------------------------");
+
+            // Generate average answer
+            var averageAnswer = GenerateAverageAnswer(question, atomContent);
+            context.Logger.LogInformation($"[Level3Demo] 🟡 AVERAGE ANSWER (Score: 2-3/4):");
+            context.Logger.LogInformation($"[Level3Demo] {averageAnswer}");
+            context.Logger.LogInformation($"[Level3Demo] ----------------------------------------");
+
+            // Generate good answer
+            var goodAnswer = GenerateGoodAnswer(question, atomContent);
+            context.Logger.LogInformation($"[Level3Demo] 🟢 GOOD ANSWER (Score: 3-4/4):");
+            context.Logger.LogInformation($"[Level3Demo] {goodAnswer}");
+            context.Logger.LogInformation($"[Level3Demo] ========================================");
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogWarning($"[Level3Demo] Error generating demo answers: {ex.Message}");
+        }
+    }
+
+    private static string GenerateWeakAnswer(Level3QuestionData question, string atomContent)
+    {
+        // Extract key concept from atom content
+        var concept = ExtractKeyConcept(atomContent);
+
+        return $"I think {concept} could be useful here. The main thing is to implement it properly. " +
+               $"You need to consider the requirements and make sure it works. " +
+               $"There might be some challenges but they can probably be solved. " +
+               $"Overall, {concept} seems like a good approach for this situation.";
+    }
+
+    private static string GenerateAverageAnswer(Level3QuestionData question, string atomContent)
+    {
+        var concept = ExtractKeyConcept(atomContent);
+
+        return $"To address this challenge, I would implement {concept} as the core solution. " +
+               $"First, I would analyze the current situation and identify the key requirements. " +
+               $"{concept} provides several benefits including security and reliability. " +
+               $"The implementation would involve setting up the necessary infrastructure and " +
+               $"ensuring proper configuration. I would also consider potential risks such as " +
+               $"performance issues and security vulnerabilities. The solution should be tested " +
+               $"thoroughly before deployment to ensure it meets all requirements.";
+    }
+
+    private static string GenerateGoodAnswer(Level3QuestionData question, string atomContent)
+    {
+        var concept = ExtractKeyConcept(atomContent);
+
+        return $"To solve this challenge, I would implement a comprehensive {concept}-based solution with the following approach:\n\n" +
+               $"**Analysis:** The core issue requires {concept} because it provides secure, stateless authentication " +
+               $"that scales well with distributed systems. This addresses the specific constraints mentioned.\n\n" +
+               $"**Implementation Strategy:**\n" +
+               $"1. Set up {concept} generation with proper secret management and rotation policies\n" +
+               $"2. Implement token validation middleware with appropriate error handling\n" +
+               $"3. Configure expiration times based on security requirements vs user experience\n" +
+               $"4. Add refresh token mechanism for seamless user sessions\n\n" +
+               $"**Risk Mitigation:**\n" +
+               $"- Secret key security through environment variables and key rotation\n" +
+               $"- Rate limiting to prevent brute force attacks\n" +
+               $"- Proper error handling to avoid information leakage\n" +
+               $"- Monitoring and logging for security audit trails\n\n" +
+               $"**Expected Outcomes:** This solution provides scalable authentication, maintains security best practices, " +
+               $"and can be easily integrated with existing systems while meeting all specified constraints.";
+    }
+
+    private static string ExtractKeyConcept(string atomContent)
+    {
+        // Simple extraction of key concept from atom content
+        if (atomContent.Contains("JWT") || atomContent.Contains("JSON Web Token"))
+            return "JWT (JSON Web Tokens)";
+        if (atomContent.Contains("API"))
+            return "API authentication";
+        if (atomContent.Contains("database") || atomContent.Contains("Database"))
+            return "database management";
+        if (atomContent.Contains("security") || atomContent.Contains("Security"))
+            return "security protocols";
+        if (atomContent.Contains("algorithm") || atomContent.Contains("Algorithm"))
+            return "algorithmic solutions";
+
+        // Default fallback
+        return "the core concept";
     }
 
 }

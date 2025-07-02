@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
+using Common.Helpers;
 
 namespace ReviewSystemFunction.Services.Level3
 {
@@ -151,15 +152,15 @@ namespace ReviewSystemFunction.Services.Level3
                     throw new InvalidOperationException($"Atom {request.AtomId} has already been completed for Level 3. Level 3 allows only one attempt per atom.");
                 }
 
-                // Get session and validate
-                var session = await GetLevel3SessionAsync(request.SessionId, context);
-                if (session == null)
+                // Get unified session and validate (Level 3 uses unified sessions)
+                var unifiedSession = await GetUnifiedSessionFromDbAsync(request.SessionId, context);
+                if (unifiedSession == null)
                 {
                     throw new ArgumentException($"Session {request.SessionId} not found");
                 }
 
-                // Extract userId from session
-                var userId = session.UserId;
+                // Extract userId from unified session
+                var userId = unifiedSession.UserId;
 
                 // Get the question data
                 var questionData = await GetLevel3QuestionDataAsync(request.QuestionId, context);
@@ -487,6 +488,57 @@ namespace ReviewSystemFunction.Services.Level3
         }
 
         // Private helper methods - Part 1
+
+        /// <summary>
+        /// Helper method to get unified session from database for Level 3 integration
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetUnifiedSessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getRequest = new GetItemRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "SessionId", new AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Common.Models.UnifiedReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "unified_mixed_levels",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S) ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") && !string.IsNullOrEmpty(item["AtomsToReview"].S) ?
+                        JsonHelper.Deserialize<List<string>>(item["AtomsToReview"].S) ?? new List<string>() :
+                        new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    SessionDate = item.ContainsKey("SessionDate") ? item["SessionDate"].S : DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                    EstimatedTimeMinutes = item.ContainsKey("EstimatedTimeMinutes") ? int.Parse(item["EstimatedTimeMinutes"].N) : 0,
+                    ActualTimeMinutes = item.ContainsKey("ActualTimeMinutes") ? int.Parse(item["ActualTimeMinutes"].N) : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error getting unified session from DB: {ex.Message}");
+                return null;
+            }
+        }
+
         private async Task<Level3ReviewSession> GetLevel3SessionAsync(string sessionId, ILambdaContext context)
         {
             try
@@ -513,12 +565,12 @@ namespace ReviewSystemFunction.Services.Level3
                         Status = item["Status"].S,
                         CreatedAt = DateTime.Parse(item["CreatedAt"].S),
                         EndedAt = item.ContainsKey("EndedAt") ? DateTime.Parse(item["EndedAt"].S) : null,
-                        AtomsToReview = item.ContainsKey("AtomsToReview") ?
+                        AtomsToReview = item.ContainsKey("AtomsToReview") && !string.IsNullOrEmpty(item["AtomsToReview"].S) ?
                             JsonSerializer.Deserialize<List<string>>(item["AtomsToReview"].S) : new List<string>(),
                         TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
                         CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
                         CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
-                        Settings = item.ContainsKey("Settings") ?
+                        Settings = item.ContainsKey("Settings") && !string.IsNullOrEmpty(item["Settings"].S) ?
                             JsonSerializer.Deserialize<Level3SessionSettings>(item["Settings"].S) : new Level3SessionSettings()
                     };
                 }
