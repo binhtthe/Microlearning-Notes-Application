@@ -183,8 +183,8 @@ namespace ReviewSystemFunction.Services.Level3
                 var progress = await UpdateSessionProgressAsync(request.SessionId, evaluation, context);
 
                 // Determine next action
-                var hasNextAtom = session.CurrentAtomIndex < session.TotalAtoms - 1;
-                var nextAction = evaluation.ShouldProgress && hasNextAtom ? "continue" : 
+                var hasNextAtom = unifiedSession.CurrentAtomIndex < unifiedSession.TotalAtoms - 1;
+                var nextAction = evaluation.ShouldProgress && hasNextAtom ? "continue" :
                                 evaluation.ShouldRetry ? "retry" : "complete";
 
                 // Generate retry question if needed
@@ -194,7 +194,18 @@ namespace ReviewSystemFunction.Services.Level3
                     var atomForRetry = await GetAtomForLevel3ReviewAsync(request.AtomId, context);
                     if (atomForRetry != null)
                     {
-                        var retryQuestionData = await GenerateLevel3QuestionAsync(atomForRetry, session.Settings, userId, context);
+                        // Create default Level 3 settings for unified session
+                        var defaultSettings = new Level3SessionSettings
+                        {
+                            ShowHints = true,
+                            UseRAGContext = true,
+                            PreferredQuestionType = "scenario",
+                            DisabledQuestionTypes = new List<string>(),
+                            MaxCharacters = 2000,
+                            MinWords = 100,
+                            UseAIEvaluation = true
+                        };
+                        var retryQuestionData = await GenerateLevel3QuestionAsync(atomForRetry, defaultSettings, userId, context);
                         retryQuestion = new Level3QuestionResponse
                         {
                             Question = retryQuestionData,
@@ -224,8 +235,8 @@ namespace ReviewSystemFunction.Services.Level3
                     NextSteps = evaluation.NextSteps,
                     NextAction = nextAction,
                     HasNextQuestion = hasNextAtom && evaluation.ShouldProgress,
-                    NextAtomId = hasNextAtom && evaluation.ShouldProgress ? 
-                        session.AtomsToReview[session.CurrentAtomIndex + 1] : null,
+                    NextAtomId = hasNextAtom && evaluation.ShouldProgress ?
+                        unifiedSession.AtomsToReview[unifiedSession.CurrentAtomIndex + 1] : null,
                     RetryQuestion = retryQuestion,
                     HasRetryQuestion = retryQuestion != null,
                     ReviewInterval = evaluation.ReviewIntervalDescription,
