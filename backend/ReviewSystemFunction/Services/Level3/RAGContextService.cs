@@ -56,7 +56,7 @@ namespace ReviewSystemFunction.Services.Level3
             RAGRetrievalOptions options,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[RAG] Retrieving context for atom content: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}...");
+            context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync START | atomContent: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}, options: {JsonSerializer.Serialize(options)}");
 
             // Input validation
             if (string.IsNullOrWhiteSpace(atomContent))
@@ -87,30 +87,37 @@ namespace ReviewSystemFunction.Services.Level3
             {
                 // Step 1: Generate multiple query variations for better retrieval
                 var queries = GenerateQueryVariations(atomContent, options.QueryTypes);
+                context.Logger.LogInformation($"[RAG][FLOW] Generated {queries.Count} queries: {string.Join(", ", queries.Select(q => q.Substring(0, Math.Min(30, q.Length)) + (q.Length > 30 ? "..." : "")))}");
                 
                 // Step 2: Retrieve chunks for each query
                 var allChunks = new List<ContextChunk>();
                 foreach (var query in queries)
                 {
                     var chunks = await SearchContextChunksAsync(query, noteId, userId, options, context);
+                    context.Logger.LogInformation($"[RAG][FLOW] Query: '{query.Substring(0, Math.Min(30, query.Length))}...' found {chunks.Count} chunks");
                     allChunks.AddRange(chunks);
                 }
 
                 // Step 3: Deduplicate and rerank results
                 var uniqueChunks = DeduplicateChunks(allChunks);
+                context.Logger.LogInformation($"[RAG][FLOW] Deduplicated to {uniqueChunks.Count} unique chunks");
                 var rankedChunks = options.ReRankResults ? ReRankChunks(uniqueChunks, atomContent) : uniqueChunks;
+                context.Logger.LogInformation($"[RAG][FLOW] Reranked chunks (if enabled). Top chunk: {rankedChunks.FirstOrDefault()?.Content?.Substring(0, Math.Min(30, rankedChunks.FirstOrDefault()?.Content?.Length ?? 0))}...");
 
                 // Step 4: Select top chunks and combine context
                 var selectedChunks = rankedChunks.Take(options.MaxChunks).ToList();
                 var combinedContext = CombineContextChunks(selectedChunks, options.MaxContextLength);
+                context.Logger.LogInformation($"[RAG][FLOW] Selected top {selectedChunks.Count} chunks. Combined context length: {combinedContext.Length}");
 
                 // Step 5: Calculate overall relevance score
                 var relevanceScore = selectedChunks.Any() ? selectedChunks.Average(c => c.RelevanceScore) : 0.0;
+                context.Logger.LogInformation($"[RAG][FLOW] Average relevance score: {relevanceScore:F3}");
 
                 // Step 6: Find related atoms
                 var relatedAtomIds = await FindRelatedAtomsAsync(atomContent, noteId, context);
+                context.Logger.LogInformation($"[RAG][FLOW] Found {relatedAtomIds.Count} related atoms");
 
-                context.Logger.LogInformation($"[RAG] Retrieved {selectedChunks.Count} context chunks with average relevance: {relevanceScore:F3}");
+                context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync END");
 
                 return new RAGContextResult
                 {
@@ -130,7 +137,7 @@ namespace ReviewSystemFunction.Services.Level3
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[RAG] Error retrieving context: {ex.Message}");
+                context.Logger.LogError($"[RAG][FLOW] Error retrieving context: {ex.Message}");
                 
                 // Return empty result on error
                 return new RAGContextResult

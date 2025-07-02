@@ -148,32 +148,42 @@ export function Level3SessionContent() {
     if (initializationRef.current) return;
     initializationRef.current = true;
 
-    if (sessionId && atomId) {
-      console.log('🚀 Initializing Level 3 session:', { sessionId, atomId, isUnifiedSession });
+    if (!sessionId || !atomId) {
+      console.error('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
+      unifiedLevelSession.updateState({
+        error: 'Session ID hoặc Atom ID không tồn tại. Vui lòng quay lại và thử lại.',
+        isLoading: false
+      });
+      return;
+    }
 
-      if (isUnifiedSession) {
-        // For unified sessions, initialize the unified session hook
-        console.log('🔗 Initializing unified Level 3 session');
-        unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3).then(() => {
-          console.log('✅ Unified Level 3 session initialized, now getting question');
-          // Get the first question using the unified hook
-          unifiedLevelSession.getNextQuestion();
-        }).catch((error) => {
-          console.error('❌ Failed to initialize unified Level 3 session:', error);
+    console.log('🚀 Initializing Level 3 session:', { sessionId, atomId, isUnifiedSession });
+
+    if (isUnifiedSession) {
+      // For unified sessions, initialize the unified session hook
+      console.log('🔗 Initializing unified Level 3 session');
+      unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3).then(() => {
+        console.log('✅ UnifiedLevelSession state after init:', unifiedLevelSession.state);
+        console.log('✅ Unified Level 3 session initialized, now getting question');
+        // Get the first question using the unified hook
+        unifiedLevelSession.getNextQuestion();
+      }).catch((error) => {
+        console.error('❌ Failed to initialize unified Level 3 session:', error);
+        unifiedLevelSession.updateState({
+          error: 'Không thể khởi tạo phiên Level 3. Vui lòng thử lại.',
+          isLoading: false
         });
-      } else {
-        // For regular Level 3 sessions, use the regular hook
-        console.log('🔗 Initializing regular Level 3 session');
-        regularLevel3Session.actions.initializeSession(sessionId).then((initializedSessionId) => {
-          console.log('✅ Level 3 session initialized, now loading question for atom:', atomId);
-          // Load question for the specific atom
-          regularLevel3Session.actions.loadQuestion(atomId, initializedSessionId);
-        }).catch((error) => {
-          console.error('❌ Failed to initialize Level 3 session:', error);
-        });
-      }
+      });
     } else {
-      console.log('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
+      // For regular Level 3 sessions, use the regular hook
+      console.log('🔗 Initializing regular Level 3 session');
+      regularLevel3Session.actions.initializeSession(sessionId).then((initializedSessionId) => {
+        console.log('✅ Level 3 session initialized, now loading question for atom:', atomId);
+        // Load question for the specific atom
+        regularLevel3Session.actions.loadQuestion(atomId, initializedSessionId);
+      }).catch((error) => {
+        console.error('❌ Failed to initialize Level 3 session:', error);
+      });
     }
   }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession, regularLevel3Session.actions]);
 

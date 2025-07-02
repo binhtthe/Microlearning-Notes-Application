@@ -425,35 +425,36 @@ namespace ReviewSystemFunction.Services
 
         private async Task<UnifiedQuestionResponse> GetLevel3QuestionAsync(string sessionId, string atomId, string userId, ILambdaContext context)
         {
+            context.Logger.LogInformation($"[UnifiedOrchestration][Level3] START GetLevel3QuestionAsync | sessionId: {sessionId}, atomId: {atomId}, userId: {userId}");
             try
             {
-                // If userId is not provided, get it from the session
                 if (string.IsNullOrEmpty(userId))
                 {
-                    context.Logger.LogInformation($"[UnifiedOrchestration] UserId not provided, retrieving from session: {sessionId}");
+                    context.Logger.LogInformation($"[UnifiedOrchestration][Level3] userId is null or empty, attempting to retrieve from session: {sessionId}");
                     var session = await GetUnifiedSessionFromDbAsync(sessionId, context);
                     if (session != null)
                     {
                         userId = session.UserId;
-                        context.Logger.LogInformation($"[UnifiedOrchestration] Retrieved userId from session: {userId}");
+                        context.Logger.LogInformation($"[UnifiedOrchestration][Level3] Retrieved userId from session: {userId}");
                     }
                     else
                     {
-                        context.Logger.LogError($"[UnifiedOrchestration] Could not find session {sessionId} to retrieve userId");
+                        context.Logger.LogError($"[UnifiedOrchestration][Level3] Could not find session {sessionId} to retrieve userId");
                         throw new InvalidOperationException($"Session {sessionId} not found");
                     }
                 }
                 else
                 {
-                    context.Logger.LogInformation($"[UnifiedOrchestration] UserId provided directly: {userId}");
+                    context.Logger.LogInformation($"[UnifiedOrchestration][Level3] userId provided directly: {userId}");
                 }
 
                 if (string.IsNullOrEmpty(userId))
                 {
-                    context.Logger.LogError($"[UnifiedOrchestration] UserId is null or empty after session lookup. SessionId: {sessionId}, AtomId: {atomId}");
+                    context.Logger.LogError($"[UnifiedOrchestration][Level3] UserId is still null or empty after lookup. sessionId: {sessionId}, atomId: {atomId}");
                     throw new ArgumentException("UserId is required for Level 3 question generation");
                 }
 
+                context.Logger.LogInformation($"[UnifiedOrchestration][Level3] Calling Level3Service.GetLevel3QuestionAsync with request: AtomId={atomId}, SessionId={sessionId}, UserId={userId}, QuestionType=application");
                 var request = new GetLevel3QuestionRequest
                 {
                     AtomId = atomId,
@@ -463,6 +464,8 @@ namespace ReviewSystemFunction.Services
                 };
 
                 var level3Response = await _level3Service.GetLevel3QuestionAsync(request, context);
+
+                context.Logger.LogInformation($"[UnifiedOrchestration][Level3] Received response from Level3Service. AtomId={level3Response.AtomId}, AtomTitle={level3Response.AtomTitle}");
 
                 return new UnifiedQuestionResponse
                 {
@@ -483,7 +486,7 @@ namespace ReviewSystemFunction.Services
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedOrchestration] Error getting Level 3 question: {ex.Message}");
+                context.Logger.LogError($"[UnifiedOrchestration][Level3] ERROR in GetLevel3QuestionAsync: {ex.Message} | sessionId: {sessionId}, atomId: {atomId}, userId: {userId}");
                 return new UnifiedQuestionResponse
                 {
                     AtomId = atomId,

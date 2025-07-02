@@ -48,29 +48,32 @@ export function Level3SessionHeader({
   const headerTitle = isUnified ? 'Level 3: Application (Unified)' : 'Level 3: Application';
 
   return (
-    <div className="bg-[var(--card)] border-b border-[var(--border)] px-6 py-4">
-      <div className="flex items-center justify-between">
-        {/* Left Section - Navigation and Title */}
-        <div className="flex items-center space-x-4">
+    <div className="bg-[var(--card)] border-b border-[var(--border)] px-4 pt-2 pb-4">
+      {/* Header Section - Compact, Level 1 style */}
+      <div className="flex items-center justify-between mb-2">
+        {/* Left: Navigation and Title */}
+        <div className="flex items-center space-x-2">
           <button
             onClick={handleBackClick}
-            className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
+            className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
             title={isUnified ? "Back to Unified Session" : "Back to Review"}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 text-[var(--muted)]" />
           </button>
-
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 bg-gradient-to-r from-pink-500 to-purple-500 rounded-full flex items-center justify-center">
+          <div className="flex items-center space-x-2">
+            <div className="w-7 h-7 bg-gradient-to-r from-pink-500 to-purple-500 rounded-lg flex items-center justify-center">
               <Trophy className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-[var(--foreground)] flex items-center space-x-2">
+              <h1 className="text-base font-bold text-[var(--foreground)] flex items-center space-x-2">
                 <span>{headerTitle}</span>
                 <Crown className="w-4 h-4 text-yellow-500" />
               </h1>
-              <p className="text-sm text-[var(--foreground-secondary)]">
+              <p className="text-xs text-[var(--muted)] truncate max-w-[200px]">
                 {displayTitle}
+                {isUnified && sessionId && (
+                  <span className="ml-2 text-[var(--primary)]">• {sessionId.slice(-8)}</span>
+                )}
               </p>
             </div>
           </div>
@@ -119,28 +122,26 @@ export function Level3SessionHeader({
           </div>
         )}
 
-        {/* Right Section - Progress and Actions */}
+        {/* Right: Progress Section */}
         <div className="flex items-center space-x-4">
-          {/* Progress Indicator - Only show for non-unified sessions */}
+          {/* Progress Indicator */}
           {!isUnified && atomIndex !== undefined && totalAtoms !== undefined && (
             <>
               <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
-                <Target className="w-4 h-4" />
-                <span>{atomIndex + 1} / {totalAtoms}</span>
+                <Trophy className="w-4 h-4" />
+                <span>{(atomIndex || 0) + 1} / {totalAtoms}</span>
               </div>
-
               {/* Progress Bar */}
               <div className="hidden md:block w-24">
                 <div className="w-full bg-gray-200 rounded-full h-2">
                   <div
                     className="bg-gradient-to-r from-pink-500 to-purple-500 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${((atomIndex + 1) / totalAtoms) * 100}%` }}
+                    style={{ width: `${totalAtoms > 0 ? (((atomIndex || 0) + 1) / totalAtoms) * 100 : 0}%` }}
                   />
                 </div>
               </div>
             </>
           )}
-
           {/* Unified session indicator */}
           {isUnified && (
             <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
@@ -148,7 +149,6 @@ export function Level3SessionHeader({
               <span>Unified Level 3</span>
             </div>
           )}
-
           {/* End Session Button - Only show for non-unified sessions */}
           {!isUnified && onEndSession && (
             <button
@@ -161,7 +161,6 @@ export function Level3SessionHeader({
           )}
         </div>
       </div>
-
       {/* Mobile Atom Info */}
       {(currentAtom || isUnified) && (
         <div className="md:hidden mt-3 p-3 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg border border-pink-200">
@@ -192,7 +191,6 @@ export function Level3SessionHeader({
           </div>
         </div>
       )}
-
       {/* Level 3 Instructions */}
       <div className="mt-4 p-3 bg-gradient-to-r from-pink-50 to-purple-50 border border-pink-200 rounded-lg">
         <div className="flex items-start space-x-2">

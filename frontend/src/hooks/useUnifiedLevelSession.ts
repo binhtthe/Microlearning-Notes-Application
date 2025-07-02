@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
+import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
 
 interface QuestionData {
   questionType?: string;
@@ -139,6 +140,11 @@ export function useUnifiedLevelSession() {
 
   // Get next question for the current level
   const getNextQuestion = useCallback(async () => {
+    console.log('[getNextQuestion] state.sessionId:', state.sessionId, 'state.atomId:', state.atomId, 'isLoading:', state.isLoading);
+    if (state.isLoading) {
+      console.warn('[getNextQuestion] Called while isLoading is true. Skipping.');
+      return;
+    }
     if (!state.sessionId || !state.atomId) {
       console.error('❌ No session ID or atom ID available for question generation');
       return;
@@ -210,14 +216,19 @@ export function useUnifiedLevelSession() {
         hasAnswered: true,
         feedback: submissionResponse.feedback ||
           (!submissionResponse.isCorrect
-            ? generateFeedbackMessage(false, submissionResponse.correctAnswer, submissionResponse.currentAttempt, submissionResponse.maxAttempts)
+            ? generateFeedbackMessage(
+                false,
+                submissionResponse.correctAnswer || '',
+                submissionResponse.currentAttempt ?? 1,
+                submissionResponse.maxAttempts ?? 3
+              )
             : 'Correct!'),
         hasCorrectAnswer: submissionResponse.isCorrect,
-        currentAttempt: submissionResponse.currentAttempt || state.currentAttempt,
-        maxAttempts: submissionResponse.maxAttempts || state.maxAttempts,
+        currentAttempt: submissionResponse.currentAttempt ?? state.currentAttempt,
+        maxAttempts: submissionResponse.maxAttempts ?? state.maxAttempts,
         isLoading: false,
         // Unlock question type nếu trả lời sai và còn attempt
-        questionTypesLocked: submissionResponse.isCorrect || (submissionResponse.currentAttempt >= submissionResponse.maxAttempts)
+        questionTypesLocked: submissionResponse.isCorrect || ((submissionResponse.currentAttempt ?? state.currentAttempt) >= (submissionResponse.maxAttempts ?? state.maxAttempts))
       });
 
       console.log(`✅ Level ${state.currentLevel} response submitted:`, {
