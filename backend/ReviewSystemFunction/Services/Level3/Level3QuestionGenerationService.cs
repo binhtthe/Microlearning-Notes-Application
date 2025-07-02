@@ -79,12 +79,13 @@ namespace ReviewSystemFunction.Services.Level3
                 }
                 catch (Exception apiEx)
                 {
-                    context.Logger.LogWarning($"[Level3QuestionGen] Python API call failed: {apiEx.Message}");
-                    context.Logger.LogInformation($"[Level3QuestionGen] Falling back to template-based question generation");
+                    context.Logger.LogError($"[Level3QuestionGen] Python API call failed: {apiEx.Message}");
+                    context.Logger.LogError($"[Level3QuestionGen] This indicates the Level3QuestionGenerationFunction is not deployed or configured properly");
+                    context.Logger.LogWarning($"[Level3QuestionGen] Falling back to template-based question generation - DEPLOY PYTHON FUNCTION FOR PROPER RAG-BASED QUESTIONS");
 
-                    // Fallback to template-based generation
+                    // Fallback to template-based generation (emergency only)
                     question = GenerateTemplateBasedQuestion(atomContent, ragContext, preferences);
-                    context.Logger.LogInformation($"[Level3QuestionGen] Generated fallback question using templates");
+                    context.Logger.LogInformation($"[Level3QuestionGen] Generated emergency fallback question - quality will be limited without Python API");
                 }
 
                 // Step 3: Enhance question with metadata
