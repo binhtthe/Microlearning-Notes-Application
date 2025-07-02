@@ -56,7 +56,7 @@ namespace ReviewSystemFunction.Services.Level3
             RAGRetrievalOptions options,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync START | atomContent: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}, options: {JsonSerializer.Serialize(options)}");
+            context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync START | atomContent: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}, options: {System.Text.Json.JsonSerializer.Serialize(options)}");
 
             // Input validation
             if (string.IsNullOrWhiteSpace(atomContent))
