@@ -69,9 +69,23 @@ namespace ReviewSystemFunction.Services.Level3
                 var ragContext = await RetrieveContextAsync(atomContent, noteId, userId, context);
                 context.Logger.LogInformation($"[Level3QuestionGen] RAG context retrieved - chunks: {ragContext?.RetrievedChunks?.Count ?? 0}, relevance: {ragContext?.RelevanceScore ?? 0:F3}");
 
-                // Step 2: Call dedicated Level3QuestionGenerationFunction Lambda
-                context.Logger.LogInformation($"[Level3QuestionGen] Calling Level3QuestionGenerationFunction Lambda");
-                var question = await CallLevel3QuestionGenerationLambdaAsync(atomContent, ragContext, preferences, context);
+                // Step 2: Try to call dedicated Level3QuestionGenerationFunction Lambda
+                Level3QuestionData question;
+                try
+                {
+                    context.Logger.LogInformation($"[Level3QuestionGen] Calling Level3QuestionGenerationFunction Lambda");
+                    question = await CallLevel3QuestionGenerationLambdaAsync(atomContent, ragContext, preferences, context);
+                    context.Logger.LogInformation($"[Level3QuestionGen] Successfully called Python API for question generation");
+                }
+                catch (Exception apiEx)
+                {
+                    context.Logger.LogWarning($"[Level3QuestionGen] Python API call failed: {apiEx.Message}");
+                    context.Logger.LogInformation($"[Level3QuestionGen] Falling back to template-based question generation");
+
+                    // Fallback to template-based generation
+                    question = GenerateTemplateBasedQuestion(atomContent, ragContext, preferences);
+                    context.Logger.LogInformation($"[Level3QuestionGen] Generated fallback question using templates");
+                }
 
                 // Step 3: Enhance question with metadata
                 question.AtomId = atomId;
@@ -85,7 +99,10 @@ namespace ReviewSystemFunction.Services.Level3
             {
                 context.Logger.LogError($"[Level3QuestionGen] Error generating Level 3 question: {ex.Message}");
                 context.Logger.LogError($"[Level3QuestionGen] Full exception details: {ex}");
-                throw; // Don't fallback, let the error bubble up for proper handling
+
+                // Last resort fallback
+                context.Logger.LogInformation($"[Level3QuestionGen] Creating emergency fallback question");
+                return CreateEmergencyFallbackQuestion(atomId, atomContent, preferences);
             }
         }
 
@@ -237,6 +254,53 @@ namespace ReviewSystemFunction.Services.Level3
                     ["fallback_used"] = true,
                     ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                     ["fallback_reason"] = "RAG timeout or error - using atom content only"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Create an emergency fallback question when all other methods fail
+        /// </summary>
+        private Level3QuestionData CreateEmergencyFallbackQuestion(string atomId, string atomContent, Level3QuestionPreferences preferences)
+        {
+            var questionType = preferences.PreferredQuestionTypes?.FirstOrDefault() ?? "scenario";
+
+            return new Level3QuestionData
+            {
+                AtomId = atomId,
+                QuestionId = Guid.NewGuid().ToString(),
+                QuestionType = questionType,
+                Scenario = $"You are working on a project that requires applying the concept: {atomContent}",
+                Task = "Analyze this concept and explain how you would apply it in a real-world situation. Provide a detailed explanation of your approach.",
+                Constraints = new List<string>
+                {
+                    "Consider practical limitations",
+                    "Ensure your solution is feasible",
+                    "Address potential challenges"
+                },
+                ExpectedOutput = "A comprehensive analysis and application strategy (minimum 150 words)",
+                EvaluationCriteria = new List<string>
+                {
+                    "Understanding of the concept",
+                    "Practical application approach",
+                    "Consideration of real-world constraints",
+                    "Clarity of explanation"
+                },
+                DifficultyLevel = preferences.DifficultyLevel ?? "intermediate",
+                EstimatedTimeMinutes = 15,
+                Hints = new List<string>
+                {
+                    "Think about real-world applications",
+                    "Consider different scenarios where this concept applies",
+                    "Include specific examples if possible"
+                },
+                SampleAnswerOutline = "1. Concept explanation 2. Real-world application 3. Implementation approach 4. Potential challenges",
+                UsedContext = CreateFallbackContext(atomContent, ""),
+                Metadata = new Dictionary<string, object>
+                {
+                    ["generation_method"] = "emergency_fallback",
+                    ["fallback_reason"] = "All generation methods failed",
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
                 }
             };
         }

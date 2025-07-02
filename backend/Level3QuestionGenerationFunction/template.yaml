@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Level 3 Question Generation Function for Atom Learning App
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 256
+    Runtime: python3.9
+
+Resources:
+  Level3QuestionGenerationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.9
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          LOG_LEVEL: INFO
+      Events:
+        Level3QuestionGenerationApi:
+          Type: HttpApi
+          Properties:
+            Path: /level3/generate-question
+            Method: post
+            ApiId: !Ref Level3QuestionGenerationHttpApi
+
+  Level3QuestionGenerationHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - X-Amz-Date
+          - Authorization
+          - X-Api-Key
+          - X-Amz-Security-Token
+        AllowMethods:
+          - POST
+          - OPTIONS
+        MaxAge: 600
+
+Outputs:
+  Level3QuestionGenerationApi:
+    Description: "HTTP API endpoint URL for Level 3 Question Generation function"
+    Value: !Sub "https://${Level3QuestionGenerationHttpApi}.execute-api.${AWS::Region}.amazonaws.com/level3/generate-question"
+  Level3QuestionGenerationHttpApiId:
+    Description: "HTTP API ID"
+    Value: !Ref Level3QuestionGenerationHttpApi
+  Level3QuestionGenerationFunction:
+    Description: "Level 3 Question Generation Lambda Function ARN"
+    Value: !GetAtt Level3QuestionGenerationFunction.Arn
+  Level3QuestionGenerationFunctionIamRole:
+    Description: "Implicit IAM Role created for Level 3 Question Generation function"
+    Value: !GetAtt Level3QuestionGenerationFunctionRole.Arn
