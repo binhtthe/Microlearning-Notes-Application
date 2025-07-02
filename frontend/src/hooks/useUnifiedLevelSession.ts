@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
 import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
+import type { Level2FeedbackData } from '@/types/level2Session';
 
 interface QuestionData {
   questionType: string;
@@ -49,7 +50,7 @@ export interface UnifiedLevelSessionState {
     pairs?: Array<{ term: string; description: string }>; // For matching questions
   } | null;
   hasAnswered: boolean;
-  feedback: string | null;
+  feedback: Level2FeedbackData | null;
 
   // Progress state
   currentAttempt: number;
@@ -59,6 +60,17 @@ export interface UnifiedLevelSessionState {
   // Level 1 specific state for question type selection
   selectedQuestionType: string | null;
   questionTypesLocked: boolean;
+
+  // Level 2 specific state
+  userAnswer: string;
+  showContentPreview: boolean;
+  contentPreviewTimeLeft: number;
+  canStartTyping: boolean;
+  previewPhase: 'showing' | 'waiting' | 'ready' | 'completed';
+  showFeedback: boolean;
+  showNextButton: boolean;
+  isSubmitting: boolean;
+  questionStartTime: number;
 }
 
 export function useUnifiedLevelSession() {
@@ -78,7 +90,16 @@ export function useUnifiedLevelSession() {
     maxAttempts: 3,
     hasCorrectAnswer: false,
     selectedQuestionType: null,
-    questionTypesLocked: false
+    questionTypesLocked: false,
+    userAnswer: '',
+    showContentPreview: false,
+    contentPreviewTimeLeft: 8,
+    canStartTyping: false,
+    previewPhase: 'showing',
+    showFeedback: false,
+    showNextButton: false,
+    isSubmitting: false,
+    questionStartTime: 0
   });
 
   const updateState = useCallback((updates: Partial<UnifiedLevelSessionState>) => {
@@ -237,22 +258,39 @@ export function useUnifiedLevelSession() {
         usedHint
       });
 
+      let feedbackObj: Level2FeedbackData;
+      if (typeof submissionResponse.feedback === 'object' && submissionResponse.feedback !== null) {
+        feedbackObj = submissionResponse.feedback;
+      } else {
+        feedbackObj = {
+          isCorrect: submissionResponse.isCorrect || false,
+          score: submissionResponse.score || 0,
+          feedback: typeof submissionResponse.feedback === 'string' ? submissionResponse.feedback : '',
+          detailedFeedback: typeof submissionResponse.feedback === 'string' ? submissionResponse.feedback : '',
+          evaluationLevel: '',
+          semanticSimilarity: 0,
+          conceptCoverage: 0,
+          identifiedConcepts: [],
+          missingConcepts: [],
+          nextAction: submissionResponse.nextAction || '',
+          shouldUnlockLevel3: false,
+          performance: {
+            averageScore: 0,
+            averageResponseTime: 0,
+            conceptMasteryRate: 0,
+            improvementTrend: ''
+          }
+        };
+      }
       updateState({
         hasAnswered: true,
-        feedback: submissionResponse.feedback ||
-          (!submissionResponse.isCorrect
-            ? generateFeedbackMessage(
-                false,
-                submissionResponse.correctAnswer || '',
-                submissionResponse.currentAttempt ?? 1,
-                submissionResponse.maxAttempts ?? 3
-              )
-            : 'Correct!'),
+        feedback: feedbackObj,
+        showFeedback: true,
+        showNextButton: submissionResponse.isCorrect || submissionResponse.nextAction === 'continue',
         hasCorrectAnswer: submissionResponse.isCorrect,
+        isSubmitting: false,
         currentAttempt: submissionResponse.currentAttempt ?? state.currentAttempt,
         maxAttempts: submissionResponse.maxAttempts ?? state.maxAttempts,
-        isLoading: false,
-        // Unlock question type nếu trả lời sai và còn attempt
         questionTypesLocked: submissionResponse.isCorrect || ((submissionResponse.currentAttempt ?? state.currentAttempt) >= (submissionResponse.maxAttempts ?? state.maxAttempts))
       });
 
@@ -261,7 +299,7 @@ export function useUnifiedLevelSession() {
         nextAction: submissionResponse.nextAction
       });
 
-      return submissionResponse;
+      return feedbackObj;
 
     } catch (error) {
       console.error(`❌ Error submitting Level ${state.currentLevel} response:`, error);
@@ -426,6 +464,128 @@ export function useUnifiedLevelSession() {
     }
   }, [state.sessionId, state.atomId, state.currentLevel, updateState]);
 
+  // Load Level 2 question
+  const loadLevel2Question = useCallback(async () => {
+    if (state.currentLevel !== 2 || !state.sessionId || !state.atomId) return;
+    updateState({ isLoading: true });
+    try {
+      const questionResponse = await unifiedReviewService.getNextQuestion(state.sessionId, state.atomId);
+      const typedQuestionData = (questionResponse.questionData || questionResponse) ?? {};
+      const tqd: any = typedQuestionData;
+      updateState({
+        currentQuestion: {
+          questionType: 'free_text',
+          questionText: typeof tqd.questionText === 'string' ? tqd.questionText : (typeof tqd.question === 'string' ? tqd.question : ''),
+          question: typeof tqd.questionText === 'string' ? tqd.questionText : (typeof tqd.question === 'string' ? tqd.question : ''),
+          correctAnswer: typeof tqd.correctAnswer === 'string' ? tqd.correctAnswer : '',
+          options: Array.isArray(tqd.options) ? tqd.options : [],
+          hint: typeof tqd.hint === 'string' ? tqd.hint : '',
+          explanation: typeof tqd.explanation === 'string' ? tqd.explanation : (typeof tqd.guidance === 'string' ? tqd.guidance : ''),
+          front: typeof tqd.front === 'string' ? tqd.front : '',
+          back: typeof tqd.back === 'string' ? tqd.back : '',
+          pairs: Array.isArray(tqd.pairs) ? tqd.pairs : []
+        },
+        userAnswer: '',
+        hasAnswered: false,
+        feedback: null,
+        showFeedback: false,
+        showNextButton: false,
+        isSubmitting: false,
+        isLoading: false,
+        showContentPreview: true,
+        contentPreviewTimeLeft: 8,
+        canStartTyping: false,
+        previewPhase: 'showing',
+        questionStartTime: Date.now(),
+      });
+      // Start content preview timer
+      startContentPreview();
+    } catch (error) {
+      updateState({ isLoading: false, error: error instanceof Error ? error.message : 'Failed to load question' });
+    }
+  }, [state.currentLevel, state.sessionId, state.atomId, updateState]);
+
+  // Logic content preview timer for Level 2
+  const startContentPreview = useCallback(() => {
+    let previewTime = 8;
+    let waitTime = 3;
+    updateState({ previewPhase: 'showing', showContentPreview: true, contentPreviewTimeLeft: previewTime, canStartTyping: false });
+    const previewInterval = setInterval(() => {
+      previewTime--;
+      updateState({ contentPreviewTimeLeft: previewTime });
+      if (previewTime <= 0) {
+        clearInterval(previewInterval);
+        updateState({ previewPhase: 'waiting', showContentPreview: false, contentPreviewTimeLeft: waitTime });
+        const waitInterval = setInterval(() => {
+          waitTime--;
+          updateState({ contentPreviewTimeLeft: waitTime });
+          if (waitTime <= 0) {
+            clearInterval(waitInterval);
+            updateState({ previewPhase: 'ready', canStartTyping: true, contentPreviewTimeLeft: 0 });
+          }
+        }, 1000);
+      }
+    }, 1000);
+  }, [updateState]);
+
+  // Handler input answer for Level 2
+  const handleLevel2AnswerChange = useCallback((answer: string) => {
+    if (state.currentLevel !== 2) return;
+    updateState({ userAnswer: answer });
+  }, [state.currentLevel, updateState]);
+
+  // Submit response for Level 2
+  const submitLevel2Response = useCallback(async () => {
+    if (state.currentLevel !== 2 || !state.sessionId || !state.atomId || !state.currentQuestion) return;
+    updateState({ isSubmitting: true });
+    try {
+      const responseTime = Date.now() - state.questionStartTime;
+      const submissionResponse = await unifiedReviewService.submitResponse(state.sessionId, {
+        atomId: state.atomId,
+        reviewLevel: 2,
+        userAnswer: state.userAnswer,
+        responseTimeMs: responseTime,
+        usedHint: false,
+      });
+      let feedbackObj: Level2FeedbackData;
+      if (typeof submissionResponse.feedback === 'object' && submissionResponse.feedback !== null) {
+        feedbackObj = submissionResponse.feedback;
+      } else {
+        feedbackObj = {
+          isCorrect: submissionResponse.isCorrect || false,
+          score: submissionResponse.score || 0,
+          feedback: typeof submissionResponse.feedback === 'string' ? submissionResponse.feedback : '',
+          detailedFeedback: typeof submissionResponse.feedback === 'string' ? submissionResponse.feedback : '',
+          evaluationLevel: '',
+          semanticSimilarity: 0,
+          conceptCoverage: 0,
+          identifiedConcepts: [],
+          missingConcepts: [],
+          nextAction: submissionResponse.nextAction || '',
+          shouldUnlockLevel3: false,
+          performance: {
+            averageScore: 0,
+            averageResponseTime: 0,
+            conceptMasteryRate: 0,
+            improvementTrend: ''
+          }
+        };
+      }
+      updateState({
+        hasAnswered: true,
+        feedback: feedbackObj,
+        showFeedback: true,
+        showNextButton: submissionResponse.isCorrect || submissionResponse.nextAction === 'continue',
+        hasCorrectAnswer: submissionResponse.isCorrect,
+        isSubmitting: false,
+      });
+      return feedbackObj;
+    } catch (error) {
+      updateState({ isSubmitting: false, error: error instanceof Error ? error.message : 'Failed to submit response' });
+      return null;
+    }
+  }, [state.currentLevel, state.sessionId, state.atomId, state.currentQuestion, state.userAnswer, state.questionStartTime, updateState]);
+
   return {
     state,
     updateState,
@@ -435,6 +595,9 @@ export function useUnifiedLevelSession() {
     handleQuestionTypeSelect,
     submitResponse,
     backToUnifiedSession,
-    getNextAtomRecommendation
+    getNextAtomRecommendation,
+    loadLevel2Question,
+    handleLevel2AnswerChange,
+    submitLevel2Response
   };
 }

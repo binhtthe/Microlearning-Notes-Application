@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertCircle, X, Trophy, Crown } from 'lucide-react';
 import { useLevel3Session } from '@/hooks/useLevel3Session';
@@ -89,8 +89,8 @@ export function Level3SessionContent() {
       feedback: unifiedLevelSession.state.feedback ? {
         isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
         score: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 55,
-        feedback: unifiedLevelSession.state.feedback,
-        detailedFeedback: unifiedLevelSession.state.feedback,
+        feedback: unifiedLevelSession.state.hasCorrectAnswer ? 'Good comprehension shown' : 'Needs improvement',
+        detailedFeedback: unifiedLevelSession.state.hasCorrectAnswer ? 'Good comprehension shown' : 'Needs improvement',
         evaluationLevel: unifiedLevelSession.state.hasCorrectAnswer ? 'proficient' : 'developing',
         criterionScores: [
           { criterion: 'Understanding', score: unifiedLevelSession.state.hasCorrectAnswer ? 22 : 15, maxScore: 25, feedback: 'Good comprehension shown' },
@@ -142,6 +142,7 @@ export function Level3SessionContent() {
   } : regularLevel3Session;
 
   const initializationRef = useRef(false);
+  const [hasLoadedQuestion, setHasLoadedQuestion] = useState(false);
 
   // Initialize session on mount
   useEffect(() => {
@@ -194,22 +195,23 @@ export function Level3SessionContent() {
     }
   }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession, regularLevel3Session.actions]);
 
-  // Only call getNextQuestion when unifiedLevelSession.state.sessionId and atomId are both set and ready
+  // Effect chỉ gọi getNextQuestion khi state đã sẵn sàng và chưa gọi trước đó
   useEffect(() => {
-    if (!isUnifiedSession) return;
-    const sid = unifiedLevelSession.state.sessionId;
-    const aid = unifiedLevelSession.state.atomId;
     if (
-      sid &&
-      aid &&
-      !unifiedLevelSession.state.currentQuestion &&
-      !unifiedLevelSession.state.isLoading &&
-      !unifiedLevelSession.state.error
+      isUnifiedSession &&
+      unifiedLevelSession.state.sessionId &&
+      unifiedLevelSession.state.atomId &&
+      unifiedLevelSession.state.currentLevel === 3 &&
+      !hasLoadedQuestion
     ) {
-      console.log('[Level3Unified] All conditions met, calling getNextQuestion:', { sid, aid });
       unifiedLevelSession.getNextQuestion();
+      setHasLoadedQuestion(true);
     }
-  }, [isUnifiedSession, unifiedLevelSession.state.sessionId, unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentQuestion, unifiedLevelSession.state.isLoading, unifiedLevelSession.state.error]);
+  }, [isUnifiedSession, unifiedLevelSession.state.sessionId, unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentLevel, hasLoadedQuestion]);
+
+  useEffect(() => {
+    setHasLoadedQuestion(false);
+  }, [unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentLevel]);
 
   // Loading state
   if (state.isLoading && !state.sessionData) {
@@ -356,7 +358,11 @@ export function Level3SessionContent() {
             ) : state.showFeedback && state.feedback ? (
               // Show feedback
               <Level3FeedbackDisplay
-                feedback={state.feedback}
+                feedback={typeof state.feedback === 'object' ? {
+                  ...state.feedback,
+                  feedback: typeof state.feedback.feedback === 'string' ? state.feedback.feedback : '',
+                  detailedFeedback: typeof state.feedback.detailedFeedback === 'string' ? state.feedback.detailedFeedback : '',
+                } : { isCorrect: false, score: 0, feedback: '', detailedFeedback: '', evaluationLevel: '', criterionScores: [], nextAction: '', hasAchievedMastery: false, conceptualUnderstanding: 0, applicationSkill: 0, practicalRelevance: 0, confidenceScore: 0, performance: { overallAccuracy: 0, averageScore: 0, totalTimeSpent: 0, averageTimePerQuestion: 0, conceptualMastery: 0, applicationSkill: 0, practicalRelevance: 0 }, reviewIntervalDescription: '' }}
                 onNext={actions.handleNext}
                 isLoading={state.isLoading}
               />

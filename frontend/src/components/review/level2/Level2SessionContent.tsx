@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { RefreshCw, AlertCircle, X } from 'lucide-react';
 import { useLevel2Session } from '@/hooks/useLevel2Session';
@@ -28,89 +28,25 @@ export function Level2SessionContent() {
   const regularLevel2Session = useLevel2Session();
   const unifiedLevelSession = useUnifiedLevelSession();
 
-  // Create unified session bridge if needed
-  const createUnifiedBridge = () => {
-    if (!isUnifiedSession) return regularLevel2Session;
-
-    return {
-      state: {
+  const state = isUnifiedSession
+    ? {
         ...regularLevel2Session.state,
-        sessionId: unifiedLevelSession.state.sessionId,
-        currentAtom: unifiedLevelSession.state.atomData ? {
-          atomId: unifiedLevelSession.state.atomData.atomId,
-          title: unifiedLevelSession.state.atomData.title,
-          content: unifiedLevelSession.state.atomData.content,
-          level2Status: unifiedLevelSession.state.atomData.progressionStatus,
-          currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
-          maxLevel: 3,
-          keyConcepts: [],
-          lastLevel2Score: undefined,
-          level2CompletionDate: undefined
-        } : null,
-        currentQuestion: unifiedLevelSession.state.currentQuestion ? {
-          atomId: unifiedLevelSession.state.atomData?.atomId || '',
-          questionId: 'unified-question',
-          questionText: unifiedLevelSession.state.currentQuestion.questionText,
-          questionType: 'free_text',
-          guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
-          hint: unifiedLevelSession.state.currentQuestion.hint || '',
-          explanation: unifiedLevelSession.state.currentQuestion.explanation || '',
-          noteParagraph: unifiedLevelSession.state.atomData?.content || '',
-          exampleAnswer: 'Provide a comprehensive explanation demonstrating your understanding of the concept.',
-          keyConcepts: [],
-          maxCharacters: 1000,
-          minWords: 50,
-          estimatedTimeMinutes: 10,
-          generatedAt: new Date().toISOString(),
-          generationSource: 'unified'
-        } : null,
-        hasAnswered: unifiedLevelSession.state.hasAnswered,
-        feedback: unifiedLevelSession.state.feedback ? {
-          isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
-          score: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 45,
-          feedback: unifiedLevelSession.state.feedback,
-          detailedFeedback: unifiedLevelSession.state.feedback,
-          evaluationLevel: unifiedLevelSession.state.hasCorrectAnswer ? 'Good' : 'NeedsImprovement',
-          semanticSimilarity: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.45,
-          conceptCoverage: unifiedLevelSession.state.hasCorrectAnswer ? 0.80 : 0.40,
-          identifiedConcepts: [],
-          missingConcepts: [],
-          nextAction: unifiedLevelSession.state.hasCorrectAnswer ? 'continue' : 'retry',
-          shouldUnlockLevel3: unifiedLevelSession.state.hasCorrectAnswer,
-          performance: {
-            averageScore: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 45,
-            averageResponseTime: 5000,
-            conceptMasteryRate: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.45,
-            improvementTrend: 'stable'
-          }
-        } : null,
-        isLoading: unifiedLevelSession.state.isLoading,
-        error: unifiedLevelSession.state.error
-      },
-      actions: {
-        ...regularLevel2Session.actions,
-        initializeSession: async (sessionId?: string, atomId?: string) => {
-          if (sessionId && atomId) {
-            await unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 2);
-          }
-          return sessionId || '';
-        },
-        loadQuestion: async () => {
-          await unifiedLevelSession.getNextQuestion();
-        },
-        submitResponse: async () => {
-          console.warn('Regular submitResponse called in unified session - this should not happen');
-        },
-        handleBackToReview: () => {
-          unifiedLevelSession.backToUnifiedSession();
-        }
+        ...unifiedLevelSession.state
       }
-    };
-  };
+    : regularLevel2Session.state;
 
-  const { state, actions } = createUnifiedBridge();
+  const actions = isUnifiedSession
+    ? {
+        ...regularLevel2Session.actions,
+        handleAnswerChange: unifiedLevelSession.handleLevel2AnswerChange,
+        submitResponse: unifiedLevelSession.submitLevel2Response,
+        // override các handler khác nếu cần
+        handleBackToReview: unifiedLevelSession.backToUnifiedSession,
+      }
+    : regularLevel2Session.actions;
 
   const initializationRef = useRef(false);
+  const [hasLoadedQuestion, setHasLoadedQuestion] = useState(false);
 
   // Initialize session on mount
   useEffect(() => {
@@ -123,7 +59,7 @@ export function Level2SessionContent() {
       actions.initializeSession(sessionId, atomId).then((initializedSessionId) => {
         console.log('✅ Level 2 session initialized, now loading question for atom:', atomId);
         // Load question for the specific atom
-        actions.loadQuestion(atomId, initializedSessionId);
+        // actions.loadQuestion(atomId, initializedSessionId);
       }).catch((error) => {
         console.error('❌ Failed to initialize Level 2 session:', error);
       });
@@ -131,6 +67,23 @@ export function Level2SessionContent() {
       console.log('❌ Missing sessionId or atomId in URL:', { sessionId, atomId });
     }
   }, [searchParams, actions, isUnifiedSession, sessionId, atomId, unifiedLevelSession]);
+
+  // Sau khi khởi tạo unified session, chỉ gọi getNextQuestion khi state đã sẵn sàng
+  useEffect(() => {
+    if (
+      unifiedLevelSession.state.sessionId &&
+      unifiedLevelSession.state.atomId &&
+      unifiedLevelSession.state.currentLevel === 2 &&
+      !hasLoadedQuestion
+    ) {
+      // await unifiedLevelSession.getNextQuestion();
+      setHasLoadedQuestion(true);
+    }
+  }, [unifiedLevelSession.state.sessionId, unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentLevel, hasLoadedQuestion]);
+
+  useEffect(() => {
+    setHasLoadedQuestion(false);
+  }, [unifiedLevelSession.state.atomId, unifiedLevelSession.state.currentLevel]);
 
   // Loading state
   if (state.isLoading && !state.sessionData) {
@@ -172,7 +125,7 @@ export function Level2SessionContent() {
   }
 
   // No session data
-  if (!state.sessionData || !state.currentAtom) {
+  if (!state.currentAtom) {
     return (
       <div className="min-h-screen bg-[var(--background-secondary)] flex items-center justify-center">
         <div className="text-center max-w-md mx-auto p-6">
@@ -271,35 +224,72 @@ export function Level2SessionContent() {
                   <p className="text-[var(--foreground-secondary)]">Loading question...</p>
                 </div>
               </div>
-            ) : state.showFeedback && state.feedback ? (
-              // Show feedback
-              <Level2FeedbackDisplay
-                feedback={state.feedback}
-                onNext={actions.handleNext}
-                isLoading={state.isLoading}
-              />
-            ) : (
+            ) : state.showFeedback && (isUnifiedSession
+              ? unifiedLevelSession.state.feedback && (
+                  <Level2FeedbackDisplay
+                    feedback={unifiedLevelSession.state.feedback}
+                    onNext={actions.handleNext}
+                    isLoading={unifiedLevelSession.state.isLoading}
+                  />
+                )
+              : state.feedback && (
+                  <Level2FeedbackDisplay
+                    feedback={state.feedback}
+                    onNext={actions.handleNext}
+                    isLoading={state.isLoading}
+                  />
+                )
+            ) ? (
               // Show question
               <Level2QuestionDisplay
-                question={state.currentQuestion}
+                question={state.currentQuestion && 'atomId' in state.currentQuestion ? state.currentQuestion : { atomId: '', questionId: '', questionType: '', questionText: '', hint: '', guidance: '', explanation: '', noteParagraph: '', exampleAnswer: '', maxCharacters: 1000, minWords: 0, keyConcepts: [] }}
                 currentAtom={state.currentAtom}
-                userAnswer={state.userAnswer}
+                userAnswer={isUnifiedSession ? unifiedLevelSession.state.userAnswer : state.userAnswer}
                 onAnswerChange={actions.handleAnswerChange}
                 onSubmit={actions.submitResponse}
                 onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
                   const result = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
-                  // Transform the result to match the expected type
                   return {
                     isCorrect: result?.isCorrect || false,
                     score: result?.score || 0,
                     feedback: result?.feedback || 'Response submitted'
                   };
                 } : undefined}
-                isSubmitting={state.isSubmitting}
-                showContentPreview={state.showContentPreview}
-                contentPreviewTimeLeft={state.contentPreviewTimeLeft}
-                canStartTyping={state.canStartTyping}
-                previewPhase={state.previewPhase}
+                isSubmitting={isUnifiedSession ? unifiedLevelSession.state.isSubmitting : state.isSubmitting}
+                showContentPreview={isUnifiedSession ? unifiedLevelSession.state.showContentPreview : state.showContentPreview}
+                contentPreviewTimeLeft={isUnifiedSession ? unifiedLevelSession.state.contentPreviewTimeLeft : state.contentPreviewTimeLeft}
+                canStartTyping={isUnifiedSession ? unifiedLevelSession.state.canStartTyping : state.canStartTyping}
+                previewPhase={isUnifiedSession ? unifiedLevelSession.state.previewPhase : state.previewPhase}
+                isUnified={isUnifiedSession}
+                config={{
+                  previewDurationSeconds: 8,
+                  waitDurationSeconds: 3,
+                  showProgressBar: true,
+                  allowSkipPreview: false,
+                  allowSkipWait: false,
+                }}
+              />
+            ) : (
+              // Show question
+              <Level2QuestionDisplay
+                question={state.currentQuestion && 'atomId' in state.currentQuestion ? state.currentQuestion : { atomId: '', questionId: '', questionType: '', questionText: '', hint: '', guidance: '', explanation: '', noteParagraph: '', exampleAnswer: '', maxCharacters: 1000, minWords: 0, keyConcepts: [] }}
+                currentAtom={state.currentAtom}
+                userAnswer={isUnifiedSession ? unifiedLevelSession.state.userAnswer : state.userAnswer}
+                onAnswerChange={actions.handleAnswerChange}
+                onSubmit={actions.submitResponse}
+                onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
+                  const result = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
+                  return {
+                    isCorrect: result?.isCorrect || false,
+                    score: result?.score || 0,
+                    feedback: result?.feedback || 'Response submitted'
+                  };
+                } : undefined}
+                isSubmitting={isUnifiedSession ? unifiedLevelSession.state.isSubmitting : state.isSubmitting}
+                showContentPreview={isUnifiedSession ? unifiedLevelSession.state.showContentPreview : state.showContentPreview}
+                contentPreviewTimeLeft={isUnifiedSession ? unifiedLevelSession.state.contentPreviewTimeLeft : state.contentPreviewTimeLeft}
+                canStartTyping={isUnifiedSession ? unifiedLevelSession.state.canStartTyping : state.canStartTyping}
+                previewPhase={isUnifiedSession ? unifiedLevelSession.state.previewPhase : state.previewPhase}
                 isUnified={isUnifiedSession}
                 config={{
                   previewDurationSeconds: 8,

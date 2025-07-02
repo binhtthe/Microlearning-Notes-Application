@@ -26,6 +26,37 @@ const getIconComponent = (iconName: string) => {
   return icons[iconName as keyof typeof icons] || CheckCircle;
 };
 
+function isLevel2FeedbackData(obj: any): obj is import('@/types/level2Session').Level2FeedbackData {
+  return obj && typeof obj === 'object' && 'feedback' in obj && 'detailedFeedback' in obj;
+}
+
+// Helper to map feedback for Level 1
+function mapLevel1Feedback(submissionResponse: any) {
+  if (typeof submissionResponse.feedback === 'string') {
+    return {
+      isCorrect: submissionResponse.isCorrect,
+      message: submissionResponse.feedback,
+      explanation: submissionResponse.explanation || submissionResponse.feedback
+    };
+  } else if (
+    submissionResponse.feedback &&
+    typeof submissionResponse.feedback === 'object' &&
+    'feedback' in submissionResponse.feedback
+  ) {
+    return {
+      isCorrect: submissionResponse.isCorrect,
+      message: submissionResponse.feedback.feedback,
+      explanation: submissionResponse.explanation || submissionResponse.feedback.detailedFeedback
+    };
+  } else {
+    return {
+      isCorrect: submissionResponse.isCorrect,
+      message: '',
+      explanation: submissionResponse.explanation || ''
+    };
+  }
+}
+
 export function Level1SessionContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -133,18 +164,18 @@ export function Level1SessionContent() {
           // Update the regular Level 1 session state to reflect the submission
           updateState({
             hasAnswered: true,
-            feedback: {
-              isCorrect: submissionResponse.isCorrect,
-              message: submissionResponse.feedback,
-              explanation: submissionResponse.explanation || submissionResponse.feedback
-            },
+            feedback: mapLevel1Feedback(submissionResponse),
             hasCorrectAnswer: submissionResponse.isCorrect,
-            currentAttempt: submissionResponse.currentAttempt || state.currentAttempt,
-            maxAttempts: submissionResponse.maxAttempts || state.maxAttempts,
-            // Unlock question types if incorrect and still has attempts
+            currentAttempt: typeof (submissionResponse as any).currentAttempt === 'number'
+              ? (submissionResponse as any).currentAttempt
+              : state.currentAttempt,
+            maxAttempts: typeof (submissionResponse as any).maxAttempts === 'number'
+              ? (submissionResponse as any).maxAttempts
+              : state.maxAttempts,
             questionTypesLocked: submissionResponse.isCorrect ||
-              (submissionResponse.currentAttempt !== undefined && submissionResponse.maxAttempts !== undefined &&
-               submissionResponse.currentAttempt >= submissionResponse.maxAttempts)
+              (typeof (submissionResponse as any).currentAttempt === 'number' && typeof (submissionResponse as any).maxAttempts === 'number'
+                ? (submissionResponse as any).currentAttempt >= (submissionResponse as any).maxAttempts
+                : false),
           });
         }
       } catch (error) {
@@ -631,45 +662,15 @@ export function Level1SessionContent() {
                   />
 
                   {/* Enhanced Feedback Section */}
-                  {state.feedback && (
-                    <div className={`mt-6 p-5 rounded-xl border-2 ${
-                      state.feedback.isCorrect
-                        ? 'bg-[var(--success-light)] border-[var(--success)]'
-                        : 'bg-[var(--error-light)] border-[var(--error)]'
-                    }`}>
-                      <div className="flex items-start space-x-4">
-                        {state.feedback.isCorrect ? (
-                          <div className="w-8 h-8 bg-[var(--success)] rounded-full flex items-center justify-center flex-shrink-0">
-                            <CheckCircle className="w-5 h-5 text-white" />
-                          </div>
-                        ) : (
-                          <div className="w-8 h-8 bg-[var(--error)] rounded-full flex items-center justify-center flex-shrink-0">
-                            <XCircle className="w-5 h-5 text-white" />
-                          </div>
-                        )}
-                        <div className="flex-1">
-                          {/* Main feedback message */}
-                          <p className={`font-semibold mb-2 text-sm ${
-                            state.feedback.isCorrect ? 'text-[var(--success)]' : 'text-[var(--error)]'
-                          }`}>
-                            {state.feedback.message}
-                          </p>
-
-                          {/* Learning tip for correct answers */}
-                          {state.feedback.isCorrect && state.currentQuestion?.hint && (
-                            <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
-                              <p className="text-xs font-medium text-[var(--success)] mb-1">
-                                🎯 Keep Learning:
-                              </p>
-                              <p className="text-xs text-[var(--success)]">
-                                {state.currentQuestion.hint}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {state.feedback &&
+                    (typeof state.feedback === 'string'
+                      ? state.feedback
+                      : typeof state.feedback === 'object' &&
+                        'message' in state.feedback &&
+                        typeof (state.feedback as any).message === 'string'
+                      ? (state.feedback as any).message
+                      : null)
+                  }
 
                   {/* Action Buttons */}
                   <div className="flex justify-between items-center mt-6 pt-4 border-t border-[var(--border-light)]">
