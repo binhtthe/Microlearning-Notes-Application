@@ -437,10 +437,14 @@ namespace ReviewSystemFunction.Services
                         throw new InvalidOperationException($"Session {sessionId} not found");
                     }
                 }
+                else
+                {
+                    context.Logger.LogInformation($"[UnifiedOrchestration] UserId provided directly: {userId}");
+                }
 
                 if (string.IsNullOrEmpty(userId))
                 {
-                    context.Logger.LogError($"[UnifiedOrchestration] No session ID or atom ID available for question generation");
+                    context.Logger.LogError($"[UnifiedOrchestration] UserId is null or empty after session lookup. SessionId: {sessionId}, AtomId: {atomId}");
                     throw new ArgumentException("UserId is required for Level 3 question generation");
                 }
 
