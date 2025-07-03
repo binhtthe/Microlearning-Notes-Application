@@ -27,7 +27,7 @@ namespace ReviewSystemFunction.Services.Level3
         /// <summary>
         /// Generate detailed feedback for Level 3 response
         /// </summary>
-        string GenerateLevel3Feedback(Level3EvaluationResult evaluation, string questionType);
+        string GenerateLevel3Feedback(int score, string evaluationLevel, string questionType);
 
         /// <summary>
         /// Determine if the response meets Level 3 mastery requirements

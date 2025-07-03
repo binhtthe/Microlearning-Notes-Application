@@ -49,18 +49,22 @@ namespace ReviewSystemFunction.Services.Level3
 
                 context.Logger.LogInformation($"[Level3Eval] Evaluation complete - Score: {finalScore}, Level: {evaluationLevel}");
 
-                // Create the evaluation result first
+                // Generate feedback first to ensure it's never empty
+                var feedback = GenerateLevel3Feedback(finalScore, evaluationLevel, question.QuestionType);
+                var detailedFeedback = GenerateDetailedFeedback(criterionScores, responseAnalysis);
+
+                // Create the evaluation result with proper feedback
                 var evaluationResult = new Level3EvaluationResult
                 {
                     IsCorrect = finalScore >= 70,
                     Score = finalScore,
                     EvaluationLevel = evaluationLevel,
-                    Feedback = "", // Will be set after creation
-                    DetailedFeedback = "", // Will be set after creation
+                    Feedback = feedback,
+                    DetailedFeedback = detailedFeedback,
                     CriterionScores = criterionScores,
-                    Strengths = aiEvaluation.Strengths,
-                    AreasForImprovement = aiEvaluation.Improvements,
-                    NextSteps = aiEvaluation.NextSteps,
+                    Strengths = aiEvaluation.Strengths ?? new List<string>(),
+                    AreasForImprovement = aiEvaluation.Improvements ?? new List<string>(),
+                    NextSteps = aiEvaluation.NextSteps ?? new List<string>(),
                     NextAction = DetermineNextAction(finalScore, evaluationLevel),
                     ShouldRetry = finalScore < 70,
                     ShouldProgress = finalScore >= 70,
@@ -78,10 +82,6 @@ namespace ReviewSystemFunction.Services.Level3
                         ["evaluation_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
                     }
                 };
-
-                // Generate feedback after creating the evaluation result
-                evaluationResult.Feedback = GenerateLevel3Feedback(evaluationResult, question.QuestionType);
-                evaluationResult.DetailedFeedback = GenerateDetailedFeedback(criterionScores, responseAnalysis);
 
                 return evaluationResult;
             }
@@ -113,12 +113,12 @@ namespace ReviewSystemFunction.Services.Level3
             return Math.Min(100, Math.Max(0, (int)Math.Round(percentageScore)));
         }
 
-        public string GenerateLevel3Feedback(Level3EvaluationResult evaluation, string questionType)
+        public string GenerateLevel3Feedback(int score, string evaluationLevel, string questionType)
         {
             var feedbackParts = new List<string>();
 
             // Overall performance feedback
-            var performanceFeedback = evaluation.EvaluationLevel switch
+            var performanceFeedback = evaluationLevel switch
             {
                 "Excellent" => "🌟 Outstanding work! You've demonstrated excellent application of the concept with sophisticated understanding.",
                 "Good" => "👍 Good application! You show solid understanding and practical thinking.",
@@ -129,16 +129,18 @@ namespace ReviewSystemFunction.Services.Level3
 
             feedbackParts.Add(performanceFeedback);
 
-            // Add specific strengths
-            if (evaluation.Strengths.Any())
+            // Add score-based feedback
+            if (score >= 85)
             {
-                feedbackParts.Add($"Strengths: {string.Join(", ", evaluation.Strengths)}");
+                feedbackParts.Add("You've achieved mastery level performance!");
             }
-
-            // Add improvement areas
-            if (evaluation.AreasForImprovement.Any())
+            else if (score >= 70)
             {
-                feedbackParts.Add($"Areas for improvement: {string.Join(", ", evaluation.AreasForImprovement)}");
+                feedbackParts.Add("Good work! Continue practicing to reach mastery level.");
+            }
+            else
+            {
+                feedbackParts.Add("Consider reviewing the concept and trying again.");
             }
 
             return string.Join(" ", feedbackParts);

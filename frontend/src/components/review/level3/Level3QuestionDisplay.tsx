@@ -35,11 +35,6 @@ export interface Level3QuestionDisplayProps {
     currentReviewLevel: number;
     progressionStatus: string;
   };
-  onSubmitResponse?: (userAnswer: string, responseTimeMs: number) => Promise<{
-    isCorrect: boolean;
-    score: number;
-    feedback: string;
-  }>;
   isLoading?: boolean;
   hasAnswered?: boolean;
   feedback?: {
@@ -107,7 +102,6 @@ export function Level3QuestionDisplay({
   canStartTyping = true,
   // Unified session props
   atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
-  onSubmitResponse,
   isLoading = false,
   hasAnswered = false,
   feedback,
@@ -115,11 +109,10 @@ export function Level3QuestionDisplay({
 }: Level3QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Response(''));
   const [showValidation, setShowValidation] = useState(false);
-  const [unifiedResponse, setUnifiedResponse] = useState('');
-  const [startTime] = useState(Date.now());
 
-  // Get the current response based on session type
-  const currentResponse = isUnified ? unifiedResponse : userResponse;
+  // For unified sessions, always use the userResponse prop which is connected to the unified session hook
+  // For regular sessions, use the userResponse prop as well
+  const currentResponse = userResponse;
 
   // Update validation when response changes
   useEffect(() => {
@@ -128,18 +121,17 @@ export function Level3QuestionDisplay({
     setShowValidation(currentResponse.length > 0);
   }, [currentResponse]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     const currentValidation = validateLevel3Response(currentResponse);
+
     if (currentValidation.isValid) {
-      if (isUnified && onSubmitResponse) {
-        const responseTime = Date.now() - startTime;
+      // For both unified and regular sessions, use onSubmit which is properly connected
+      if (onSubmit) {
         try {
-          await onSubmitResponse(currentResponse, responseTime);
+          onSubmit();
         } catch (error) {
           console.error('❌ Error submitting Level 3 response:', error);
         }
-      } else if (onSubmit) {
-        onSubmit();
       }
     } else {
       setShowValidation(true);
@@ -160,9 +152,8 @@ export function Level3QuestionDisplay({
   };
 
   const handleResponseChange = (response: string) => {
-    if (isUnified) {
-      setUnifiedResponse(response);
-    } else if (onResponseChange) {
+    // Always use the onResponseChange prop for both unified and regular sessions
+    if (onResponseChange) {
       onResponseChange(response);
     }
   };

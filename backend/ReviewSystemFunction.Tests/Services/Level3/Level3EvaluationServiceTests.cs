@@ -222,7 +222,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             };
 
             // Act
-            var feedback = _service.GenerateLevel3Feedback(evaluation, "scenario");
+            var feedback = _service.GenerateLevel3Feedback(evaluation.Score, evaluation.EvaluationLevel, "scenario");
 
             // Assert
             Assert.NotEmpty(feedback);

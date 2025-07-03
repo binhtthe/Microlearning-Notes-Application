@@ -558,8 +558,14 @@ namespace ReviewSystemFunction.Services.Level3
 
                     // Extract percentage score from Python response
                     var score = pythonResult.GetProperty("overall_score").GetInt32();
-                    var evaluationLevel = pythonResult.GetProperty("evaluation_level").GetString();
-                    var feedback = pythonResult.GetProperty("detailed_feedback").GetString();
+                    var evaluationLevel = pythonResult.GetProperty("evaluation_level").GetString() ?? "Inadequate";
+                    var feedback = pythonResult.GetProperty("detailed_feedback").GetString() ?? "No feedback available";
+
+                    // Ensure feedback is not empty
+                    if (string.IsNullOrEmpty(feedback))
+                    {
+                        feedback = "Evaluation completed. Please review your response.";
+                    }
 
                     context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
 
@@ -628,12 +634,14 @@ namespace ReviewSystemFunction.Services.Level3
                     {
                         var criterionScore = new CriterionScore
                         {
-                            CriterionName = scoreElement.TryGetProperty("criterion_name", out var nameProperty) ? nameProperty.GetString() : "",
+                            CriterionName = scoreElement.TryGetProperty("criterion_name", out var nameProperty) ?
+                                (nameProperty.GetString() ?? "Unknown Criterion") : "Unknown Criterion",
                             Score = scoreElement.TryGetProperty("score", out var scoreProperty) ? scoreProperty.GetInt32() : 0,
                             MaxScore = 4, // Default max score for Level 3
                             WeightedScore = scoreElement.TryGetProperty("weighted_score", out var weightedProperty) ? weightedProperty.GetDouble() : 0.0,
                             Weight = scoreElement.TryGetProperty("weight", out var weightProperty) ? weightProperty.GetDouble() : 0.0,
-                            Feedback = scoreElement.TryGetProperty("feedback", out var feedbackProperty) ? feedbackProperty.GetString() : "",
+                            Feedback = scoreElement.TryGetProperty("feedback", out var feedbackProperty) ?
+                                (feedbackProperty.GetString() ?? "No feedback available") : "No feedback available",
                             Met = scoreElement.TryGetProperty("met", out var metProperty) ? metProperty.GetBoolean() : false,
                             EvidenceFound = ExtractListFromJson(scoreElement, "evidence_found"),
                             MissingElements = ExtractListFromJson(scoreElement, "missing_elements")
@@ -669,12 +677,12 @@ namespace ReviewSystemFunction.Services.Level3
                 ShouldRetry = true,
                 ShouldProgress = false,
                 HasAchievedMastery = false,
+                CriterionScores = new List<CriterionScore>(),
                 ConceptualUnderstanding = 0.5,
                 ApplicationSkill = 0.5,
                 PracticalRelevance = 0.5,
                 ReviewIntervalDays = 1,
-                ReviewIntervalDescription = "1 day",
-                CriterionScores = new List<CriterionScore>()
+                ReviewIntervalDescription = "1 day"
             };
         }
 
@@ -876,6 +884,13 @@ namespace ReviewSystemFunction.Services.Level3
         {
             try
             {
+                // Ensure no empty strings are passed to DynamoDB
+                var feedback = string.IsNullOrEmpty(evaluation.Feedback) ? "No feedback available" : evaluation.Feedback;
+                var detailedFeedback = string.IsNullOrEmpty(evaluation.DetailedFeedback) ? "No detailed feedback available" : evaluation.DetailedFeedback;
+                var evaluationLevel = string.IsNullOrEmpty(evaluation.EvaluationLevel) ? "Inadequate" : evaluation.EvaluationLevel;
+                var userAnswer = string.IsNullOrEmpty(request.UserAnswer) ? "No response provided" : request.UserAnswer;
+                var questionId = string.IsNullOrEmpty(request.QuestionId) ? "unknown" : request.QuestionId;
+
                 var putRequest = new PutItemRequest
                 {
                     TableName = _level3ResponsesTableName,
@@ -884,18 +899,19 @@ namespace ReviewSystemFunction.Services.Level3
                         ["ResponseId"] = new AttributeValue { S = Guid.NewGuid().ToString() },
                         ["SessionId"] = new AttributeValue { S = request.SessionId },
                         ["AtomId"] = new AttributeValue { S = request.AtomId },
-                        ["QuestionId"] = new AttributeValue { S = request.QuestionId },
-                        ["UserAnswer"] = new AttributeValue { S = request.UserAnswer },
+                        ["QuestionId"] = new AttributeValue { S = questionId },
+                        ["UserAnswer"] = new AttributeValue { S = userAnswer },
                         ["Score"] = new AttributeValue { N = evaluation.Score.ToString() },
-                        ["EvaluationLevel"] = new AttributeValue { S = evaluation.EvaluationLevel },
+                        ["EvaluationLevel"] = new AttributeValue { S = evaluationLevel },
                         ["IsCorrect"] = new AttributeValue { BOOL = evaluation.IsCorrect },
                         ["ResponseTimeMs"] = new AttributeValue { N = request.ResponseTimeMs.ToString() },
-                        ["Feedback"] = new AttributeValue { S = evaluation.Feedback },
-                        ["DetailedFeedback"] = new AttributeValue { S = evaluation.DetailedFeedback },
+                        ["Feedback"] = new AttributeValue { S = feedback },
+                        ["DetailedFeedback"] = new AttributeValue { S = detailedFeedback },
                         ["CreatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") }
                     }
                 };
 
+                context.Logger.LogInformation($"[Level3] Saving Level 3 response with feedback length: {feedback.Length}, detailed feedback length: {detailedFeedback.Length}");
                 await _dynamoDbClient.PutItemAsync(putRequest);
                 context.Logger.LogInformation($"[Level3] Saved Level 3 response for atom: {request.AtomId}");
             }

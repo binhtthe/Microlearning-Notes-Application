@@ -150,9 +150,22 @@ export function Level3SessionContent() {
       handleBackToReview: () => {
         unifiedLevelSession.backToUnifiedSession();
       },
-      handleNext: () => {
-        // Handle progression after Level 3 completion
-        unifiedLevelSession.backToUnifiedSession();
+      handleNext: async () => {
+        // Handle progression after Level 3 completion in unified session
+        if (unifiedLevelSession.state.level3Feedback) {
+          try {
+            // Level 3 is the final level, so after completion we should return to unified session
+            // to continue with the next atom or complete the session
+            console.log('✅ Level 3 completed, returning to unified session');
+            unifiedLevelSession.backToUnifiedSession();
+          } catch (error) {
+            console.error('Error handling Level 3 next action:', error);
+            unifiedLevelSession.backToUnifiedSession();
+          }
+        } else {
+          // No feedback yet, shouldn't happen but fallback to unified session
+          unifiedLevelSession.backToUnifiedSession();
+        }
       },
       handleSessionComplete: () => {
         unifiedLevelSession.backToUnifiedSession();
@@ -419,15 +432,6 @@ export function Level3SessionContent() {
                 userResponse={state.userResponse}
                 onResponseChange={actions.handleResponseChange}
                 onSubmit={actions.submitResponse}
-                onSubmitResponse={isUnifiedSession ? async () => {
-                  // Use the enhanced Level 3 submission method
-                  await unifiedLevelSession.submitLevel3Response();
-                  return {
-                    isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
-                    score: unifiedLevelSession.state.level3Feedback?.score || 0,
-                    feedback: unifiedLevelSession.state.level3Feedback?.feedback || 'Response submitted'
-                  };
-                } : undefined}
                 isSubmitting={state.isSubmitting}
                 canStartTyping={state.canStartTyping}
                 isUnified={isUnifiedSession}
