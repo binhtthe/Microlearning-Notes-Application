@@ -10,6 +10,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text;
+using System.Net.Http;
 using Common.Helpers;
 
 namespace ReviewSystemFunction.Services.Level3
@@ -511,7 +512,11 @@ namespace ReviewSystemFunction.Services.Level3
         {
             try
             {
-                context.Logger.LogInformation($"[Level3] Calling Level3EvaluationFunction Lambda for AI evaluation");
+                context.Logger.LogInformation($"[Level3] Calling Level3EvaluationFunction via HTTP API for AI evaluation");
+
+                // Get the evaluation API URL from environment variables
+                var evaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL")
+                    ?? "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level3/evaluate";
 
                 // Prepare request payload for Python Lambda
                 var requestPayload = new
@@ -528,19 +533,14 @@ namespace ReviewSystemFunction.Services.Level3
                 var jsonPayload = JsonSerializer.Serialize(requestPayload);
                 context.Logger.LogInformation($"[Level3] Evaluation request payload: {jsonPayload}");
 
-                // Invoke Level3EvaluationFunction Lambda
-                var invokeRequest = new Amazon.Lambda.Model.InvokeRequest
-                {
-                    FunctionName = "Level3EvaluationFunction",
-                    Payload = jsonPayload
-                };
+                // Call Level3EvaluationFunction via HTTP API
+                using var httpClient = new HttpClient();
+                var httpContent = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+                var response = await httpClient.PostAsync(evaluationApiUrl, httpContent);
 
-                using var lambdaClient = new Amazon.Lambda.AmazonLambdaClient();
-                var response = await lambdaClient.InvokeAsync(invokeRequest);
-
-                if (response.StatusCode == 200)
+                if (response.IsSuccessStatusCode)
                 {
-                    var responsePayload = Encoding.UTF8.GetString(response.Payload.ToArray());
+                    var responsePayload = await response.Content.ReadAsStringAsync();
                     context.Logger.LogInformation($"[Level3] AI evaluation response: {responsePayload}");
 
                     var pythonResult = JsonSerializer.Deserialize<JsonElement>(responsePayload);
@@ -577,7 +577,8 @@ namespace ReviewSystemFunction.Services.Level3
                 }
                 else
                 {
-                    context.Logger.LogError($"[Level3] Level3EvaluationFunction returned status code: {response.StatusCode}");
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    context.Logger.LogError($"[Level3] Level3EvaluationFunction returned status code: {response.StatusCode}, Error: {errorContent}");
                     return CreateFallbackEvaluation(context);
                 }
             }

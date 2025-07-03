@@ -29,8 +29,8 @@ namespace ReviewSystemFunction.Services.Level3
         {
             _ragContextService = ragContextService;
             _httpClient = httpClient ?? new HttpClient();
-            _level3QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_QUESTION_GENERATION_API_URL") 
-                ?? "https://your-level3-question-api.amazonaws.com/generate";
+            _level3QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_QUESTION_GENERATION_API_URL")
+                ?? "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level3/generate";
         }
 
         public async Task<Level3QuestionData> GenerateLevel3QuestionAsync(
@@ -190,24 +190,24 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // Use a shorter timeout for RAG context retrieval for better performance
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                // Use enhanced timeout for comprehensive RAG context retrieval
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
                 var options = new RAGRetrievalOptions
                 {
-                    MaxChunks = 3, // Reduced for faster retrieval
-                    MaxContextLength = 800, // Reduced for faster processing
-                    MinRelevanceScore = 0.4,
-                    QueryTypes = new List<string> { "application", "scenarios" }, // Reduced query types for speed
-                    IncludeRelatedAtoms = false, // Disabled for speed
-                    UseHybridSearch = false, // Disabled for speed
-                    ReRankResults = false // Disabled for speed
+                    MaxChunks = 4, // Increased for better context for scenario generation
+                    MaxContextLength = 1200, // Increased for richer context for scenarios
+                    MinRelevanceScore = 0.3, // Lowered to capture more diverse context
+                    QueryTypes = new List<string> { "application", "scenarios", "examples", "problems" }, // Enhanced for Level 3 scenarios
+                    IncludeRelatedAtoms = true, // Enabled for better contextual understanding
+                    UseHybridSearch = true, // Enabled for better semantic understanding
+                    ReRankResults = true // Enabled for better quality context
                 };
 
-                context.Logger.LogInformation($"[Level3QuestionGen] Starting RAG context retrieval with 20-second timeout");
+                context.Logger.LogInformation($"[Level3QuestionGen] Starting enhanced RAG context retrieval with 30-second timeout");
 
                 var ragTask = _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
-                var timeoutTask = Task.Delay(20000, cts.Token);
+                var timeoutTask = Task.Delay(30000, cts.Token);
 
                 var completedTask = await Task.WhenAny(ragTask, timeoutTask);
 
@@ -227,7 +227,7 @@ namespace ReviewSystemFunction.Services.Level3
                 }
                 else
                 {
-                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 20 seconds, using fallback");
+                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 30 seconds, using fallback");
                     cts.Cancel();
 
                     // Return simplified context as fallback

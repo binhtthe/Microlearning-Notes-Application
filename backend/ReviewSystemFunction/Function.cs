@@ -1,6 +1,7 @@
 using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
+using Amazon.Lambda;
 using ReviewSystemFunction.Handlers;
 using ReviewSystemFunction.Handlers.Level1;
 using ReviewSystemFunction.Handlers.Level2;
@@ -12,6 +13,8 @@ using ReviewSystemFunction.Services.Level3;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Text;
+using System.Net.Http;
 using Common.Responses; // For ApiResponse
 using Common.Helpers;
 using Common.Repositories;
@@ -169,6 +172,9 @@ namespace ReviewSystemFunction
                         await HandleGetLevel3Question(path, request, context),
                     "PUT" when path.Contains("/reviews/level3/sessions/") && path.Contains("/end") =>
                         await HandleEndLevel3Session(path, context),
+
+                    // Level 3 Python function endpoints
+                    "POST" when path == "/level3/evaluate" => await HandleLevel3Evaluate(request, context),
 
                     // Level 3 direct endpoints (for frontend compatibility)
                     "POST" when path == "/reviews/level3/questions" => await HandleGetLevel3Question(path, request, context),
@@ -1162,6 +1168,61 @@ namespace ReviewSystemFunction
                 }
             }
             return totalMinutes;
+        }
+
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleLevel3Evaluate(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("[Level3Evaluate] Handling Level 3 evaluation request");
+
+                if (string.IsNullOrEmpty(request.Body))
+                {
+                    return CreateErrorResponse(400, "Request body is required");
+                }
+
+                // Forward the request to the Level3EvaluationFunction
+                using var httpClient = new HttpClient();
+                var content = new StringContent(request.Body, Encoding.UTF8, "application/json");
+
+                // Call the Level3EvaluationFunction directly
+                var invokeRequest = new Amazon.Lambda.Model.InvokeRequest
+                {
+                    FunctionName = "Level3EvaluationFunction",
+                    Payload = request.Body
+                };
+
+                using var lambdaClient = new Amazon.Lambda.AmazonLambdaClient();
+                var response = await lambdaClient.InvokeAsync(invokeRequest);
+
+                if (response.StatusCode == 200)
+                {
+                    var responsePayload = Encoding.UTF8.GetString(response.Payload.ToArray());
+                    context.Logger.LogInformation($"[Level3Evaluate] Level3EvaluationFunction response: {responsePayload}");
+
+                    // Parse the Lambda response to extract the actual response
+                    var lambdaResult = JsonConvert.DeserializeObject<dynamic>(responsePayload);
+                    var statusCode = (int)lambdaResult.statusCode;
+                    var body = lambdaResult.body?.ToString();
+
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = statusCode,
+                        Headers = CreateCorsHeaders(),
+                        Body = body
+                    };
+                }
+                else
+                {
+                    context.Logger.LogError($"[Level3Evaluate] Level3EvaluationFunction returned status code: {response.StatusCode}");
+                    return CreateErrorResponse(500, "Level 3 evaluation service error");
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3Evaluate] Error handling Level 3 evaluation: {ex.Message}");
+                return CreateErrorResponse(500, $"Internal server error: {ex.Message}");
+            }
         }
 
     }

@@ -24,17 +24,8 @@ export interface Level3QuestionDisplayProps {
   onResponseChange?: (response: string) => void;
   onSubmit?: () => void;
   isSubmitting?: boolean;
-  showContentPreview?: boolean;
-  contentPreviewTimeLeft?: number;
+  // Level 3 does not use content preview - removed for no-content-preview requirement
   canStartTyping?: boolean;
-  previewPhase?: 'preview' | 'wait' | 'ready';
-  config?: {
-    previewDurationSeconds: number;
-    waitDurationSeconds: number;
-    showProgressBar: boolean;
-    allowSkipPreview: boolean;
-    allowSkipWait: boolean;
-  };
 
   // Unified session props
   atomData?: {
@@ -114,11 +105,7 @@ export function Level3QuestionDisplay({
   onResponseChange,
   onSubmit,
   isSubmitting = false,
-  showContentPreview = false,
-  contentPreviewTimeLeft = 0,
   canStartTyping = true,
-  previewPhase = 'ready',
-  config: _config, // eslint-disable-line @typescript-eslint/no-unused-vars
   // Unified session props
   atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
   onSubmitResponse,
@@ -326,49 +313,7 @@ export function Level3QuestionDisplay({
     );
   }
 
-  // Content preview phase
-  if (previewPhase === 'preview' || previewPhase === 'wait') {
-    return (
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Content Preview */}
-        <div className="bg-gradient-to-r from-pink-50 to-purple-50 border border-pink-200 rounded-xl p-6">
-          <div className="flex items-center space-x-2 mb-4">
-            <FileText className="w-5 h-5 text-pink-600" />
-            <h3 className="text-lg font-semibold text-pink-800">Atom Content</h3>
-            {previewPhase === 'preview' && (
-              <div className="ml-auto flex items-center space-x-2 text-pink-600">
-                <Clock className="w-4 h-4" />
-                <span className="text-sm font-medium">{contentPreviewTimeLeft}s</span>
-              </div>
-            )}
-          </div>
-          
-          {showContentPreview ? (
-            <div className="prose prose-sm max-w-none text-gray-700">
-              <h4 className="text-base font-medium text-gray-900 mb-2">
-                {currentAtom?.title || (isUnified ? 'Atom Content' : 'Atom Content')}
-              </h4>
-              <div className="whitespace-pre-wrap">
-                {currentAtom?.content || 'Loading content...'}
-              </div>
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <div className="w-16 h-16 bg-pink-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Clock className="w-8 h-8 text-pink-600 animate-pulse" />
-              </div>
-              <p className="text-pink-700 font-medium">
-                {previewPhase === 'wait' ? 'Get ready to apply your knowledge...' : 'Content hidden'}
-              </p>
-              <p className="text-pink-600 text-sm mt-1">
-                {previewPhase === 'wait' ? `Starting in ${contentPreviewTimeLeft}s` : 'Review time ended'}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
+  // Level 3 does not use content preview - removed for no-content-preview requirement
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">

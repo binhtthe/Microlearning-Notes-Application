@@ -119,12 +119,9 @@ export function Level3SessionContent() {
       currentQuestion: mappedCurrentQuestion,
       hasAnswered: unifiedLevelSession.state.hasAnswered,
       feedback: unifiedLevelSession.state.level3Feedback || null,
-      // Level 3 specific state
+      // Level 3 specific state (no content preview for Level 3)
       userResponse: unifiedLevelSession.state.level3UserResponse,
-      showContentPreview: unifiedLevelSession.state.level3PreviewPhase === 'preview',
-      contentPreviewTimeLeft: unifiedLevelSession.state.level3ContentPreviewTimeLeft,
-      canStartTyping: unifiedLevelSession.state.level3CanStartTyping,
-      previewPhase: unifiedLevelSession.state.level3PreviewPhase,
+      canStartTyping: true, // Level 3 always allows typing immediately
       showFeedback: unifiedLevelSession.state.showFeedback,
       isLoading: unifiedLevelSession.state.isLoading,
       error: unifiedLevelSession.state.error
@@ -134,8 +131,7 @@ export function Level3SessionContent() {
       initializeSession: async (sessionId?: string) => {
         if (sessionId && atomId) {
           await unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3);
-          // Start the content preview timer after initialization
-          unifiedLevelSession.startLevel3ContentPreview();
+          // Level 3 does not use content preview - removed
         }
         return sessionId || '';
       },
@@ -428,10 +424,7 @@ export function Level3SessionContent() {
                   };
                 } : undefined}
                 isSubmitting={state.isSubmitting}
-                showContentPreview={state.showContentPreview}
-                contentPreviewTimeLeft={state.contentPreviewTimeLeft}
                 canStartTyping={state.canStartTyping}
-                previewPhase={state.previewPhase}
                 isUnified={isUnifiedSession}
                 hasAnswered={state.hasAnswered}
                 feedback={state.feedback ? {
@@ -440,13 +433,6 @@ export function Level3SessionContent() {
                   feedback: state.feedback.feedback,
                   message: state.feedback.feedback
                 } : undefined}
-                config={{
-                  previewDurationSeconds: 8,
-                  waitDurationSeconds: 3,
-                  showProgressBar: true,
-                  allowSkipPreview: false,
-                  allowSkipWait: false,
-                }}
               />
             )}
           </div>

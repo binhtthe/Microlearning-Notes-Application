@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
 import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
@@ -108,8 +108,7 @@ export interface UnifiedLevelSessionState {
     title: string;
     content: string;
   } | null;
-  level3PreviewPhase: 'preview' | 'wait' | 'ready';
-  level3ContentPreviewTimeLeft: number;
+  // Level 3 does not use content preview - removed for no-content-preview requirement
   level3CanStartTyping: boolean;
   level3UserResponse: string;
   level3Feedback: {
@@ -168,12 +167,10 @@ export function useUnifiedLevelSession() {
     isSubmitting: false,
     questionStartTime: 0,
 
-    // Level 3 initial state
+    // Level 3 initial state (no content preview)
     level3Context: null,
     level3AtomData: null,
-    level3PreviewPhase: 'preview',
-    level3ContentPreviewTimeLeft: 8,
-    level3CanStartTyping: false,
+    level3CanStartTyping: true, // Level 3 always allows typing immediately
     level3UserResponse: '',
     level3Feedback: null
   });
@@ -182,47 +179,7 @@ export function useUnifiedLevelSession() {
     setState(prev => ({ ...prev, ...updates }));
   }, []);
 
-  // Level 3 content preview timer effect
-  useEffect(() => {
-    if (state.currentLevel !== 3 || state.level3PreviewPhase === 'ready') return;
-
-    const timer = setInterval(() => {
-      setState(prev => {
-        const newTimeLeft = prev.level3ContentPreviewTimeLeft - 1;
-
-        if (newTimeLeft <= 0) {
-          if (prev.level3PreviewPhase === 'preview') {
-            // Switch to wait phase
-            return {
-              ...prev,
-              level3PreviewPhase: 'wait',
-              level3ContentPreviewTimeLeft: 3,
-              showContentPreview: false
-            };
-          } else if (prev.level3PreviewPhase === 'wait') {
-            // Switch to ready phase
-            clearInterval(timer);
-            return {
-              ...prev,
-              level3PreviewPhase: 'ready',
-              level3CanStartTyping: true,
-              level3ContentPreviewTimeLeft: 0,
-              canStartTyping: true,
-              previewPhase: 'ready'
-            };
-          }
-        }
-
-        return {
-          ...prev,
-          level3ContentPreviewTimeLeft: newTimeLeft,
-          contentPreviewTimeLeft: newTimeLeft
-        };
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [state.currentLevel, state.level3PreviewPhase]);
+  // Level 3 does not use content preview - removed timer effect
 
   // Initialize unified session for a specific level and atom
   const initializeUnifiedLevelSession = useCallback(async (
@@ -339,12 +296,9 @@ export function useUnifiedLevelSession() {
               title: (questionResponse.level3Question as any).atomTitle || '',
               content: (questionResponse.level3Question as any).atomContent || ''
             },
-            // Initialize Level 3 content preview phase
-            level3PreviewPhase: 'preview',
-            level3ContentPreviewTimeLeft: 8,
-            level3CanStartTyping: false,
+            // Initialize Level 3 state (no content preview)
+            level3CanStartTyping: true, // Level 3 always allows typing immediately
             level3UserResponse: '',
-            showContentPreview: true, // Enable content preview for Level 3
             isLoading: false,
             questionStartTime: Date.now()
           });
@@ -790,44 +744,7 @@ export function useUnifiedLevelSession() {
     }
   }, [state.currentLevel, state.sessionId, state.atomId, state.currentQuestion, state.userAnswer, state.questionStartTime, updateState]);
 
-  // Level 3 specific methods
-  const startLevel3ContentPreview = useCallback(() => {
-    if (state.currentLevel !== 3) return;
-
-    // Start the content preview timer
-    const timer = setInterval(() => {
-      setState(prev => {
-        const newTimeLeft = prev.level3ContentPreviewTimeLeft - 1;
-
-        if (newTimeLeft <= 0) {
-          if (prev.level3PreviewPhase === 'preview') {
-            // Switch to wait phase
-            return {
-              ...prev,
-              level3PreviewPhase: 'wait',
-              level3ContentPreviewTimeLeft: 3
-            };
-          } else if (prev.level3PreviewPhase === 'wait') {
-            // Switch to ready phase
-            clearInterval(timer);
-            return {
-              ...prev,
-              level3PreviewPhase: 'ready',
-              level3CanStartTyping: true,
-              level3ContentPreviewTimeLeft: 0
-            };
-          }
-        }
-
-        return {
-          ...prev,
-          level3ContentPreviewTimeLeft: newTimeLeft
-        };
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [state.currentLevel]);
+  // Level 3 specific methods (no content preview)
 
   const handleLevel3ResponseChange = useCallback((response: string) => {
     updateState({ level3UserResponse: response });
@@ -1022,8 +939,7 @@ export function useUnifiedLevelSession() {
     handleLevel1FlashcardAnswer,
     handleLevel1RequestHint,
     submitLevel1Response,
-    // Level 3 specific methods
-    startLevel3ContentPreview,
+    // Level 3 specific methods (no content preview)
     handleLevel3ResponseChange,
     submitLevel3Response
   };

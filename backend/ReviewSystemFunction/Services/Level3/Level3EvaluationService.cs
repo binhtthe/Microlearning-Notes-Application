@@ -23,8 +23,8 @@ namespace ReviewSystemFunction.Services.Level3
         public Level3EvaluationService(HttpClient httpClient = null)
         {
             _httpClient = httpClient ?? new HttpClient();
-            _level3EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL") 
-                ?? "https://your-level3-evaluation-api.amazonaws.com/evaluate";
+            _level3EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL")
+                ?? "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level3/evaluate";
         }
 
         public async Task<Level3EvaluationResult> EvaluateLevel3ResponseAsync(
