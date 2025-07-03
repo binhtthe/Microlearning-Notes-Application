@@ -183,8 +183,8 @@ namespace ReviewSystemFunction.Services.Level3
                 // Update session progress
                 var progress = await UpdateSessionProgressAsync(request.SessionId, evaluation, context);
 
-                // Determine next action
-                var hasNextAtom = unifiedSession.CurrentAtomIndex < unifiedSession.TotalAtoms - 1;
+                // Determine next action - use actual AtomsToReview count for bounds checking
+                var hasNextAtom = unifiedSession.CurrentAtomIndex < unifiedSession.AtomsToReview.Count - 1;
                 var nextAction = evaluation.ShouldProgress && hasNextAtom ? "continue" :
                                 evaluation.ShouldRetry ? "retry" : "complete";
 
@@ -236,7 +236,8 @@ namespace ReviewSystemFunction.Services.Level3
                     NextSteps = evaluation.NextSteps,
                     NextAction = nextAction,
                     HasNextQuestion = hasNextAtom && evaluation.ShouldProgress,
-                    NextAtomId = hasNextAtom && evaluation.ShouldProgress ?
+                    NextAtomId = hasNextAtom && evaluation.ShouldProgress &&
+                                (unifiedSession.CurrentAtomIndex + 1) < unifiedSession.AtomsToReview.Count ?
                         unifiedSession.AtomsToReview[unifiedSession.CurrentAtomIndex + 1] : null,
                     RetryQuestion = retryQuestion,
                     HasRetryQuestion = retryQuestion != null,
