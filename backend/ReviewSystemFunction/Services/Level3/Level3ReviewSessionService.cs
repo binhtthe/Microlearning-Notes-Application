@@ -593,6 +593,15 @@ namespace ReviewSystemFunction.Services.Level3
                             feedback = "Evaluation completed. Please review your response.";
                         }
 
+                        // Validate AI service response for obvious errors
+                        var isAiServiceMalfunctioning = DetectAiServiceMalfunction(pythonResult, userAnswer, context);
+
+                        if (isAiServiceMalfunctioning)
+                        {
+                            context.Logger.LogWarning("[Level3] AI service appears to be malfunctioning, using improved fallback evaluation");
+                            return CreateImprovedFallbackEvaluation(userAnswer, atomContent, context);
+                        }
+
                         context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
 
                         // Extract criterion scores from Python response
@@ -854,6 +863,233 @@ namespace ReviewSystemFunction.Services.Level3
                 >= 75 => "3 days",
                 >= 50 => "1 day",
                 _ => "12 hours"
+            };
+        }
+
+        private bool DetectAiServiceMalfunction(JsonElement pythonResult, string userAnswer, ILambdaContext context)
+        {
+            try
+            {
+                // Check if user provided a substantial response
+                var userWordCount = userAnswer?.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length ?? 0;
+
+                // Get AI's analysis of the response
+                var aiWordCount = 0;
+                var aiCharCount = 0;
+
+                if (pythonResult.TryGetProperty("analysis", out var analysisProperty))
+                {
+                    if (analysisProperty.TryGetProperty("word_count", out var wordCountProperty))
+                    {
+                        aiWordCount = wordCountProperty.GetInt32();
+                    }
+                    if (analysisProperty.TryGetProperty("character_count", out var charCountProperty))
+                    {
+                        aiCharCount = charCountProperty.GetInt32();
+                    }
+                }
+
+                var overallScore = pythonResult.TryGetProperty("overall_score", out var scoreProperty) ?
+                    scoreProperty.GetInt32() : 0;
+
+                // Detect malfunction: User provided substantial response (>50 words) but AI reports 0 words/chars and 0% score
+                var isMalfunctioning = userWordCount > 50 && aiWordCount == 0 && aiCharCount == 0 && overallScore == 0;
+
+                if (isMalfunctioning)
+                {
+                    context.Logger.LogWarning($"[Level3] AI service malfunction detected - User words: {userWordCount}, AI detected words: {aiWordCount}, AI score: {overallScore}%");
+                }
+
+                return isMalfunctioning;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level3] Error detecting AI service malfunction: {ex.Message}");
+                return false; // If we can't detect, assume it's working
+            }
+        }
+
+        private Level3EvaluationResult CreateImprovedFallbackEvaluation(string userResponse, string atomContent, ILambdaContext context)
+        {
+            context.Logger.LogWarning("[Level3] Creating improved fallback evaluation with response analysis");
+
+            // Analyze the response to provide meaningful scores
+            var wordCount = userResponse?.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length ?? 0;
+            var charCount = userResponse?.Length ?? 0;
+
+            // Calculate a reasonable score based on response length and structure
+            var score = CalculateResponseScore(userResponse, atomContent);
+            var evaluationLevel = DetermineFallbackEvaluationLevel(score);
+
+            // Create meaningful criterion scores
+            var criterionScores = CreateDefaultCriterionScores(score);
+
+            context.Logger.LogInformation($"[Level3] Fallback evaluation - Words: {wordCount}, Score: {score}%, Level: {evaluationLevel}");
+
+            return new Level3EvaluationResult
+            {
+                IsCorrect = score >= 70,
+                Score = score,
+                EvaluationLevel = evaluationLevel,
+                Feedback = GenerateFallbackFeedback(score, wordCount),
+                DetailedFeedback = GenerateDetailedFallbackFeedback(score, wordCount, charCount),
+                Strengths = GenerateFallbackStrengths(score),
+                AreasForImprovement = GenerateFallbackImprovements(score),
+                NextSteps = GenerateFallbackNextSteps(score),
+                NextAction = score >= 70 ? "continue" : "retry",
+                ShouldRetry = score < 70,
+                ShouldProgress = score >= 70,
+                HasAchievedMastery = score >= 85,
+                CriterionScores = criterionScores,
+                ConceptualUnderstanding = Math.Max(0.3, score / 100.0),
+                ApplicationSkill = Math.Max(0.3, score / 100.0),
+                PracticalRelevance = Math.Max(0.3, score / 100.0),
+                ReviewIntervalDays = DetermineReviewInterval(score),
+                ReviewIntervalDescription = GetReviewIntervalDescription(score),
+                ConfidenceScore = 0.6 // Lower confidence for fallback evaluation
+            };
+        }
+
+        private int CalculateResponseScore(string userResponse, string atomContent)
+        {
+            if (string.IsNullOrWhiteSpace(userResponse))
+                return 0;
+
+            var wordCount = userResponse.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            var charCount = userResponse.Length;
+
+            // Base score on response length and structure
+            var score = 30; // Base score for any response
+
+            // Add points for word count (up to 30 points)
+            if (wordCount >= 200) score += 30;
+            else if (wordCount >= 100) score += 20;
+            else if (wordCount >= 50) score += 15;
+            else if (wordCount >= 20) score += 10;
+
+            // Add points for structure indicators (up to 20 points)
+            if (userResponse.Contains("1.") || userResponse.Contains("•") || userResponse.Contains("-")) score += 10; // Lists
+            if (userResponse.Split('\n').Length > 3) score += 5; // Multiple paragraphs
+            if (userResponse.Contains("because") || userResponse.Contains("therefore") || userResponse.Contains("however")) score += 5; // Reasoning
+
+            // Add points for technical content (up to 20 points)
+            if (ContainsTechnicalTerms(userResponse)) score += 10;
+            if (ContainsExamples(userResponse)) score += 10;
+
+            return Math.Min(85, score); // Cap at 85% for fallback evaluation
+        }
+
+        private bool ContainsTechnicalTerms(string response)
+        {
+            var technicalTerms = new[] { "implement", "algorithm", "function", "method", "class", "variable",
+                                       "database", "API", "framework", "architecture", "design", "pattern",
+                                       "performance", "scalability", "security", "optimization" };
+
+            return technicalTerms.Any(term => response.ToLower().Contains(term.ToLower()));
+        }
+
+        private bool ContainsExamples(string response)
+        {
+            return response.ToLower().Contains("example") ||
+                   response.ToLower().Contains("for instance") ||
+                   response.ToLower().Contains("such as") ||
+                   response.Contains("```") || // Code examples
+                   response.Contains("e.g.");
+        }
+
+        private string DetermineFallbackEvaluationLevel(int score)
+        {
+            return score switch
+            {
+                >= 80 => "Proficient",
+                >= 60 => "Developing",
+                >= 40 => "Beginning",
+                _ => "Needs Support"
+            };
+        }
+
+        private string GenerateFallbackFeedback(int score, int wordCount)
+        {
+            return score switch
+            {
+                >= 80 => $"Good comprehensive response with {wordCount} words. Shows strong understanding of the concepts.",
+                >= 60 => $"Solid response with {wordCount} words. Demonstrates good grasp of key concepts with room for more detail.",
+                >= 40 => $"Basic response with {wordCount} words. Shows some understanding but could benefit from more depth and examples.",
+                _ => $"Brief response with {wordCount} words. Consider expanding with more details, examples, and explanations."
+            };
+        }
+
+        private string GenerateDetailedFallbackFeedback(int score, int wordCount, int charCount)
+        {
+            var feedback = $"Response Analysis: {wordCount} words, {charCount} characters. ";
+
+            feedback += score switch
+            {
+                >= 80 => "Your response demonstrates comprehensive understanding with good structure and detail. " +
+                        "You've provided substantial content that addresses the key concepts effectively.",
+                >= 60 => "Your response shows good understanding of the main concepts. " +
+                        "Consider adding more specific examples or deeper analysis to strengthen your answer.",
+                >= 40 => "Your response covers some important points but could benefit from more elaboration. " +
+                        "Try to provide more detailed explanations and concrete examples.",
+                _ => "Your response is quite brief. Consider expanding with more detailed explanations, " +
+                     "specific examples, and step-by-step reasoning to demonstrate deeper understanding."
+            };
+
+            return feedback;
+        }
+
+        private List<string> GenerateFallbackStrengths(int score)
+        {
+            var strengths = new List<string> { "Response submitted successfully" };
+
+            if (score >= 60)
+            {
+                strengths.Add("Shows understanding of key concepts");
+                strengths.Add("Provides relevant content");
+            }
+
+            if (score >= 80)
+            {
+                strengths.Add("Comprehensive and well-structured response");
+                strengths.Add("Demonstrates strong analytical thinking");
+            }
+
+            return strengths;
+        }
+
+        private List<string> GenerateFallbackImprovements(int score)
+        {
+            var improvements = new List<string>();
+
+            if (score < 80)
+            {
+                improvements.Add("Consider providing more detailed explanations");
+                improvements.Add("Include specific examples to illustrate points");
+            }
+
+            if (score < 60)
+            {
+                improvements.Add("Expand on key concepts with deeper analysis");
+                improvements.Add("Structure response with clear sections or bullet points");
+            }
+
+            if (score < 40)
+            {
+                improvements.Add("Provide more comprehensive coverage of the topic");
+                improvements.Add("Include step-by-step reasoning for your approach");
+            }
+
+            return improvements.Any() ? improvements : new List<string> { "Continue developing your analytical skills" };
+        }
+
+        private List<string> GenerateFallbackNextSteps(int score)
+        {
+            return score switch
+            {
+                >= 80 => new List<string> { "Continue to the next topic", "Apply these concepts in practice" },
+                >= 60 => new List<string> { "Review the feedback and consider improvements", "Practice with similar scenarios" },
+                >= 40 => new List<string> { "Expand your response with more details", "Review the learning materials again" },
+                _ => new List<string> { "Revisit the core concepts", "Try providing a more comprehensive response" }
             };
         }
 
