@@ -558,8 +558,8 @@ namespace ReviewSystemFunction.Services
         }
 
         private async Task<UnifiedSubmissionResponse> SubmitLevel2ResponseAsync(
-            string sessionId, 
-            UnifiedSubmissionRequest request, 
+            string sessionId,
+            UnifiedSubmissionRequest request,
             ILambdaContext context)
         {
             var level2Request = new SubmitLevel2ResponseRequest
@@ -582,10 +582,24 @@ namespace ReviewSystemFunction.Services
                 IsCorrect = level2Response.IsCorrect,
                 Score = level2Response.Score,
                 Feedback = level2Response.Feedback,
+                Explanation = level2Response.Explanation,
+                CorrectAnswer = level2Response.CorrectAnswer,
                 NextAction = progression.NextAction,
                 NextReviewLevel = progression.CurrentReviewLevel,
                 CanProgressToNextLevel = progression.CanProgress,
-                ProgressionStatus = progression.ProgressionStatus.ToString()
+                ProgressionStatus = progression.ProgressionStatus.ToString(),
+                // Include Level 2 specific feedback data
+                Level2FeedbackData = new Level2FeedbackData
+                {
+                    SemanticSimilarity = level2Response.SemanticSimilarity,
+                    ConceptCoverage = level2Response.ConceptCoverage,
+                    IdentifiedConcepts = level2Response.IdentifiedConcepts,
+                    MissingConcepts = level2Response.MissingConcepts,
+                    DetailedFeedback = level2Response.DetailedFeedback,
+                    EvaluationLevel = level2Response.EvaluationLevel.ToString(),
+                    ShouldUnlockLevel3 = level2Response.ShouldUnlockLevel3,
+                    Performance = level2Response.Performance
+                }
             };
         }
 

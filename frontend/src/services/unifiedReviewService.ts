@@ -50,6 +50,22 @@ export interface UnifiedSubmissionResponse {
   maxAttempts?: number;
   atomComplete?: boolean;
   passedLevel?: boolean;
+  // Level 2 specific feedback data
+  level2FeedbackData?: {
+    semanticSimilarity: number;
+    conceptCoverage: number;
+    identifiedConcepts: string[];
+    missingConcepts: string[];
+    detailedFeedback: string;
+    evaluationLevel: string;
+    shouldUnlockLevel3: boolean;
+    performance?: {
+      averageScore: number;
+      averageResponseTime: number;
+      conceptMasteryRate: number;
+      improvementTrend: string;
+    };
+  };
 }
 
 export interface NextAtomRecommendation {

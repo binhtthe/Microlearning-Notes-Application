@@ -32,32 +32,64 @@ export function Level3SessionContent() {
   let mappedCurrentQuestion = null;
   if (isUnifiedSession && unifiedLevelSession.state.currentQuestion && unifiedLevelSession.state.atomData) {
     const cq = unifiedLevelSession.state.currentQuestion;
-    mappedCurrentQuestion = {
-      question: {
-        questionId: 'unified-level3-question',
+
+    // Use the enhanced Level 3 data if available
+    if (cq.level3Data) {
+      mappedCurrentQuestion = {
+        question: {
+          questionId: 'unified-level3-question',
+          atomId: unifiedLevelSession.state.atomData.atomId,
+          questionType: cq.level3Data.questionType || 'application',
+          scenario: cq.level3Data.scenario || cq.questionText || 'Scenario not provided',
+          task: cq.level3Data.task || cq.explanation || 'Explain and apply the concept in a practical situation.',
+          constraints: cq.level3Data.constraints || [],
+          expectedOutput: cq.level3Data.expectedOutput || '',
+          evaluationCriteria: cq.level3Data.evaluationCriteria || [],
+          difficultyLevel: cq.level3Data.difficultyLevel || 'intermediate',
+          estimatedTimeMinutes: cq.level3Data.estimatedTimeMinutes || 15,
+          hints: cq.level3Data.hints || []
+        },
         atomId: unifiedLevelSession.state.atomData.atomId,
-        questionType: cq.questionType || 'application',
-        scenario: cq.questionText || 'Scenario not provided',
-        task: cq.explanation || 'Explain and apply the concept in a practical situation.',
-        constraints: [],
-        expectedOutput: '',
-        evaluationCriteria: [],
-        difficultyLevel: 'intermediate',
-        estimatedTimeMinutes: 15,
-        hints: []
-      },
-      atomId: unifiedLevelSession.state.atomData.atomId,
-      atomTitle: unifiedLevelSession.state.atomData.title,
-      atomContent: unifiedLevelSession.state.atomData.content,
-      context: {
-        combinedContext: '',
-        sources: [],
-        relevanceScore: 1.0
-      },
-      showHint: false,
-      guidance: cq.explanation || '',
-      metadata: {}
-    };
+        atomTitle: unifiedLevelSession.state.atomData.title,
+        atomContent: unifiedLevelSession.state.atomData.content,
+        context: unifiedLevelSession.state.level3Context || {
+          combinedContext: '',
+          sources: [],
+          relevanceScore: 1.0
+        },
+        showHint: false,
+        guidance: cq.level3Data.task || cq.explanation || '',
+        metadata: {}
+      };
+    } else {
+      // Fallback for basic unified session mapping
+      mappedCurrentQuestion = {
+        question: {
+          questionId: 'unified-level3-question',
+          atomId: unifiedLevelSession.state.atomData.atomId,
+          questionType: cq.questionType || 'application',
+          scenario: cq.questionText || 'Scenario not provided',
+          task: cq.explanation || 'Explain and apply the concept in a practical situation.',
+          constraints: [],
+          expectedOutput: '',
+          evaluationCriteria: [],
+          difficultyLevel: 'intermediate',
+          estimatedTimeMinutes: 15,
+          hints: []
+        },
+        atomId: unifiedLevelSession.state.atomData.atomId,
+        atomTitle: unifiedLevelSession.state.atomData.title,
+        atomContent: unifiedLevelSession.state.atomData.content,
+        context: {
+          combinedContext: '',
+          sources: [],
+          relevanceScore: 1.0
+        },
+        showHint: false,
+        guidance: cq.explanation || '',
+        metadata: {}
+      };
+    }
   } else if (!isUnifiedSession && regularLevel3Session.state.currentQuestion) {
     mappedCurrentQuestion = regularLevel3Session.state.currentQuestion;
   }
@@ -86,35 +118,14 @@ export function Level3SessionContent() {
       } : null,
       currentQuestion: mappedCurrentQuestion,
       hasAnswered: unifiedLevelSession.state.hasAnswered,
-      feedback: unifiedLevelSession.state.feedback ? {
-        isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
-        score: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 55,
-        feedback: unifiedLevelSession.state.hasCorrectAnswer ? 'Good comprehension shown' : 'Needs improvement',
-        detailedFeedback: unifiedLevelSession.state.hasCorrectAnswer ? 'Good comprehension shown' : 'Needs improvement',
-        evaluationLevel: unifiedLevelSession.state.hasCorrectAnswer ? 'proficient' : 'developing',
-        criterionScores: [
-          { criterion: 'Understanding', score: unifiedLevelSession.state.hasCorrectAnswer ? 22 : 15, maxScore: 25, feedback: 'Good comprehension shown' },
-          { criterion: 'Application', score: unifiedLevelSession.state.hasCorrectAnswer ? 21 : 14, maxScore: 25, feedback: 'Practical application demonstrated' },
-          { criterion: 'Analysis', score: unifiedLevelSession.state.hasCorrectAnswer ? 20 : 13, maxScore: 25, feedback: 'Analytical thinking evident' },
-          { criterion: 'Communication', score: unifiedLevelSession.state.hasCorrectAnswer ? 22 : 13, maxScore: 25, feedback: 'Clear communication' }
-        ],
-        nextAction: unifiedLevelSession.state.hasCorrectAnswer ? 'mastery_achieved' : 'needs_improvement',
-        hasAchievedMastery: unifiedLevelSession.state.hasCorrectAnswer,
-        conceptualUnderstanding: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
-        applicationSkill: unifiedLevelSession.state.hasCorrectAnswer ? 0.80 : 0.50,
-        practicalRelevance: unifiedLevelSession.state.hasCorrectAnswer ? 0.90 : 0.60,
-        confidenceScore: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
-        performance: {
-          overallAccuracy: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
-          averageScore: unifiedLevelSession.state.hasCorrectAnswer ? 85 : 55,
-          totalTimeSpent: 5000,
-          averageTimePerQuestion: 5000,
-          conceptualMastery: unifiedLevelSession.state.hasCorrectAnswer ? 0.85 : 0.55,
-          applicationSkill: unifiedLevelSession.state.hasCorrectAnswer ? 0.80 : 0.50,
-          practicalRelevance: unifiedLevelSession.state.hasCorrectAnswer ? 0.90 : 0.60
-        },
-        reviewIntervalDescription: unifiedLevelSession.state.hasCorrectAnswer ? 'Mastery achieved' : 'Needs improvement'
-      } : null,
+      feedback: unifiedLevelSession.state.level3Feedback || null,
+      // Level 3 specific state
+      userResponse: unifiedLevelSession.state.level3UserResponse,
+      showContentPreview: unifiedLevelSession.state.level3PreviewPhase === 'preview',
+      contentPreviewTimeLeft: unifiedLevelSession.state.level3ContentPreviewTimeLeft,
+      canStartTyping: unifiedLevelSession.state.level3CanStartTyping,
+      previewPhase: unifiedLevelSession.state.level3PreviewPhase,
+      showFeedback: unifiedLevelSession.state.showFeedback,
       isLoading: unifiedLevelSession.state.isLoading,
       error: unifiedLevelSession.state.error
     },
@@ -123,6 +134,8 @@ export function Level3SessionContent() {
       initializeSession: async (sessionId?: string) => {
         if (sessionId && atomId) {
           await unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3);
+          // Start the content preview timer after initialization
+          unifiedLevelSession.startLevel3ContentPreview();
         }
         return sessionId || '';
       },
@@ -131,11 +144,23 @@ export function Level3SessionContent() {
         await unifiedLevelSession.getNextQuestion();
       },
       submitResponse: async () => {
-        // For unified sessions, the Level3QuestionDisplay component will handle the submission
-        // through the onSubmitResponse prop, so this function should not be called
-        console.warn('Regular submitResponse called in unified session - this should not happen');
+        // Use the enhanced Level 3 submission method
+        await unifiedLevelSession.submitLevel3Response();
+      },
+      handleResponseChange: (response: string) => {
+        unifiedLevelSession.handleLevel3ResponseChange(response);
       },
       handleBackToReview: () => {
+        unifiedLevelSession.backToUnifiedSession();
+      },
+      handleNext: () => {
+        // Handle progression after Level 3 completion
+        unifiedLevelSession.backToUnifiedSession();
+      },
+      handleSessionComplete: () => {
+        unifiedLevelSession.backToUnifiedSession();
+      },
+      handleFailureChoice: () => {
         unifiedLevelSession.backToUnifiedSession();
       }
     }
@@ -358,11 +383,30 @@ export function Level3SessionContent() {
             ) : state.showFeedback && state.feedback ? (
               // Show feedback
               <Level3FeedbackDisplay
-                feedback={typeof state.feedback === 'object' ? {
-                  ...state.feedback,
-                  feedback: typeof state.feedback.feedback === 'string' ? state.feedback.feedback : '',
-                  detailedFeedback: typeof state.feedback.detailedFeedback === 'string' ? state.feedback.detailedFeedback : '',
-                } : { isCorrect: false, score: 0, feedback: '', detailedFeedback: '', evaluationLevel: '', criterionScores: [], nextAction: '', hasAchievedMastery: false, conceptualUnderstanding: 0, applicationSkill: 0, practicalRelevance: 0, confidenceScore: 0, performance: { overallAccuracy: 0, averageScore: 0, totalTimeSpent: 0, averageTimePerQuestion: 0, conceptualMastery: 0, applicationSkill: 0, practicalRelevance: 0 }, reviewIntervalDescription: '' }}
+                feedback={{
+                  isCorrect: state.feedback.isCorrect,
+                  score: state.feedback.score,
+                  feedback: state.feedback.feedback,
+                  detailedFeedback: state.feedback.detailedFeedback,
+                  evaluationLevel: state.feedback.evaluationLevel,
+                  criterionScores: state.feedback.criterionScores,
+                  nextAction: state.feedback.nextAction,
+                  hasAchievedMastery: state.feedback.hasAchievedMastery,
+                  conceptualUnderstanding: state.feedback.conceptualUnderstanding,
+                  applicationSkill: state.feedback.applicationSkill,
+                  practicalRelevance: state.feedback.practicalRelevance,
+                  confidenceScore: state.feedback.confidenceScore,
+                  performance: {
+                    overallAccuracy: state.feedback.conceptualUnderstanding,
+                    averageScore: state.feedback.score,
+                    totalTimeSpent: 5000,
+                    averageTimePerQuestion: 5000,
+                    conceptualMastery: state.feedback.conceptualUnderstanding,
+                    applicationSkill: state.feedback.applicationSkill,
+                    practicalRelevance: state.feedback.practicalRelevance
+                  },
+                  reviewIntervalDescription: state.feedback.hasAchievedMastery ? 'Mastery achieved' : 'Needs improvement'
+                }}
                 onNext={actions.handleNext}
                 isLoading={state.isLoading}
               />
@@ -375,12 +419,12 @@ export function Level3SessionContent() {
                 onResponseChange={actions.handleResponseChange}
                 onSubmit={actions.submitResponse}
                 onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
-                  const result = await unifiedLevelSession.submitResponse(userAnswer, responseTimeMs, false);
-                  // Transform the result to match the expected type
+                  // Use the enhanced Level 3 submission method
+                  await unifiedLevelSession.submitLevel3Response();
                   return {
-                    isCorrect: result?.isCorrect || false,
-                    score: result?.score || 0,
-                    feedback: result?.feedback || 'Response submitted'
+                    isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
+                    score: unifiedLevelSession.state.level3Feedback?.score || 0,
+                    feedback: unifiedLevelSession.state.level3Feedback?.feedback || 'Response submitted'
                   };
                 } : undefined}
                 isSubmitting={state.isSubmitting}
@@ -389,6 +433,13 @@ export function Level3SessionContent() {
                 canStartTyping={state.canStartTyping}
                 previewPhase={state.previewPhase}
                 isUnified={isUnifiedSession}
+                hasAnswered={state.hasAnswered}
+                feedback={state.feedback ? {
+                  isCorrect: state.feedback.isCorrect,
+                  score: state.feedback.score,
+                  feedback: state.feedback.feedback,
+                  message: state.feedback.feedback
+                } : undefined}
                 config={{
                   previewDurationSeconds: 8,
                   waitDurationSeconds: 3,

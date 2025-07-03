@@ -142,12 +142,16 @@ export function Level3QuestionDisplay({
     setShowValidation(currentResponse.length > 0);
   }, [currentResponse]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const currentValidation = validateLevel3Response(currentResponse);
     if (currentValidation.isValid) {
       if (isUnified && onSubmitResponse) {
         const responseTime = Date.now() - startTime;
-        onSubmitResponse(currentResponse, responseTime);
+        try {
+          await onSubmitResponse(currentResponse, responseTime);
+        } catch (error) {
+          console.error('❌ Error submitting Level 3 response:', error);
+        }
       } else if (onSubmit) {
         onSubmit();
       }
@@ -342,7 +346,7 @@ export function Level3QuestionDisplay({
           {showContentPreview ? (
             <div className="prose prose-sm max-w-none text-gray-700">
               <h4 className="text-base font-medium text-gray-900 mb-2">
-                {currentAtom?.title || 'Atom Content'}
+                {currentAtom?.title || (isUnified ? 'Atom Content' : 'Atom Content')}
               </h4>
               <div className="whitespace-pre-wrap">
                 {currentAtom?.content || 'Loading content...'}

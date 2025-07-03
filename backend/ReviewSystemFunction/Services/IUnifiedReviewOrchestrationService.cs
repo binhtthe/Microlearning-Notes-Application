@@ -1,6 +1,7 @@
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Responses;
+using Common.Responses;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services
@@ -75,6 +76,9 @@ namespace ReviewSystemFunction.Services
         public bool CanProgressToNextLevel { get; set; }
         public string ProgressionStatus { get; set; } = string.Empty;
 
+        // Level 2 specific feedback data
+        public Level2FeedbackData? Level2FeedbackData { get; set; }
+
         // Level 1 attempt tracking fields
         public int CurrentAttempt { get; set; }
         public int MaxAttempts { get; set; } = 3;
@@ -110,5 +114,20 @@ namespace ReviewSystemFunction.Services
         public string? NextAtomId { get; set; }
         public int NextReviewLevel { get; set; }
         public string Message { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Level 2 specific feedback data for unified sessions
+    /// </summary>
+    public class Level2FeedbackData
+    {
+        public double SemanticSimilarity { get; set; }
+        public double ConceptCoverage { get; set; }
+        public List<string> IdentifiedConcepts { get; set; } = new();
+        public List<string> MissingConcepts { get; set; } = new();
+        public string DetailedFeedback { get; set; } = string.Empty;
+        public string EvaluationLevel { get; set; } = string.Empty;
+        public bool ShouldUnlockLevel3 { get; set; }
+        public Level2PerformanceMetrics? Performance { get; set; }
     }
 }

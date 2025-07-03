@@ -7,6 +7,7 @@ import { useLevel1Session } from '@/hooks/useLevel1Session';
 import { useUnifiedLevelSession } from '@/hooks/useUnifiedLevelSession';
 import { QuestionType } from '@/types/level1Session';
 import { QuestionRenderer } from './QuestionRenderer';
+import { QuestionTypeSidebar } from './QuestionTypeSidebar';
 
 import { ContinueChoiceModal } from './modals/ContinueChoiceModal';
 import { MaxAttemptsModal } from './modals/MaxAttemptsModal';
@@ -26,36 +27,7 @@ const getIconComponent = (iconName: string) => {
   return icons[iconName as keyof typeof icons] || CheckCircle;
 };
 
-function isLevel2FeedbackData(obj: any): obj is import('@/types/level2Session').Level2FeedbackData {
-  return obj && typeof obj === 'object' && 'feedback' in obj && 'detailedFeedback' in obj;
-}
 
-// Helper to map feedback for Level 1
-function mapLevel1Feedback(submissionResponse: any) {
-  if (typeof submissionResponse.feedback === 'string') {
-    return {
-      isCorrect: submissionResponse.isCorrect,
-      message: submissionResponse.feedback,
-      explanation: submissionResponse.explanation || submissionResponse.feedback
-    };
-  } else if (
-    submissionResponse.feedback &&
-    typeof submissionResponse.feedback === 'object' &&
-    'feedback' in submissionResponse.feedback
-  ) {
-    return {
-      isCorrect: submissionResponse.isCorrect,
-      message: submissionResponse.feedback.feedback,
-      explanation: submissionResponse.explanation || submissionResponse.feedback.detailedFeedback
-    };
-  } else {
-    return {
-      isCorrect: submissionResponse.isCorrect,
-      message: '',
-      explanation: submissionResponse.explanation || ''
-    };
-  }
-}
 
 export function Level1SessionContent() {
   const searchParams = useSearchParams();
@@ -95,7 +67,7 @@ export function Level1SessionContent() {
     handleSkipAtom,
     handleRequestHint
   } = isUnifiedSession ? {
-    // For unified sessions, we'll create a bridge to use Level 1 functionality
+    // For unified sessions, use the enhanced unified session functionality
     state: {
       ...regularLevel1Session.state,
       // Override with unified session data when available
@@ -117,10 +89,21 @@ export function Level1SessionContent() {
       currentAttempt: unifiedLevelSession.state.currentAttempt,
       maxAttempts: unifiedLevelSession.state.maxAttempts,
       hasAnswered: unifiedLevelSession.state.hasAnswered,
+      selectedAnswer: unifiedLevelSession.state.selectedAnswer,
+      showFlashcardBack: unifiedLevelSession.state.showFlashcardBack,
+      showHint: unifiedLevelSession.state.showHint,
+      attemptedQuestionTypes: unifiedLevelSession.state.attemptedQuestionTypes,
+      showContinueChoice: unifiedLevelSession.state.showContinueChoice,
+      showMaxAttemptsChoice: unifiedLevelSession.state.showMaxAttemptsChoice,
+      remainingAttempts: unifiedLevelSession.state.remainingAttempts,
       feedback: unifiedLevelSession.state.feedback ? {
         isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
-        message: unifiedLevelSession.state.feedback,
-        explanation: undefined
+        message: typeof unifiedLevelSession.state.feedback === 'string'
+          ? unifiedLevelSession.state.feedback
+          : unifiedLevelSession.state.feedback.feedback || '',
+        explanation: typeof unifiedLevelSession.state.feedback === 'object'
+          ? unifiedLevelSession.state.feedback.detailedFeedback
+          : undefined
       } : null,
       currentQuestion: (unifiedLevelSession.state.currentQuestion && unifiedLevelSession.state.selectedQuestionType) ? {
         level: 1,
@@ -131,7 +114,7 @@ export function Level1SessionContent() {
         correctAnswer: unifiedLevelSession.state.currentQuestion.correctAnswer,
         guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
         hint: unifiedLevelSession.state.currentQuestion.hint || '',
-        showHint: false,
+        showHint: unifiedLevelSession.state.showHint,
         attemptNumber: unifiedLevelSession.state.currentAttempt,
         maxAttempts: unifiedLevelSession.state.maxAttempts,
         front: unifiedLevelSession.state.currentQuestion.front,
@@ -139,66 +122,29 @@ export function Level1SessionContent() {
         pairs: (unifiedLevelSession.state.currentQuestion as { pairs?: Array<{ term: string; description: string }> })?.pairs || []
       } : null,
       isLoading: unifiedLevelSession.state.isLoading,
-      error: unifiedLevelSession.state.error
+      error: unifiedLevelSession.state.error,
+      questionStartTime: unifiedLevelSession.state.questionStartTime,
+      hasCorrectAnswer: unifiedLevelSession.state.hasCorrectAnswer
     },
-    updateState: regularLevel1Session.updateState,
+    updateState: unifiedLevelSession.updateState,
     initializeSession: regularLevel1Session.initializeSession,
     loadExistingSession: regularLevel1Session.loadExistingSession,
     handleQuestionTypeSelect: unifiedLevelSession.handleQuestionTypeSelect,
-    handleSubmitAnswer: isUnifiedSession ? async () => {
-      // Bridge unified session submit response to Level 1 interface
-      if (!unifiedLevelSession.state.sessionId || !unifiedLevelSession.state.atomId || !state.selectedAnswer) {
-        console.error('❌ Missing data for unified session submit');
-        return;
-      }
-
-      try {
-        const responseTimeMs = Date.now() - state.questionStartTime;
-        const submissionResponse = await unifiedLevelSession.submitResponse(
-          state.selectedAnswer,
-          responseTimeMs,
-          state.showHint
-        );
-
-        if (submissionResponse) {
-          // Update the regular Level 1 session state to reflect the submission
-          updateState({
-            hasAnswered: true,
-            feedback: mapLevel1Feedback(submissionResponse),
-            hasCorrectAnswer: submissionResponse.isCorrect,
-            currentAttempt: typeof (submissionResponse as any).currentAttempt === 'number'
-              ? (submissionResponse as any).currentAttempt
-              : state.currentAttempt,
-            maxAttempts: typeof (submissionResponse as any).maxAttempts === 'number'
-              ? (submissionResponse as any).maxAttempts
-              : state.maxAttempts,
-            questionTypesLocked: submissionResponse.isCorrect ||
-              (typeof (submissionResponse as any).currentAttempt === 'number' && typeof (submissionResponse as any).maxAttempts === 'number'
-                ? (submissionResponse as any).currentAttempt >= (submissionResponse as any).maxAttempts
-                : false),
-          });
-        }
-      } catch (error) {
-        console.error('❌ Error submitting unified session response:', error);
-        updateState({
-          error: error instanceof Error ? error.message : 'Failed to submit answer'
-        });
-      }
-    } : regularLevel1Session.handleSubmitAnswer,
-    handleFlashcardAnswer: regularLevel1Session.handleFlashcardAnswer,
+    handleSubmitAnswer: unifiedLevelSession.submitLevel1Response,
+    handleFlashcardAnswer: unifiedLevelSession.handleLevel1FlashcardAnswer,
     handleContinueChoice: regularLevel1Session.handleContinueChoice,
     handleMaxAttemptsChoice: regularLevel1Session.handleMaxAttemptsChoice,
     handleBackToReview: unifiedLevelSession.backToUnifiedSession,
-    handleNextLevel: isUnifiedSession ? async () => {
+    handleNextLevel: async () => {
       // For unified sessions, navigate to Level 2 for this atom
       if (unifiedLevelSession.state.sessionId && unifiedLevelSession.state.atomId) {
         router.push(`/review/session/level2?sessionId=${unifiedLevelSession.state.sessionId}&atomId=${unifiedLevelSession.state.atomId}&unified=true`);
       } else {
         unifiedLevelSession.backToUnifiedSession();
       }
-    } : regularLevel1Session.handleNextLevel,
+    },
     handleSkipAtom: regularLevel1Session.handleSkipAtom,
-    handleRequestHint: regularLevel1Session.handleRequestHint
+    handleRequestHint: unifiedLevelSession.handleLevel1RequestHint
   } : regularLevel1Session;
 
   // Ref to prevent multiple initializations
@@ -432,7 +378,11 @@ export function Level1SessionContent() {
                   <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
                     <span>Level 1</span>
                     <span>•</span>
-                    <span>Status: Active</span>
+                    <span>Attempt {state.currentAttempt}/{state.maxAttempts}</span>
+                    <span>•</span>
+                    <span className={state.hasCorrectAnswer ? 'text-green-600' : 'text-orange-600'}>
+                      {state.hasCorrectAnswer ? 'Passed' : 'Active'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -479,78 +429,71 @@ export function Level1SessionContent() {
               </div>
               <div className="flex items-center space-x-4 text-xs text-[var(--foreground-secondary)]">
                 <span>Level 1</span>
-                <span>Status: Active</span>
+                <span>Attempt {state.currentAttempt}/{state.maxAttempts}</span>
+                <span className={state.hasCorrectAnswer ? 'text-green-600' : 'text-orange-600'}>
+                  {state.hasCorrectAnswer ? 'Passed' : 'Active'}
+                </span>
               </div>
             </div>
           )}
         </div>
 
         {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
           {/* Question Types Sidebar */}
           <div className="lg:col-span-1">
-            <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-4">
-              <h2 className="text-base font-semibold text-[var(--foreground)] mb-2">Question Types</h2>
-              {/* Attempt counter */}
-              <div className="mb-2 text-xs text-[var(--primary)] font-semibold">
-                Attempt: {state.currentAttempt} / {state.maxAttempts}
+            <QuestionTypeSidebar
+              selectedQuestionType={state.selectedQuestionType}
+              questionTypesLocked={state.questionTypesLocked}
+              currentAttempt={state.currentAttempt}
+              maxAttempts={state.maxAttempts}
+              sidebarWidth={280}
+              onQuestionTypeSelect={handleQuestionTypeSelect}
+            />
+          </div>
+
+          {/* Content Preview Sidebar */}
+          <div className="lg:col-span-1">
+            <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-4 h-fit">
+              <h2 className="text-base font-semibold text-[var(--foreground)] mb-2">Content Preview</h2>
+              <div className="text-xs text-[var(--muted)] mb-3">
+                {state.currentAttempt === 1 ? (
+                  "Content is available to help you answer"
+                ) : state.currentAttempt === 2 ? (
+                  "Review the content for your second attempt"
+                ) : (
+                  "Use the content to help with your final attempt"
+                )}
               </div>
-              {state.currentAttempt > state.maxAttempts ? (
-                <p className="text-xs text-[var(--error)] mb-3">Maximum attempts reached. Please choose an option below.</p>
-              ) : state.currentAttempt > 1 ? (
-                <p className="text-xs text-[var(--warning)] mb-3">Choose a question type to try again</p>
-              ) : (
-                <p className="text-xs text-[var(--muted)] mb-3">Choose your preferred learning format</p>
+
+              {/* Content Display */}
+              <div className={`relative ${
+                state.currentAttempt === 1 ? 'blur-sm' : ''
+              } transition-all duration-300`}>
+                <div className="max-h-64 overflow-y-auto text-sm text-[var(--foreground-secondary)] leading-relaxed">
+                  {state.currentAtom?.content || 'Loading content...'}
+                </div>
+
+                {/* Blur overlay for first attempt */}
+                {state.currentAttempt === 1 && (
+                  <div className="absolute inset-0 bg-gradient-to-b from-transparent via-white/50 to-white/80 flex items-center justify-center">
+                    <div className="text-center p-4">
+                      <p className="text-xs text-[var(--muted)] font-medium">
+                        Content will be revealed after your first attempt
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Unblur indicator */}
+              {state.currentAttempt > 1 && (
+                <div className="mt-3 p-2 bg-green-50 border border-green-200 rounded-lg">
+                  <p className="text-xs text-green-700 font-medium">
+                    ✅ Content revealed for attempt {state.currentAttempt}
+                  </p>
+                </div>
               )}
-
-              <div className="space-y-2">
-                {questionTypeOptions.map((option) => {
-                  const IconComponent = getIconComponent(option.icon);
-                  const isSelected = state.selectedQuestionType === option.id;
-                  const isLocked = state.questionTypesLocked && !isSelected;
-
-                  return (
-                    <button
-                      key={option.id}
-                      onClick={() => {
-                        if (!isLocked) {
-                          handleQuestionTypeSelect(option.id);
-                        }
-                      }}
-                      disabled={isLocked}
-                      className={`w-full p-3 rounded-lg border-2 transition-all text-left ${
-                        isSelected
-                          ? 'border-[var(--primary)] bg-[var(--primary-light)]'
-                          : isLocked
-                          ? 'border-[var(--border)] bg-[var(--accent)] opacity-50 cursor-not-allowed'
-                          : 'border-[var(--border)] hover:border-[var(--border-light)] hover:bg-[var(--accent)]'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-2">
-                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${
-                          isSelected ? 'bg-[var(--primary)]' : 'bg-[var(--muted-light)]'
-                        }`}>
-                          <IconComponent className={`w-3 h-3 ${
-                            isSelected ? 'text-white' : 'text-[var(--muted)]'
-                          }`} />
-                        </div>
-                        <div>
-                          <h3 className={`font-medium text-xs ${
-                            isSelected ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'
-                          }`}>
-                            {option.name}
-                          </h3>
-                          <p className={`text-xs ${
-                            isSelected ? 'text-[var(--primary-hover)]' : 'text-[var(--muted)]'
-                          }`}>
-                            {option.description}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
@@ -652,7 +595,7 @@ export function Level1SessionContent() {
                   <QuestionRenderer
                     currentQuestion={state.currentQuestion}
                     selectedAnswer={state.selectedAnswer}
-                    setSelectedAnswer={(answer) => updateState({ selectedAnswer: answer })}
+                    setSelectedAnswer={isUnifiedSession ? unifiedLevelSession.handleLevel1AnswerChange : (answer) => updateState({ selectedAnswer: answer })}
                     showFlashcardBack={state.showFlashcardBack}
                     setShowFlashcardBack={(show) => updateState({ showFlashcardBack: show })}
                     hasAnswered={state.hasAnswered}
@@ -661,16 +604,53 @@ export function Level1SessionContent() {
                     onFlashcardAnswer={handleFlashcardAnswer}
                   />
 
+                  {/* Hint Display */}
+                  {state.showHint && state.currentQuestion.hint && (
+                    <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="flex items-start space-x-2">
+                        <HelpCircle className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                        <div>
+                          <p className="text-sm font-medium text-blue-800 mb-1">💡 Hint</p>
+                          <p className="text-sm text-blue-700">{state.currentQuestion.hint}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Enhanced Feedback Section */}
-                  {state.feedback &&
-                    (typeof state.feedback === 'string'
-                      ? state.feedback
-                      : typeof state.feedback === 'object' &&
-                        'message' in state.feedback &&
-                        typeof (state.feedback as any).message === 'string'
-                      ? (state.feedback as any).message
-                      : null)
-                  }
+                  {state.feedback && (
+                    <div className={`mt-6 p-4 rounded-lg border-l-4 ${
+                      state.feedback.isCorrect
+                        ? 'bg-green-50 border-green-500 text-green-800'
+                        : 'bg-red-50 border-red-500 text-red-800'
+                    }`}>
+                      <div className="flex items-start space-x-2">
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center mt-0.5 ${
+                          state.feedback.isCorrect ? 'bg-green-500' : 'bg-red-500'
+                        }`}>
+                          {state.feedback.isCorrect ? (
+                            <CheckCircle className="w-3 h-3 text-white" />
+                          ) : (
+                            <XCircle className="w-3 h-3 text-white" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-medium text-sm">
+                            {state.feedback.isCorrect ? '✅ Correct!' : '❌ Incorrect'}
+                          </p>
+                          <p className="text-sm mt-1">
+                            {state.feedback.message}
+                          </p>
+                          {state.feedback.explanation && (
+                            <div className="mt-2 p-2 bg-white/50 rounded border">
+                              <p className="text-xs font-medium mb-1">Explanation:</p>
+                              <p className="text-xs">{state.feedback.explanation}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Action Buttons */}
                   <div className="flex justify-between items-center mt-6 pt-4 border-t border-[var(--border-light)]">
