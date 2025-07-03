@@ -8,7 +8,6 @@ interface QuestionTypeSidebarProps {
   questionTypesLocked: boolean;
   currentAttempt: number;
   maxAttempts: number;
-  sidebarWidth: number;
   onQuestionTypeSelect: (questionType: QuestionType) => void;
 }
 
@@ -29,7 +28,6 @@ export function QuestionTypeSidebar({
   questionTypesLocked,
   currentAttempt,
   maxAttempts,
-  sidebarWidth,
   onQuestionTypeSelect
 }: QuestionTypeSidebarProps) {
   return (

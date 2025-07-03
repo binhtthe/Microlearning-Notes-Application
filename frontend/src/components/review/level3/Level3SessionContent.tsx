@@ -9,6 +9,7 @@ import { Level3SessionHeader } from './Level3SessionHeader';
 import { Level3QuestionDisplay } from './Level3QuestionDisplay';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
 import AtomFailureChoice from '@/components/review/AtomFailureChoice';
+import type { Level3QuestionResponse } from '@/services/level3ApiService';
 
 export function Level3SessionContent() {
   const searchParams = useSearchParams();
@@ -373,7 +374,12 @@ export function Level3SessionContent() {
                   feedback: state.feedback.feedback,
                   detailedFeedback: state.feedback.detailedFeedback,
                   evaluationLevel: state.feedback.evaluationLevel,
-                  criterionScores: state.feedback.criterionScores,
+                  criterionScores: (state.feedback.criterionScores as Record<string, unknown>[]).map((score) => ({
+                    criterionName: (score.criterionName || score.criterion) as string,
+                    score: score.score as number,
+                    maxScore: score.maxScore as number,
+                    feedback: score.feedback as string
+                  })),
                   nextAction: state.feedback.nextAction,
                   hasAchievedMastery: state.feedback.hasAchievedMastery,
                   conceptualUnderstanding: state.feedback.conceptualUnderstanding,
@@ -397,12 +403,23 @@ export function Level3SessionContent() {
             ) : (
               // Show question
               <Level3QuestionDisplay
-                question={state.currentQuestion}
+                question={{
+                  ...state.currentQuestion,
+                  question: {
+                    ...state.currentQuestion.question,
+                    evaluationCriteria: (state.currentQuestion.question.evaluationCriteria as Record<string, unknown>[]).map((criterion) => ({
+                      criterion: criterion.criterion as string,
+                      description: criterion.description as string,
+                      maxPoints: criterion.maxPoints as number,
+                      weight: (criterion.weight as number) || 1.0 // Default weight if missing
+                    }))
+                  }
+                } as Level3QuestionResponse}
                 currentAtom={state.currentAtom}
                 userResponse={state.userResponse}
                 onResponseChange={actions.handleResponseChange}
                 onSubmit={actions.submitResponse}
-                onSubmitResponse={isUnifiedSession ? async (userAnswer: string, responseTimeMs: number) => {
+                onSubmitResponse={isUnifiedSession ? async () => {
                   // Use the enhanced Level 3 submission method
                   await unifiedLevelSession.submitLevel3Response();
                   return {

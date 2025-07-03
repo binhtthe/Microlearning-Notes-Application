@@ -106,9 +106,11 @@ namespace ReviewSystemFunction.Services.Level3
             if (totalWeight == 0)
                 return 0;
 
-            // Convert to 0-100 scale
-            var normalizedScore = (totalWeightedScore / totalWeight) * 25; // Assuming max score is 4
-            return Math.Min(100, Math.Max(0, (int)Math.Round(normalizedScore)));
+            // Convert to 0-100 percentage scale (like Level 2)
+            // Each criterion score is already on a 0-4 scale, so we convert to percentage
+            var maxPossibleWeightedScore = criterionScores.Sum(c => c.Weight * 4); // Assuming max score is 4
+            var percentageScore = (totalWeightedScore / maxPossibleWeightedScore) * 100;
+            return Math.Min(100, Math.Max(0, (int)Math.Round(percentageScore)));
         }
 
         public string GenerateLevel3Feedback(Level3EvaluationResult evaluation, string questionType)
@@ -241,11 +243,12 @@ namespace ReviewSystemFunction.Services.Level3
             {
                 var aiScore = aiEvaluation.CriterionScores.FirstOrDefault(c => c.CriterionName == criterion.Name);
                 var score = aiScore?.Score ?? CalculateFallbackScore(criterion, responseAnalysis);
-                
+
                 scores.Add(new CriterionScore
                 {
                     CriterionName = criterion.Name,
                     Score = score,
+                    MaxScore = criterion.MaxScore,
                     WeightedScore = score * criterion.Weight,
                     Weight = criterion.Weight,
                     Feedback = aiScore?.Feedback ?? $"Score: {score}/{criterion.MaxScore}",

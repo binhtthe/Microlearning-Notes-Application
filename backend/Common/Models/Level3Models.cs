@@ -191,6 +191,7 @@ namespace Common.Models
     {
         public string CriterionName { get; set; }
         public int Score { get; set; } // Raw score (e.g., 1-4 or 1-5)
+        public int MaxScore { get; set; } // Maximum possible score for this criterion
         public double WeightedScore { get; set; } // Score * weight
         public double Weight { get; set; }
         public string Feedback { get; set; }

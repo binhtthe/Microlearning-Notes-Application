@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
-import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
+// import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
 import type { Level2FeedbackData } from '@/types/level2Session';
 
 interface QuestionData {
@@ -260,41 +260,41 @@ export function useUnifiedLevelSession() {
       if (state.currentLevel === 3) {
         console.log('[UnifiedLevelSession] Processing Level 3 RAG question response:', questionResponse);
 
-        if (questionResponse.level3Question && (questionResponse.level3Question as any).question) {
-          const level3Question = (questionResponse.level3Question as any).question;
+        if (questionResponse.level3Question && typeof questionResponse.level3Question === 'object' && 'question' in questionResponse.level3Question) {
+          const level3Question = (questionResponse.level3Question as { question: Record<string, unknown> }).question;
 
           // Store the complete Level 3 question structure
           updateState({
             currentQuestion: {
               questionType: 'application',
-              questionText: level3Question.scenario || 'Application scenario',
-              question: level3Question.scenario || 'Application scenario',
+              questionText: (level3Question.scenario as string) || 'Application scenario',
+              question: (level3Question.scenario as string) || 'Application scenario',
               correctAnswer: '', // Level 3 doesn't have a single correct answer
               options: [],
-              hint: Array.isArray(level3Question.hints) && level3Question.hints.length > 0 ? level3Question.hints[0] : '',
-              explanation: level3Question.task || 'Apply your knowledge to solve this scenario',
+              hint: Array.isArray(level3Question.hints) && (level3Question.hints as string[]).length > 0 ? (level3Question.hints as string[])[0] : '',
+              explanation: (level3Question.task as string) || 'Apply your knowledge to solve this scenario',
               front: '',
               back: '',
               pairs: [],
               // Level 3 specific properties
               level3Data: {
-                scenario: level3Question.scenario || '',
-                task: level3Question.task || '',
-                constraints: level3Question.constraints || [],
-                expectedOutput: level3Question.expected_output || '',
-                evaluationCriteria: level3Question.evaluation_criteria || [],
-                difficultyLevel: level3Question.difficulty_level || 'intermediate',
-                estimatedTimeMinutes: level3Question.estimated_time_minutes || 15,
-                hints: level3Question.hints || [],
-                questionType: level3Question.question_type || 'application'
+                scenario: (level3Question.scenario as string) || '',
+                task: (level3Question.task as string) || '',
+                constraints: (level3Question.constraints as string[]) || [],
+                expectedOutput: (level3Question.expected_output as string) || '',
+                evaluationCriteria: (level3Question.evaluation_criteria as { criterion: string; description: string; maxPoints: number; }[]) || [],
+                difficultyLevel: (level3Question.difficulty_level as string) || 'intermediate',
+                estimatedTimeMinutes: (level3Question.estimated_time_minutes as number) || 15,
+                hints: (level3Question.hints as string[]) || [],
+                questionType: (level3Question.question_type as string) || 'application'
               }
             },
             // Store Level 3 context and metadata
-            level3Context: (questionResponse.level3Question as any).context || null,
+            level3Context: (typeof questionResponse.level3Question === 'object' && 'context' in questionResponse.level3Question ? (questionResponse.level3Question as { context: { combinedContext: string; sources: Array<{ title: string; content: string; relevanceScore: number }>; relevanceScore: number; } }).context : null) || null,
             level3AtomData: {
-              atomId: (questionResponse.level3Question as any).atomId || state.atomId,
-              title: (questionResponse.level3Question as any).atomTitle || '',
-              content: (questionResponse.level3Question as any).atomContent || ''
+              atomId: (typeof questionResponse.level3Question === 'object' && 'atomId' in questionResponse.level3Question ? (questionResponse.level3Question as { atomId: string }).atomId : state.atomId) || state.atomId,
+              title: (typeof questionResponse.level3Question === 'object' && 'atomTitle' in questionResponse.level3Question ? (questionResponse.level3Question as { atomTitle: string }).atomTitle : '') || '',
+              content: (typeof questionResponse.level3Question === 'object' && 'atomContent' in questionResponse.level3Question ? (questionResponse.level3Question as { atomContent: string }).atomContent : '') || ''
             },
             // Initialize Level 3 state (no content preview)
             level3CanStartTyping: true, // Level 3 always allows typing immediately
@@ -309,7 +309,7 @@ export function useUnifiedLevelSession() {
       }
 
       // Handle Level 1 and Level 2 questions (existing logic)
-      let questionData = questionResponse.questionData || questionResponse;
+      const questionData = questionResponse.questionData || questionResponse;
       const typedQuestionData = questionData as QuestionData;
 
       updateState({
@@ -606,7 +606,7 @@ export function useUnifiedLevelSession() {
     try {
       const questionResponse = await unifiedReviewService.getNextQuestion(state.sessionId, state.atomId);
       const typedQuestionData = (questionResponse.questionData || questionResponse) ?? {};
-      const tqd: any = typedQuestionData;
+      const tqd = typedQuestionData as Record<string, unknown>;
       updateState({
         currentQuestion: {
           questionType: 'free_text',
@@ -770,9 +770,9 @@ export function useUnifiedLevelSession() {
           score: submissionResponse.score || 0,
           feedback: typeof submissionResponse.feedback === 'string'
             ? submissionResponse.feedback
-            : (submissionResponse.feedback as any)?.feedback || '',
+            : (submissionResponse.feedback as Record<string, unknown>)?.feedback as string || '',
           detailedFeedback: typeof submissionResponse.feedback === 'object'
-            ? (submissionResponse.feedback as any)?.detailedFeedback || ''
+            ? (submissionResponse.feedback as Record<string, unknown>)?.detailedFeedback as string || ''
             : '',
           evaluationLevel: submissionResponse.score >= 80 ? 'proficient' : 'developing',
           criterionScores: [
@@ -869,12 +869,12 @@ export function useUnifiedLevelSession() {
         });
 
         // Handle Level 1 attempt logic using backend response
-        const response = submissionResponse as any;
+        const response = submissionResponse as unknown as Record<string, unknown>;
 
         if (response.currentAttempt && response.maxAttempts) {
           updateState({
-            currentAttempt: response.currentAttempt,
-            maxAttempts: response.maxAttempts
+            currentAttempt: response.currentAttempt as number,
+            maxAttempts: response.maxAttempts as number
           });
         }
 

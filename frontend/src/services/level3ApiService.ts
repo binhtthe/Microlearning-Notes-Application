@@ -129,7 +129,7 @@ export interface Level3FeedbackData {
 }
 
 export interface CriterionScore {
-  criterion: string;
+  criterionName: string;
   score: number;
   maxScore: number;
   feedback: string;

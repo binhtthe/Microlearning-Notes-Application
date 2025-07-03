@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   X,
   Trophy,
-  Target,
   BookOpen,
   Crown,
   Sparkles

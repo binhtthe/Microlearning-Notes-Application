@@ -451,7 +451,6 @@ export function Level1SessionContent() {
               questionTypesLocked={state.questionTypesLocked}
               currentAttempt={state.currentAttempt}
               maxAttempts={state.maxAttempts}
-              sidebarWidth={240}
               onQuestionTypeSelect={handleQuestionTypeSelect}
             />
           </div>

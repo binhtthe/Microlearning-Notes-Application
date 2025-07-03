@@ -183,7 +183,7 @@ export function Level3FeedbackDisplay({
             {feedback.criterionScores.map((criterion, index) => (
               <div key={index} className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-[var(--foreground)]">{criterion.criterion}</span>
+                  <span className="font-medium text-[var(--foreground)]">{criterion.criterionName}</span>
                   <span className="text-sm font-semibold text-purple-600">
                     {criterion.score}/{criterion.maxScore}
                   </span>

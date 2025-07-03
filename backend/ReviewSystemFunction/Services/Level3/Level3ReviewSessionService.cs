@@ -247,7 +247,18 @@ namespace ReviewSystemFunction.Services.Level3
                     ConceptualUnderstanding = evaluation.ConceptualUnderstanding,
                     ApplicationSkill = evaluation.ApplicationSkill,
                     PracticalRelevance = evaluation.PracticalRelevance,
-                    ConfidenceScore = evaluation.ConfidenceScore
+                    ConfidenceScore = evaluation.ConfidenceScore,
+                    Performance = new Level3PerformanceMetrics
+                    {
+                        TotalQuestions = 1,
+                        CorrectAnswers = evaluation.IsCorrect ? 1 : 0,
+                        OverallAccuracy = evaluation.ConceptualUnderstanding,
+                        AverageResponseTime = 0, // TODO: Calculate from actual response time
+                        QuestionTypeMetrics = new Dictionary<string, QuestionTypeMetrics>(),
+                        HintsUsed = 0,
+                        ApplicationMasteryRate = evaluation.ApplicationSkill,
+                        ConceptualDepth = evaluation.ConceptualUnderstanding
+                    }
                 };
             }
             catch (Exception ex)
@@ -552,6 +563,9 @@ namespace ReviewSystemFunction.Services.Level3
 
                     context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
 
+                    // Extract criterion scores from Python response
+                    var criterionScores = ExtractCriterionScoresFromJson(pythonResult);
+
                     // Create Level 3 evaluation result with percentage scoring like Level 2
                     return new Level3EvaluationResult
                     {
@@ -572,7 +586,7 @@ namespace ReviewSystemFunction.Services.Level3
                         PracticalRelevance = score / 100.0,
                         ReviewIntervalDays = DetermineReviewInterval(score),
                         ReviewIntervalDescription = GetReviewIntervalDescription(score),
-                        CriterionScores = new List<CriterionScore>()
+                        CriterionScores = criterionScores
                     };
                 }
                 else
@@ -600,6 +614,42 @@ namespace ReviewSystemFunction.Services.Level3
             }
             catch { }
             return new List<string>();
+        }
+
+        private List<CriterionScore> ExtractCriterionScoresFromJson(JsonElement jsonElement)
+        {
+            var criterionScores = new List<CriterionScore>();
+
+            try
+            {
+                if (jsonElement.TryGetProperty("criterion_scores", out var scoresProperty) && scoresProperty.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var scoreElement in scoresProperty.EnumerateArray())
+                    {
+                        var criterionScore = new CriterionScore
+                        {
+                            CriterionName = scoreElement.TryGetProperty("criterion_name", out var nameProperty) ? nameProperty.GetString() : "",
+                            Score = scoreElement.TryGetProperty("score", out var scoreProperty) ? scoreProperty.GetInt32() : 0,
+                            MaxScore = 4, // Default max score for Level 3
+                            WeightedScore = scoreElement.TryGetProperty("weighted_score", out var weightedProperty) ? weightedProperty.GetDouble() : 0.0,
+                            Weight = scoreElement.TryGetProperty("weight", out var weightProperty) ? weightProperty.GetDouble() : 0.0,
+                            Feedback = scoreElement.TryGetProperty("feedback", out var feedbackProperty) ? feedbackProperty.GetString() : "",
+                            Met = scoreElement.TryGetProperty("met", out var metProperty) ? metProperty.GetBoolean() : false,
+                            EvidenceFound = ExtractListFromJson(scoreElement, "evidence_found"),
+                            MissingElements = ExtractListFromJson(scoreElement, "missing_elements")
+                        };
+
+                        criterionScores.Add(criterionScore);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Log error but don't fail the entire evaluation
+                Console.WriteLine($"Error extracting criterion scores: {ex.Message}");
+            }
+
+            return criterionScores;
         }
 
         private Level3EvaluationResult CreateFallbackEvaluation(ILambdaContext context)

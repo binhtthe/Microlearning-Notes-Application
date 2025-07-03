@@ -100,7 +100,6 @@ function validateLevel3Response(response: string): Level3ValidationResult {
 
 export function Level3QuestionDisplay({
   question,
-  currentAtom,
   userResponse = '',
   onResponseChange,
   onSubmit,
