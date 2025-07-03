@@ -326,6 +326,11 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"[UnifiedOrchestration] Generating Level 1 question for atom: {atomId} with question type: {questionType} using Level1Service");
 
+                // Store user's preferred question type for this atom in this session
+                // This will be used for retry attempts to maintain consistency
+                await _level1Service.StoreUserPreferredQuestionTypeAsync(sessionId, atomId, questionType, context);
+                context.Logger.LogInformation($"[UnifiedOrchestration] Stored user preferred question type '{questionType}' for atom {atomId}");
+
                 // Use the existing Level 1 service to generate questions with specific type preference
                 // Create preferences for question generation with the specified question type
                 var preferences = new Level1QuestionPreferencesRequest

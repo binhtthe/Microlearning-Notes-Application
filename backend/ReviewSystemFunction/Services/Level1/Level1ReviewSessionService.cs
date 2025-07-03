@@ -207,13 +207,22 @@ namespace ReviewSystemFunction.Services.Level1
             // Get session-specific question history to avoid repetition
             var sessionQuestionHistory = await GetSessionQuestionHistoryAsync(sessionId, request.AtomId, context);
 
+            // Get user's preferred question type for this atom (if any)
+            var userPreferredQuestionType = await GetUserPreferredQuestionTypeAsync(sessionId, request.AtomId, context);
+            context.Logger.LogInformation($"[Level1] User preferred question type for atom {request.AtomId}: {userPreferredQuestionType ?? "none"}");
+
             // Generate question for evaluation (we need the correct answer)
             var preferences = new Level1QuestionPreferences
             {
+                PreferredQuestionTypes = !string.IsNullOrEmpty(userPreferredQuestionType)
+                    ? new List<string> { userPreferredQuestionType }
+                    : new List<string>(),
                 ShowHints = session.Settings.ShowHints,
                 LastQuestionType = GetLastQuestionTypeFromHistory(sessionQuestionHistory),
                 PreviousQuestionTypes = sessionQuestionHistory
             };
+
+            context.Logger.LogInformation($"[Level1] Generating question with preferences: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
 
             var question = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
                 currentAtom.AtomId, currentAtom.Content, preferences, context);
@@ -1633,6 +1642,78 @@ namespace ReviewSystemFunction.Services.Level1
                     AutoProgressOnCorrect = unifiedSession.Settings?.AutoProgressOnCorrect ?? true
                 }
             };
+        }
+
+        /// <summary>
+        /// Store user's preferred question type for a specific atom in this session
+        /// </summary>
+        public async Task StoreUserPreferredQuestionTypeAsync(string sessionId, string atomId, string questionType, ILambdaContext context)
+        {
+            try
+            {
+                var tableName = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_PREFERENCES_TABLE") ?? "Level1QuestionPreferences";
+                var preferenceId = $"{sessionId}#{atomId}";
+
+                var putRequest = new PutItemRequest
+                {
+                    TableName = tableName,
+                    Item = new Dictionary<string, AttributeValue>
+                    {
+                        { "PreferenceId", new AttributeValue { S = preferenceId } },
+                        { "SessionId", new AttributeValue { S = sessionId } },
+                        { "AtomId", new AttributeValue { S = atomId } },
+                        { "PreferredQuestionType", new AttributeValue { S = questionType } },
+                        { "CreatedAt", new AttributeValue { S = DateTime.UtcNow.ToString("O") } },
+                        { "TTL", new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() } } // 7 days TTL
+                    }
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level1] Stored user preferred question type '{questionType}' for atom {atomId} in session {sessionId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error storing user preferred question type: {ex.Message}");
+                // Don't throw - this is not critical for core functionality
+            }
+        }
+
+        /// <summary>
+        /// Get user's preferred question type for a specific atom in this session
+        /// </summary>
+        private async Task<string> GetUserPreferredQuestionTypeAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                var tableName = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_PREFERENCES_TABLE") ?? "Level1QuestionPreferences";
+                var preferenceId = $"{sessionId}#{atomId}";
+
+                var getRequest = new GetItemRequest
+                {
+                    TableName = tableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "PreferenceId", new AttributeValue { S = preferenceId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item != null && response.Item.ContainsKey("PreferredQuestionType"))
+                {
+                    var questionType = response.Item["PreferredQuestionType"].S;
+                    context.Logger.LogInformation($"[Level1] Retrieved user preferred question type '{questionType}' for atom {atomId} in session {sessionId}");
+                    return questionType;
+                }
+
+                context.Logger.LogInformation($"[Level1] No user preferred question type found for atom {atomId} in session {sessionId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error retrieving user preferred question type: {ex.Message}");
+                return null; // Return null on error - not critical
+            }
         }
     }
 }

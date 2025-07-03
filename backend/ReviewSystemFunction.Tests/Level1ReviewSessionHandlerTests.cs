@@ -502,5 +502,42 @@ namespace ReviewSystemFunction.Tests
             _mockLevel1ReviewSessionService.Verify(x => x.SubmitLevel1ResponseAsync(
                 sessionId, It.IsAny<SubmitLevel1ResponseRequest>(), _mockContext.Object), Times.Once);
         }
+
+        [Fact]
+        public async Task QuestionTypePreference_ShouldBePreservedAcrossAttempts()
+        {
+            // Arrange
+            Environment.SetEnvironmentVariable("AWS_REGION", "ap-southeast-1");
+
+            var sessionId = Guid.NewGuid().ToString();
+            var atomId = Guid.NewGuid().ToString();
+            var preferredQuestionType = "multiple_choice";
+
+            // Create mock services for Level1ReviewSessionService
+            var mockLevel1EvaluationService = new Mock<ILevel1EvaluationService>();
+            var mockThreeLevelReviewService = new Mock<IThreeLevelReviewService>();
+
+            // Create a real Level1ReviewSessionService instance for testing
+            var level1Service = new Level1ReviewSessionService(
+                _mockDynamoDbClient.Object,
+                mockLevel1EvaluationService.Object,
+                _mockLevel1QuestionGenerationService.Object,
+                mockThreeLevelReviewService.Object
+            );
+
+            // Act - Store preferred question type
+            await level1Service.StoreUserPreferredQuestionTypeAsync(sessionId, atomId, preferredQuestionType, _mockContext.Object);
+
+            // Act - Retrieve preferred question type (using reflection to access private method)
+            var method = typeof(Level1ReviewSessionService).GetMethod("GetUserPreferredQuestionTypeAsync",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var task = (Task<string>)method.Invoke(level1Service, new object[] { sessionId, atomId, _mockContext.Object });
+            var retrievedQuestionType = await task;
+
+            // Assert
+            Assert.Equal(preferredQuestionType, retrievedQuestionType);
+
+            _output.WriteLine($"✅ Question type preference test passed: stored '{preferredQuestionType}', retrieved '{retrievedQuestionType}'");
+        }
     }
 }
