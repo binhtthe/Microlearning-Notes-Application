@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Common.Models
 {
@@ -111,19 +112,33 @@ namespace Common.Models
     /// </summary>
     public class Level3QuestionData
     {
+        [JsonPropertyName("questionId")]
         public string QuestionId { get; set; }
+        [JsonPropertyName("atomId")]
         public string AtomId { get; set; }
+        [JsonPropertyName("questionType")]
         public string QuestionType { get; set; } // scenario, problem_solving, design, analysis, comparison, evaluation
+        [JsonPropertyName("scenario")]
         public string Scenario { get; set; } // Real-world context/situation
+        [JsonPropertyName("task")]
         public string Task { get; set; } // What the user needs to do
+        [JsonPropertyName("constraints")]
         public List<string> Constraints { get; set; } = new List<string>(); // Limitations/requirements
+        [JsonPropertyName("expectedOutput")]
         public string ExpectedOutput { get; set; } // What deliverable is expected
+        [JsonPropertyName("evaluationCriteria")]
         public List<EvaluationCriterion> EvaluationCriteria { get; set; } = new List<EvaluationCriterion>();
+        [JsonPropertyName("difficultyLevel")]
         public string DifficultyLevel { get; set; }
+        [JsonPropertyName("estimatedTimeMinutes")]
         public int EstimatedTimeMinutes { get; set; }
+        [JsonPropertyName("hints")]
         public List<string> Hints { get; set; } = new List<string>();
+        [JsonPropertyName("sampleAnswerOutline")]
         public string SampleAnswerOutline { get; set; } // Guide for what a good answer looks like
+        [JsonPropertyName("usedContext")]
         public RAGContextResult UsedContext { get; set; } // Context that was used to generate the question
+        [JsonPropertyName("metadata")]
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
     }
 

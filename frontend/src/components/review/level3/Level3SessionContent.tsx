@@ -184,19 +184,7 @@ export function Level3SessionContent() {
     if (isUnifiedSession) {
       // For unified sessions, initialize the unified session hook
       console.log('🔗 Initializing unified Level 3 session');
-      unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3).then(() => {
-        console.log('✅ UnifiedLevelSession state after init:', unifiedLevelSession.state);
-        if (!unifiedLevelSession.state.error) {
-          console.log('✅ Unified Level 3 session initialized, now getting question');
-          unifiedLevelSession.getNextQuestion().then(() => {
-            console.log('✅ getNextQuestion called successfully');
-          }).catch((err) => {
-            console.error('❌ Error in getNextQuestion:', err);
-          });
-        } else {
-          console.error('❌ Error after unified session init:', unifiedLevelSession.state.error);
-        }
-      }).catch((error) => {
+      unifiedLevelSession.initializeUnifiedLevelSession(sessionId, atomId, 3).catch((error) => {
         console.error('❌ Failed to initialize unified Level 3 session:', error);
         unifiedLevelSession.updateState({
           error: 'Không thể khởi tạo phiên Level 3. Vui lòng thử lại.',
