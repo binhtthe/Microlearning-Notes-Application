@@ -529,14 +529,20 @@ namespace ReviewSystemFunction.Services.Level3
                 var evaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL")
                     ?? "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level3/evaluate";
 
-                // Prepare request payload for Python Lambda
+                // Prepare request payload for Python Lambda with proper criteria
                 var requestPayload = new
                 {
                     question = $"Analyze and provide a comprehensive solution for: {atomTitle}",
                     user_response = userAnswer,
                     atom_content = atomContent,
                     context = "",
-                    criteria = new object[0], // Empty array, will use defaults
+                    criteria = new[]
+                    {
+                        new { name = "Understanding", weight = 0.25, max_score = 4 },
+                        new { name = "Application", weight = 0.25, max_score = 4 },
+                        new { name = "Analysis", weight = 0.25, max_score = 4 },
+                        new { name = "Communication", weight = 0.25, max_score = 4 }
+                    },
                     question_type = "scenario",
                     difficulty_level = "intermediate"
                 };
@@ -546,66 +552,106 @@ namespace ReviewSystemFunction.Services.Level3
 
                 // Call Level3EvaluationFunction via HTTP API
                 using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30); // Set timeout
                 var httpContent = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+
+                context.Logger.LogInformation($"[Level3] Calling evaluation API: {evaluationApiUrl}");
+                context.Logger.LogInformation($"[Level3] Request payload size: {jsonPayload.Length} characters");
+
                 var response = await httpClient.PostAsync(evaluationApiUrl, httpContent);
+
+                context.Logger.LogInformation($"[Level3] API response status: {response.StatusCode}");
+                context.Logger.LogInformation($"[Level3] Response headers: {string.Join(", ", response.Headers.Select(h => $"{h.Key}={string.Join(",", h.Value)}"))}");
+
+                // Log response content length
+                if (response.Content != null)
+                {
+                    context.Logger.LogInformation($"[Level3] Response content length: {response.Content.Headers.ContentLength}");
+                }
 
                 if (response.IsSuccessStatusCode)
                 {
                     var responsePayload = await response.Content.ReadAsStringAsync();
                     context.Logger.LogInformation($"[Level3] AI evaluation response: {responsePayload}");
 
-                    var pythonResult = JsonSerializer.Deserialize<JsonElement>(responsePayload);
-
-                    // Extract percentage score from Python response
-                    var score = pythonResult.GetProperty("overall_score").GetInt32();
-                    var evaluationLevel = pythonResult.GetProperty("evaluation_level").GetString() ?? "Inadequate";
-                    var feedback = pythonResult.GetProperty("detailed_feedback").GetString() ?? "No feedback available";
-
-                    // Ensure feedback is not empty
-                    if (string.IsNullOrEmpty(feedback))
+                    // Try to parse the response
+                    try
                     {
-                        feedback = "Evaluation completed. Please review your response.";
+                        var pythonResult = JsonSerializer.Deserialize<JsonElement>(responsePayload);
+
+                        // Extract percentage score from Python response with better error handling
+                        var score = pythonResult.TryGetProperty("overall_score", out var scoreProperty) ?
+                            scoreProperty.GetInt32() : 0;
+                        var evaluationLevel = pythonResult.TryGetProperty("evaluation_level", out var levelProperty) ?
+                            (levelProperty.GetString() ?? "Inadequate") : "Inadequate";
+                        var feedback = pythonResult.TryGetProperty("detailed_feedback", out var feedbackProperty) ?
+                            (feedbackProperty.GetString() ?? "No feedback available") : "No feedback available";
+
+                        // Ensure feedback is not empty
+                        if (string.IsNullOrEmpty(feedback))
+                        {
+                            feedback = "Evaluation completed. Please review your response.";
+                        }
+
+                        context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
+
+                        // Extract criterion scores from Python response
+                        var criterionScores = ExtractCriterionScoresFromJson(pythonResult);
+
+                        // If no criterion scores were extracted, create default ones based on the overall score
+                        if (!criterionScores.Any())
+                        {
+                            context.Logger.LogWarning("[Level3] No criterion scores found in response, creating defaults");
+                            criterionScores = CreateDefaultCriterionScores(score);
+                        }
+
+                        // Create Level 3 evaluation result with percentage scoring like Level 2
+                        return new Level3EvaluationResult
+                        {
+                            IsCorrect = score >= 70, // 70% threshold like Level 2
+                            Score = score, // Percentage score 0-100
+                            EvaluationLevel = evaluationLevel,
+                            Feedback = feedback,
+                            DetailedFeedback = feedback,
+                            Strengths = ExtractListFromJson(pythonResult, "strengths"),
+                            AreasForImprovement = ExtractListFromJson(pythonResult, "improvements"),
+                            NextSteps = ExtractListFromJson(pythonResult, "next_steps"),
+                            NextAction = score >= 70 ? "continue" : "retry",
+                            ShouldRetry = score < 70,
+                            ShouldProgress = score >= 70,
+                            HasAchievedMastery = score >= 90,
+                            ConceptualUnderstanding = score / 100.0,
+                            ApplicationSkill = score / 100.0,
+                            PracticalRelevance = score / 100.0,
+                            ReviewIntervalDays = DetermineReviewInterval(score),
+                            ReviewIntervalDescription = GetReviewIntervalDescription(score),
+                            CriterionScores = criterionScores,
+                            ConfidenceScore = 0.8 // High confidence for successful AI evaluation
+                        };
                     }
-
-                    context.Logger.LogInformation($"[Level3] AI evaluation result - Score: {score}%, Level: {evaluationLevel}");
-
-                    // Extract criterion scores from Python response
-                    var criterionScores = ExtractCriterionScoresFromJson(pythonResult);
-
-                    // Create Level 3 evaluation result with percentage scoring like Level 2
-                    return new Level3EvaluationResult
+                    catch (JsonException jsonEx)
                     {
-                        IsCorrect = score >= 70, // 70% threshold like Level 2
-                        Score = score, // Percentage score 0-100
-                        EvaluationLevel = evaluationLevel,
-                        Feedback = feedback,
-                        DetailedFeedback = feedback,
-                        Strengths = ExtractListFromJson(pythonResult, "strengths"),
-                        AreasForImprovement = ExtractListFromJson(pythonResult, "improvements"),
-                        NextSteps = ExtractListFromJson(pythonResult, "next_steps"),
-                        NextAction = score >= 70 ? "continue" : "retry",
-                        ShouldRetry = score < 70,
-                        ShouldProgress = score >= 70,
-                        HasAchievedMastery = score >= 90,
-                        ConceptualUnderstanding = score / 100.0,
-                        ApplicationSkill = score / 100.0,
-                        PracticalRelevance = score / 100.0,
-                        ReviewIntervalDays = DetermineReviewInterval(score),
-                        ReviewIntervalDescription = GetReviewIntervalDescription(score),
-                        CriterionScores = criterionScores
-                    };
+                        context.Logger.LogError($"[Level3] Failed to parse AI evaluation response: {jsonEx.Message}");
+                        context.Logger.LogError($"[Level3] Response content: {responsePayload}");
+                        return CreateFallbackEvaluation(context);
+                    }
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
                     context.Logger.LogError($"[Level3] Level3EvaluationFunction returned status code: {response.StatusCode}, Error: {errorContent}");
-                    return CreateFallbackEvaluation(context);
+
+                    // Use fallback evaluation with default criterion scores
+                    return CreateFallbackEvaluationWithScores(context);
                 }
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[Level3] Error calling AI evaluation service: {ex.Message}");
-                return CreateFallbackEvaluation(context);
+                context.Logger.LogError($"[Level3] Exception details: {ex}");
+
+                // Use fallback evaluation with default criterion scores
+                return CreateFallbackEvaluationWithScores(context);
             }
         }
 
@@ -660,6 +706,76 @@ namespace ReviewSystemFunction.Services.Level3
             return criterionScores;
         }
 
+        private List<CriterionScore> CreateDefaultCriterionScores(int overallScore)
+        {
+            // Create default criterion scores based on overall score
+            var baseScore = Math.Max(1, Math.Min(4, (int)Math.Round(overallScore / 25.0))); // Convert 0-100 to 1-4 scale
+
+            return new List<CriterionScore>
+            {
+                new CriterionScore
+                {
+                    CriterionName = "Understanding",
+                    Score = baseScore,
+                    MaxScore = 4,
+                    WeightedScore = baseScore * 0.25,
+                    Weight = 0.25,
+                    Feedback = GenerateCriterionFeedback(baseScore, "Understanding"),
+                    Met = baseScore >= 3,
+                    EvidenceFound = new List<string>(),
+                    MissingElements = new List<string>()
+                },
+                new CriterionScore
+                {
+                    CriterionName = "Application",
+                    Score = baseScore,
+                    MaxScore = 4,
+                    WeightedScore = baseScore * 0.25,
+                    Weight = 0.25,
+                    Feedback = GenerateCriterionFeedback(baseScore, "Application"),
+                    Met = baseScore >= 3,
+                    EvidenceFound = new List<string>(),
+                    MissingElements = new List<string>()
+                },
+                new CriterionScore
+                {
+                    CriterionName = "Analysis",
+                    Score = baseScore,
+                    MaxScore = 4,
+                    WeightedScore = baseScore * 0.25,
+                    Weight = 0.25,
+                    Feedback = GenerateCriterionFeedback(baseScore, "Analysis"),
+                    Met = baseScore >= 3,
+                    EvidenceFound = new List<string>(),
+                    MissingElements = new List<string>()
+                },
+                new CriterionScore
+                {
+                    CriterionName = "Communication",
+                    Score = baseScore,
+                    MaxScore = 4,
+                    WeightedScore = baseScore * 0.25,
+                    Weight = 0.25,
+                    Feedback = GenerateCriterionFeedback(baseScore, "Communication"),
+                    Met = baseScore >= 3,
+                    EvidenceFound = new List<string>(),
+                    MissingElements = new List<string>()
+                }
+            };
+        }
+
+        private string GenerateCriterionFeedback(int score, string criterionName)
+        {
+            return score switch
+            {
+                4 => $"Excellent {criterionName.ToLower()}",
+                3 => $"Good {criterionName.ToLower()}",
+                2 => $"Adequate {criterionName.ToLower()}",
+                1 => $"Needs improvement in {criterionName.ToLower()}",
+                _ => $"Insufficient {criterionName.ToLower()}"
+            };
+        }
+
         private Level3EvaluationResult CreateFallbackEvaluation(ILambdaContext context)
         {
             context.Logger.LogWarning("[Level3] Creating fallback evaluation due to AI service error");
@@ -685,6 +801,39 @@ namespace ReviewSystemFunction.Services.Level3
                 ReviewIntervalDescription = "1 day"
             };
         }
+
+        private Level3EvaluationResult CreateFallbackEvaluationWithScores(ILambdaContext context)
+        {
+            context.Logger.LogWarning("[Level3] Creating fallback evaluation with default criterion scores");
+
+            // Create default criterion scores to prevent 0% display
+            var defaultScores = CreateDefaultCriterionScores(50); // 50% default score
+
+            return new Level3EvaluationResult
+            {
+                IsCorrect = false,
+                Score = 50, // Default 50% score
+                EvaluationLevel = "NeedsImprovement",
+                Feedback = "AI evaluation service temporarily unavailable. Your response has been saved and will be re-evaluated.",
+                DetailedFeedback = "Technical issue with evaluation service. Please try submitting again or contact support if the issue persists.",
+                Strengths = new List<string> { "Response submitted successfully" },
+                AreasForImprovement = new List<string> { "Please try submitting your response again" },
+                NextSteps = new List<string> { "Review the concept and resubmit", "Contact support if issue persists" },
+                NextAction = "retry",
+                ShouldRetry = true,
+                ShouldProgress = false,
+                HasAchievedMastery = false,
+                CriterionScores = defaultScores, // Include criterion scores to prevent 0% display
+                ConceptualUnderstanding = 0.5,
+                ApplicationSkill = 0.5,
+                PracticalRelevance = 0.5,
+                ReviewIntervalDays = 1,
+                ReviewIntervalDescription = "1 day",
+                ConfidenceScore = 0.3 // Low confidence for fallback
+            };
+        }
+
+
 
         private int DetermineReviewInterval(int score)
         {
