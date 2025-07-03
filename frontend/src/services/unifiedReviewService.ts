@@ -98,16 +98,36 @@ class UnifiedReviewService {
    * Gets the next question for an atom, automatically routed to the correct level
    */
   async getNextQuestion(sessionId: string, atomId: string): Promise<UnifiedQuestionResponse> {
-    const response = await fetch(`${this.baseUrl}/sessions/${sessionId}/atoms/${atomId}/question`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
+    // Extended timeout for Level 3 questions that use RAG processing
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 seconds timeout
 
-    if (!response.ok) {
-      throw new Error(`Failed to get next question: ${response.statusText}`);
+    try {
+      const response = await fetch(`${this.baseUrl}/sessions/${sessionId}/atoms/${atomId}/question`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        if (response.status === 503) {
+          throw new Error('The system is processing your request. This may take longer for complex content. Please try again in a moment.');
+        }
+        throw new Error(`Failed to get next question: ${response.statusText}`);
+      }
+
+      return response.json();
+    } catch (error) {
+      clearTimeout(timeoutId);
+
+      if (error.name === 'AbortError') {
+        throw new Error('Request timed out. The content may be complex and require more processing time. Please try again.');
+      }
+
+      throw error;
     }
-
-    return response.json();
   }
 
   /**

@@ -26,6 +26,7 @@ namespace ReviewSystemFunction.Services.Level3
         private readonly string _openAIApiKey;
         private readonly EmbeddingConfig _embeddingConfig;
         private readonly VectorSearchConfig _vectorSearchConfig;
+        private readonly ContentAnalysisService _contentAnalysisService;
 
         // Circuit breaker for OpenAI API calls
         private static DateTime _lastOpenAIFailure = DateTime.MinValue;
@@ -41,6 +42,7 @@ namespace ReviewSystemFunction.Services.Level3
             _atomRepository = atomRepository;
             _embeddingConfig = new EmbeddingConfig();
             _vectorSearchConfig = new VectorSearchConfig();
+            _contentAnalysisService = new ContentAnalysisService();
 
             // Initialize OpenAI integration
             _openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
@@ -49,6 +51,35 @@ namespace ReviewSystemFunction.Services.Level3
             _httpClient.Timeout = TimeSpan.FromSeconds(5);
         }
 
+        /// <summary>
+        /// Retrieve context with dynamic parameters based on content analysis
+        /// </summary>
+        public async Task<RAGContextResult> RetrieveContextAsync(
+            string atomContent,
+            string noteId,
+            string userId,
+            ILambdaContext context)
+        {
+            // Get note content for analysis
+            var note = await GetNoteByIdAsync(noteId, context);
+            if (note == null)
+            {
+                context.Logger.LogWarning($"[RAG] Note {noteId} not found");
+                return CreateEmptyRAGResult(noteId, "Note not found");
+            }
+
+            // Analyze content to determine optimal parameters
+            var contentAnalysis = _contentAnalysisService.AnalyzeContent(note.Content, context);
+
+            // Create dynamic RAG options based on analysis
+            var dynamicOptions = CreateDynamicRAGOptions(contentAnalysis);
+
+            return await RetrieveContextWithOptionsAsync(atomContent, noteId, userId, dynamicOptions, contentAnalysis, context);
+        }
+
+        /// <summary>
+        /// Original method with explicit options (for backward compatibility)
+        /// </summary>
         public async Task<RAGContextResult> RetrieveContextAsync(
             string atomContent,
             string noteId,
@@ -56,7 +87,31 @@ namespace ReviewSystemFunction.Services.Level3
             RAGRetrievalOptions options,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync START | atomContent: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}, options: {System.Text.Json.JsonSerializer.Serialize(options)}");
+            // Use default content analysis for backward compatibility
+            var note = await GetNoteByIdAsync(noteId, context);
+            var contentAnalysis = note != null ? _contentAnalysisService.AnalyzeContent(note.Content, context) : null;
+
+            return await RetrieveContextWithOptionsAsync(atomContent, noteId, userId, options, contentAnalysis, context);
+        }
+
+        /// <summary>
+        /// Core retrieval method with options and content analysis
+        /// </summary>
+        private async Task<RAGContextResult> RetrieveContextWithOptionsAsync(
+            string atomContent,
+            string noteId,
+            string userId,
+            RAGRetrievalOptions options,
+            ContentAnalysisResult contentAnalysis,
+            ILambdaContext context)
+        {
+            var startTime = DateTime.UtcNow;
+            context.Logger.LogInformation($"[RAG][PERF] RetrieveContextWithOptionsAsync START | atomContent: {atomContent?.Substring(0, Math.Min(50, atomContent?.Length ?? 0))}..., noteId: {noteId}, userId: {userId}");
+
+            if (contentAnalysis != null)
+            {
+                context.Logger.LogInformation($"[RAG][PERF] Content analysis - Length: {contentAnalysis.ContentLength}, Complexity: {contentAnalysis.ComplexityScore:F2}, Structure: {contentAnalysis.StructureType}, OptimalChunkSize: {contentAnalysis.OptimalChunkSize}, MaxChunks: {contentAnalysis.MaxChunks}");
+            }
 
             // Input validation
             if (string.IsNullOrWhiteSpace(atomContent))
@@ -85,17 +140,52 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // Step 1: Generate multiple query variations for better retrieval
-                var queries = GenerateQueryVariations(atomContent, options.QueryTypes);
-                context.Logger.LogInformation($"[RAG][FLOW] Generated {queries.Count} queries: {string.Join(", ", queries.Select(q => q.Substring(0, Math.Min(30, q.Length)) + (q.Length > 30 ? "..." : "")))}");
-                
-                // Step 2: Retrieve chunks for each query
+                // Step 1: Generate query variations (limited by content analysis)
+                var maxQueries = contentAnalysis?.MaxQueries ?? options.QueryTypes.Count;
+                var queries = GenerateQueryVariations(atomContent, options.QueryTypes.Take(maxQueries).ToList());
+                context.Logger.LogInformation($"[RAG][FLOW] Generated {queries.Count} queries (max: {maxQueries}): {string.Join(", ", queries.Select(q => q.Substring(0, Math.Min(30, q.Length)) + (q.Length > 30 ? "..." : "")))}");
+
+                // Step 2: Retrieve chunks with parallel processing if enabled
                 var allChunks = new List<ContextChunk>();
-                foreach (var query in queries)
+                var useParallel = contentAnalysis?.UseParallelProcessing ?? false;
+                var earlyTerminationThreshold = contentAnalysis?.EarlyTerminationThreshold ?? 0.7;
+
+                if (useParallel && queries.Count > 2)
                 {
-                    var chunks = await SearchContextChunksAsync(query, noteId, userId, options, context);
-                    context.Logger.LogInformation($"[RAG][FLOW] Query: '{query.Substring(0, Math.Min(30, query.Length))}...' found {chunks.Count} chunks");
-                    allChunks.AddRange(chunks);
+                    context.Logger.LogInformation($"[RAG][FLOW] Using parallel processing for {queries.Count} queries");
+                    var chunkTasks = queries.Select(query => SearchContextChunksAsync(query, noteId, userId, options, context)).ToArray();
+                    var chunkResults = await Task.WhenAll(chunkTasks);
+
+                    for (int i = 0; i < queries.Count; i++)
+                    {
+                        var chunks = chunkResults[i];
+                        context.Logger.LogInformation($"[RAG][FLOW] Query: '{queries[i].Substring(0, Math.Min(30, queries[i].Length))}...' found {chunks.Count} chunks");
+                        allChunks.AddRange(chunks);
+
+                        // Early termination if we have enough high-quality chunks
+                        if (allChunks.Count(c => c.RelevanceScore >= earlyTerminationThreshold) >= options.MaxChunks)
+                        {
+                            context.Logger.LogInformation($"[RAG][FLOW] Early termination: found {allChunks.Count(c => c.RelevanceScore >= earlyTerminationThreshold)} high-quality chunks");
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[RAG][FLOW] Using sequential processing for {queries.Count} queries");
+                    foreach (var query in queries)
+                    {
+                        var chunks = await SearchContextChunksAsync(query, noteId, userId, options, context);
+                        context.Logger.LogInformation($"[RAG][FLOW] Query: '{query.Substring(0, Math.Min(30, query.Length))}...' found {chunks.Count} chunks");
+                        allChunks.AddRange(chunks);
+
+                        // Early termination check
+                        if (allChunks.Count(c => c.RelevanceScore >= earlyTerminationThreshold) >= options.MaxChunks)
+                        {
+                            context.Logger.LogInformation($"[RAG][FLOW] Early termination: found sufficient high-quality chunks");
+                            break;
+                        }
+                    }
                 }
 
                 // Step 3: Deduplicate and rerank results
@@ -117,7 +207,12 @@ namespace ReviewSystemFunction.Services.Level3
                 var relatedAtomIds = await FindRelatedAtomsAsync(atomContent, noteId, context);
                 context.Logger.LogInformation($"[RAG][FLOW] Found {relatedAtomIds.Count} related atoms");
 
-                context.Logger.LogInformation($"[RAG][FLOW] RetrieveContextAsync END");
+                // Performance monitoring
+                var endTime = DateTime.UtcNow;
+                var totalTime = (endTime - startTime).TotalMilliseconds;
+                var chunksPerSecond = allChunks.Count > 0 ? allChunks.Count / (totalTime / 1000.0) : 0;
+
+                context.Logger.LogInformation($"[RAG][PERF] PERFORMANCE SUMMARY - Total time: {totalTime:F0}ms, Chunks processed: {allChunks.Count}, Chunks/sec: {chunksPerSecond:F1}, Final chunks: {selectedChunks.Count}, Avg relevance: {relevanceScore:F3}");
 
                 return new RAGContextResult
                 {
@@ -131,6 +226,10 @@ namespace ReviewSystemFunction.Services.Level3
                         ["query_count"] = queries.Count,
                         ["total_chunks_found"] = allChunks.Count,
                         ["deduplication_ratio"] = allChunks.Count > 0 ? (double)uniqueChunks.Count / allChunks.Count : 0,
+                        ["processing_time_ms"] = totalTime,
+                        ["chunks_per_second"] = chunksPerSecond,
+                        ["parallel_processing_used"] = contentAnalysis?.UseParallelProcessing ?? false,
+                        ["early_termination_used"] = allChunks.Count(c => c.RelevanceScore >= (contentAnalysis?.EarlyTerminationThreshold ?? 0.7)) >= options.MaxChunks,
                         ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
                     }
                 };
@@ -167,19 +266,30 @@ namespace ReviewSystemFunction.Services.Level3
             try
             {
                 var chunks = new List<ContextChunk>();
-                var chunkingStrategy = new ChunkingStrategy();
+
+                // Analyze content to determine optimal chunking strategy
+                var contentAnalysis = _contentAnalysisService.AnalyzeContent(noteContent, context);
+                var chunkingStrategy = CreateDynamicChunkingStrategy(contentAnalysis);
+
+                context.Logger.LogInformation($"[RAG] Using dynamic chunking - ChunkSize: {chunkingStrategy.ChunkSize}, Overlap: {chunkingStrategy.OverlapSize}, Strategy: {chunkingStrategy.StrategyType}");
 
                 // Strategy 1: Semantic chunking (by paragraphs/sections)
                 var semanticChunks = CreateSemanticChunks(noteContent, chunkingStrategy);
                 chunks.AddRange(semanticChunks);
 
-                // Strategy 2: Atom-centered chunking
-                var atomChunks = await CreateAtomCenteredChunksAsync(noteContent, atomIds, chunkingStrategy, context);
-                chunks.AddRange(atomChunks);
+                // Strategy 2: Atom-centered chunking (only for complex content)
+                if (contentAnalysis.ComplexityScore > 0.4)
+                {
+                    var atomChunks = await CreateAtomCenteredChunksAsync(noteContent, atomIds, chunkingStrategy, context);
+                    chunks.AddRange(atomChunks);
+                }
 
-                // Strategy 3: Sliding window chunking for continuity
-                var slidingChunks = CreateSlidingWindowChunks(noteContent, chunkingStrategy);
-                chunks.AddRange(slidingChunks);
+                // Strategy 3: Sliding window chunking for continuity (only for longer content)
+                if (contentAnalysis.ContentLength > 1500)
+                {
+                    var slidingChunks = CreateSlidingWindowChunks(noteContent, chunkingStrategy);
+                    chunks.AddRange(slidingChunks);
+                }
 
                 // Add metadata to all chunks
                 foreach (var chunk in chunks)
@@ -354,7 +464,7 @@ namespace ReviewSystemFunction.Services.Level3
                 }
 
                 // Get the note
-                var note = await GetNoteAsync(noteId, context);
+                var note = await GetNoteByIdAsync(noteId, context);
                 if (note == null)
                 {
                     context.Logger.LogWarning($"[RAG] Note {noteId} not found");
@@ -462,7 +572,7 @@ namespace ReviewSystemFunction.Services.Level3
                 var allChunks = new List<ContextChunk>();
 
                 // Get the note content
-                var note = await GetNoteAsync(noteId, context);
+                var note = await GetNoteByIdAsync(noteId, context);
                 if (note == null)
                 {
                     context.Logger.LogWarning($"[RAG] Note {noteId} not found");
@@ -664,7 +774,7 @@ namespace ReviewSystemFunction.Services.Level3
             return words;
         }
 
-        private async Task<Note> GetNoteAsync(string noteId, ILambdaContext context)
+        private async Task<Note> GetNoteByIdAsync(string noteId, ILambdaContext context)
         {
             try
             {
@@ -1107,6 +1217,55 @@ namespace ReviewSystemFunction.Services.Level3
         {
             _consecutiveFailures++;
             _lastOpenAIFailure = DateTime.UtcNow;
+        }
+
+        /// <summary>
+        /// Create dynamic RAG options based on content analysis
+        /// </summary>
+        private RAGRetrievalOptions CreateDynamicRAGOptions(ContentAnalysisResult analysis)
+        {
+            return new RAGRetrievalOptions
+            {
+                MaxChunks = analysis.MaxChunks,
+                MaxContextLength = Math.Min(analysis.OptimalChunkSize * analysis.MaxChunks, 2000),
+                MinRelevanceScore = analysis.ComplexityScore > 0.6 ? 0.4 : 0.3,
+                QueryTypes = analysis.StructureType switch
+                {
+                    "technical_content" => new List<string> { "direct", "application", "examples" },
+                    "structured_document" => new List<string> { "direct", "scenarios", "application" },
+                    "list_based" => new List<string> { "direct", "examples" },
+                    _ => new List<string> { "direct", "application", "scenarios" }
+                },
+                IncludeRelatedAtoms = analysis.ContentLength > 2000,
+                UseHybridSearch = true,
+                DifficultyFilter = "all",
+                ExcludeChunkTypes = new List<string>(),
+                ReRankResults = analysis.ComplexityScore > 0.5
+            };
+        }
+
+
+
+        /// <summary>
+        /// Create dynamic chunking strategy based on content analysis
+        /// </summary>
+        private ChunkingStrategy CreateDynamicChunkingStrategy(ContentAnalysisResult analysis)
+        {
+            return new ChunkingStrategy
+            {
+                StrategyType = analysis.StructureType switch
+                {
+                    "technical_content" => "hybrid",
+                    "structured_document" => "semantic",
+                    "list_based" => "semantic",
+                    _ => "sliding_window"
+                },
+                ChunkSize = analysis.OptimalChunkSize,
+                OverlapSize = analysis.OptimalOverlap,
+                PreserveSentenceBoundaries = analysis.StructureType != "technical_content",
+                IncludeAtomContext = analysis.ComplexityScore > 0.5,
+                AtomContextWindow = analysis.ComplexityScore > 0.7 ? 300 : 200
+            };
         }
 
         private RAGContextResult CreateEmptyRAGResult(string noteId, string errorMessage)

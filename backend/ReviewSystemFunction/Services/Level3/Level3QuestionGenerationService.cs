@@ -190,24 +190,13 @@ namespace ReviewSystemFunction.Services.Level3
 
             try
             {
-                // Use enhanced timeout for comprehensive RAG context retrieval
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                context.Logger.LogInformation($"[Level3QuestionGen] Starting dynamic RAG context retrieval");
 
-                var options = new RAGRetrievalOptions
-                {
-                    MaxChunks = 4, // Increased for better context for scenario generation
-                    MaxContextLength = 1200, // Increased for richer context for scenarios
-                    MinRelevanceScore = 0.3, // Lowered to capture more diverse context
-                    QueryTypes = new List<string> { "application", "scenarios", "examples", "problems" }, // Enhanced for Level 3 scenarios
-                    IncludeRelatedAtoms = true, // Enabled for better contextual understanding
-                    UseHybridSearch = true, // Enabled for better semantic understanding
-                    ReRankResults = true // Enabled for better quality context
-                };
+                // Use dynamic RAG context retrieval (no hardcoded options)
+                var ragTask = _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, context);
 
-                context.Logger.LogInformation($"[Level3QuestionGen] Starting enhanced RAG context retrieval with 60-second timeout");
-
-                var ragTask = _ragContextService.RetrieveContextAsync(atomContent, noteId, userId, options, context);
-                var timeoutTask = Task.Delay(60000, cts.Token);
+                // Dynamic timeout based on content analysis (will be determined internally)
+                var timeoutTask = Task.Delay(45000); // Max 45 seconds to stay under Lambda limits
 
                 var completedTask = await Task.WhenAny(ragTask, timeoutTask);
 
@@ -227,8 +216,7 @@ namespace ReviewSystemFunction.Services.Level3
                 }
                 else
                 {
-                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 60 seconds, using fallback");
-                    cts.Cancel();
+                    context.Logger.LogWarning($"[Level3QuestionGen] RAG context retrieval timed out after 45 seconds, using fallback");
 
                     // Return simplified context as fallback
                     return CreateFallbackContext(atomContent, noteId);

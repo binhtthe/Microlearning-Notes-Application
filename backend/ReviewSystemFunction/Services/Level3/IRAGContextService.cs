@@ -12,7 +12,16 @@ namespace ReviewSystemFunction.Services.Level3
     public interface IRAGContextService
     {
         /// <summary>
-        /// Retrieve relevant context chunks for an atom using RAG techniques
+        /// Retrieve relevant context chunks for an atom using dynamic RAG techniques
+        /// </summary>
+        Task<RAGContextResult> RetrieveContextAsync(
+            string atomContent,
+            string noteId,
+            string userId,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Retrieve relevant context chunks for an atom using RAG techniques with explicit options
         /// </summary>
         Task<RAGContextResult> RetrieveContextAsync(
             string atomContent,

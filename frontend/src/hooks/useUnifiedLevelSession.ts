@@ -25,6 +25,7 @@ export interface UnifiedLevelSessionState {
   currentLevel: number | null;
   isLoading: boolean;
   error: string | null;
+  retryCount?: number;
 
   // Atom data
   atomData: {
@@ -247,9 +248,9 @@ export function useUnifiedLevelSession() {
     }
 
     try {
-      updateState({ isLoading: true, error: null });
+      updateState({ isLoading: true, error: null, retryCount: (state.retryCount || 0) });
 
-      console.log(`🎯 Getting Level ${state.currentLevel} question for atom:`, state.atomId);
+      console.log(`🎯 Getting Level ${state.currentLevel} question for atom:`, state.atomId, state.retryCount ? `(retry ${state.retryCount})` : '');
 
       const questionResponse = await unifiedReviewService.getNextQuestion(
         state.sessionId,
@@ -334,10 +335,28 @@ export function useUnifiedLevelSession() {
 
     } catch (error) {
       console.error(`❌ Error getting Level ${state.currentLevel} question:`, error);
+      const errorMessage = error instanceof Error ? error.message : 'Failed to get question';
+      const currentRetryCount = state.retryCount || 0;
+
+      // Enhanced error handling for Level 3 timeout issues
+      const isTimeoutError = errorMessage.includes('timeout') || errorMessage.includes('timed out') || errorMessage.includes('503');
+      const canRetry = currentRetryCount < 2 && isTimeoutError;
+
       updateState({
-        error: error instanceof Error ? error.message : 'Failed to get question',
-        isLoading: false
+        error: canRetry
+          ? `${errorMessage} (Attempt ${currentRetryCount + 1}/3)`
+          : errorMessage,
+        isLoading: false,
+        retryCount: currentRetryCount + 1
       });
+
+      // Auto-retry for timeout errors
+      if (canRetry && state.currentLevel === 3) {
+        console.log(`🔄 Auto-retrying Level 3 question generation (attempt ${currentRetryCount + 2}/3)`);
+        setTimeout(() => {
+          getNextQuestion();
+        }, 2000); // Wait 2 seconds before retry
+      }
     }
   }, [state.sessionId, state.atomId, state.currentLevel, updateState]);
 
@@ -921,6 +940,16 @@ export function useUnifiedLevelSession() {
     }
   }, [state, submitResponse, updateState]);
 
+  // Manual retry function for UI
+  const retryQuestion = useCallback(() => {
+    console.log('🔄 Manual retry requested');
+    updateState({
+      error: null,
+      retryCount: 0 // Reset retry count for manual retry
+    });
+    getNextQuestion();
+  }, [getNextQuestion, updateState]);
+
   return {
     state,
     updateState,
@@ -934,6 +963,7 @@ export function useUnifiedLevelSession() {
     loadLevel2Question,
     handleLevel2AnswerChange,
     submitLevel2Response,
+    retryQuestion, // New retry function
     // Level 1 specific methods
     handleLevel1AnswerChange,
     handleLevel1FlashcardAnswer,
