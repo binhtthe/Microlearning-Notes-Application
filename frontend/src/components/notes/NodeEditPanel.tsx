@@ -1,125 +1,101 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
 import type { TreeNode } from "@/types/MindmapTypes";
-import { useMindmapStore } from "@/hooks/useMindmapStore";
+import { Pencil } from "lucide-react";
 
 interface NodeEditPanelProps {
+  mode: "edit" | "create";
   node: TreeNode;
-  onSave: () => void;
+  onSave: (data: { title: string; description: string; icon: string }) => void;
   onCancel: () => void;
+  onDelete?: () => void;
 }
 
 export default function NodeEditPanel({
+  mode,
   node,
   onSave,
   onCancel,
 }: NodeEditPanelProps) {
-  const [title, setTitle] = useState(node.name);
+  const [title, setTitle] = useState(mode === "edit" ? node.name : "");
   const [description, setDescription] = useState(
-    node.nodeRef?.description || ""
+    mode === "edit" ? node.nodeRef?.description || "" : ""
   );
+  const [icon, setIcon] = useState(mode === "edit" ? node.icon || "🧠" : "🧠");
   const [showPicker, setShowPicker] = useState(false);
 
-  const treeData = useMindmapStore((state) => state.treeData);
-  const setTreeData = useMindmapStore((state) => state.setTreeData);
+  useEffect(() => {
+    console.log("🧩 NodeEditPanel opened in mode:", mode);
+  }, [mode]);
 
-  const handleSave = () => {
-    node.name = title;
-    if (node.nodeRef) {
-      node.nodeRef.title = title;
-      node.nodeRef.description = description;
-    }
-    setTreeData(treeData ? [...treeData] : null);
-    onSave();
+  const handleSubmit = () => {
+    onSave({ title, description, icon });
   };
 
   const handleEmojiSelect = (emoji: { native: string }) => {
-    if (node.nodeRef) {
-      node.nodeRef.icon = emoji.native;
-    }
-    node.icon = emoji.native;
-    setTreeData(treeData ? [...treeData] : null);
+    setIcon(emoji.native);
     setShowPicker(false);
-  };
-
-  const handleAddChild = () => {
-    const newNode: TreeNode = {
-      name: "New Node",
-      icon: "🧠",
-      nodeRef: {
-        id: Date.now().toString(),
-        title: "New Node",
-        description: "",
-        icon: "🧠",
-        atomIds: [],
-        children: [],
-      },
-      children: [],
-    };
-    node.children = node.children || [];
-    node.children.push(newNode);
-    if (node.nodeRef) {
-      node.nodeRef.children = node.nodeRef.children || [];
-      if (newNode.nodeRef) {
-        node.nodeRef.children.push(newNode.nodeRef);
-      }
-    }
-    setTreeData(treeData ? [...treeData] : null);
   };
 
   return (
     <div className="fixed top-1/2 left-1/2 z-50 w-[360px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-xl rounded-lg p-4 border border-gray-200 space-y-4">
-      <h3 className="text-lg font-semibold text-center">🛠 Chỉnh sửa Node</h3>
-      <div className="space-y-2">
-        <div>
-          <label className="block text-sm font-medium">🏷 Tiêu đề</label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-3 py-1 rounded border border-gray-300"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium">📝 Mô tả</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1 rounded border border-gray-300"
-            rows={3}
-          />
-        </div>
-        <div className="flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-center">
+      </h3>
+
+      <div className="space-y-3">
+        {/* Icon hiển thị ở giữa, có nút đổi ở góc */}
+        <div className="relative w-full flex justify-center">
+          <div className="text-4xl">{icon}</div>
           <button
             onClick={() => setShowPicker(!showPicker)}
-            className="px-3 py-1 bg-yellow-300 text-black rounded"
+            className="absolute bottom-0 right-[calc(50%-1rem)] bg-yellow-300 hover:bg-yellow-400 text-xs px-1 py-0.5 rounded-full shadow border"
+            title="Đổi icon"
           >
-            🌟 Chọn Icon
-          </button>
-          <button
-            onClick={handleAddChild}
-            className="px-3 py-1 bg-blue-500 text-white rounded"
-          >
-            ➕ Thêm node con
+            <Pencil size={12} />
           </button>
         </div>
+
         {showPicker && (
           <div className="mt-2">
             <Picker data={data} onEmojiSelect={handleEmojiSelect} />
           </div>
         )}
-        <div className="flex justify-end gap-2 pt-4">
+
+        <div>
+          <label className="block text-sm font-medium">🏷 Tiêu đề</label>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Nhập tiêu đề cho node..."
+            className="w-full px-3 py-1 rounded border border-gray-300"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium">📝 Mô tả</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Mô tả chi tiết nội dung node..."
+            className="w-full px-3 py-1 rounded border border-gray-300"
+            rows={3}
+          />
+        </div>
+
+        <div className="flex justify-between gap-2 pt-4">
           <button
             onClick={onCancel}
-            className="px-3 py-1 rounded border border-gray-400 text-gray-700"
+            className="px-4 py-1 rounded border border-gray-400 text-gray-700"
           >
-            Hủy
+            ❌ Hủy
           </button>
+
           <button
-            onClick={handleSave}
+            onClick={handleSubmit}
             className="px-4 py-1 rounded bg-green-500 text-white font-semibold"
           >
-            💾 Lưu
+            {mode === "edit" ? "💾 Lưu Node" : "➕ Tạo Node"}
           </button>
         </div>
       </div>

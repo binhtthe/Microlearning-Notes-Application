@@ -62,7 +62,6 @@ export default function MindmapTree({
   return (
     <Tree
       ref={(instance) => {
-        console.log("TREE REF:", instance);
         if (instance && typeof instance === "object" && "zoomToFit" in instance) {
           lastTreeInstance = instance as { zoomToFit: () => void };
         }
