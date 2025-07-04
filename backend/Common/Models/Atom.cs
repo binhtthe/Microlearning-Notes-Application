@@ -13,8 +13,16 @@ public class Atom
     public string Title { get; set; }
     public string Content { get; set; }
     public string Type { get; set; } = "concept";
-    public decimal? ImportanceScore { get; set; } = 0.5m;
-    public decimal? DifficultyScore { get; set; } = 0.5m;
+    /// <summary>
+    /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+    /// Higher values indicate more critical atoms that should be prioritized for review
+    /// </summary>
+    public int? ImportanceScore { get; set; } = 3;
+    /// <summary>
+    /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+    /// Higher values indicate more challenging atoms that require more frequent review
+    /// </summary>
+    public int? DifficultyScore { get; set; } = 3;
     public int CurrentInterval { get; set; } = 1;
     public decimal EaseFactor { get; set; } = 2.5m;
     public int ReviewCount { get; set; } = 0;

@@ -10,8 +10,8 @@ namespace ReviewSystemFunction.Services
     public class PriorityCalculationService : IPriorityCalculationService
     {
         /// <summary>
-        /// Calculate the priority for a single atom based on the new priority-based logic
-        /// Priority = elapsed_time * level_priority * performance_factor
+        /// Calculate the priority for a single atom based on the enhanced priority-based logic
+        /// Priority = elapsed_time * level_priority * performance_factor * difficulty_factor * importance_factor
         /// With boost for atoms delayed beyond maxInterval
         /// </summary>
         public double CalculateAtomPriority(ReviewAtom atom, DateTime currentDate, int maxInterval = 14)
@@ -32,8 +32,14 @@ namespace ReviewSystemFunction.Services
             // Calculate performance factor
             var performanceFactor = CalculatePerformanceFactor(atom);
 
-            // Calculate base priority
-            var priority = elapsedTime * levelPriority * performanceFactor;
+            // Calculate difficulty factor (higher difficulty = higher priority)
+            var difficultyFactor = CalculateDifficultyFactor(atom.DifficultyScore);
+
+            // Calculate importance factor (higher importance = higher priority)
+            var importanceFactor = CalculateImportanceFactor(atom.ImportanceScore);
+
+            // Calculate base priority with all factors
+            var priority = elapsedTime * levelPriority * performanceFactor * difficultyFactor * importanceFactor;
 
             // Apply boost for atoms delayed beyond maxInterval
             if (elapsedTime > maxInterval)
@@ -194,6 +200,48 @@ namespace ReviewSystemFunction.Services
                 >= 70 and < 90 => 1.0,   // Good performance
                 >= 90 => 0.5,   // Excellent performance
                 _ => 1.0        // Default
+            };
+        }
+
+        /// <summary>
+        /// Calculate difficulty factor based on 5-point difficulty score
+        /// Higher difficulty scores result in higher priority multipliers
+        /// Scale: 1-2 (0.5-0.8x), 3 (1.0x), 4-5 (1.2-2.0x)
+        /// </summary>
+        public double CalculateDifficultyFactor(int? difficultyScore)
+        {
+            // Default to medium difficulty (3) if null
+            var score = difficultyScore ?? 3;
+
+            return score switch
+            {
+                1 => 0.5,   // Very Easy - lower priority
+                2 => 0.8,   // Easy - slightly lower priority
+                3 => 1.0,   // Medium - neutral priority
+                4 => 1.2,   // Hard - higher priority
+                5 => 2.0,   // Very Hard - much higher priority
+                _ => 1.0    // Default for invalid values
+            };
+        }
+
+        /// <summary>
+        /// Calculate importance factor based on 5-point importance score
+        /// Higher importance scores result in higher priority multipliers
+        /// Scale: 1-2 (0.5-0.8x), 3 (1.0x), 4-5 (1.2-2.0x)
+        /// </summary>
+        public double CalculateImportanceFactor(int? importanceScore)
+        {
+            // Default to medium importance (3) if null
+            var score = importanceScore ?? 3;
+
+            return score switch
+            {
+                1 => 0.5,   // Low importance - lower priority
+                2 => 0.8,   // Below average importance - slightly lower priority
+                3 => 1.0,   // Medium importance - neutral priority
+                4 => 1.2,   // Above average importance - higher priority
+                5 => 2.0,   // High importance - much higher priority
+                _ => 1.0    // Default for invalid values
             };
         }
     }

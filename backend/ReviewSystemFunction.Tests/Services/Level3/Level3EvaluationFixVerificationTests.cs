@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,8 +30,18 @@ namespace ReviewSystemFunction.Tests.Services.Level3
             _mockContext = new Mock<ILambdaContext>();
             _mockContext.Setup(x => x.Logger).Returns(_mockLogger.Object);
 
-            // Create service instance
-            _service = new Level3ReviewSessionService();
+            // Create service instance with mocked dependencies
+            var mockDynamoDbClient = new Mock<IAmazonDynamoDB>();
+            var mockQuestionGenerationService = new Mock<ILevel3QuestionGenerationService>();
+            var mockEvaluationService = new Mock<ILevel3EvaluationService>();
+            var mockRagContextService = new Mock<IRAGContextService>();
+
+            _service = new Level3ReviewSessionService(
+                mockDynamoDbClient.Object,
+                mockQuestionGenerationService.Object,
+                mockEvaluationService.Object,
+                mockRagContextService.Object
+            );
         }
 
         [Fact]
@@ -179,7 +190,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
         public void VerifyFixImplementation()
         {
             _output.WriteLine("\n🔍 Verifying Level 3 Evaluation Fix Implementation");
-            _output.WriteLine("=" * 60);
+            _output.WriteLine(new string('=', 60));
 
             _output.WriteLine("✅ Key Fixes Applied:");
             _output.WriteLine("1. Added AI service malfunction detection");

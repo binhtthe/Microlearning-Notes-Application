@@ -99,8 +99,8 @@ public class SaveExtractedAtomsHandler
                         Title = atomData.Title,
                         Content = atomData.Content,
                         Type = atomData.Type ?? "concept",
-                        ImportanceScore = atomData.ImportanceScore ?? 0.5m,
-                        DifficultyScore = atomData.DifficultyScore ?? 0.5m,
+                        ImportanceScore = atomData.ImportanceScore ?? 3,
+                        DifficultyScore = atomData.DifficultyScore ?? 3,
                         Tags = atomData.Tags ?? new List<string>()
                     };
 

@@ -25,9 +25,14 @@ public class AtomRequests
 
         [Required]
         public string Content { get; set; }
-        public string Type { get; set; } = "concept";
-        public decimal? ImportanceScore { get; set; } = 0.5m;
-        public decimal? DifficultyScore { get; set; } = 0.5m;
+        public string Type { get; set; } = "con        /// <summary>
+        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// </summary>
+        public int? ImportanceScore { get; set; } = 3;
+        /// <summary>
+        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// </summary>
+        public int? DifficultyScore { get; set; } = 3;
         public List<string> Tags { get; set; } = new List<string>();
     }
 
@@ -39,8 +44,14 @@ public class AtomRequests
         public string Title { get; set; }
         public string Content { get; set; }
         public string Type { get; set; }
-        public decimal? ImportanceScore { get; set; }
-        public decimal? DifficultyScore { get; set; }
+        /// <summary>
+        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// </summary>
+        public int? ImportanceScore { get; set; }
+        /// <summary>
+        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// </summary>
+        public int? DifficultyScore { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
     }
 
@@ -110,8 +121,14 @@ public class AtomRequests
         public string Title { get; set; }
         public string Content { get; set; }
         public string Type { get; set; }
-        public decimal? ImportanceScore { get; set; }
-        public decimal? DifficultyScore { get; set; }
+        /// <summary>
+        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// </summary>
+        public int? ImportanceScore { get; set; }
+        /// <summary>
+        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// </summary>
+        public int? DifficultyScore { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
     }
 

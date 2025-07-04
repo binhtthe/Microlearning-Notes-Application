@@ -305,8 +305,8 @@ namespace ReviewSystemFunction.Services
                 UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,
                 LastReviewDate = item.TryGetValue("LastReviewDate", out var lastReviewDate) ? lastReviewDate.S : null,
                 ReviewCount = ParseInt(item.TryGetValue("ReviewCount", out var reviewCount) ? reviewCount : null),
-                DifficultyScore = ParseDecimal(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
-                ImportanceScore = ParseDecimal(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
+                DifficultyScore = ParseNullableInt(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
+                ImportanceScore = ParseNullableInt(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
                 EaseFactor = ParseEaseFactor(item.TryGetValue("EaseFactor", out var easeFactor) ? easeFactor : null),
                 CurrentInterval = ParseInt(item.TryGetValue("CurrentInterval", out var currentInterval) ? currentInterval : null),
                 Tags = item.TryGetValue("Tags", out var tags) ?
