@@ -42,8 +42,8 @@ export const atomService = {
         title: data.Title || this.generateTitleFromContent(data.Content || ''),
         content: data.Content || '',
         tags: data.Tags || [],
-        importance: Math.ceil((data.ImportanceScore || 0.5) * 5),
-        difficulty: Math.ceil((data.DifficultyScore || 0.5) * 5),
+        importance: data.ImportanceScore || 3,
+        difficulty: data.DifficultyScore || 3,
         // Additional metadata
         noteId: data.NoteId,
         createdAt: data.CreatedAt,
@@ -189,8 +189,8 @@ export const atomService = {
           title: atom.title,
           content: atom.content,
           tags: atom.tags,
-          importanceScore: atom.importance / 5, // Convert back to 0-1 scale
-          difficultyScore: atom.difficulty / 5,
+          importanceScore: atom.importance, // Use 5-point scale directly
+          difficultyScore: atom.difficulty,
           type: 'concept',
           noteId: noteId // Pass the noteId to each atom payload
         }))
