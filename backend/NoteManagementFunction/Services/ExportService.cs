@@ -6,6 +6,7 @@ using PdfSharpCore.Drawing;
 using PdfSharpCore.Pdf;
 using PdfSharpCore.Fonts;
 using PdfSharpCore.Drawing.Layout;
+using DocumentFormat.OpenXml;
 
 namespace NoteManagementFunction.Services
 {
@@ -39,9 +40,27 @@ namespace NoteManagementFunction.Services
                 var mainPart = wordDoc.AddMainDocumentPart();
                 mainPart.Document = new Document();
                 var body = new Body();
+                // Title (centered)
                 body.AppendChild(new Paragraph(new Run(new Text(title ?? ""))) { ParagraphProperties = new ParagraphProperties(new Justification() { Val = JustificationValues.Center }) });
                 body.AppendChild(new Paragraph(new Run(new Text("")))); // empty line
-                body.AppendChild(new Paragraph(new Run(new Text(content ?? ""))));
+                // Split content by double line breaks (\n\n) for paragraphs
+                if (!string.IsNullOrEmpty(content))
+                {
+                    var paragraphs = content.Replace("\r\n", "\n").Replace("\r", "\n").Split(new string[] { "\n\n" }, StringSplitOptions.None);
+                    foreach (var para in paragraphs)
+                    {
+                        // Preserve single line breaks inside a paragraph as soft breaks
+                        var lines = para.Split(new string[] { "\n" }, StringSplitOptions.None);
+                        var run = new Run();
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            run.AppendChild(new Text(lines[i]) { Space = SpaceProcessingModeValues.Preserve });
+                            if (i < lines.Length - 1)
+                                run.AppendChild(new Break()); // soft break for single line
+                        }
+                        body.AppendChild(new Paragraph(run));
+                    }
+                }
                 mainPart.Document.Append(body);
                 mainPart.Document.Save();
             }

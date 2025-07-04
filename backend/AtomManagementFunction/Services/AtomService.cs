@@ -796,5 +796,86 @@ namespace AtomManagementFunction.Services
                 TotalCount = atomResponses.Count
             };
         }
+
+        // Soft delete - move atom to trash
+        public async Task<bool> SoftDeleteAtomAsync(string atomId)
+        {
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+            if (atom == null) return false;
+
+            atom.IsDeleted = true;
+            atom.DeletedAt = DateTime.UtcNow;
+            atom.UpdatedAt = DateTime.UtcNow;
+            var updatedAtom = await _atomRepository.UpdateAsync(atom);
+            // Nếu có search index thì xóa khỏi index ở đây
+            return updatedAtom != null;
+        }
+
+        // Restore atom from trash
+        public async Task<bool> RestoreAtomAsync(string atomId)
+        {
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+            if (atom == null || !atom.IsDeleted) return false;
+
+            atom.IsDeleted = false;
+            atom.DeletedAt = null;
+            atom.UpdatedAt = DateTime.UtcNow;
+            var updatedAtom = await _atomRepository.UpdateAsync(atom);
+            // Nếu có search index thì thêm lại vào index ở đây
+            return updatedAtom != null;
+        }
+
+        // Get atoms in trash by user
+        public async Task<List<AtomResponse>> GetTrashAtomsAsync(string userId)
+        {
+            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+            var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
+            return trashAtoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                CurrentInterval = atom.CurrentInterval,
+                EaseFactor = atom.EaseFactor,
+                ReviewCount = atom.ReviewCount,
+                LastReviewDate = atom.LastReviewDate,
+                Priority = atom.Priority,
+                Level = atom.Level,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt,
+                IsArchived = atom.IsArchived,
+                IsDeleted = atom.IsDeleted,
+                DeletedAt = atom.DeletedAt
+            }).ToList();
+        }
+
+        // Empty trash - permanently delete all atoms in trash for a user
+        public async Task<bool> EmptyTrashAsync(string userId)
+        {
+            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+            var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
+            foreach (var atom in trashAtoms)
+            {
+                await _atomRepository.DeleteAsync(atom.AtomId);
+                // Nếu có search index thì xóa khỏi index ở đây
+            }
+            return true;
+        }
+
+        // Permanently delete a specific atom from trash
+        public async Task<bool> PermanentlyDeleteAtomAsync(string atomId)
+        {
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+            if (atom == null || !atom.IsDeleted) return false;
+            var result = await _atomRepository.DeleteAsync(atomId);
+            // Nếu có search index thì xóa khỏi index ở đây
+            return result;
+        }
     }
 }
