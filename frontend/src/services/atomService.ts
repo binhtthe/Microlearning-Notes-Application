@@ -224,6 +224,76 @@ export const atomService = {
   },
 
   /**
+   * Get all atoms for a user
+   */
+  async getAllAtomsByUser(userId?: string): Promise<UIAtom[]> {
+    try {
+      const finalUserId = userId || await this.getCurrentUserId();
+
+      if (!finalUserId) {
+        console.error('UserId is required to fetch atoms');
+        return [];
+      }
+
+      console.log('Fetching all atoms for user:', finalUserId);
+
+      const response = await fetch(`${API_URL}/atoms?userId=${encodeURIComponent(finalUserId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        console.error(`HTTP error! status: ${response.status}`);
+        return [];
+      }
+
+      const data = await response.json();
+      console.log('Raw atoms response:', data);
+
+      // Transform the response to UIAtom format
+      const atoms = data.atoms || [];
+      return atoms.map((atom: {
+        atomId?: string;
+        id?: string;
+        title?: string;
+        content?: string;
+        tags?: string[];
+        importanceScore?: number;
+        difficultyScore?: number;
+        noteId?: string;
+        createdAt?: string;
+        updatedAt?: string;
+        reviewCount?: number;
+        nextReviewDate?: string;
+        lastReviewDate?: string;
+        easeFactor?: number;
+        currentInterval?: number;
+      }) => ({
+        id: atom.atomId || atom.id,
+        title: atom.title || this.generateTitleFromContent(atom.content || ''),
+        content: atom.content || '',
+        tags: atom.tags || [],
+        importance: atom.importanceScore || 3,
+        difficulty: atom.difficultyScore || 3,
+        // Additional metadata
+        noteId: atom.noteId,
+        createdAt: atom.createdAt,
+        updatedAt: atom.updatedAt,
+        reviewCount: atom.reviewCount || 0,
+        nextReviewDate: atom.nextReviewDate,
+        lastReviewDate: atom.lastReviewDate,
+        easeFactor: atom.easeFactor || 2.5,
+        currentInterval: atom.currentInterval || 1
+      }));
+    } catch (error) {
+      console.error('Error fetching all atoms by user:', error);
+      return [];
+    }
+  },
+
+  /**
    * Get current user ID from localStorage or auth context
    */
   async getCurrentUserId(): Promise<string | null> {
@@ -237,12 +307,12 @@ export const atomService = {
     } catch (error) {
       console.warn('Could not get userId from auth utils:', error);
     }
-    
+
     // Fallback to localStorage
     if (typeof window !== 'undefined') {
       return localStorage.getItem('userId') || null;
     }
-    
+
     return null;
   },
 

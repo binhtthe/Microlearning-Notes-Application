@@ -1,4 +1,5 @@
 import { ReviewAtom } from '@/services/reviewService'
+import { UIAtom } from '@/types/atom'
 import { formatRelativeTime } from '@/utils/timezone'
 // isOverdue removed - using priority-based algorithm
 
@@ -122,6 +123,91 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
       },
       tags: reviewAtom.tags || [],
       studyHistory: [], // We don't have study history in ReviewAtom, so empty array
+      estimatedStudyTime: '5 min' // Default estimate
+    }
+  };
+};
+
+// Function to convert UIAtom to Atom interface for display
+export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
+  const masteryLevel = Math.round((uiAtom.easeFactor || 2.5) * 20); // Convert ease factor to percentage
+  const difficulty = uiAtom.difficulty || 3; // Already in 1-5 scale
+
+  const content = uiAtom.content || 'No content available';
+
+  // Check if atom has been reviewed today
+  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+  const reviewedToday = uiAtom.lastReviewDate ?
+    new Date(uiAtom.lastReviewDate).toISOString().split('T')[0] === today : false;
+
+  // Use title field if available, otherwise extract from content
+  const getTitle = (): string => {
+    if (uiAtom.title && uiAtom.title.trim()) {
+      return uiAtom.title.trim();
+    }
+
+    // Fallback: Extract title from content with improved logic
+    const extractTitle = (text: string): string => {
+      if (!text || text.trim().length === 0) {
+        return 'Untitled Atom';
+      }
+
+      // Clean the text first
+      const cleanText = text.trim();
+
+      // Try to get first sentence (ending with . ! or ?)
+      const firstSentence = cleanText.match(/^[^.!?]*[.!?]/);
+      if (firstSentence && firstSentence[0].length > 10 && firstSentence[0].length <= 100) {
+        const extractedTitle = firstSentence[0].trim().replace(/[.!?]+$/, '');
+        return extractedTitle;
+      }
+
+      // Try to get first line if it's reasonable length
+      const firstLine = cleanText.split('\n')[0];
+      if (firstLine.length > 10 && firstLine.length <= 100) {
+        return firstLine.trim();
+      }
+
+      // Fallback to first 80 characters, but try to break at word boundary
+      if (cleanText.length <= 80) {
+        return cleanText;
+      }
+
+      const truncated = cleanText.substring(0, 80);
+      const lastSpace = truncated.lastIndexOf(' ');
+      if (lastSpace > 40) {
+        return truncated.substring(0, lastSpace) + '...';
+      }
+
+      return truncated + '...';
+    };
+
+    return extractTitle(content);
+  };
+
+  return {
+    id: uiAtom.id,
+    title: getTitle(),
+    content: content,
+    preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
+    source: `Note ${uiAtom.noteId || 'Unknown'}`,
+    difficulty,
+    lastReview: uiAtom.lastReviewDate ? formatRelativeTime(uiAtom.lastReviewDate) : 'Never',
+    masteryLevel,
+    category: 'General', // UIAtom doesn't have category, so default
+    reviewCount: uiAtom.reviewCount || 0,
+    reviewLevel: 1, // Default to Level 1 for all atoms display
+    reviewedToday,
+    details: {
+      fullContent: content,
+      examples: [], // UIAtom doesn't have examples
+      relatedNote: {
+        title: `Note ${uiAtom.noteId || 'Unknown'}`,
+        createdAt: uiAtom.createdAt ? new Date(uiAtom.createdAt).toLocaleDateString() : 'Unknown',
+        id: uiAtom.noteId || `note-${index + 100}`
+      },
+      tags: uiAtom.tags || [],
+      studyHistory: [], // UIAtom doesn't have study history
       estimatedStudyTime: '5 min' // Default estimate
     }
   };

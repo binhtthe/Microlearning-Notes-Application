@@ -15,7 +15,8 @@ import {
   ChevronLeft,
   Settings,
   Clock,
-  MessageCircle
+  MessageCircle,
+  Database
 } from 'lucide-react'
 
 interface JwtPayload {
@@ -160,6 +161,14 @@ export default function Sidebar({
             >
               <FileText className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
               {!sidebarCollapsed && <span className="text-sm">All Notes</span>}
+            </Link>
+            <Link
+              href="/atoms/all"
+              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+              title={sidebarCollapsed ? "All Atoms" : ""}
+            >
+              <Database className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span className="text-sm">All Atoms</span>}
             </Link>
             <Link
               href="#"
