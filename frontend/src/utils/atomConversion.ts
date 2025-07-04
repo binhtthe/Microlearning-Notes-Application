@@ -11,6 +11,7 @@ export interface Atom {
   preview: string
   source: string
   difficulty: number
+  importance: number // Add importance field
   lastReview: string
   masteryLevel: number
   category: string
@@ -106,6 +107,7 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
     source: `Note ${reviewAtom.noteId || 'Unknown'}`,
     difficulty,
+    importance: Math.round((reviewAtom.importanceScore || 3) * 1), // Convert to 1-5 scale
     lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
     masteryLevel,
     category: reviewAtom.type || 'General',
@@ -190,19 +192,20 @@ export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
     title: getTitle(),
     content: content,
     preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
-    source: `Note ${uiAtom.noteId || 'Unknown'}`,
+    source: uiAtom.noteTitle || 'Unknown Note', // Use note title instead of noteId
     difficulty,
+    importance: uiAtom.importance || 3, // Use actual importance from database
     lastReview: uiAtom.lastReviewDate ? formatRelativeTime(uiAtom.lastReviewDate) : 'Never',
     masteryLevel,
-    category: 'General', // UIAtom doesn't have category, so default
-    reviewCount: uiAtom.reviewCount || 0,
-    reviewLevel: 1, // Default to Level 1 for all atoms display
+    category: uiAtom.atomType || 'concept', // Use actual atom type
+    reviewCount: uiAtom.reviewCount || 0, // Use actual review count from database
+    reviewLevel: uiAtom.reviewLevel || 1, // Use actual review level from database
     reviewedToday,
     details: {
       fullContent: content,
       examples: [], // UIAtom doesn't have examples
       relatedNote: {
-        title: `Note ${uiAtom.noteId || 'Unknown'}`,
+        title: uiAtom.noteTitle || 'Unknown Note', // Use note title
         createdAt: uiAtom.createdAt ? new Date(uiAtom.createdAt).toLocaleDateString() : 'Unknown',
         id: uiAtom.noteId || `note-${index + 100}`
       },

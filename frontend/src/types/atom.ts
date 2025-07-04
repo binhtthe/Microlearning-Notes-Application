@@ -65,6 +65,9 @@ export interface UIAtom {
   difficulty: number; // 1-5 scale
   // Additional metadata
   noteId?: string;
+  noteTitle?: string; // Added note title field
+  atomType?: string; // Added atom type field
+  reviewLevel?: number; // Added review level field
   createdAt?: string;
   updatedAt?: string;
   reviewCount?: number;

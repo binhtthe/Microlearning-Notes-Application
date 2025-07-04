@@ -1,5 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { Search, Plus } from 'lucide-react'
 
 import Sidebar from '@/components/Sidebar'
 import { atomService } from '@/services/atomService'
@@ -7,25 +9,52 @@ import { getCurrentUserId } from '@/utils/auth'
 import { Atom, convertUIAtomToAtom } from '@/utils/atomConversion'
 import { UIAtom } from '@/types/atom'
 
-// Import review components (reusing the same interface)
-import AtomGrid from '@/components/review/AtomGrid'
+// Import components for All Atoms page
+import AllAtomsGrid from '@/components/atoms/AllAtomsGrid'
 import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState, ErrorState } from '@/components/review/ReviewStates'
 
 // Custom header component for All Atoms page
-function AllAtomsHeader({ totalAtoms }: { totalAtoms: number }) {
+function AllAtomsHeader({
+  totalAtoms,
+  searchTerm,
+  onSearchChange,
+  onCreateAtom
+}: {
+  totalAtoms: number;
+  searchTerm: string;
+  onSearchChange: (term: string) => void;
+  onCreateAtom: () => void;
+}) {
   return (
     <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10">
       <div className="px-6 py-4">
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center space-x-6">
-            <div>
-              <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">All Atoms</h1>
-              <p className="text-sm text-[var(--foreground-secondary)]">
-                {totalAtoms} atoms in your knowledge base
-              </p>
-            </div>
+          <div>
+            <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">All Atoms</h1>
+            <p className="text-sm text-[var(--foreground-secondary)]">
+              {totalAtoms} atoms in your knowledge base
+            </p>
           </div>
+          <button
+            onClick={onCreateAtom}
+            className="flex items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors space-x-2"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Atom</span>
+          </button>
+        </div>
+
+        {/* Search Bar */}
+        <div className="relative w-full">
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search atoms..."
+            className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+          />
+          <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
         </div>
       </div>
     </header>
@@ -50,14 +79,17 @@ function AllAtomsEmptyState() {
 }
 
 export default function AllAtomsPage() {
+  const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
   const [allAtoms, setAllAtoms] = useState<Atom[]>([])
+  const [filteredAtoms, setFilteredAtoms] = useState<Atom[]>([])
+  const [searchTerm, setSearchTerm] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   const atomsPerPage = 4
-  const totalAtoms = allAtoms.length
+  const totalAtoms = filteredAtoms.length
 
   // Fetch all atoms on component mount
   useEffect(() => {
@@ -100,6 +132,7 @@ export default function AllAtomsPage() {
           console.log('🔄 Converting UIAtoms to display Atoms...');
           const convertedAtoms = uiAtoms.map(convertUIAtomToAtom);
           setAllAtoms(convertedAtoms);
+          setFilteredAtoms(convertedAtoms); // Initialize filtered atoms
 
           console.log('✅ Successfully loaded all atoms:', convertedAtoms.length);
           if (convertedAtoms.length > 0) {
@@ -109,11 +142,13 @@ export default function AllAtomsPage() {
         } else {
           console.log('📭 No atoms found for user');
           setAllAtoms([]);
+          setFilteredAtoms([]);
         }
       } catch (error) {
         console.error('❌ Error fetching all atoms:', error);
         setError(`Failed to load atoms: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setAllAtoms([]);
+        setFilteredAtoms([]);
       } finally {
         setLoading(false);
       }
@@ -122,11 +157,46 @@ export default function AllAtomsPage() {
     fetchAllAtoms();
   }, []);
 
+  // Update filtered atoms when allAtoms changes (ensures default display shows all atoms)
+  useEffect(() => {
+    if (!searchTerm.trim()) {
+      setFilteredAtoms(allAtoms);
+    } else {
+      // Re-apply current search when atoms list changes
+      handleSearchChange(searchTerm);
+    }
+  }, [allAtoms]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Search functionality
+  const handleSearchChange = (term: string) => {
+    setSearchTerm(term);
+    setCurrentPage(1); // Reset to first page when searching
+
+    if (!term.trim()) {
+      setFilteredAtoms(allAtoms);
+      return;
+    }
+
+    const filtered = allAtoms.filter(atom =>
+      atom.title.toLowerCase().includes(term.toLowerCase()) ||
+      atom.content.toLowerCase().includes(term.toLowerCase()) ||
+      atom.category.toLowerCase().includes(term.toLowerCase()) ||
+      atom.source.toLowerCase().includes(term.toLowerCase())
+    );
+
+    setFilteredAtoms(filtered);
+  };
+
+  // Create atom handler
+  const handleCreateAtom = () => {
+    router.push('/atoms/create');
+  };
+
   // Pagination logic
   const totalPages = Math.ceil(totalAtoms / atomsPerPage)
   const startIndex = (currentPage - 1) * atomsPerPage
   const endIndex = startIndex + atomsPerPage
-  const currentAtoms = allAtoms.slice(startIndex, endIndex)
+  const currentAtoms = filteredAtoms.slice(startIndex, endIndex)
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
@@ -140,7 +210,12 @@ export default function AllAtomsPage() {
       {/* Main Content */}
       <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
         {/* Header */}
-        <AllAtomsHeader totalAtoms={totalAtoms} />
+        <AllAtomsHeader
+          totalAtoms={totalAtoms}
+          searchTerm={searchTerm}
+          onSearchChange={handleSearchChange}
+          onCreateAtom={handleCreateAtom}
+        />
 
         {/* Main Content Area */}
         <div className="flex-1 overflow-hidden p-6">
@@ -154,13 +229,26 @@ export default function AllAtomsPage() {
             {/* Empty State */}
             {!loading && !error && allAtoms.length === 0 && <AllAtomsEmptyState />}
 
+            {/* No Search Results */}
+            {!loading && !error && allAtoms.length > 0 && filteredAtoms.length === 0 && (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <div className="text-[var(--foreground-secondary)] mb-4">
+                    <Search className="w-12 h-12 mx-auto" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No atoms found</h3>
+                  <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms.</p>
+                </div>
+              </div>
+            )}
+
             {/* Atoms Grid */}
-            {!loading && !error && allAtoms.length > 0 && (
-              <AtomGrid atoms={currentAtoms} />
+            {!loading && !error && filteredAtoms.length > 0 && (
+              <AllAtomsGrid atoms={currentAtoms} />
             )}
 
             {/* Pagination Controls */}
-            {!loading && !error && allAtoms.length > 0 && (
+            {!loading && !error && filteredAtoms.length > 0 && (
               <PaginationControls
                 currentPage={currentPage}
                 totalPages={totalPages}
