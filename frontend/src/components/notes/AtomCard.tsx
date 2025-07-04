@@ -21,23 +21,61 @@ interface AtomCardProps {
   isLinkMode?: boolean;
 }
 
-// Helper function to get star color based on importance (1-5 scale)
-const getStarColor = (importance: number): string => {
-  const intensity = importance / 5; // Convert to 0-1 scale
-  // Use HSL for better color control: hue=45 (yellow/gold), saturation=90%, lightness varies
-  const lightness = 30 + (intensity * 40); // Range from 30% to 70% lightness
-  const saturation = 60 + (intensity * 30); // Range from 60% to 90% saturation
-  return `hsl(45, ${saturation}%, ${lightness}%)`;
-};
+// Difficulty indicator component with single brain icon divided into 5 parts
+function DifficultyIndicator({ level }: { level: number }) {
+  const fillPercentage = (level / 5) * 100;
 
-// Helper function to get brain color based on difficulty (1-5 scale)
-const getBrainColor = (difficulty: number): string => {
-  const intensity = difficulty / 5; // Convert to 0-1 scale
-  // Use HSL for better color control: hue=270 (purple), saturation=80%, lightness varies
-  const lightness = 40 + (intensity * 30); // Range from 40% to 70% lightness
-  const saturation = 50 + (intensity * 40); // Range from 50% to 90% saturation
-  return `hsl(270, ${saturation}%, ${lightness}%)`;
-};
+  return (
+    <div className="relative">
+      {/* Background brain (unfilled) */}
+      <Brain
+        size={16}
+        className="text-gray-300"
+        fill="none"
+        stroke="currentColor"
+      />
+      {/* Filled portion */}
+      <div
+        className="absolute top-0 left-0 overflow-hidden"
+        style={{ width: `${fillPercentage}%` }}
+      >
+        <Brain
+          size={16}
+          className="text-purple-600"
+          fill="currentColor"
+        />
+      </div>
+    </div>
+  );
+}
+
+// Importance indicator component with single star icon divided into 5 parts
+function ImportanceIndicator({ level }: { level: number }) {
+  const fillPercentage = (level / 5) * 100;
+
+  return (
+    <div className="relative">
+      {/* Background star (unfilled) */}
+      <Star
+        size={16}
+        className="text-gray-300"
+        fill="none"
+        stroke="currentColor"
+      />
+      {/* Filled portion */}
+      <div
+        className="absolute top-0 left-0 overflow-hidden"
+        style={{ width: `${fillPercentage}%` }}
+      >
+        <Star
+          size={16}
+          className="text-yellow-500"
+          fill="currentColor"
+        />
+      </div>
+    </div>
+  );
+}
 
 
 
@@ -209,23 +247,17 @@ export default function AtomCard({
       
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
-          <div className="flex items-center">
-            <Star
-              size={16}
-              className="mr-1"
-              style={{ color: getStarColor(atom.importance) }}
-              fill={getStarColor(atom.importance)}
-            />
-            <span className="text-sm text-[var(--foreground-secondary)]">{atom.importance.toFixed(1)}/5.0</span>
+          <div 
+            className="flex items-center"
+            title={`Importance: ${atom.importance.toFixed(1)}/5.0`}
+          >
+            <ImportanceIndicator level={atom.importance} />
           </div>
-          <div className="flex items-center">
-            <Brain
-              size={16}
-              className="mr-1"
-              style={{ color: getBrainColor(atom.difficulty) }}
-              fill={getBrainColor(atom.difficulty)}
-            />
-            <span className="text-sm text-[var(--foreground-secondary)]">{atom.difficulty.toFixed(1)}/5.0</span>
+          <div 
+            className="flex items-center"
+            title={`Difficulty: ${atom.difficulty.toFixed(1)}/5.0`}
+          >
+            <DifficultyIndicator level={atom.difficulty} />
           </div>
         </div>
         

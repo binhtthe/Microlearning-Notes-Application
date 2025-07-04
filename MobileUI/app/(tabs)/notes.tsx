@@ -7,7 +7,9 @@ import { router, Link } from 'expo-router';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
+import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
+import { AtomCard } from '@/src/components/notes/AtomCard';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
@@ -784,11 +786,17 @@ export default function NotesScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user, isAuthenticated, isLoading: authLoading, refreshToken } = useAuth();
 
+  // Tab state
+  const [activeTab, setActiveTab] = useState<'notes' | 'atoms'>('notes');
+
   // State management
   const [notes, setNotes] = useState<NoteWithAtoms[]>([]);
+  const [atoms, setAtoms] = useState<UIAtom[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [atomsLoading, setAtomsLoading] = useState(false);
+  const [atomsError, setAtomsError] = useState<string | null>(null);
 
   // Search state
   const [isSearchMode, setIsSearchMode] = useState(false);
@@ -992,7 +1000,11 @@ export default function NotesScreen() {
     if (!authLoading && isAuthenticated && user && user.userid) {
       // Add a small delay to ensure SecureStore is ready
       const timer = setTimeout(() => {
-        fetchNotes();
+        if (activeTab === 'notes') {
+          fetchNotes();
+        } else {
+          fetchAtoms();
+        }
       }, 100);
       
       return () => clearTimeout(timer);
@@ -1001,12 +1013,59 @@ export default function NotesScreen() {
       setError('Please log in to view your notes');
       setLoading(false);
     }
-  }, [authLoading, isAuthenticated, user]);
+  }, [authLoading, isAuthenticated, user, activeTab]);
+
+  // Handle tab change
+  const handleTabChange = (tab: 'notes' | 'atoms') => {
+    setActiveTab(tab);
+    setError(null);
+    setAtomsError(null);
+  };
 
   // Handle refresh
   const handleRefresh = () => {
     setRefreshing(true);
-    fetchNotes();
+    if (activeTab === 'notes') {
+      fetchNotes();
+    } else {
+      fetchAtoms();
+    }
+  };
+
+  // Fetch atoms function
+  const fetchAtoms = async () => {
+    if (!isAuthenticated || !user) {
+      console.log('🔒 [NOTES PAGE] User not authenticated, skipping atom fetch');
+      return;
+    }
+
+    try {
+      setAtomsLoading(true);
+      setAtomsError(null);
+      console.log('📚 [NOTES PAGE] Fetching atoms for user:', user.id);
+      
+      const response = await atomService.getAtomsByUser(user.id);
+      
+      if (response.error) {
+        console.error('❌ [NOTES PAGE] Error fetching atoms:', response.error);
+        setAtomsError('Failed to load atoms. Please try again.');
+        return;
+      }
+      
+      if (response.data) {
+        console.log('✅ [NOTES PAGE] Successfully fetched atoms:', response.data.length);
+        setAtoms(response.data);
+      } else {
+        console.log('📭 [NOTES PAGE] No atoms found');
+        setAtoms([]);
+      }
+    } catch (error) {
+      console.error('❌ [NOTES PAGE] Exception in fetchAtoms:', error);
+      setAtomsError('An unexpected error occurred. Please try again.');
+      setAtoms([]);
+    } finally {
+      setAtomsLoading(false);
+    }
   };
 
   // Handle add note
@@ -1466,7 +1525,7 @@ export default function NotesScreen() {
             <TouchableOpacity style={styles.backButton}>
               <Ionicons name="chevron-back" size={24} color={currentColors.text} />
             </TouchableOpacity>
-            <ThemedText type="title" style={styles.headerTitle}>My Notes</ThemedText>
+            <ThemedText type="title" style={styles.headerTitle}>My {activeTab === 'notes' ? 'Notes' : 'Atoms'}</ThemedText>
             <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
               <Ionicons name="search" size={24} color={currentColors.text} />
             </TouchableOpacity>
@@ -1502,21 +1561,53 @@ export default function NotesScreen() {
         )}
       </View>
 
-      {loading ? (
+      {/* Tab Switcher */}
+      <View style={styles.tabSwitcher}>
+        <TouchableOpacity 
+          style={[styles.tabButton, activeTab === 'notes' && styles.activeTabButton]} 
+          onPress={() => handleTabChange('notes')}
+        >
+          <Ionicons 
+            name="document-text" 
+            size={18} 
+            color={activeTab === 'notes' ? currentColors.card : currentColors.muted} 
+          />
+          <ThemedText style={[styles.tabButtonText, activeTab === 'notes' && styles.activeTabButtonText]}>Notes</ThemedText>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={[styles.tabButton, activeTab === 'atoms' && styles.activeTabButton]} 
+          onPress={() => handleTabChange('atoms')}
+        >
+          <Ionicons 
+            name="flash" 
+            size={18} 
+            color={activeTab === 'atoms' ? currentColors.card : currentColors.muted} 
+          />
+          <ThemedText style={[styles.tabButtonText, activeTab === 'atoms' && styles.activeTabButtonText]}>Atoms</ThemedText>
+        </TouchableOpacity>
+      </View>
+
+      {(loading || atomsLoading) ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={currentColors.primary} />
-          <ThemedText style={styles.loadingText}>Loading notes...</ThemedText>
+          <ThemedText style={styles.loadingText}>Loading {activeTab}...</ThemedText>
         </View>
-      ) : error ? (
+      ) : (error || atomsError) ? (
         <View style={styles.errorContainer}>
           <Ionicons name="alert-circle-outline" size={48} color={currentColors.error} />
-          <ThemedText style={styles.errorText}>{error}</ThemedText>
-          <TouchableOpacity style={styles.retryButton} onPress={fetchNotes}>
+          <ThemedText style={styles.errorText}>{error || atomsError}</ThemedText>
+          <TouchableOpacity style={styles.retryButton} onPress={activeTab === 'notes' ? fetchNotes : fetchAtoms}>
             <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
           </TouchableOpacity>
         </View>
-      ) : notes.length === 0 ? (
+      ) : (activeTab === 'notes' && notes.length === 0) ? (
         <EmptyState onCreateNote={handleAddNote} onRefresh={fetchNotes} />
+      ) : (activeTab === 'atoms' && atoms.length === 0) ? (
+        <View style={styles.emptyStateContainer}>
+          <Ionicons name="flash-outline" size={64} color={currentColors.muted} />
+          <ThemedText style={styles.emptyStateTitle}>No Atoms Yet</ThemedText>
+          <ThemedText style={styles.emptyStateDescription}>Create some notes and extract atoms to see them here</ThemedText>
+        </View>
       ) : (
         <ScrollView
           style={styles.scrollView}
@@ -1525,9 +1616,12 @@ export default function NotesScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[currentColors.primary]} />
           }
         >
-          {/* Search state indicators when in search mode - only show when we have search activity */}
-          {isSearchMode && searchQuery.trim() && (
+          {activeTab === 'notes' ? (
+            /* Notes Content */
             <>
+              {/* Search state indicators when in search mode - only show when we have search activity */}
+              {isSearchMode && searchQuery.trim() && (
+                <>
               {isSearching && (
                 <View style={styles.searchLoadingContainer}>
                   <ActivityIndicator size="small" color={currentColors.primary} />
@@ -1559,24 +1653,24 @@ export default function NotesScreen() {
                   </ThemedText>
                 </View>
               )}
-            </>
-          )}
-          
-          {/* Notes List - hide when user starts typing in search mode */}
-          {(() => {
-            // If in search mode and user has typed something, only show search results (or empty if no results)
-            if (isSearchMode && searchQuery.trim()) {
-              return searchResults; // This will be empty array until search completes
-            }
-            // If not in search mode or search box is empty, show all notes
-            return notes;
-          })().map((note) => (
-            <Link
-              key={note.noteId}
-              href={`/notes/${note.noteId}` as any}
-              asChild
-            >
-              <TouchableOpacity
+                </>
+              )}
+              
+              {/* Notes List - hide when user starts typing in search mode */}
+              {(() => {
+                // If in search mode and user has typed something, only show search results (or empty if no results)
+                if (isSearchMode && searchQuery.trim()) {
+                  return searchResults; // This will be empty array until search completes
+                }
+                // If not in search mode or search box is empty, show all notes
+                return notes;
+              })().map((note) => (
+                <Link
+                  key={note.noteId}
+                  href={`/notes/${note.noteId}` as any}
+                  asChild
+                >
+                  <TouchableOpacity
                 onPress={() => {
                   console.log('📝 [NOTES] Note pressed:', note.noteId, note.title);
                 }}
@@ -1676,20 +1770,42 @@ export default function NotesScreen() {
                   </View>
                 </View>
               </ThemedView>
-              </TouchableOpacity>
-            </Link>
-          ))}
+                  </TouchableOpacity>
+                </Link>
+              ))}
+            </>
+          ) : (
+            /* Atoms Content */
+            <>
+              {atoms.map((atom) => (
+                <AtomCard
+                  key={atom.id}
+                  atom={atom}
+                  onEdit={(atomId, updatedAtom) => {
+                    // Handle atom edit here
+                    console.log('Edit atom:', atomId, updatedAtom);
+                  }}
+                  onDelete={(atomId) => {
+                    // Handle atom delete here
+                    console.log('Delete atom:', atomId);
+                  }}
+                />
+              ))}
+            </>
+          )}
         </ScrollView>
       )}
 
 
-      {/* Floating Action Button */}
-      <TouchableOpacity 
-        style={[styles.fab, { backgroundColor: currentColors.primary }]}
-        onPress={handleAddNote}
-      >
-        <Ionicons name="add" size={28} color={currentColors.card} />
-      </TouchableOpacity>
+      {/* Floating Action Button - only show for notes tab */}
+      {activeTab === 'notes' && (
+        <TouchableOpacity 
+          style={[styles.fab, { backgroundColor: currentColors.primary }]}
+          onPress={handleAddNote}
+        >
+          <Ionicons name="add" size={28} color={currentColors.card} />
+        </TouchableOpacity>
+      )}
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -1736,6 +1852,55 @@ const styles = StyleSheet.create({
   },
   searchButton: {
     padding: 8,
+  },
+  tabSwitcher: {
+    flexDirection: 'row',
+    backgroundColor: currentColors.muted + '20',
+    borderRadius: 12,
+    padding: 4,
+    marginHorizontal: 20,
+    marginBottom: 16,
+  },
+  tabButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    gap: 6,
+  },
+  activeTabButton: {
+    backgroundColor: currentColors.primary,
+    ...Shadows.sm,
+  },
+  tabButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: currentColors.muted,
+  },
+  activeTabButtonText: {
+    color: currentColors.card,
+  },
+  emptyStateContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  emptyStateTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginTop: 16,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  emptyStateDescription: {
+    fontSize: 14,
+    color: currentColors.muted,
+    textAlign: 'center',
+    lineHeight: 20,
   },
   loadingContainer: {
     flex: 1,

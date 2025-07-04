@@ -234,9 +234,20 @@ export const noteService = {
    */
   async getAllNotes(): Promise<Note[]> {
     try {
-      const response = await fetch(`${API_URL}/notes`, {
-        method: 'GET',
-        headers: getAuthHeaders(),
+      const userId = getCurrentUserId()
+      
+      const response = await fetch(`${API_URL}/notes/by-user`, {
+        method: 'POST',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId,
+          sortByTime: false,
+          includeAtoms: false,
+          includeArchived: false
+        }),
       })
 
       if (!response.ok) {
@@ -245,13 +256,13 @@ export const noteService = {
 
       const apiResponse = await response.json()
 
-      if (!apiResponse.success || !apiResponse.data?.notes) {
+      if (!apiResponse.success || !apiResponse.data) {
         console.warn('API returned unsuccessful response:', apiResponse.message)
         return []
       }
 
       // Convert API response to frontend Note interface
-      return apiResponse.data.notes.map((noteData: NoteResponse) => ({
+      return apiResponse.data.map((noteData: NoteResponse) => ({
         id: noteData.noteId,
         title: noteData.title,
         content: noteData.content,

@@ -48,17 +48,22 @@ export function ExtractionSidebar({
   };
 
   return (
-    <aside className="w-1/3 border-l border-[var(--border)] bg-[var(--card)] h-screen overflow-hidden relative flex flex-col border border-[var(--border)] shadow-md">
+    <aside 
+      className="w-1/3 bg-[var(--card)] h-screen overflow-hidden relative flex flex-col"
+      style={{ 
+        borderLeft: '1px solid #e5e7eb'
+      }}
+    >
       {/* Tab Navigation */}
       <div
-        className="flex border-b border-[var(--border)] flex-shrink-0 border border-[var(--border)] rounded-t-md"
+        className="flex flex-shrink-0"
         style={{ marginTop: "calc(var(--spacing) * 3)" }}
       >
         <button
           onClick={() => setActiveTab("atoms")}
-          className={`flex-1 px-4 py-2.5 text-sm font-medium transition-colors border-r border-[var(--border)] flex items-center justify-center gap-2 ${
+          className={`flex-1 px-4 py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
             activeTab === "atoms"
-              ? "text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]"
+              ? "text-[var(--primary)] bg-[var(--primary-light)]"
               : "text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
           }`}
         >
@@ -69,7 +74,7 @@ export function ExtractionSidebar({
           onClick={() => setActiveTab("suggestions")}
           className={`flex-1 px-4 py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
             activeTab === "suggestions"
-              ? "text-[var(--primary)] border-b-2 border-[var(--primary)] bg-[var(--primary-light)]"
+              ? "text-[var(--primary)] bg-[var(--primary-light)]"
               : "text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
           }`}
         >

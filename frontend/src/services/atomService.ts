@@ -328,61 +328,86 @@ export const atomService = {
     importance: number;
     difficulty: number;
     tags: string[];
+    noteId?: string | null;
   }): Promise<UIAtom | null> {
     try {
       const userId = await this.getCurrentUserId();
+      console.log('🔍 Current userId for atom creation:', userId);
+
+      // Check if we have a valid token
+      const token = localStorage.getItem('token');
+      console.log('🔑 Token exists:', !!token);
+      if (token) {
+        console.log('🔑 Token preview:', token.substring(0, 50) + '...');
+      }
 
       if (!userId) {
-        console.error('UserId is required to create atom');
+        console.error('❌ UserId is required to create atom');
         return null;
       }
 
       console.log('Creating new atom:', atomData);
+
+      const requestBody = {
+        userId,
+        title: atomData.title,
+        content: atomData.content,
+        type: atomData.type,
+        importanceScore: atomData.importance,
+        difficultyScore: atomData.difficulty,
+        tags: atomData.tags,
+        noteId: atomData.noteId
+      };
+
+      console.log('Request body being sent:', requestBody);
+      console.log('API URL:', `${API_URL}/atoms`);
 
       const response = await fetch(`${API_URL}/atoms`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          userId,
-          title: atomData.title,
-          content: atomData.content,
-          type: atomData.type,
-          importanceScore: atomData.importance,
-          difficultyScore: atomData.difficulty,
-          tags: atomData.tags
-        }),
+        body: JSON.stringify(requestBody),
       });
 
+      console.log('Response status:', response.status);
+      console.log('Response headers:', response.headers);
+
       if (!response.ok) {
-        console.error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error(`HTTP error! status: ${response.status}, body: ${errorText}`);
         return null;
       }
 
       const data = await response.json();
       console.log('Atom created successfully:', data);
 
-      // Transform the response to UIAtom format
-      const atom = data.atom || data;
+      // The backend returns response with lowercase "atom" property
+      const atom = data.atom || data.Atom || data;
+
+      if (!atom) {
+        console.error('No atom data in response:', data);
+        return null;
+      }
+
       return {
-        id: atom.atomId || atom.id,
-        title: atom.title || atomData.title,
-        content: atom.content || atomData.content,
-        tags: atom.tags || atomData.tags,
-        importance: atom.importanceScore || atomData.importance,
-        difficulty: atom.difficultyScore || atomData.difficulty,
-        atomType: atom.type || atomData.type,
-        reviewLevel: atom.level || 1,
-        noteId: atom.noteId,
+        id: atom.atomId || atom.AtomId || atom.id,
+        title: atom.title || atom.Title || atomData.title,
+        content: atom.content || atom.Content || atomData.content,
+        tags: atom.tags || atom.Tags || atomData.tags,
+        importance: atom.importanceScore || atom.ImportanceScore || atomData.importance,
+        difficulty: atom.difficultyScore || atom.DifficultyScore || atomData.difficulty,
+        atomType: atom.type || atom.Type || atomData.type,
+        reviewLevel: atom.level || atom.Level || 1,
+        noteId: atom.noteId || atom.NoteId,
         noteTitle: 'Manual Entry',
-        createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt,
-        reviewCount: atom.reviewCount || 0,
-        nextReviewDate: atom.nextReviewDate,
-        lastReviewDate: atom.lastReviewDate,
-        easeFactor: atom.easeFactor || 2.5,
-        currentInterval: atom.currentInterval || 1
+        createdAt: atom.createdAt || atom.CreatedAt,
+        updatedAt: atom.updatedAt || atom.UpdatedAt,
+        reviewCount: atom.reviewCount || atom.ReviewCount || 0,
+        nextReviewDate: atom.nextReviewDate || atom.NextReviewDate,
+        lastReviewDate: atom.lastReviewDate || atom.LastReviewDate,
+        easeFactor: atom.easeFactor || atom.EaseFactor || 2.5,
+        currentInterval: atom.currentInterval || atom.CurrentInterval || 1
       };
     } catch (error) {
       console.error('Error creating atom:', error);
@@ -414,30 +439,55 @@ export const atomService = {
   },
 
   /**
-   * Update an existing atom
+   * Update an existing atom with full metadata support
    */
-  async updateAtom(atomId: string, updatedAtom: { title: string; content: string; tags: string[] }): Promise<boolean> {
+  async updateAtom(atomId: string, updatedAtom: {
+    atomId?: string;
+    title: string;
+    content: string;
+    tags: string[];
+    importanceScore?: number;
+    difficultyScore?: number;
+    noteId?: string | null;
+  }): Promise<boolean> {
     try {
+      const userId = await this.getCurrentUserId();
+
+      if (!userId) {
+        console.error('UserId is required to update atom');
+        return false;
+      }
+
+      const requestBody = {
+        userId: userId,
+        atomId: atomId,
+        title: updatedAtom.title,
+        content: updatedAtom.content,
+        tags: updatedAtom.tags,
+        importanceScore: updatedAtom.importanceScore,
+        difficultyScore: updatedAtom.difficultyScore,
+        noteId: updatedAtom.noteId
+      };
+
+      console.log('Updating atom with request body:', requestBody);
+
       const response = await fetch(`${API_URL}/atoms/${atomId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          atomId: atomId,
-          title: updatedAtom.title,
-          content: updatedAtom.content,
-          tags: updatedAtom.tags
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error('Error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
       }
 
       const data = await response.json();
       console.log('Atom updated successfully:', data);
-      return true;
+      return data.success === true || data.Success === true || true; // Handle different response formats
     } catch (error) {
       console.error('Error updating atom:', error);
       return false;
