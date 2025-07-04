@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Tree } from "react-d3-tree";
 import { useMindmapStore } from "@/hooks/useMindmapStore";
 import type { TreeNodeDatum, Orientation } from "react-d3-tree";
-import type { TreeNode } from "@/types/MindmapTypes";
+import type { TreeNode } from "@/types/mindmapTypes";
 
 interface CustomNodeDatum extends TreeNodeDatum {
   icon?: string;
