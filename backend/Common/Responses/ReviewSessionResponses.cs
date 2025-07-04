@@ -4,6 +4,31 @@ using System.Collections.Generic;
 
 namespace Common.Responses
 {
+    /// <summary>
+    /// Response when starting a unified review session that supports all levels (1, 2, 3)
+    /// </summary>
+    public class StartUnifiedSessionResponse
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string SessionType { get; set; } = "unified_mixed_levels";
+        public List<string> AtomsToReview { get; set; } = new List<string>();
+        public int TotalAtoms { get; set; }
+        public int EstimatedTimeMinutes { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// Level breakdown for frontend display
+        /// </summary>
+        public int Level1Count { get; set; }
+        public int Level2Count { get; set; }
+        public int Level3Count { get; set; }
+
+        /// <summary>
+        /// Session settings for unified review
+        /// </summary>
+        public UnifiedSessionSettings Settings { get; set; } = new UnifiedSessionSettings();
+    }
     public class StartReviewSessionResponse
     {
         public string SessionId { get; set; }

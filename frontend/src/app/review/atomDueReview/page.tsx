@@ -144,7 +144,7 @@ export default function ReviewPage() {
     fetchReviewAtoms();
   }, []);
 
-  // Handle starting a review session
+  // Handle starting a review session - directly route to first atom's level
   const handleStartReview = async () => {
     setStartingSession(true);
     try {
@@ -153,7 +153,7 @@ export default function ReviewPage() {
         throw new Error('User not authenticated');
       }
 
-      console.log('🚀 Starting Level 1 review session...');
+      console.log('🚀 Starting unified review session with direct level routing...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
       // Check if we have atoms available for review
@@ -161,20 +161,72 @@ export default function ReviewPage() {
         throw new Error('No atoms available for review');
       }
 
-      console.log('🎯 Creating Level 1 session with due atoms');
+      console.log('🎯 Creating daily unified session with due atoms');
 
-      // Create the session first, then navigate with the session ID
-      const { level1ApiService } = await import('@/services/level1ApiService');
-      const sessionResponse = await level1ApiService.startSession(userId);
+      // Create the unified session using the new unified service
+      const { unifiedReviewService } = await import('@/services/unifiedReviewService');
+      const sessionResponse = await unifiedReviewService.startUnifiedSession(userId, 20);
 
-      console.log('✅ Session created:', sessionResponse.sessionId);
+      console.log('✅ Daily unified session created:', sessionResponse.sessionId);
+      console.log('📊 Session contains atoms:', sessionResponse.atoms.length);
 
-      // Navigate to Level 1 session with the session ID
-      const level1Url = `/review/session/level1?sessionId=${sessionResponse.sessionId}`;
-      console.log('🔗 Navigating to Level 1 session:', level1Url);
-      router.push(level1Url);
+      // Get the first atom and determine its review level
+      if (sessionResponse.atoms.length === 0) {
+        throw new Error('No atoms found in the created session');
+      }
 
-      console.log('✅ Navigation initiated');
+      const firstAtom = sessionResponse.atoms[0];
+      console.log('🎯 First atom for review:', {
+        atomId: firstAtom.atomId,
+        title: firstAtom.title,
+        currentReviewLevel: firstAtom.currentReviewLevel
+      });
+
+      // Get detailed progression for the first atom to ensure we have the correct level
+      let atomProgression;
+      try {
+        atomProgression = await unifiedReviewService.getAtomProgression(firstAtom.atomId);
+        console.log('📊 First atom progression:', atomProgression);
+      } catch (progressionError) {
+        console.warn('⚠️ Could not get atom progression, using session data:', progressionError);
+        atomProgression = {
+          currentReviewLevel: firstAtom.currentReviewLevel,
+          progressionStatus: firstAtom.progressionStatus,
+          canProgress: true
+        };
+      }
+
+      // Check if the atom can be reviewed
+      if (!atomProgression.canProgress) {
+        if (atomProgression.progressionStatus === 'WaitingForRetry') {
+          throw new Error(`First atom is waiting for retry at Level ${atomProgression.currentReviewLevel}. Please try again later.`);
+        } else if (atomProgression.progressionStatus === 'AllLevelsCompleted') {
+          throw new Error('First atom has been mastered at all levels. Please check for other atoms.');
+        }
+      }
+
+      // Route directly to the appropriate level interface
+      const level = atomProgression.currentReviewLevel;
+      let levelUrl: string;
+
+      switch (level) {
+        case 1:
+          levelUrl = `/review/session/level1?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
+          break;
+        case 2:
+          levelUrl = `/review/session/level2?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
+          break;
+        case 3:
+          levelUrl = `/review/session/level3?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
+          break;
+        default:
+          throw new Error(`Invalid review level: ${level}`);
+      }
+
+      console.log(`🔗 Routing directly to Level ${level} interface:`, levelUrl);
+      router.push(levelUrl);
+
+      console.log('✅ Direct level navigation initiated');
     } catch (error) {
       console.error('❌ Error starting review session:', error);
       setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);

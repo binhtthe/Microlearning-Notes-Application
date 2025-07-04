@@ -1,0 +1,105 @@
+/* Custom slider styles for importance and difficulty scores */
+
+/* Yellow slider for importance */
+.slider-yellow::-webkit-slider-thumb {
+  appearance: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #eab308;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.slider-yellow::-moz-range-thumb {
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #eab308;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.slider-yellow::-webkit-slider-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #fef3c7 0%, #fbbf24 50%, #d97706 100%);
+}
+
+.slider-yellow::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #fef3c7 0%, #fbbf24 50%, #d97706 100%);
+}
+
+/* Purple slider for difficulty */
+.slider-purple::-webkit-slider-thumb {
+  appearance: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #9333ea;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.slider-purple::-moz-range-thumb {
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #9333ea;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.slider-purple::-webkit-slider-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #e9d5ff 0%, #a855f7 50%, #7c3aed 100%);
+}
+
+.slider-purple::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #e9d5ff 0%, #a855f7 50%, #7c3aed 100%);
+}
+
+/* Focus states */
+.slider-yellow:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.3);
+}
+
+.slider-purple:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.3);
+}
+
+/* Hover effects */
+.slider-yellow:hover::-webkit-slider-thumb {
+  background: #ca8a04;
+  transform: scale(1.1);
+  transition: all 0.2s ease;
+}
+
+.slider-purple:hover::-webkit-slider-thumb {
+  background: #7c3aed;
+  transform: scale(1.1);
+  transition: all 0.2s ease;
+}
+
+.slider-yellow:hover::-moz-range-thumb {
+  background: #ca8a04;
+  transform: scale(1.1);
+  transition: all 0.2s ease;
+}
+
+.slider-purple:hover::-moz-range-thumb {
+  background: #7c3aed;
+  transform: scale(1.1);
+  transition: all 0.2s ease;
+}

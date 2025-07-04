@@ -45,7 +45,7 @@ namespace ReviewSystemFunction.Tests
             // Scenario 1: New atom (never reviewed) - should get 7 days elapsed time
             var newAtom = CreateTestAtom("new-atom", level: 1, lastReviewDate: null, attemptsUsed: null);
             var newAtomPriority = priorityService.CalculateAtomPriority(newAtom, currentDate);
-            var expectedNewAtomPriority = 7.0 * 3.0 * 1.0; // 7 days * Level 1 priority * default performance
+            var expectedNewAtomPriority = 7.0 * 3.0 * 1.0 * 1.0 * 1.0; // 7 days * Level 1 priority * default performance * medium difficulty * medium importance
 
             _output.WriteLine($"New Atom Priority: {newAtomPriority:F6} (Expected: {expectedNewAtomPriority:F6})");
             Assert.Equal(expectedNewAtomPriority, newAtomPriority, 6);
@@ -54,7 +54,7 @@ namespace ReviewSystemFunction.Tests
             var reviewDate = new DateTime(2025, 6, 21, 0, 0, 0, DateTimeKind.Utc);
             var level1Atom = CreateTestAtom("level1-atom", level: 1, lastReviewDate: reviewDate, attemptsUsed: 1);
             var level1Priority = priorityService.CalculateAtomPriority(level1Atom, currentDate);
-            var expectedLevel1Priority = 3.0 * 3.0 * 0.5; // 3 days * Level 1 priority * excellent performance
+            var expectedLevel1Priority = 3.0 * 3.0 * 0.5 * 1.0 * 1.0; // 3 days * Level 1 priority * excellent performance * medium difficulty * medium importance
 
             _output.WriteLine($"Level 1 Atom Priority: {level1Priority:F6} (Expected: {expectedLevel1Priority:F6})");
             Assert.Equal(expectedLevel1Priority, level1Priority, 6);
@@ -63,7 +63,7 @@ namespace ReviewSystemFunction.Tests
             var reviewDate2 = new DateTime(2025, 6, 19, 0, 0, 0, DateTimeKind.Utc);
             var level2Atom = CreateTestAtom("level2-atom", level: 2, lastReviewDate: reviewDate2, level2Mastery: 85.0);
             var level2Priority = priorityService.CalculateAtomPriority(level2Atom, currentDate);
-            var expectedLevel2Priority = 5.0 * 2.0 * 1.0; // 5 days * Level 2 priority * good performance
+            var expectedLevel2Priority = 5.0 * 2.0 * 1.0 * 1.0 * 1.0; // 5 days * Level 2 priority * good performance * medium difficulty * medium importance
 
             _output.WriteLine($"Level 2 Atom Priority: {level2Priority:F6} (Expected: {expectedLevel2Priority:F6})");
             Assert.Equal(expectedLevel2Priority, level2Priority, 6);
@@ -72,7 +72,7 @@ namespace ReviewSystemFunction.Tests
             var reviewDate3 = new DateTime(2025, 6, 14, 0, 0, 0, DateTimeKind.Utc);
             var level3Atom = CreateTestAtom("level3-atom", level: 3, lastReviewDate: reviewDate3, level3Mastery: 95.0);
             var level3Priority = priorityService.CalculateAtomPriority(level3Atom, currentDate);
-            var expectedLevel3Priority = 10.0 * 1.0 * 0.5; // 10 days * Level 3 priority * excellent performance
+            var expectedLevel3Priority = 10.0 * 1.0 * 0.5 * 1.0 * 1.0; // 10 days * Level 3 priority * excellent performance * medium difficulty * medium importance
 
             _output.WriteLine($"Level 3 Atom Priority: {level3Priority:F6} (Expected: {expectedLevel3Priority:F6})");
             Assert.Equal(expectedLevel3Priority, level3Priority, 6);
@@ -81,12 +81,77 @@ namespace ReviewSystemFunction.Tests
             var reviewDate4 = new DateTime(2025, 6, 4, 0, 0, 0, DateTimeKind.Utc);
             var overdueAtom = CreateTestAtom("overdue-atom", level: 1, lastReviewDate: reviewDate4, attemptsUsed: 3);
             var overduePriority = priorityService.CalculateAtomPriority(overdueAtom, currentDate);
-            var expectedOverduePriority = (20.0 * 3.0 * 2.0) * 2.0; // (20 days * Level 1 * poor performance) * overdue boost
+            var expectedOverduePriority = (20.0 * 3.0 * 2.0 * 1.0 * 1.0) * 2.0; // (20 days * Level 1 * poor performance * medium difficulty * medium importance) * overdue boost
 
             _output.WriteLine($"Overdue Atom Priority: {overduePriority:F6} (Expected: {expectedOverduePriority:F6})");
             Assert.Equal(expectedOverduePriority, overduePriority, 6);
 
+            // Scenario 6: Test high difficulty and high importance (should get 4x boost)
+            var highDiffHighImpAtom = CreateTestAtom("high-diff-high-imp", level: 1, lastReviewDate: reviewDate, attemptsUsed: 2, difficultyScore: 5, importanceScore: 5);
+            var highDiffHighImpPriority = priorityService.CalculateAtomPriority(highDiffHighImpAtom, currentDate);
+            var expectedHighDiffHighImpPriority = 3.0 * 3.0 * 1.0 * 2.0 * 2.0; // 3 days * Level 1 * good performance * very hard * high importance
+
+            _output.WriteLine($"High Difficulty + High Importance Priority: {highDiffHighImpPriority:F6} (Expected: {expectedHighDiffHighImpPriority:F6})");
+            Assert.Equal(expectedHighDiffHighImpPriority, highDiffHighImpPriority, 6);
+
+            // Scenario 7: Test low difficulty and low importance (should get 0.25x reduction)
+            var lowDiffLowImpAtom = CreateTestAtom("low-diff-low-imp", level: 1, lastReviewDate: reviewDate, attemptsUsed: 2, difficultyScore: 1, importanceScore: 1);
+            var lowDiffLowImpPriority = priorityService.CalculateAtomPriority(lowDiffLowImpAtom, currentDate);
+            var expectedLowDiffLowImpPriority = 3.0 * 3.0 * 1.0 * 0.5 * 0.5; // 3 days * Level 1 * good performance * very easy * low importance
+
+            _output.WriteLine($"Low Difficulty + Low Importance Priority: {lowDiffLowImpPriority:F6} (Expected: {expectedLowDiffLowImpPriority:F6})");
+            Assert.Equal(expectedLowDiffLowImpPriority, lowDiffLowImpPriority, 6);
+
             _output.WriteLine("✅ All priority calculations are correct!");
+        }
+
+        [Fact]
+        public void TestDifficultyAndImportanceFactors()
+        {
+            _output.WriteLine("🧪 Testing Difficulty and Importance Factor Calculations");
+
+            var priorityService = new PriorityCalculationService();
+
+            // Test all difficulty levels (1-5)
+            _output.WriteLine("\n📊 Testing Difficulty Factors:");
+            for (int difficulty = 1; difficulty <= 5; difficulty++)
+            {
+                var factor = priorityService.CalculateDifficultyFactor(difficulty);
+                _output.WriteLine($"Difficulty {difficulty}: {factor:F1}x multiplier");
+            }
+
+            // Test all importance levels (1-5)
+            _output.WriteLine("\n📊 Testing Importance Factors:");
+            for (int importance = 1; importance <= 5; importance++)
+            {
+                var factor = priorityService.CalculateImportanceFactor(importance);
+                _output.WriteLine($"Importance {importance}: {factor:F1}x multiplier");
+            }
+
+            // Test null values default to medium (3)
+            var nullDifficultyFactor = priorityService.CalculateDifficultyFactor(null);
+            var nullImportanceFactor = priorityService.CalculateImportanceFactor(null);
+
+            _output.WriteLine($"\nNull difficulty defaults to: {nullDifficultyFactor:F1}x");
+            _output.WriteLine($"Null importance defaults to: {nullImportanceFactor:F1}x");
+
+            Assert.Equal(1.0, nullDifficultyFactor, 1);
+            Assert.Equal(1.0, nullImportanceFactor, 1);
+
+            // Test expected factor values
+            Assert.Equal(0.5, priorityService.CalculateDifficultyFactor(1), 1); // Very Easy
+            Assert.Equal(0.8, priorityService.CalculateDifficultyFactor(2), 1); // Easy
+            Assert.Equal(1.0, priorityService.CalculateDifficultyFactor(3), 1); // Medium
+            Assert.Equal(1.2, priorityService.CalculateDifficultyFactor(4), 1); // Hard
+            Assert.Equal(2.0, priorityService.CalculateDifficultyFactor(5), 1); // Very Hard
+
+            Assert.Equal(0.5, priorityService.CalculateImportanceFactor(1), 1); // Low
+            Assert.Equal(0.8, priorityService.CalculateImportanceFactor(2), 1); // Below Average
+            Assert.Equal(1.0, priorityService.CalculateImportanceFactor(3), 1); // Medium
+            Assert.Equal(1.2, priorityService.CalculateImportanceFactor(4), 1); // Above Average
+            Assert.Equal(2.0, priorityService.CalculateImportanceFactor(5), 1); // High
+
+            _output.WriteLine("✅ All difficulty and importance factor calculations are correct!");
         }
 
         [Fact]
@@ -217,7 +282,7 @@ namespace ReviewSystemFunction.Tests
         }
 
         // Helper methods
-        private ReviewAtom CreateTestAtom(string atomId, int level, DateTime? lastReviewDate, int? attemptsUsed = null, double? level2Mastery = null, double? level3Mastery = null)
+        private ReviewAtom CreateTestAtom(string atomId, int level, DateTime? lastReviewDate, int? attemptsUsed = null, double? level2Mastery = null, double? level3Mastery = null, int? difficultyScore = null, int? importanceScore = null)
         {
             return new ReviewAtom
             {
@@ -231,8 +296,8 @@ namespace ReviewSystemFunction.Tests
                 Level2Mastery = level2Mastery,
                 Level3Mastery = level3Mastery,
                 ReviewCount = 1,
-                DifficultyScore = 0.5m,
-                ImportanceScore = 0.5m,
+                DifficultyScore = difficultyScore ?? 3, // Default to medium difficulty (3)
+                ImportanceScore = importanceScore ?? 3, // Default to medium importance (3)
                 Priority = 0.0, // Will be calculated
                 CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),

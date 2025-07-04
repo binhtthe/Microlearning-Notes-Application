@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from 'react';
-import { Star, Brain, Tag, X } from 'lucide-react';
+import { Tag, X } from 'lucide-react';
+import { normalizeScore, formatScore } from '../../utils/scoreValidation';
+import '../../styles/sliders.css';
 
 interface Atom {
   id: string;
   content: string;
-  importance: number;
-  difficulty: number;
+  importance: number; // Now supports decimal values 1.0-5.0 with 0.1 precision
+  difficulty: number; // Now supports decimal values 1.0-5.0 with 0.1 precision
   tags?: string[];
 }
 
@@ -26,11 +28,13 @@ export default function AtomEditor({ atom, onSave, onCancel }: AtomEditorProps) 
   };
 
   const handleImportanceChange = (value: number) => {
-    setEditedAtom({ ...editedAtom, importance: value });
+    const normalizedValue = normalizeScore(value);
+    setEditedAtom({ ...editedAtom, importance: normalizedValue });
   };
 
   const handleDifficultyChange = (value: number) => {
-    setEditedAtom({ ...editedAtom, difficulty: value });
+    const normalizedValue = normalizeScore(value);
+    setEditedAtom({ ...editedAtom, difficulty: normalizedValue });
   };
 
   const handleAddTag = () => {
@@ -72,41 +76,61 @@ export default function AtomEditor({ atom, onSave, onCancel }: AtomEditorProps) 
       
       <div className="grid grid-cols-2 gap-4 mb-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Importance</label>
-          <div className="flex space-x-1">
-            {[1, 2, 3, 4, 5].map(value => (
-              <button
-                key={value}
-                onClick={() => handleImportanceChange(value)}
-                className={`p-1 rounded ${
-                  value <= editedAtom.importance 
-                    ? 'text-yellow-500' 
-                    : 'text-gray-300'
-                }`}
-              >
-                <Star size={20} fill={value <= editedAtom.importance ? 'currentColor' : 'none'} />
-              </button>
-            ))}
+          <label className="block text-sm font-medium mb-2">
+            Importance: {formatScore(editedAtom.importance)}
+          </label>
+          <input
+            type="range"
+            min="1.0"
+            max="5.0"
+            step="0.1"
+            value={editedAtom.importance}
+            onChange={(e) => handleImportanceChange(parseFloat(e.target.value))}
+            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-yellow"
+          />
+          <div className="flex justify-between text-xs text-gray-500 mt-1">
+            <span>1.0 Low</span>
+            <span>3.0 Medium</span>
+            <span>5.0 High</span>
           </div>
+          <input
+            type="number"
+            min="1.0"
+            max="5.0"
+            step="0.1"
+            value={editedAtom.importance}
+            onChange={(e) => handleImportanceChange(parseFloat(e.target.value) || 3.0)}
+            className="mt-2 w-full p-2 border rounded-md text-center focus:outline-none focus:ring-2 focus:ring-yellow-500"
+          />
         </div>
-        
+
         <div>
-          <label className="block text-sm font-medium mb-1">Difficulty</label>
-          <div className="flex space-x-1">
-            {[1, 2, 3, 4, 5].map(value => (
-              <button
-                key={value}
-                onClick={() => handleDifficultyChange(value)}
-                className={`p-1 rounded ${
-                  value <= editedAtom.difficulty 
-                    ? 'text-purple-500' 
-                    : 'text-gray-300'
-                }`}
-              >
-                <Brain size={20} fill={value <= editedAtom.difficulty ? 'currentColor' : 'none'} />
-              </button>
-            ))}
+          <label className="block text-sm font-medium mb-2">
+            Difficulty: {formatScore(editedAtom.difficulty)}
+          </label>
+          <input
+            type="range"
+            min="1.0"
+            max="5.0"
+            step="0.1"
+            value={editedAtom.difficulty}
+            onChange={(e) => handleDifficultyChange(parseFloat(e.target.value))}
+            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-purple"
+          />
+          <div className="flex justify-between text-xs text-gray-500 mt-1">
+            <span>1.0 Easy</span>
+            <span>3.0 Medium</span>
+            <span>5.0 Hard</span>
           </div>
+          <input
+            type="number"
+            min="1.0"
+            max="5.0"
+            step="0.1"
+            value={editedAtom.difficulty}
+            onChange={(e) => handleDifficultyChange(parseFloat(e.target.value) || 3.0)}
+            className="mt-2 w-full p-2 border rounded-md text-center focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
         </div>
       </div>
       

@@ -61,6 +61,7 @@ namespace Common.Responses
     public class Level2QuestionResponse
     {
         public string AtomId { get; set; }
+        public string QuestionId { get; set; } = Guid.NewGuid().ToString(); // Unique ID for this question instance
         public string QuestionType { get; set; } = "essay"; // Always essay for Level 2
         public string QuestionText { get; set; }
         public string Hint { get; set; }
@@ -88,6 +89,12 @@ namespace Common.Responses
         public int IncorrectAnswers { get; set; }
         public int TotalAnswers { get; set; }
         public double AverageScore { get; set; }
+
+        // Level 2 percentage-based evaluation metrics
+        public int HighScoreCount { get; set; } // Number of atoms with score >= 90% (Excellent)
+        public int MediumScoreCount { get; set; } // Number of atoms with score 75-89% (Good)
+        public int LowScoreCount { get; set; } // Number of atoms with score < 75% (NeedsImprovement + Inadequate)
+
         public int AtomsUnlockedForLevel3 { get; set; }
     }
 
@@ -103,6 +110,8 @@ namespace Common.Responses
         public double AccuracyRate { get; set; }
         public double AverageScore { get; set; }
         public int AverageResponseTime { get; set; }
+        public double ConceptMasteryRate { get; set; } // Added for frontend compatibility
+        public string ImprovementTrend { get; set; } = ""; // Added for frontend compatibility
         public int TotalKeywordsMatched { get; set; }
         public int TotalKeywordsPossible { get; set; }
         public double KeywordMatchRate { get; set; }
@@ -116,12 +125,11 @@ namespace Common.Responses
     public class Level2SessionSettings
     {
         public bool ShowHints { get; set; } = true;
-        public int MaxAttemptsPerAtom { get; set; } = 3;
         public int TimeoutPerQuestionMs { get; set; } = 600000; // 10 minutes for Level 2 essays
         public bool AutoProgressOnCorrect { get; set; } = true;
         public bool ShowExplanations { get; set; } = true;
         public int MaxCharacters { get; set; } = 1000;
-        public int MinWords { get; set; } = 50;
+        public int MinWords { get; set; } = 0; // No minimum word requirement for Level 2
         public bool UseAIEvaluation { get; set; } = true;
     }
 
@@ -131,8 +139,8 @@ namespace Common.Responses
     public enum Level2EvaluationLevel
     {
         Excellent,        // ≥90% semantic similarity, comprehensive understanding
-        Good,            // 70-89% semantic similarity, good understanding
-        NeedsImprovement, // 50-69% semantic similarity, partial understanding
+        Good,            // 75-89% semantic similarity, good understanding
+        NeedsImprovement, // 50-74% semantic similarity, partial understanding
         Inadequate       // <50% semantic similarity, poor understanding
     }
 

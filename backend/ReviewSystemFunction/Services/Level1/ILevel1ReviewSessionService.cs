@@ -73,6 +73,15 @@ namespace ReviewSystemFunction.Services.Level1
         Task<Level1ReviewSession> GetLevel1SessionFromDbAsync(
             string sessionId,
             ILambdaContext context);
+
+        /// <summary>
+        /// Store user's preferred question type for a specific atom in this session
+        /// </summary>
+        Task StoreUserPreferredQuestionTypeAsync(
+            string sessionId,
+            string atomId,
+            string questionType,
+            ILambdaContext context);
     }
 
     /// <summary>

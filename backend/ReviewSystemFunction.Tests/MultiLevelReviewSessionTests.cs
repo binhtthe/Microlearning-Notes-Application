@@ -22,8 +22,8 @@ namespace ReviewSystemFunction.Tests
     /// <summary>
     /// Comprehensive tests for multi-level review session functionality
     /// Verifies fixes for:
-    /// 1. ReviewSessions table TotalAtoms and AtomsToReview fields (all 3 levels)
-    /// 2. ReviewSessions table StartTime field format (ISO 8601)
+    /// 1. UnifiedReviewSessions table TotalAtoms and AtomsToReview fields (all 3 levels)
+    /// 2. UnifiedReviewSessions table StartTime field format (ISO 8601)
     /// 3. AtomAttempts table IsCorrect field (proper evaluation)
     /// 4. AtomAttempts table QuestionType field (actual question type)
     /// 5. AtomAttempts table ResponseTimeMs field (actual response time)
@@ -53,7 +53,7 @@ namespace ReviewSystemFunction.Tests
         public async Task StartLevel1Session_ShouldIncludeAtomsFromAllThreeLevels()
         {
             // Arrange
-            _output.WriteLine("🧪 Testing: ReviewSessions table should include atoms from all 3 levels");
+            _output.WriteLine("🧪 Testing: UnifiedReviewSessions table should include atoms from all 3 levels");
 
             var userId = "test-user-123";
             var mockReviewService = new Mock<IThreeLevelReviewService>();
@@ -158,7 +158,7 @@ namespace ReviewSystemFunction.Tests
         public void VerifyStartTimeFormat_ShouldUseISO8601Format()
         {
             // Arrange
-            _output.WriteLine("🧪 Testing: ReviewSessions table StartTime field format");
+            _output.WriteLine("🧪 Testing: UnifiedReviewSessions table StartTime field format");
 
             var testDateTime = new DateTime(2025, 6, 24, 1, 2, 29, 861, DateTimeKind.Utc);
             var expectedFormat = "2025-06-24T01:02:29.861Z";
@@ -384,11 +384,9 @@ namespace ReviewSystemFunction.Tests
                 Level2Status = level >= 2 ? AtomLevelStatus.Active : AtomLevelStatus.Locked,
                 Level3Status = level >= 3 ? AtomLevelStatus.Active : AtomLevelStatus.Locked,
                 Level1AttemptCount = 0,
-                Level2AttemptCount = 0,
-                Level3AttemptCount = 0,
+                // Level2AttemptCount and Level3AttemptCount removed - single attempt only
                 Level1CorrectCount = 0,
-                Level2CorrectCount = 0,
-                Level3CorrectCount = 0,
+                // Level2CorrectCount and Level3CorrectCount removed - single attempt only
                 LastLevel1Date = level >= 1 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
                 LastLevel2Date = level >= 2 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
                 LastLevel3Date = level >= 3 ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ") : null,
