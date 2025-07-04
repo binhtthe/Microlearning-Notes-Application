@@ -26,7 +26,7 @@ namespace ReviewSystemFunction.Services.Level1
         private readonly ILevel1QuestionGenerationService _level1QuestionGenerationService;
         private readonly IThreeLevelReviewService _reviewService;
         private readonly string _atomsTableName;
-        private readonly string _reviewSessionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
         private readonly string _level1ResponsesTableName;
 
         public Level1ReviewSessionService(
@@ -41,7 +41,7 @@ namespace ReviewSystemFunction.Services.Level1
             _reviewService = reviewService;
             
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
-            _reviewSessionsTableName = Environment.GetEnvironmentVariable("REVIEW_SESSIONS_TABLE_NAME") ?? "ReviewSessions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
         }
 
@@ -97,13 +97,13 @@ namespace ReviewSystemFunction.Services.Level1
                 };
             }
 
-            // Create new session for today
+            // Create new Level 1 only session for today
             var sessionId = Guid.NewGuid().ToString();
             var session = new Level1ReviewSession
             {
                 SessionId = sessionId,
                 UserId = request.UserId,
-                SessionType = "level1_review",
+                SessionType = "level1_focused", // Level 1 only session
                 Status = "active",
                 CreatedAt = DateTime.UtcNow,
                 AtomsToReview = atomsForReview.Select(a => a.AtomId).ToList(),
@@ -180,11 +180,21 @@ namespace ReviewSystemFunction.Services.Level1
         {
             context.Logger.LogInformation($"[Level1] Submitting Level 1 response for session: {sessionId}");
 
-            // Get session
+            // Try to get Level 1 session first, then check for unified session
             var session = await GetLevel1SessionFromDbAsync(sessionId, context);
             if (session == null)
             {
-                throw new ArgumentException($"Level 1 session not found: {sessionId}");
+                // Check if this is a unified session
+                var unifiedSession = await GetUnifiedSessionFromDbAsync(sessionId, context);
+                if (unifiedSession != null)
+                {
+                    context.Logger.LogInformation($"[Level1] Found unified session, converting to Level 1 session format: {sessionId}");
+                    session = ConvertUnifiedToLevel1Session(unifiedSession);
+                }
+                else
+                {
+                    throw new ArgumentException($"Level 1 session not found: {sessionId}");
+                }
             }
 
             // Get current atom
@@ -197,13 +207,22 @@ namespace ReviewSystemFunction.Services.Level1
             // Get session-specific question history to avoid repetition
             var sessionQuestionHistory = await GetSessionQuestionHistoryAsync(sessionId, request.AtomId, context);
 
+            // Get user's preferred question type for this atom (if any)
+            var userPreferredQuestionType = await GetUserPreferredQuestionTypeAsync(sessionId, request.AtomId, context);
+            context.Logger.LogInformation($"[Level1] User preferred question type for atom {request.AtomId}: {userPreferredQuestionType ?? "none"}");
+
             // Generate question for evaluation (we need the correct answer)
             var preferences = new Level1QuestionPreferences
             {
+                PreferredQuestionTypes = !string.IsNullOrEmpty(userPreferredQuestionType)
+                    ? new List<string> { userPreferredQuestionType }
+                    : new List<string>(),
                 ShowHints = session.Settings.ShowHints,
                 LastQuestionType = GetLastQuestionTypeFromHistory(sessionQuestionHistory),
                 PreviousQuestionTypes = sessionQuestionHistory
             };
+
+            context.Logger.LogInformation($"[Level1] Generating question with preferences: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
 
             var question = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
                 currentAtom.AtomId, currentAtom.Content, preferences, context);
@@ -341,15 +360,16 @@ namespace ReviewSystemFunction.Services.Level1
         public async Task<AtomForLevel1Review[]> GetAtomsForLevel1ReviewAsync(
             string userId, int maxAtoms, ILambdaContext context)
         {
-            context.Logger.LogInformation($"[Level1] Getting atoms for multi-level review session for user: {userId}, maxAtoms: {maxAtoms}");
+            context.Logger.LogInformation($"[Level1] Getting atoms for Level 1 review session for user: {userId}, maxAtoms: {maxAtoms}");
 
-            // Use the new priority-based system to get atoms from ALL levels for the review session
+            // Use the priority-based system to get atoms that need Level 1 review
             var reviewData = await _reviewService.GetDueReviewsDataAsync(userId, maxAtoms, context);
-            context.Logger.LogInformation($"[Level1] Retrieved {reviewData.SortedAtoms.Count} atoms from priority-based system (all levels)");
+            context.Logger.LogInformation($"[Level1] Retrieved {reviewData.SortedAtoms.Count} atoms from priority-based system");
 
-            // Include atoms from ALL levels (1, 2, and 3) - this is a multi-level review session
-            var allLevelAtoms = reviewData.SortedAtoms
-                .Take(maxAtoms) // Take up to maxAtoms from all levels
+            // Filter to only include atoms that need Level 1 review
+            var level1Atoms = reviewData.SortedAtoms
+                .Where(atom => atom.Level == 1) // Only Level 1 atoms
+                .Take(maxAtoms) // Take up to maxAtoms
                 .Select(atom => new AtomForLevel1Review
                 {
                     AtomId = atom.AtomId,
@@ -363,18 +383,13 @@ namespace ReviewSystemFunction.Services.Level1
                     LastLevel1Date = GetLastLevel1Date(atom),
                     // Add level information for tracking
                     CurrentLevel = atom.Level,
-                    MaxLevel = 3
+                    MaxLevel = 1 // Level 1 sessions only handle Level 1
                 })
                 .ToArray();
 
-            // Log level breakdown for debugging
-            var level1Count = allLevelAtoms.Count(a => a.CurrentLevel == 1);
-            var level2Count = allLevelAtoms.Count(a => a.CurrentLevel == 2);
-            var level3Count = allLevelAtoms.Count(a => a.CurrentLevel == 3);
+            context.Logger.LogInformation($"[Level1] Found {level1Atoms.Length} atoms for Level 1 review session");
 
-            context.Logger.LogInformation($"[Level1] Multi-level session atoms - Level 1: {level1Count}, Level 2: {level2Count}, Level 3: {level3Count}, Total: {allLevelAtoms.Length}");
-
-            return allLevelAtoms;
+            return level1Atoms;
         }
 
         // Old database query method removed - now using priority-based system via ReviewService
@@ -773,7 +788,7 @@ namespace ReviewSystemFunction.Services.Level1
 
             var request = new GetItemRequest
             {
-                TableName = _reviewSessionsTableName,
+                TableName = _unifiedReviewSessionsTableName,
                 Key = new Dictionary<string, AttributeValue>
                 {
                     ["SessionId"] = new AttributeValue { S = sessionId }
@@ -906,7 +921,7 @@ namespace ReviewSystemFunction.Services.Level1
 
             await _dynamoDbClient.PutItemAsync(new PutItemRequest
             {
-                TableName = _reviewSessionsTableName,
+                TableName = _unifiedReviewSessionsTableName,
                 Item = item
             });
 
@@ -1217,12 +1232,12 @@ namespace ReviewSystemFunction.Services.Level1
                 var todayEnd = today.AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
 
                 context.Logger.LogInformation($"[Level1SessionCheck] Searching for sessions between {todayStart} and {todayEnd}");
-                context.Logger.LogInformation($"[Level1SessionCheck] Using table: {_reviewSessionsTableName}");
+                context.Logger.LogInformation($"[Level1SessionCheck] Using table: {_unifiedReviewSessionsTableName}");
 
                 // Query sessions for this user created today
                 var scanRequest = new ScanRequest
                 {
-                    TableName = _reviewSessionsTableName,
+                    TableName = _unifiedReviewSessionsTableName,
                     FilterExpression = "UserId = :userId AND SessionType = :sessionType AND CreatedAt BETWEEN :startDate AND :endDate AND #status = :status",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
@@ -1399,8 +1414,8 @@ namespace ReviewSystemFunction.Services.Level1
                 UpdatedAt = item.TryGetValue("UpdatedAt", out var updatedAt) ? updatedAt.S : null,
                 LastReviewDate = item.TryGetValue("LastReviewDate", out var lastReviewDate) ? lastReviewDate.S : null,
                 ReviewCount = ParseInt(item.TryGetValue("ReviewCount", out var reviewCount) ? reviewCount : null),
-                DifficultyScore = ParseDecimal(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
-                ImportanceScore = ParseDecimal(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
+                DifficultyScore = ParseNullableInt(item.TryGetValue("DifficultyScore", out var difficultyScore) ? difficultyScore : null),
+                ImportanceScore = ParseNullableInt(item.TryGetValue("ImportanceScore", out var importanceScore) ? importanceScore : null),
                 EaseFactor = ParseEaseFactor(item.TryGetValue("EaseFactor", out var easeFactor) ? easeFactor : null),
                 CurrentInterval = ParseInt(item.TryGetValue("CurrentInterval", out var currentInterval) ? currentInterval : null),
                 Tags = item.TryGetValue("Tags", out var tags) ?
@@ -1413,11 +1428,9 @@ namespace ReviewSystemFunction.Services.Level1
                 Level2Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level2Status", out var level2Status) ? level2Status.S : null),
                 Level3Status = ParseEnum<Common.Enums.AtomLevelStatus>(item.TryGetValue("Level3Status", out var level3Status) ? level3Status.S : null),
                 Level1CorrectCount = ParseInt(item.TryGetValue("Level1CorrectCount", out var level1CorrectCount) ? level1CorrectCount : null),
-                Level2CorrectCount = ParseInt(item.TryGetValue("Level2CorrectCount", out var level2CorrectCount) ? level2CorrectCount : null),
-                Level3CorrectCount = ParseInt(item.TryGetValue("Level3CorrectCount", out var level3CorrectCount) ? level3CorrectCount : null),
+                // Level2CorrectCount and Level3CorrectCount removed - single attempt only
                 Level1AttemptCount = ParseInt(item.TryGetValue("Level1AttemptCount", out var level1AttemptCount) ? level1AttemptCount : null),
-                Level2AttemptCount = ParseInt(item.TryGetValue("Level2AttemptCount", out var level2AttemptCount) ? level2AttemptCount : null),
-                Level3AttemptCount = ParseInt(item.TryGetValue("Level3AttemptCount", out var level3AttemptCount) ? level3AttemptCount : null),
+                // Level2AttemptCount and Level3AttemptCount removed - single attempt only
                 LastLevel1Date = item.TryGetValue("LastLevel1Date", out var lastLevel1Date) ? lastLevel1Date.S : null,
                 LastLevel2Date = item.TryGetValue("LastLevel2Date", out var lastLevel2Date) ? lastLevel2Date.S : null,
                 LastLevel3Date = item.TryGetValue("LastLevel3Date", out var lastLevel3Date) ? lastLevel3Date.S : null,
@@ -1508,5 +1521,199 @@ namespace ReviewSystemFunction.Services.Level1
         }
 
         // CalculateIntervalFromPriority method removed - no longer needed with priority-based system
+
+        // Helper methods for Level 1 session support
+        private int DetermineStartingLevel(AtomForLevel1Review atom)
+        {
+            // Determine which level this atom should start at based on its current status
+            if (atom.Level1Status != "completed")
+            {
+                return 1; // Start at Level 1 if not completed
+            }
+            else if (atom.Level2Status != Common.Enums.AtomLevelStatus.Completed)
+            {
+                return 2; // Start at Level 2 if Level 1 is completed but Level 2 is not
+            }
+            else if (atom.Level3Status != Common.Enums.AtomLevelStatus.Completed)
+            {
+                return 3; // Start at Level 3 if Level 1 and 2 are completed but Level 3 is not
+            }
+
+            return 1; // Default to Level 1 if all are completed (shouldn't happen in normal flow)
+        }
+
+        private int CalculateLevel1SessionTime(AtomForLevel1Review[] atoms)
+        {
+            int totalMinutes = 0;
+
+            foreach (var atom in atoms)
+            {
+                // Add time based on which levels need to be completed
+                if (atom.Level1Status != "completed")
+                {
+                    totalMinutes += 3; // 3 minutes for Level 1
+                }
+                if (atom.Level2Status != Common.Enums.AtomLevelStatus.Completed && atom.Level1Status == "completed")
+                {
+                    totalMinutes += 5; // 5 minutes for Level 2
+                }
+                if (atom.Level3Status != Common.Enums.AtomLevelStatus.Completed && atom.Level2Status == Common.Enums.AtomLevelStatus.Completed)
+                {
+                    totalMinutes += 7; // 7 minutes for Level 3
+                }
+            }
+
+            return totalMinutes;
+        }
+
+        /// <summary>
+        /// Helper method to get unified session from database for Level 1 integration
+        /// </summary>
+        private async Task<Common.Models.UnifiedReviewSession> GetUnifiedSessionFromDbAsync(string sessionId, ILambdaContext context)
+        {
+            try
+            {
+                var getRequest = new Amazon.DynamoDBv2.Model.GetItemRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    Key = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+                    {
+                        { "SessionId", new Amazon.DynamoDBv2.Model.AttributeValue { S = sessionId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (!response.IsItemSet)
+                {
+                    return null;
+                }
+
+                var item = response.Item;
+                return new Common.Models.UnifiedReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "unified_mixed_levels",
+                    Status = item.ContainsKey("Status") ? item["Status"].S : "active",
+                    CreatedAt = DateTime.Parse(item["CreatedAt"].S),
+                    EndedAt = item.ContainsKey("EndedAt") && !string.IsNullOrEmpty(item["EndedAt"].S) ? DateTime.Parse(item["EndedAt"].S) : null,
+                    AtomsToReview = item.ContainsKey("AtomsToReview") ?
+                        JsonHelper.Deserialize<List<string>>(item["AtomsToReview"].S) ?? new List<string>() :
+                        new List<string>(),
+                    TotalAtoms = item.ContainsKey("TotalAtoms") ? int.Parse(item["TotalAtoms"].N) : 0,
+                    CurrentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0,
+                    CompletedAtoms = item.ContainsKey("CompletedAtoms") ? int.Parse(item["CompletedAtoms"].N) : 0,
+                    SessionDate = item.ContainsKey("SessionDate") ? item["SessionDate"].S : DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                    EstimatedTimeMinutes = item.ContainsKey("EstimatedTimeMinutes") ? int.Parse(item["EstimatedTimeMinutes"].N) : 0,
+                    ActualTimeMinutes = item.ContainsKey("ActualTimeMinutes") ? int.Parse(item["ActualTimeMinutes"].N) : 0
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error getting unified session from DB: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Converts a unified session to Level 1 session format for compatibility
+        /// </summary>
+        private Level1ReviewSession ConvertUnifiedToLevel1Session(Common.Models.UnifiedReviewSession unifiedSession)
+        {
+            return new Level1ReviewSession
+            {
+                SessionId = unifiedSession.SessionId,
+                UserId = unifiedSession.UserId,
+                SessionType = "unified_level1", // Mark as unified for tracking
+                Status = unifiedSession.Status,
+                CreatedAt = unifiedSession.CreatedAt,
+                EndedAt = unifiedSession.EndedAt,
+                AtomsToReview = unifiedSession.AtomsToReview,
+                TotalAtoms = unifiedSession.TotalAtoms,
+                CurrentAtomIndex = unifiedSession.CurrentAtomIndex,
+                CompletedAtoms = unifiedSession.CompletedAtoms,
+                Settings = new Level1SessionSettings
+                {
+                    ShowHints = unifiedSession.Settings?.ShowHints ?? true,
+                    PreferredQuestionTypes = unifiedSession.Settings?.Level1?.PreferredQuestionTypes ?? new List<string>(),
+                    DisabledQuestionTypes = unifiedSession.Settings?.Level1?.DisabledQuestionTypes ?? new List<string>(),
+                    MaxAttemptsPerAtom = unifiedSession.Settings?.MaxAttemptsPerAtom ?? 3,
+                    AutoProgressOnCorrect = unifiedSession.Settings?.AutoProgressOnCorrect ?? true
+                }
+            };
+        }
+
+        /// <summary>
+        /// Store user's preferred question type for a specific atom in this session
+        /// </summary>
+        public async Task StoreUserPreferredQuestionTypeAsync(string sessionId, string atomId, string questionType, ILambdaContext context)
+        {
+            try
+            {
+                var tableName = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_PREFERENCES_TABLE") ?? "Level1QuestionPreferences";
+                var preferenceId = $"{sessionId}#{atomId}";
+
+                var putRequest = new PutItemRequest
+                {
+                    TableName = tableName,
+                    Item = new Dictionary<string, AttributeValue>
+                    {
+                        { "PreferenceId", new AttributeValue { S = preferenceId } },
+                        { "SessionId", new AttributeValue { S = sessionId } },
+                        { "AtomId", new AttributeValue { S = atomId } },
+                        { "PreferredQuestionType", new AttributeValue { S = questionType } },
+                        { "CreatedAt", new AttributeValue { S = DateTime.UtcNow.ToString("O") } },
+                        { "TTL", new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds().ToString() } } // 7 days TTL
+                    }
+                };
+
+                await _dynamoDbClient.PutItemAsync(putRequest);
+                context.Logger.LogInformation($"[Level1] Stored user preferred question type '{questionType}' for atom {atomId} in session {sessionId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error storing user preferred question type: {ex.Message}");
+                // Don't throw - this is not critical for core functionality
+            }
+        }
+
+        /// <summary>
+        /// Get user's preferred question type for a specific atom in this session
+        /// </summary>
+        private async Task<string> GetUserPreferredQuestionTypeAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                var tableName = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_PREFERENCES_TABLE") ?? "Level1QuestionPreferences";
+                var preferenceId = $"{sessionId}#{atomId}";
+
+                var getRequest = new GetItemRequest
+                {
+                    TableName = tableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "PreferenceId", new AttributeValue { S = preferenceId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item != null && response.Item.ContainsKey("PreferredQuestionType"))
+                {
+                    var questionType = response.Item["PreferredQuestionType"].S;
+                    context.Logger.LogInformation($"[Level1] Retrieved user preferred question type '{questionType}' for atom {atomId} in session {sessionId}");
+                    return questionType;
+                }
+
+                context.Logger.LogInformation($"[Level1] No user preferred question type found for atom {atomId} in session {sessionId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error retrieving user preferred question type: {ex.Message}");
+                return null; // Return null on error - not critical
+            }
+        }
     }
 }

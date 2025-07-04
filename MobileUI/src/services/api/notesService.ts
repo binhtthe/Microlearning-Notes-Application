@@ -698,17 +698,116 @@ export const notesService = {
   },
 
   /**
-   * Search notes by query
+   * Search notes by query using the backend SearchNotesHandler
+   * Supports multiple search types: basic, fulltext, phonetic
    */
-  searchNotes: async (query: string, page: number = 1, pageSize: number = 20) => {
-    const queryParams = new URLSearchParams({
-      q: query,
-      page: page.toString(),
-      pageSize: pageSize.toString()
-    });
-    
-    const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}/search?${queryParams}`);
-    return response;
+  searchNotes: async (
+    query: string, 
+    options: {
+      page?: number;
+      pageSize?: number;
+      includeArchived?: boolean;
+      searchType?: 'basic' | 'fulltext' | 'phonetic';
+      userId?: string;
+    } = {}
+  ) => {
+    try {
+      const {
+        page = 1,
+        pageSize = 20,
+        includeArchived = false,
+        searchType = 'basic',
+        userId
+      } = options;
+
+      console.log('[API] Searching notes with query:', query, 'options:', options);
+
+      // Check if we should use mock data
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for search');
+        
+        // Generate mock search results
+        const mockNotes = generateMockNotes(3).filter(note => 
+          note.title.toLowerCase().includes(query.toLowerCase()) ||
+          note.content.toLowerCase().includes(query.toLowerCase()) ||
+          note.tags.some(tag => tag.toLowerCase().includes(query.toLowerCase()))
+        );
+
+        return {
+          data: {
+            success: true,
+            data: {
+              notes: mockNotes,
+              totalCount: mockNotes.length,
+              page,
+              pageSize,
+              totalPages: Math.ceil(mockNotes.length / pageSize),
+              searchType
+            },
+            message: `Mock search completed. Found ${mockNotes.length} results.`,
+            error: null
+          },
+          error: null,
+          status: 200
+        };
+      }
+
+      // Prepare query parameters matching backend SearchNotesHandler expectations
+      const queryParams = new URLSearchParams({
+        query,
+        page: page.toString(),
+        pageSize: pageSize.toString(),
+        includeArchived: includeArchived.toString(),
+        searchType,
+        ...(userId && { userId }) // Only include userId if provided
+      });
+
+      console.log('[API] Search notes query params:', queryParams.toString());
+
+      // Use GET method with query parameters as expected by backend
+      const response = await api.get<ApiResponse<{
+        notes: Note[];
+        totalCount: number;
+        page: number;
+        pageSize: number;
+        totalPages: number;
+        searchType: string;
+      }>>(`${NOTES_ENDPOINT}/search?${queryParams}`);
+
+      // Enhanced logging
+      console.log('[API] Search notes response:', {
+        status: response.status,
+        hasError: !!response.error,
+        hasData: !!response.data,
+        success: response.data?.success,
+        resultCount: response.data?.data?.notes?.length || 0
+      });
+
+      if (response.error) {
+        console.error('[API] Error searching notes:', response.error.message);
+        return response;
+      }
+
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for search');
+        return {
+          data: null,
+          error: new Error(response.data?.message || 'Search failed'),
+          status: response.status
+        };
+      }
+
+      console.log(`[API] Search completed successfully. Found ${response.data.data?.notes?.length || 0} results.`);
+      return response;
+
+    } catch (error) {
+      console.error('[API] Exception in searchNotes:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred during search'),
+        status: 500
+      };
+    }
   },
 
   /**

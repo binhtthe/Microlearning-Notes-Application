@@ -22,6 +22,7 @@ namespace Common.Repositories
         private readonly string _sessionProgressTableName;
         private readonly string _level1ResponsesTableName;
         private readonly string _atomAttemptsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
 
         public ReviewSessionRepository(IAmazonDynamoDB dynamoDbClient)
         {
@@ -30,6 +31,7 @@ namespace Common.Repositories
             _sessionProgressTableName = Environment.GetEnvironmentVariable("SESSION_PROGRESS_TABLE_NAME") ?? "SessionProgress";
             _level1ResponsesTableName = Environment.GetEnvironmentVariable("LEVEL1_RESPONSES_TABLE_NAME") ?? "Level1Responses";
             _atomAttemptsTableName = Environment.GetEnvironmentVariable("ATOM_ATTEMPTS_TABLE_NAME") ?? "AtomAttempts";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
         }
 
         public async Task SaveQuestionHistoryAsync(QuestionHistory questionHistory, ILambdaContext context)
@@ -675,14 +677,37 @@ namespace Common.Repositories
 
         // Level 2 Session Management Implementation
 
-        public async Task CreateLevel2SessionAsync(object session, ILambdaContext context)
+        public async Task CreateLevel2SessionAsync(object sessionObj, ILambdaContext context)
         {
             try
             {
-                // For now, just log the session creation
-                // In a real implementation, this would store the session in DynamoDB
-                context.Logger.LogInformation($"Creating Level 2 session (placeholder implementation)");
-                await Task.CompletedTask;
+                // Cast the session object to the proper type
+                var session = sessionObj as dynamic;
+                if (session == null)
+                {
+                    throw new ArgumentException("Invalid session object type");
+                }
+
+                var putItemRequest = new PutItemRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    Item = new Dictionary<string, AttributeValue>
+                    {
+                        { "SessionId", new AttributeValue { S = session.SessionId } },
+                        { "UserId", new AttributeValue { S = session.UserId } },
+                        { "SessionType", new AttributeValue { S = session.SessionType } },
+                        { "Status", new AttributeValue { S = session.Status } },
+                        { "CreatedAt", new AttributeValue { S = session.CreatedAt.ToString("O") } },
+                        { "AtomsToReview", new AttributeValue { SS = session.AtomsToReview } },
+                        { "TotalAtoms", new AttributeValue { N = session.TotalAtoms.ToString() } },
+                        { "CurrentAtomIndex", new AttributeValue { N = session.CurrentAtomIndex.ToString() } },
+                        { "CompletedAtoms", new AttributeValue { N = session.CompletedAtoms.ToString() } },
+                        { "ShowHints", new AttributeValue { BOOL = session.Settings.ShowHints } }
+                    }
+                };
+
+                await _dynamoDbClient.PutItemAsync(putItemRequest);
+                context.Logger.LogInformation($"[Level2] Created Level 2 session: {session.SessionId}");
             }
             catch (Exception ex)
             {

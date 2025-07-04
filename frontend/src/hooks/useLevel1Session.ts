@@ -8,6 +8,7 @@ import {
   Level1ContinueChoiceRequest
 } from '@/types/level1Session';
 import { level1ApiService } from '@/services/level1ApiService';
+import { unifiedReviewService } from '@/services/unifiedReviewService';
 import { checkAnswerCorrectness, generateFeedbackMessage, generateFlashcardFeedbackMessage } from '@/utils/level1AnswerChecker';
 import { getCurrentUserId } from '@/utils/auth';
 import { formatErrorMessage, AUTO_CLEAR_TIMEOUT } from '@/utils/level1Utils';
@@ -263,12 +264,18 @@ export function useLevel1Session() {
         });
       }
 
-      // Track if user got a correct answer (needed for Level 2 access)
-      if (isCorrect) {
+      // Track if user completed Level 1 successfully (needed for Level 2 access)
+      if (response.nextAction === "level_1_completed_move_to_level_2") {
         updateState({
           hasCorrectAnswer: true,
           remainingAttempts: null,
           currentAtomForChoice: null
+        });
+      } else if (response.nextAction === "level_1_failed_user_choice") {
+        updateState({
+          hasCorrectAnswer: false,
+          remainingAttempts: null,
+          currentAtomForChoice: state.currentAtom.atomId
         });
       } else if (response.remainingAttempts) {
         updateState({
@@ -577,11 +584,41 @@ export function useLevel1Session() {
     }
   }, [state.sessionId, state.currentAtom, updateState, router]);
 
-  // Handle next level
-  const handleNextLevel = useCallback(() => {
-    // Navigate to Level 2 page (symbolic page as mentioned in requirements)
-    router.push(`/review/session/level2?sessionId=${state.sessionId}&atomId=${state.currentAtom?.atomId}`);
-  }, [state.sessionId, state.currentAtom?.atomId, router]);
+  // Handle next level with progression awareness
+  const handleNextLevel = useCallback(async () => {
+    if (!state.currentAtom?.atomId) {
+      console.error('No current atom to progress');
+      return;
+    }
+
+    try {
+      updateState({ isLoading: true });
+
+      // Get atom progression to determine next level
+      const progression = await unifiedReviewService.getAtomProgression(state.currentAtom.atomId);
+
+      console.log('🎯 Atom progression after Level 1 completion:', progression);
+
+      // Route to appropriate level based on progression
+      switch (progression.currentReviewLevel) {
+        case 2:
+          router.push(`/review/session/level2?sessionId=${state.sessionId}&atomId=${state.currentAtom.atomId}`);
+          break;
+        case 3:
+          router.push(`/review/session/level3?sessionId=${state.sessionId}&atomId=${state.currentAtom.atomId}`);
+          break;
+        default:
+          // If progression indicates completion or other status, go back to unified session
+          router.push(`/review/session/unified?sessionId=${state.sessionId}`);
+      }
+    } catch (error) {
+      console.error('Error getting atom progression:', error);
+      // Fallback to Level 2 if progression check fails
+      router.push(`/review/session/level2?sessionId=${state.sessionId}&atomId=${state.currentAtom.atomId}`);
+    } finally {
+      updateState({ isLoading: false });
+    }
+  }, [state.sessionId, state.currentAtom?.atomId, router, updateState]);
 
   // Handle end session
   const handleEndSession = useCallback(async () => {

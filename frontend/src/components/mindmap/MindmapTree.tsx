@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Tree } from "react-d3-tree";
 import { useMindmapStore } from "@/hooks/useMindmapStore";
 import type { TreeNodeDatum, Orientation } from "react-d3-tree";
-import type { TreeNode } from "@/types/MindmapTypes";
+import type { TreeNode } from "@/types/mindmapTypes";
 
 interface CustomNodeDatum extends TreeNodeDatum {
   icon?: string;
@@ -16,7 +16,7 @@ interface MindmapTreeProps {
 const colorsByDepth = [
   "#FFB7C3", // hồng pastel
   "#A0D2EB", // xanh da trời
-  "#B0F2B6", // xanh mint
+  "#B0F2B6", // xanh mintt
   "#FFF5BA", // vàng nhạt
   "#C3B1E1", // tím nhạt
 ];
@@ -62,7 +62,6 @@ export default function MindmapTree({
   return (
     <Tree
       ref={(instance) => {
-        console.log("TREE REF:", instance);
         if (instance && typeof instance === "object" && "zoomToFit" in instance) {
           lastTreeInstance = instance as { zoomToFit: () => void };
         }

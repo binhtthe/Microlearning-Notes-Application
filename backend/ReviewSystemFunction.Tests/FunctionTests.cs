@@ -49,8 +49,8 @@ public class FunctionTests : IDisposable
             UserId = _testUserId,
             Content = "Test content",
             Type = "concept",
-            ImportanceScore = 0.7m,
-            DifficultyScore = 0.5m,
+            ImportanceScore = 4, // High importance (0.7 maps to 4)
+            DifficultyScore = 3, // Medium difficulty (0.5 maps to 3)
             CurrentInterval = 1,
             EaseFactor = 2.5m,
             ReviewCount = 0,

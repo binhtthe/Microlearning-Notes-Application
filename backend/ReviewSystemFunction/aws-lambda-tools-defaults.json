@@ -1,11 +1,11 @@
-
 {
+  {
     "profile" : "default",
     "region"  : "ap-southeast-1",
     "configuration" : "Release",
     "function-runtime" : "dotnet8",
     "function-memory-size" : 256,
-    "function-timeout"     : 30,
+    "function-timeout"     : 120,
     "function-handler"     : "ReviewSystemFunction::ReviewSystemFunction.Function::FunctionHandler",
     "environment-variables" : "\"LEVEL1_QUESTION_GENERATION_API_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level1/generate-question\"",
     "framework"             : "net8.0",
@@ -13,4 +13,5 @@
     "package-type"          : "Zip",
     "function-architecture" : "x86_64",
     "image-tag"             : ""
+}
 }

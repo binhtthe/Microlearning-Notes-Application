@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { TreeNode } from "@/types/MindmapTypes";
+import type { TreeNode } from "@/types/mindmapTypes";
 
 export type OrientationType = "vertical" | "horizontal" | "radial";
 export type ThemeType = "light" | "dark";

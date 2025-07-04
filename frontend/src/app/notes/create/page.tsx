@@ -18,6 +18,7 @@ import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
+import ImportModal from "@/components/notes/ImportModal";
 
 // Hooks
 import { useCreateNote } from "@/hooks/useCreateNote";
@@ -110,6 +111,7 @@ function CreateNotePage() {
   const [googleAccessToken, setGoogleAccessToken] = useState("");
   const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
   const SCOPES = "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Auto-save hook
   const { saveStatus } = useNoteAutoSave({
@@ -403,6 +405,18 @@ function CreateNotePage() {
     </div>
   );
 
+  // Hàm xử lý khi import thành công
+  const handleImportSuccess = (content: string, format: string) => {
+    if (!editor) return;
+    if (format === "html") {
+      let bodyContent = extractBodyInnerHTML(content);
+      bodyContent = sanitizeHtmlForTiptap(bodyContent);
+      editor.commands.setContent(bodyContent);
+    } else {
+      editor.commands.setContent(content);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
@@ -434,6 +448,8 @@ function CreateNotePage() {
         <SlideOutMenu 
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
+          onImportClick={() => setShowImportModal(true)}
+          onExportClick={() => setShowExportModal(true)}
         />
 
         {/* Main Content Area */}
@@ -454,7 +470,6 @@ function CreateNotePage() {
                 onFormatting={handleFormattingClick}
                 onToggleRecording={handleToggleRecording}
                 onImageUpload={handleImageUpload}
-                onExport={() => setShowExportModal(true)}
               />
             </div>
             
@@ -487,6 +502,9 @@ function CreateNotePage() {
       />
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}
+      {showImportModal && (
+        <ImportModal open={showImportModal} onClose={() => setShowImportModal(false)} onImportSuccess={handleImportSuccess} />
+      )}
     </div>
   );
 }

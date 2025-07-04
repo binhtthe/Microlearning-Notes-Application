@@ -22,7 +22,6 @@ public class Level2QuestionPreferencesRequest
 {
     public string SessionId { get; set; }
     public bool ShowHints { get; set; } = true;
-    public int MaxAttemptsPerAtom { get; set; } = 3;
     public bool AutoProgressOnCorrect { get; set; } = true;
     public int MaxCharacters { get; set; } = 1000; // Character limit for essay
 }

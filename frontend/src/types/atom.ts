@@ -65,6 +65,9 @@ export interface UIAtom {
   difficulty: number; // 1-5 scale
   // Additional metadata
   noteId?: string;
+  noteTitle?: string; // Added note title field
+  atomType?: string; // Added atom type field
+  reviewLevel?: number; // Added review level field
   createdAt?: string;
   updatedAt?: string;
   reviewCount?: number;
@@ -84,4 +87,23 @@ export interface SaveAtomPayload {
   importanceScore: number;
   difficultyScore: number;
   type: string;
+}
+
+// Mindmap-specific atom payload for create/update
+export interface AtomPayload {
+  title: string;
+  description: string;
+  icon: string;
+  content: string;
+  userId: string;
+  ParentAtomId: string;
+  children?: Atom[]; 
+  atomIds?: string[];
+}
+
+// Atom structure returned by the API (used as nodeRef in mindmap)
+export interface Atom extends AtomPayload {
+  id: string;
+  children?: Atom[];
+  atomIds?: string[];
 }

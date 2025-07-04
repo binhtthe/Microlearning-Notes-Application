@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { currentColors, Shadows } from '@/src/constants';
@@ -790,6 +790,13 @@ export default function NotesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Search state
+  const [isSearchMode, setIsSearchMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Note[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
   const [deleteConfirmationModalVisible, setDeleteConfirmationModalVisible] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedNoteTitle, setSelectedNoteTitle] = useState<string>("");
@@ -1004,12 +1011,21 @@ export default function NotesScreen() {
 
   // Handle add note
   const handleAddNote = () => {
+    console.log('📝 [NOTES] Navigating to create note');
     router.push('/notes/create');
   };
 
   // Handle note press
   const handleNotePress = (noteId: string) => {
-    router.push(`/notes/${noteId}` as any);
+    console.log('📝 [NOTES] Navigating to note:', noteId);
+    console.log('📝 [NOTES] Router available:', !!router);
+    try {
+      router.push(`/notes/${noteId}`);
+    } catch (error) {
+      console.error('❌ [NOTES] Navigation error:', error);
+      // Fallback to navigate
+      router.navigate(`/notes/${noteId}` as any);
+    }
   };
 
   // Handle edit note
@@ -1358,16 +1374,132 @@ export default function NotesScreen() {
     setDeleteNoteTitle("");
   };
 
+  // Search functionality
+  const handleSearchToggle = () => {
+    setIsSearchMode(!isSearchMode);
+    if (isSearchMode) {
+      // Exiting search mode
+      setSearchQuery('');
+      setSearchResults([]);
+      setSearchError(null);
+      Keyboard.dismiss();
+    }
+  };
+
+  const performSearch = async (query: string) => {
+    if (!query.trim()) {
+      setSearchResults([]);
+      setSearchError(null);
+      return;
+    }
+
+    try {
+      setIsSearching(true);
+      setSearchError(null);
+
+      console.log('[SEARCH] Performing search with query:', query);
+
+      const response = await notesService.searchNotes(query, {
+        page: 1,
+        pageSize: 50, // Get more results for search
+        includeArchived: false,
+        searchType: 'basic',
+        userId: user?.userid
+      });
+
+      if (response.error) {
+        console.error('[SEARCH] Search error:', response.error.message);
+        setSearchError('Search failed. Please try again.');
+        setSearchResults([]);
+        return;
+      }
+
+      if (!response.data || !response.data.success) {
+        console.error('[SEARCH] API returned unsuccessful response');
+        setSearchError(response.data?.message || 'Search failed. Please try again.');
+        setSearchResults([]);
+        return;
+      }
+
+      const results = response.data.data?.notes || [];
+      console.log('[SEARCH] Search completed successfully, found', results.length, 'results');
+      setSearchResults(results);
+
+    } catch (error) {
+      console.error('[SEARCH] Search exception:', error);
+      setSearchError('An error occurred while searching. Please try again.');
+      setSearchResults([]);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // Debounced search using useEffect
+  useEffect(() => {
+    if (!isSearchMode) {
+      return;
+    }
+
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setSearchError(null);
+      setIsSearching(false);
+      return;
+    }
+
+    const timeoutId = setTimeout(() => {
+      performSearch(searchQuery);
+    }, 500);
+
+    return () => clearTimeout(timeoutId);
+  }, [searchQuery, isSearchMode]);
+
+  const handleSearchInputChange = (text: string) => {
+    setSearchQuery(text);
+  };
+
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color={currentColors.text} />
-        </TouchableOpacity>
-        <ThemedText type="title" style={styles.headerTitle}>My Notes</ThemedText>
-        <TouchableOpacity style={styles.searchButton}>
-          <Ionicons name="search" size={24} color={currentColors.text} />
-        </TouchableOpacity>
+        {!isSearchMode ? (
+          <>
+            <TouchableOpacity style={styles.backButton}>
+              <Ionicons name="chevron-back" size={24} color={currentColors.text} />
+            </TouchableOpacity>
+            <ThemedText type="title" style={styles.headerTitle}>My Notes</ThemedText>
+            <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
+              <Ionicons name="search" size={24} color={currentColors.text} />
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <TouchableOpacity style={styles.backButton} onPress={handleSearchToggle}>
+              <Ionicons name="arrow-back" size={24} color={currentColors.text} />
+            </TouchableOpacity>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search notes..."
+              placeholderTextColor={currentColors.text + '60'}
+              value={searchQuery}
+              onChangeText={handleSearchInputChange}
+              autoFocus={true}
+              returnKeyType="search"
+              onSubmitEditing={() => performSearch(searchQuery)}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity 
+                style={styles.clearButton} 
+                onPress={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchError(null);
+                }}
+              >
+                <Ionicons name="close" size={20} color={currentColors.text} />
+              </TouchableOpacity>
+            )}
+          </>
+        )}
       </View>
 
       {loading ? (
@@ -1393,14 +1525,64 @@ export default function NotesScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[currentColors.primary]} />
           }
         >
-          {/* Notes List */}
-          {notes.map((note) => (
-            <TouchableOpacity
+          {/* Search state indicators when in search mode - only show when we have search activity */}
+          {isSearchMode && searchQuery.trim() && (
+            <>
+              {isSearching && (
+                <View style={styles.searchLoadingContainer}>
+                  <ActivityIndicator size="small" color={currentColors.primary} />
+                  <ThemedText style={styles.searchLoadingText}>Searching...</ThemedText>
+                </View>
+              )}
+              
+              {searchError && (
+                <View style={styles.searchErrorContainer}>
+                  <Ionicons name="alert-circle-outline" size={32} color={currentColors.error} />
+                  <ThemedText style={styles.searchErrorText}>{searchError}</ThemedText>
+                </View>
+              )}
+              
+              {searchResults.length === 0 && !isSearching && !searchError && (
+                <View style={styles.searchNoResultsContainer}>
+                  <Ionicons name="document-text-outline" size={48} color={currentColors.text + '40'} />
+                  <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
+                  <ThemedText style={styles.searchNoResultsDescription}>
+                    No notes match "{searchQuery}". Try different keywords.
+                  </ThemedText>
+                </View>
+              )}
+              
+              {searchResults.length > 0 && !isSearching && !searchError && (
+                <View style={styles.searchResultsHeader}>
+                  <ThemedText style={styles.searchResultsCount}>
+                    {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} for "{searchQuery}"
+                  </ThemedText>
+                </View>
+              )}
+            </>
+          )}
+          
+          {/* Notes List - hide when user starts typing in search mode */}
+          {(() => {
+            // If in search mode and user has typed something, only show search results (or empty if no results)
+            if (isSearchMode && searchQuery.trim()) {
+              return searchResults; // This will be empty array until search completes
+            }
+            // If not in search mode or search box is empty, show all notes
+            return notes;
+          })().map((note) => (
+            <Link
               key={note.noteId}
-              onPress={() => handleNotePress(note.noteId)}
-              activeOpacity={0.7}
+              href={`/notes/${note.noteId}` as any}
+              asChild
             >
-              <ThemedView style={styles.noteCard}>
+              <TouchableOpacity
+                onPress={() => {
+                  console.log('📝 [NOTES] Note pressed:', note.noteId, note.title);
+                }}
+                activeOpacity={0.7}
+              >
+              <ThemedView style={isSearchMode && searchQuery.trim() && searchResults.length > 0 ? styles.searchResultCard : styles.noteCard}>
                 <View style={styles.noteTitleRow}>
                   <ThemedText type="defaultSemiBold" style={styles.noteTitle}>
                     {note.title}
@@ -1494,10 +1676,12 @@ export default function NotesScreen() {
                   </View>
                 </View>
               </ThemedView>
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </Link>
           ))}
         </ScrollView>
       )}
+
 
       {/* Floating Action Button */}
       <TouchableOpacity 
@@ -2623,5 +2807,171 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+
+  // Search styles
+  searchInput: {
+    flex: 1,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: `${currentColors.card}`,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    fontSize: 16,
+    color: currentColors.text,
+    marginHorizontal: 8,
+  },
+  clearButton: {
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: `${currentColors.muted}20`,
+  },
+  searchContainer: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  searchLoadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    marginBottom: 16,
+  },
+  searchLoadingText: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: currentColors.text,
+  },
+  searchErrorContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+    marginBottom: 16,
+  },
+  searchErrorText: {
+    marginTop: 12,
+    fontSize: 16,
+    textAlign: 'center',
+    color: currentColors.error,
+  },
+  searchEmptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  searchEmptyTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  searchEmptyDescription: {
+    fontSize: 14,
+    textAlign: 'center',
+    opacity: 0.7,
+    lineHeight: 20,
+  },
+  searchNoResultsContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+    marginBottom: 16,
+  },
+  searchNoResultsTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  searchNoResultsDescription: {
+    fontSize: 14,
+    textAlign: 'center',
+    opacity: 0.7,
+    lineHeight: 20,
+  },
+  searchResultsContainer: {
+    flex: 1,
+  },
+  searchResultsContent: {
+    paddingVertical: 8,
+  },
+  searchResultsHeader: {
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    marginBottom: 16,
+  },
+  searchResultsCount: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: currentColors.text,
+    opacity: 0.8,
+  },
+  searchResultCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    ...Shadows.sm,
+  },
+  searchResultTitle: {
+    fontSize: 16,
+    marginBottom: 8,
+  },
+  searchResultPreview: {
+    fontSize: 14,
+    opacity: 0.7,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  searchResultTags: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
+  searchResultTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginRight: 6,
+    marginBottom: 2,
+  },
+  searchResultTagText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  searchResultMoreTags: {
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  searchResultFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: currentColors.border,
+    paddingTop: 8,
+    marginTop: 8,
+  },
+  searchResultDate: {
+    fontSize: 11,
+    opacity: 0.6,
+  },
+  searchResultStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  searchResultStat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  searchResultStatText: {
+    fontSize: 10,
+    marginLeft: 3,
+    opacity: 0.6,
   },
 });

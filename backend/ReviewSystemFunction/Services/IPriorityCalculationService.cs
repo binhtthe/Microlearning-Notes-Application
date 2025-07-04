@@ -38,5 +38,23 @@ namespace ReviewSystemFunction.Services
         /// <param name="atom">The atom with performance data</param>
         /// <returns>Performance factor multiplier</returns>
         double CalculatePerformanceFactor(ReviewAtom atom);
+
+        /// <summary>
+        /// Calculate difficulty factor based on atom difficulty score
+        /// Higher difficulty scores result in higher priority multipliers
+        /// Supports decimal precision (e.g., 2.5, 3.7, 4.2)
+        /// </summary>
+        /// <param name="difficultyScore">Difficulty score on 5-point decimal scale (1.0-5.0, nullable). 1.0=Very Easy, 5.0=Very Hard</param>
+        /// <returns>Difficulty factor multiplier (0.5 to 2.0)</returns>
+        double CalculateDifficultyFactor(decimal? difficultyScore);
+
+        /// <summary>
+        /// Calculate importance factor based on atom importance score
+        /// Higher importance scores result in higher priority multipliers
+        /// Supports decimal precision (e.g., 2.5, 3.7, 4.2)
+        /// </summary>
+        /// <param name="importanceScore">Importance score on 5-point decimal scale (1.0-5.0, nullable). 1.0=Low, 5.0=High</param>
+        /// <returns>Importance factor multiplier (0.5 to 2.0)</returns>
+        double CalculateImportanceFactor(decimal? importanceScore);
     }
 }

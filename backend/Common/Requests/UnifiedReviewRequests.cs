@@ -1,0 +1,72 @@
+using System;
+
+namespace Common.Requests
+{
+    /// <summary>
+    /// Request model for starting a unified review session
+    /// </summary>
+    public class StartUnifiedSessionRequest
+    {
+        public string UserId { get; set; } = string.Empty;
+        public int? MaxAtoms { get; set; }
+        public string SessionType { get; set; } = "unified";
+        public int? TimeLimitMinutes { get; set; }
+        public bool? ShuffleOrder { get; set; }
+        public bool? ShowHints { get; set; }
+    }
+
+    /// <summary>
+    /// Request model for getting the next question in a unified session
+    /// </summary>
+    public class GetUnifiedQuestionRequest
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string AtomId { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+        public int? PreferredLevel { get; set; }
+        public bool? AvoidRepetition { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Request model for submitting unified responses
+    /// Note: This extends the UnifiedSubmissionRequest from Services namespace
+    /// with additional fields for API requests
+    /// </summary>
+    public class SubmitUnifiedResponseRequest
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string AtomId { get; set; } = string.Empty;
+        public string UserAnswer { get; set; } = string.Empty;
+        public int ReviewLevel { get; set; }
+        public string QuestionType { get; set; } = string.Empty;
+        public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
+        public int ResponseTimeMs { get; set; }
+        public bool UsedHint { get; set; }
+        public double? ConfidenceLevel { get; set; }
+        public string Notes { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Request model for ending a unified review session
+    /// </summary>
+    public class EndUnifiedSessionRequest
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+        public string EndReason { get; set; } = "completed"; // completed, timeout, user_ended
+        public int TotalTimeMs { get; set; }
+        public int AtomsCompleted { get; set; }
+        public double? OverallSatisfaction { get; set; }
+        public string Feedback { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Request model for getting unified session progress
+    /// </summary>
+    public class GetUnifiedSessionProgressRequest
+    {
+        public string SessionId { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+        public bool IncludeDetailedStats { get; set; } = false;
+    }
+}
