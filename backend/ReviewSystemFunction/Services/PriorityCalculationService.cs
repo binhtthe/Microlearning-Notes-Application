@@ -204,44 +204,52 @@ namespace ReviewSystemFunction.Services
         }
 
         /// <summary>
-        /// Calculate difficulty factor based on 5-point difficulty score
+        /// Calculate difficulty factor based on 5-point decimal difficulty score
         /// Higher difficulty scores result in higher priority multipliers
-        /// Scale: 1-2 (0.5-0.8x), 3 (1.0x), 4-5 (1.2-2.0x)
+        /// Supports smooth scaling with 0.1 precision (e.g., 2.5, 3.7, 4.2)
+        /// Scale: 1.0-2.0 (0.5-0.8x), 3.0 (1.0x), 4.0-5.0 (1.2-2.0x)
         /// </summary>
-        public double CalculateDifficultyFactor(int? difficultyScore)
+        public double CalculateDifficultyFactor(decimal? difficultyScore)
         {
-            // Default to medium difficulty (3) if null
-            var score = difficultyScore ?? 3;
+            // Default to medium difficulty (3.0) if null
+            var score = difficultyScore ?? 3.0m;
 
+            // Clamp to valid range
+            score = Math.Max(1.0m, Math.Min(5.0m, score));
+
+            // Smooth scaling based on decimal score
             return score switch
             {
-                1 => 0.5,   // Very Easy - lower priority
-                2 => 0.8,   // Easy - slightly lower priority
-                3 => 1.0,   // Medium - neutral priority
-                4 => 1.2,   // Hard - higher priority
-                5 => 2.0,   // Very Hard - much higher priority
-                _ => 1.0    // Default for invalid values
+                >= 1.0m and < 2.0m => 0.5 + (double)(score - 1.0m) * 0.3,  // 0.5 to 0.8
+                >= 2.0m and < 3.0m => 0.8 + (double)(score - 2.0m) * 0.2,  // 0.8 to 1.0
+                >= 3.0m and < 4.0m => 1.0 + (double)(score - 3.0m) * 0.2,  // 1.0 to 1.2
+                >= 4.0m and <= 5.0m => 1.2 + (double)(score - 4.0m) * 0.8, // 1.2 to 2.0
+                _ => 1.0 // Default for edge cases
             };
         }
 
         /// <summary>
-        /// Calculate importance factor based on 5-point importance score
+        /// Calculate importance factor based on 5-point decimal importance score
         /// Higher importance scores result in higher priority multipliers
-        /// Scale: 1-2 (0.5-0.8x), 3 (1.0x), 4-5 (1.2-2.0x)
+        /// Supports smooth scaling with 0.1 precision (e.g., 2.5, 3.7, 4.2)
+        /// Scale: 1.0-2.0 (0.5-0.8x), 3.0 (1.0x), 4.0-5.0 (1.2-2.0x)
         /// </summary>
-        public double CalculateImportanceFactor(int? importanceScore)
+        public double CalculateImportanceFactor(decimal? importanceScore)
         {
-            // Default to medium importance (3) if null
-            var score = importanceScore ?? 3;
+            // Default to medium importance (3.0) if null
+            var score = importanceScore ?? 3.0m;
 
+            // Clamp to valid range
+            score = Math.Max(1.0m, Math.Min(5.0m, score));
+
+            // Smooth scaling based on decimal score
             return score switch
             {
-                1 => 0.5,   // Low importance - lower priority
-                2 => 0.8,   // Below average importance - slightly lower priority
-                3 => 1.0,   // Medium importance - neutral priority
-                4 => 1.2,   // Above average importance - higher priority
-                5 => 2.0,   // High importance - much higher priority
-                _ => 1.0    // Default for invalid values
+                >= 1.0m and < 2.0m => 0.5 + (double)(score - 1.0m) * 0.3,  // 0.5 to 0.8
+                >= 2.0m and < 3.0m => 0.8 + (double)(score - 2.0m) * 0.2,  // 0.8 to 1.0
+                >= 3.0m and < 4.0m => 1.0 + (double)(score - 3.0m) * 0.2,  // 1.0 to 1.2
+                >= 4.0m and <= 5.0m => 1.2 + (double)(score - 4.0m) * 0.8, // 1.2 to 2.0
+                _ => 1.0 // Default for edge cases
             };
         }
     }

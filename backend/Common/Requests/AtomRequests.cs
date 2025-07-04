@@ -27,13 +27,15 @@ public class AtomRequests
         public string Content { get; set; }
         public string Type { get; set; } = "concept";
         /// <summary>
-        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// Importance score on a 5-point decimal scale (1.0=Low, 2.0=Below Average, 3.0=Medium, 4.0=Above Average, 5.0=High)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? ImportanceScore { get; set; } = 3;
+        public decimal? ImportanceScore { get; set; } = 3.0m;
         /// <summary>
-        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// Difficulty score on a 5-point decimal scale (1.0=Very Easy, 2.0=Easy, 3.0=Medium, 4.0=Hard, 5.0=Very Hard)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? DifficultyScore { get; set; } = 3;
+        public decimal? DifficultyScore { get; set; } = 3.0m;
         public List<string> Tags { get; set; } = new List<string>();
     }
 
@@ -46,13 +48,15 @@ public class AtomRequests
         public string Content { get; set; }
         public string Type { get; set; }
         /// <summary>
-        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// Importance score on a 5-point decimal scale (1.0=Low, 2.0=Below Average, 3.0=Medium, 4.0=Above Average, 5.0=High)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? ImportanceScore { get; set; }
+        public decimal? ImportanceScore { get; set; }
         /// <summary>
-        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// Difficulty score on a 5-point decimal scale (1.0=Very Easy, 2.0=Easy, 3.0=Medium, 4.0=Hard, 5.0=Very Hard)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? DifficultyScore { get; set; }
+        public decimal? DifficultyScore { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
     }
 
@@ -123,13 +127,15 @@ public class AtomRequests
         public string Content { get; set; }
         public string Type { get; set; }
         /// <summary>
-        /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+        /// Importance score on a 5-point decimal scale (1.0=Low, 2.0=Below Average, 3.0=Medium, 4.0=Above Average, 5.0=High)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? ImportanceScore { get; set; }
+        public decimal? ImportanceScore { get; set; }
         /// <summary>
-        /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+        /// Difficulty score on a 5-point decimal scale (1.0=Very Easy, 2.0=Easy, 3.0=Medium, 4.0=Hard, 5.0=Very Hard)
+        /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
-        public int? DifficultyScore { get; set; }
+        public decimal? DifficultyScore { get; set; }
         public List<string> Tags { get; set; } = new List<string>();
     }
 

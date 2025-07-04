@@ -3,7 +3,8 @@ using System;
 namespace Common.Utilities
 {
     /// <summary>
-    /// Utility class for migrating difficulty and importance scores from decimal (0.0-1.0) to 5-point integer scale (1-5)
+    /// Utility class for migrating difficulty and importance scores between different scales
+    /// Supports conversion from decimal (0.0-1.0) to 5-point scale and integer to decimal conversion
     /// This provides backward compatibility for existing data when upgrading to the new scoring system
     /// </summary>
     public static class ScoreMigrationUtility
@@ -100,6 +101,65 @@ namespace Common.Utilities
             if (!score.HasValue) return 3; // Default to medium
             
             return Math.Max(1, Math.Min(5, score.Value));
+        }
+
+        /// <summary>
+        /// Convert integer score (1-5) to decimal score (1.0-5.0)
+        /// This is used when migrating from integer-based scoring to decimal-based scoring
+        /// </summary>
+        /// <param name="integerScore">Original integer score (1 to 5)</param>
+        /// <returns>Converted decimal score (1.0 to 5.0)</returns>
+        public static decimal ConvertIntegerToDecimalScale(int integerScore)
+        {
+            // Clamp the input to valid range
+            var clampedScore = Math.Max(1, Math.Min(5, integerScore));
+
+            // Direct conversion: 1 -> 1.0, 2 -> 2.0, etc.
+            return (decimal)clampedScore;
+        }
+
+        /// <summary>
+        /// Convert nullable integer score to decimal score with default handling
+        /// </summary>
+        /// <param name="integerScore">Original nullable integer score (1 to 5)</param>
+        /// <param name="defaultValue">Default value to use if input is null (default: 3.0)</param>
+        /// <returns>Converted decimal score (1.0 to 5.0)</returns>
+        public static decimal ConvertIntegerToDecimalScale(int? integerScore, decimal defaultValue = 3.0m)
+        {
+            if (!integerScore.HasValue)
+                return defaultValue;
+
+            return ConvertIntegerToDecimalScale(integerScore.Value);
+        }
+
+        /// <summary>
+        /// Validate and clamp decimal score to valid range (1.0-5.0) with 0.1 precision
+        /// </summary>
+        /// <param name="decimalScore">Score to validate</param>
+        /// <returns>Clamped and rounded decimal score</returns>
+        public static decimal ValidateDecimalScore(decimal decimalScore)
+        {
+            // Clamp to valid range
+            var clampedScore = Math.Max(1.0m, Math.Min(5.0m, decimalScore));
+
+            // Round to 0.1 precision
+            return Math.Round(clampedScore, 1);
+        }
+
+        /// <summary>
+        /// Check if a decimal score is in the valid range with proper precision
+        /// </summary>
+        /// <param name="decimalScore">Score to check</param>
+        /// <returns>True if valid, false otherwise</returns>
+        public static bool IsValidDecimalScore(decimal decimalScore)
+        {
+            // Check range
+            if (decimalScore < 1.0m || decimalScore > 5.0m)
+                return false;
+
+            // Check precision (should have at most 1 decimal place)
+            var rounded = Math.Round(decimalScore, 1);
+            return Math.Abs(decimalScore - rounded) < 0.001m;
         }
     }
 }

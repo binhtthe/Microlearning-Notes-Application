@@ -29,9 +29,9 @@ namespace AtomManagementFunction.Services
         /// Simulates a neutral initial review to get proper SuperMemo spacing
         /// </summary>
         /// <param name="atomId">The atom ID</param>
-        /// <param name="difficultyScore">Difficulty score on 5-point scale (1-5)</param>
+        /// <param name="difficultyScore">Difficulty score on 5-point decimal scale (1.0-5.0)</param>
         /// <returns>Calculated initial review date</returns>
-        private async Task<DateTime> CalculateInitialReviewDateAsync(string atomId, int difficultyScore)
+        private async Task<DateTime> CalculateInitialReviewDateAsync(string atomId, decimal difficultyScore)
         {
             // Create a ReviewAtom for the SuperMemo calculation
             var reviewAtom = new ReviewAtom
@@ -315,7 +315,7 @@ namespace AtomManagementFunction.Services
             var atomId = Guid.NewGuid().ToString();
 
             // Calculate initial NextReviewDate using SuperMemo algorithm for new atoms
-            var initialReviewDate = await CalculateInitialReviewDateAsync(atomId, request.DifficultyScore ?? 3);
+            var initialReviewDate = await CalculateInitialReviewDateAsync(atomId, request.DifficultyScore ?? 3.0m);
 
             var atom = new Atom
             {
@@ -325,8 +325,8 @@ namespace AtomManagementFunction.Services
                 Title = request.Title ?? string.Empty,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
-                ImportanceScore = request.ImportanceScore ?? 3,
-                DifficultyScore = request.DifficultyScore ?? 3,
+                ImportanceScore = request.ImportanceScore ?? 3.0m,
+                DifficultyScore = request.DifficultyScore ?? 3.0m,
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,

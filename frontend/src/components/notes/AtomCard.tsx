@@ -7,8 +7,8 @@ interface Atom {
   id: string;
   title: string;
   content: string;
-  importance: number;
-  difficulty: number;
+  importance: number; // Now supports decimal values 1.0-5.0 with 0.1 precision
+  difficulty: number; // Now supports decimal values 1.0-5.0 with 0.1 precision
   tags?: string[];
 }
 
@@ -216,7 +216,7 @@ export default function AtomCard({
               style={{ color: getStarColor(atom.importance) }}
               fill={getStarColor(atom.importance)}
             />
-            <span className="text-sm text-[var(--foreground-secondary)]">{atom.importance}/5</span>
+            <span className="text-sm text-[var(--foreground-secondary)]">{atom.importance.toFixed(1)}/5.0</span>
           </div>
           <div className="flex items-center">
             <Brain
@@ -225,7 +225,7 @@ export default function AtomCard({
               style={{ color: getBrainColor(atom.difficulty) }}
               fill={getBrainColor(atom.difficulty)}
             />
-            <span className="text-sm text-[var(--foreground-secondary)]">{atom.difficulty}/5</span>
+            <span className="text-sm text-[var(--foreground-secondary)]">{atom.difficulty.toFixed(1)}/5.0</span>
           </div>
         </div>
         

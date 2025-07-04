@@ -14,15 +14,17 @@ public class ReviewAtom
     public required string Content { get; set; }
     public string Type { get; set; } = "concept";
     /// <summary>
-    /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
+    /// Importance score on a 5-point decimal scale (1.0=Low, 2.0=Below Average, 3.0=Medium, 4.0=Above Average, 5.0=High)
+    /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
     /// Higher values indicate more critical atoms that should be prioritized for review
     /// </summary>
-    public int? ImportanceScore { get; set; } = 3;
+    public decimal? ImportanceScore { get; set; } = 3.0m;
     /// <summary>
-    /// Difficulty score on a 5-point scale (1=Very Easy, 2=Easy, 3=Medium, 4=Hard, 5=Very Hard)
+    /// Difficulty score on a 5-point decimal scale (1.0=Very Easy, 2.0=Easy, 3.0=Medium, 4.0=Hard, 5.0=Very Hard)
+    /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
     /// Higher values indicate more challenging atoms that require more frequent review
     /// </summary>
-    public int? DifficultyScore { get; set; } = 3;
+    public decimal? DifficultyScore { get; set; } = 3.0m;
     public int CurrentInterval { get; set; } = 1;
     public decimal EaseFactor { get; set; } = 2.5m;
     public int ReviewCount { get; set; } = 0;
