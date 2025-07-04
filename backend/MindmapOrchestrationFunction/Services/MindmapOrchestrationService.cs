@@ -113,7 +113,8 @@ namespace MindmapOrchestrationFunction.Services
                 }
 
                 ReplaceClusterTitles(root);
-
+                var createdAtomIds = new HashSet<string>();
+                await SaveAtomsFromMindmapAsync(root, note.NoteId, note.UserId, atomMap, createdAtomIds);
                 var finalMindmap = new Dictionary<string, object>
                 {
                     ["mindmap"] = root
@@ -123,6 +124,7 @@ namespace MindmapOrchestrationFunction.Services
 
                 _logger.LogInformation("[Pipeline] Finished successfully for noteId={NoteId}, atoms={AtomCount}, mindmapLength={Length}",
                     note.NoteId, atoms.Count, finalMindmapJson.Length);
+
                 return finalMindmapJson;
             }
             catch (Exception ex)
@@ -142,6 +144,48 @@ namespace MindmapOrchestrationFunction.Services
 
             return await GenerateMindmapAsync(atoms);
         }
+
+        // Hàm đệ quy để lưu tất cả node (atom) từ mindmap
+        public async Task SaveAtomsFromMindmapAsync(MindmapNodeModel node, string noteId, string userId, Dictionary<string, Atom> atomMap, HashSet<string> createdAtomIds, string? parentAtomId = null)
+        {
+            // Chỉ lấy 1 atomId chính để đại diện cho node
+            var currentAtomId = node.AtomIds.FirstOrDefault();
+            if (currentAtomId == null)
+                return;
+
+            if (!createdAtomIds.Contains(currentAtomId) && atomMap.TryGetValue(currentAtomId, out var atom))
+            {
+                createdAtomIds.Add(currentAtomId);
+
+                // ChildAtomIds là tất cả các AtomId ở các node con
+                var childAtomIds = node.Children
+                    .SelectMany(c => c.AtomIds)
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Distinct()
+                    .ToList();
+                if (childAtomIds.Count != childAtomIds.Distinct().Count())
+                {
+                    _logger.LogWarning($"[WARN] Atom {currentAtomId} has duplicated ChildAtomIds: {string.Join(",", childAtomIds)}");
+                }
+                atom.NoteId = noteId;
+                atom.UserId = userId;
+                atom.CreatedAt = DateTime.UtcNow;
+                atom.IsArchived = false;
+                atom.ParentAtomId = parentAtomId;
+                atom.ChildAtomIds = childAtomIds;
+                atom.Tags ??= new HashSet<string>();
+                atom.Type ??= "concept";
+
+                await _atomRepository.CreateAsync(atom);
+            }
+
+            // Gọi đệ quy xuống node con, gán currentAtomId làm cha
+            foreach (var child in node.Children)
+            {
+                await SaveAtomsFromMindmapAsync(child, noteId, userId, atomMap, createdAtomIds, currentAtomId);
+            }
+        }
+
 
         private async Task<List<Atom>> ExtractAtomsFromAIAsync(Note note)
         {
@@ -250,13 +294,109 @@ namespace MindmapOrchestrationFunction.Services
             await _lambdaClient.InvokeAsync(request);
         }
 
+        public async Task<Atom> CreateNodeAsync(Atom newAtom)
+        {
+            // 1. Tạo atom mới
+            if (string.IsNullOrWhiteSpace(newAtom.AtomId))
+            {
+                newAtom.AtomId = Guid.NewGuid().ToString();
+            }
 
+            newAtom.CreatedAt = DateTime.UtcNow;
+            newAtom.IsArchived = false;
+            newAtom.ChildAtomIds ??= new List<string>();
+            newAtom.Tags ??= new HashSet<string>();
+            newAtom.Type ??= "concept";
+
+            await _atomRepository.CreateAsync(newAtom);
+
+            // 2. Nếu có parent, cập nhật ChildAtomIds
+            if (!string.IsNullOrWhiteSpace(newAtom.ParentAtomId))
+            {
+                var parent = await _atomRepository.GetByIdAsync(newAtom.ParentAtomId);
+                if (parent != null)
+                {
+                    parent.ChildAtomIds ??= new List<string>();
+                    if (!parent.ChildAtomIds.Contains(newAtom.AtomId))
+                    {
+                        parent.ChildAtomIds.Add(newAtom.AtomId);
+                        await _atomRepository.UpdateAsync(parent);
+                    }
+                }
+            }
+
+            return newAtom;
+        }
+        public async Task<Atom?> UpdateNodeAsync(Atom updatedAtom)
+        {
+            if (string.IsNullOrWhiteSpace(updatedAtom.AtomId))
+            {
+                _logger.LogWarning("[UpdateNode] Missing AtomId.");
+                return null;
+            }
+
+            var existing = await _atomRepository.GetByIdAsync(updatedAtom.AtomId);
+            if (existing == null)
+            {
+                _logger.LogWarning($"[UpdateNode] Atom {updatedAtom.AtomId} not found.");
+                return null;
+            }
+
+            // Cập nhật các trường được phép sửa
+            existing.Title = updatedAtom.Title;
+            existing.Content = updatedAtom.Content;
+            existing.Description = updatedAtom.Description;
+            existing.Icon = updatedAtom.Icon;
+            existing.Type = updatedAtom.Type ?? existing.Type;
+            existing.Tags = updatedAtom.Tags ?? new HashSet<string>();
+
+            await _atomRepository.UpdateAsync(existing);
+            return existing;
+        }
+
+        public async Task<bool> DeleteNodeAsync(string atomId)
+        {
+            if (string.IsNullOrWhiteSpace(atomId))
+            {
+                _logger.LogWarning("[DeleteNode] Missing AtomId.");
+                return false;
+            }
+
+            // Lấy atom cần xóa
+            var target = await _atomRepository.GetByIdAsync(atomId);
+            if (target == null)
+            {
+                _logger.LogWarning($"[DeleteNode] Atom {atomId} not found.");
+                return false;
+            }
+
+            // Cập nhật node cha (nếu có)
+            if (!string.IsNullOrWhiteSpace(target.ParentAtomId))
+            {
+                var parent = await _atomRepository.GetByIdAsync(target.ParentAtomId);
+                if (parent != null && parent.ChildAtomIds != null)
+                {
+                    parent.ChildAtomIds = parent.ChildAtomIds
+                        .Where(id => id != atomId)
+                        .ToList();
+                    await _atomRepository.UpdateAsync(parent);
+                }
+            }
+
+            // TODO: xử lý xóa đệ quy khi xoá luôn cả node có children
+
+            // Thực hiện xoá
+            await _atomRepository.DeleteAsync(atomId);
+            return true;
+        }
 
         public class MindmapNodeModel
         {
             public string Title { get; set; }
             public List<string> AtomIds { get; set; } = new();
             public List<MindmapNodeModel> Children { get; set; } = new();
+            public string? Icon { get; set; }
+            public string? Description { get; set; }
         }
     }
 }

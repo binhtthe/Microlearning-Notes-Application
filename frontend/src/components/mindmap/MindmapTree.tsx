@@ -1,11 +1,22 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Tree } from "react-d3-tree";
 import { useMindmapStore } from "@/hooks/useMindmapStore";
 import type { TreeNodeDatum, Orientation } from "react-d3-tree";
 import type { TreeNode } from "@/types/mindmapTypes";
+import type { Atom } from "@/types/atom";
 
 interface CustomNodeDatum extends TreeNodeDatum {
+  id: string;
+  name: string;
   icon?: string;
+  description?: string;
+  ParentAtomId?: string;
+  nodeRef: Atom;
+  __rd3t: {
+    id: string;
+    depth: number;
+    collapsed: boolean;
+  };
 }
 
 interface MindmapTreeProps {
@@ -36,8 +47,11 @@ export default function MindmapTree({
   const setTooltip = useMindmapStore((state) => state.setTooltip);
 
   const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
-  const setTriggerZoomToFit = useMindmapStore((state) => state.setTriggerZoomToFit);
+  const setTriggerZoomToFit = useMindmapStore(
+    (state) => state.setTriggerZoomToFit
+  );
 
+  const treeKey = useMemo(() => Date.now(), [treeData]);
   useEffect(() => {
     if (triggerZoomToFit && lastTreeInstance?.zoomToFit) {
       console.log("zooming...");
@@ -50,7 +64,10 @@ export default function MindmapTree({
     nodeDatum: CustomNodeDatum,
     event: React.MouseEvent<SVGGElement, MouseEvent>
   ) => {
-    const content = `📌 ${nodeDatum.name}`;
+    const description = nodeDatum.nodeRef.description;
+    const content = `📌 ${nodeDatum.name}${
+      description ? "\n📝 " + description : ""
+    }`;
     const position = { x: event.clientX, y: event.clientY };
     setTooltip(content, position);
   };
@@ -61,8 +78,13 @@ export default function MindmapTree({
 
   return (
     <Tree
+      key={treeKey}
       ref={(instance) => {
-        if (instance && typeof instance === "object" && "zoomToFit" in instance) {
+        if (
+          instance &&
+          typeof instance === "object" &&
+          "zoomToFit" in instance
+        ) {
           lastTreeInstance = instance as { zoomToFit: () => void };
         }
       }}
@@ -87,17 +109,22 @@ export default function MindmapTree({
 
         return (
           <g
-            onClick={() => onNodeClick(customNode as TreeNode)}
+            onClick={() => onNodeClick(customNode as unknown as TreeNode)}
             onMouseOver={(e) => handleMouseOver(customNode, e)}
             onMouseOut={handleMouseOut}
           >
-            <foreignObject width={width} height={height} x={-width / 2} y={-height / 2}>
+            <foreignObject
+              width={width}
+              height={height}
+              x={-width / 2}
+              y={-height / 2}
+            >
               <div
-                className="flex flex-col items-center justify-center w-full h-full rounded-xl shadow-md border border-gray-300 text-center px-2 py-1"
+                className="group flex flex-col items-center justify-center w-full h-full rounded-xl border border-gray-300 text-center px-2 py-1 transition transform hover:scale-105 hover:shadow-lg cursor-pointer"
                 style={{ backgroundColor: fillColor }}
               >
                 <div className="text-xl">{customNode.icon || "🧠"}</div>
-                <div className="text-xs font-semibold whitespace-normal break-words">
+                <div className="text-xs font-semibold whitespace-normal break-words max-w-[160px]">
                   {customNode.name}
                 </div>
               </div>

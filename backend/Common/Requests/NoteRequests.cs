@@ -84,6 +84,7 @@ namespace Common.Requests
         public string UserId { get; set; }
         public string Note { get; set; } 
         public JsonElement Mindmap { get; set; }
+        public JsonElement Atoms { get; set; }
     }
     public class GenerateMindmapRequest
     {
