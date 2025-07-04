@@ -13,6 +13,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
 {
     public class RAGContextServiceDynamicTests
     {
+        //test
         private readonly Mock<INoteRepository> _mockNoteRepository;
         private readonly Mock<IAtomRepository> _mockAtomRepository;
         private readonly RAGContextService _service;
