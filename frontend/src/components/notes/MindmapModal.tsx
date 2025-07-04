@@ -10,7 +10,7 @@ import type {
   MindmapNode,
   TreeNode,
   RawMindmapNode,
-} from "@/types/MindmapTypes";
+} from "@/types/mindmapTypes";
 import type { Atom, AtomPayload } from "@/types/atom";
 // import AtomListSidebar from "../mindmap/AtomListSidebar";
 import MindmapToolbar from "../mindmap/MindmapToolbar";

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
-import type { TreeNode } from "@/types/MindmapTypes";
+import type { TreeNode } from "@/types/mindmapTypes";
 import { Pencil } from "lucide-react";
 
 interface NodeEditPanelProps {
