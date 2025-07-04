@@ -250,7 +250,7 @@ namespace ReviewSystemFunction.Tests.Services.Level3
                 }
             };
 
-            _mockNoteRepository.Setup(x => x.GetByUserIdAsync(userId, false))
+            _mockNoteRepository.Setup(x => x.GetByUserIdAsync(userId, false, false))
                 .ReturnsAsync(userNotes);
             
             _mockAtomRepository.Setup(x => x.GetAllAsync())
