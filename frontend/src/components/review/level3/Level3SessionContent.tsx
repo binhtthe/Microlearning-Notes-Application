@@ -102,21 +102,83 @@ export function Level3SessionContent() {
       ...regularLevel3Session.state,
       // Override with unified session data when available
       sessionId: unifiedLevelSession.state.sessionId,
-      sessionData: unifiedLevelSession.state.sessionId ? {
+      sessionData: unifiedLevelSession.state.sessionId && unifiedLevelSession.state.atomData ? {
         sessionId: unifiedLevelSession.state.sessionId,
-        atomsToReview: unifiedLevelSession.state.atomData ? [unifiedLevelSession.state.atomData] : []
+        atomsToReview: [{
+          atomId: unifiedLevelSession.state.atomData.atomId,
+          title: unifiedLevelSession.state.atomData.title,
+          content: unifiedLevelSession.state.atomData.content,
+          level3Status: unifiedLevelSession.state.atomData.progressionStatus,
+          currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
+          maxLevel: 3,
+          keyConcepts: (() => {
+            // Extract keyConcepts from question data or atom data
+            const cq = unifiedLevelSession.state.currentQuestion;
+            if (cq && Array.isArray((cq as Record<string, unknown>).keyConcepts)) {
+              return (cq as Record<string, unknown>).keyConcepts as string[];
+            }
+            if (cq && Array.isArray((cq as Record<string, unknown>).KeyConcepts)) {
+              return (cq as Record<string, unknown>).KeyConcepts as string[];
+            }
+            if (Array.isArray((unifiedLevelSession.state.atomData as Record<string, unknown>).keyConcepts)) {
+              return (unifiedLevelSession.state.atomData as Record<string, unknown>).keyConcepts as string[];
+            }
+            return ['application', 'analysis', 'synthesis'];
+          })(),
+          lastLevel3Score: undefined,
+          level3CompletionDate: undefined
+        }],
+        totalAtoms: 1,
+        estimatedTimeMinutes: 15,
+        currentAtomId: unifiedLevelSession.state.atomData.atomId,
+        currentQuestion: null,
+        message: 'Unified Level 3 session',
+        progress: {
+          currentAtomIndex: 0,
+          totalAtoms: 1,
+          completedAtoms: 0,
+          averageScore: 0,
+          totalResponseTime: 0,
+          questionsAnswered: 0
+        },
+        settings: {
+          showHints: true,
+          maxResponseTime: 30,
+          enableAIEvaluation: true
+        }
       } : null,
-      currentAtom: unifiedLevelSession.state.atomData ? {
-        atomId: unifiedLevelSession.state.atomData.atomId,
-        title: unifiedLevelSession.state.atomData.title,
-        content: unifiedLevelSession.state.atomData.content,
-        level3Status: unifiedLevelSession.state.atomData.progressionStatus,
-        currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
-        maxLevel: 3,
-        keyConcepts: [],
-        lastLevel3Score: undefined,
-        level3CompletionDate: undefined
-      } : null,
+      currentAtom: unifiedLevelSession.state.atomData ? (() => {
+        const atomData = unifiedLevelSession.state.atomData;
+        const cq = unifiedLevelSession.state.currentQuestion;
+
+        // Extract keyConcepts for current atom
+        const extractedKeyConcepts = (() => {
+          if (cq && Array.isArray((cq as Record<string, unknown>).keyConcepts)) {
+            return (cq as Record<string, unknown>).keyConcepts as string[];
+          }
+          if (cq && Array.isArray((cq as Record<string, unknown>).KeyConcepts)) {
+            return (cq as Record<string, unknown>).KeyConcepts as string[];
+          }
+          if (Array.isArray((atomData as Record<string, unknown>).keyConcepts)) {
+            return (atomData as Record<string, unknown>).keyConcepts as string[];
+          }
+          return ['application', 'analysis', 'synthesis'];
+        })();
+
+        console.log('🎯 Level 3 extracted keyConcepts:', extractedKeyConcepts);
+
+        return {
+          atomId: atomData.atomId,
+          title: atomData.title,
+          content: atomData.content,
+          level3Status: atomData.progressionStatus,
+          currentLevel: atomData.currentReviewLevel,
+          maxLevel: 3,
+          keyConcepts: extractedKeyConcepts,
+          lastLevel3Score: undefined,
+          level3CompletionDate: undefined
+        };
+      })() : null,
       currentQuestion: mappedCurrentQuestion,
       hasAnswered: unifiedLevelSession.state.hasAnswered,
       feedback: unifiedLevelSession.state.level3Feedback || null,

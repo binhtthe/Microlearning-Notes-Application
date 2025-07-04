@@ -69,9 +69,46 @@ export function Level1SessionContent() {
   } = isUnifiedSession ? {
     // For unified sessions, use the enhanced unified session functionality
     state: {
-      ...regularLevel1Session.state,
-      // Override with unified session data when available
+      // Don't spread regularLevel1Session.state to avoid conflicts
+      // Use explicit mapping for unified sessions
       sessionId: unifiedLevelSession.state.sessionId,
+      sessionData: unifiedLevelSession.state.sessionId && unifiedLevelSession.state.atomData ? {
+        sessionId: unifiedLevelSession.state.sessionId,
+        atomsToReview: [{
+          atomId: unifiedLevelSession.state.atomData.atomId,
+          title: unifiedLevelSession.state.atomData.title,
+          content: unifiedLevelSession.state.atomData.content,
+          currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
+          userId: '',
+          type: 'concept',
+          maxLevel: 3,
+          attemptCount: unifiedLevelSession.state.currentAttempt,
+          maxAttempts: unifiedLevelSession.state.maxAttempts,
+          priority: 0.5
+        }],
+        totalAtoms: 1,
+        estimatedTimeMinutes: 5,
+        currentAtomId: unifiedLevelSession.state.atomData.atomId,
+        currentQuestion: null,
+        message: 'Unified Level 1 session',
+        progress: {
+          currentAtomIndex: 0,
+          totalAtoms: 1,
+          completedAtoms: 0,
+          correctAnswers: 0,
+          totalAnswers: 0,
+          averageResponseTime: 0,
+          streakCount: 0,
+          maxStreakCount: 0
+        },
+        settings: {
+          showHints: true,
+          shuffleOrder: false,
+          maxAttempts: unifiedLevelSession.state.maxAttempts,
+          preferredQuestionTypes: [],
+          disabledQuestionTypes: []
+        }
+      } : null,
       currentAtom: unifiedLevelSession.state.atomData ? {
         atomId: unifiedLevelSession.state.atomData.atomId,
         title: unifiedLevelSession.state.atomData.title,
