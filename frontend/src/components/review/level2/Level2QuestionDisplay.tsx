@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Send, AlertCircle, CheckCircle, Clock, FileText, Lightbulb, Target, RefreshCw } from 'lucide-react';
+import { Send, AlertCircle, CheckCircle, Clock, FileText, Lightbulb, Target } from 'lucide-react';
 import { Level2ContentPreview } from './Level2ContentPreview';
 import {
   Level2QuestionDisplayProps,
@@ -25,18 +25,18 @@ export function Level2QuestionDisplay({
   // Unified session props
   atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
   onSubmitResponse,
-  isLoading = false,
-  hasAnswered = false,
-  feedback,
+  isLoading: _isLoading = false, // eslint-disable-line @typescript-eslint/no-unused-vars
+  hasAnswered: _hasAnswered = false, // eslint-disable-line @typescript-eslint/no-unused-vars
+  feedback: _feedback, // eslint-disable-line @typescript-eslint/no-unused-vars
   isUnified = false
 }: Level2QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel2Response(''));
   const [showValidation, setShowValidation] = useState(false);
-  const [unifiedAnswer, setUnifiedAnswer] = useState('');
+
   const [startTime] = useState(Date.now());
 
-  // Get the current answer based on session type
-  const currentAnswer = isUnified ? unifiedAnswer : userAnswer;
+  // Use userAnswer for both unified and standalone sessions
+  const currentAnswer = userAnswer;
 
   // Update validation when answer changes
   useEffect(() => {
@@ -59,13 +59,7 @@ export function Level2QuestionDisplay({
     }
   };
 
-  const handleAnswerChange = (answer: string) => {
-    if (isUnified) {
-      setUnifiedAnswer(answer);
-    } else if (onAnswerChange) {
-      onAnswerChange(answer);
-    }
-  };
+
 
   const getCharacterCountColor = () => {
     const ratio = validation.characterCount / LEVEL2_CONSTANTS.MAX_CHARACTERS;
@@ -80,93 +74,8 @@ export function Level2QuestionDisplay({
     return 'text-green-600';
   };
 
-  // Handle unified session rendering
-  if (isUnified) {
-    return (
-      <div className="space-y-6">
-        {/* Unified Session Question Display */}
-        <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] p-6">
-          <div className="flex items-center space-x-2 mb-4">
-            <FileText className="w-5 h-5 text-[var(--primary)]" />
-            <h3 className="text-lg font-semibold text-[var(--foreground)]">Level 2 Expression</h3>
-          </div>
-
-          <div className="space-y-4">
-            <div className="p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
-              <p className="text-[var(--foreground)] leading-relaxed">
-                {question.questionText}
-              </p>
-            </div>
-
-            {/* Answer Input */}
-            <div className="space-y-3">
-              <label className="block text-sm font-medium text-[var(--foreground)]">
-                Your Response
-              </label>
-              <textarea
-                value={currentAnswer}
-                onChange={(e) => handleAnswerChange(e.target.value)}
-                placeholder="Express the concept in your own words..."
-                className="w-full h-40 p-4 border border-[var(--border)] rounded-lg resize-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent"
-                disabled={isLoading || hasAnswered}
-              />
-
-              {/* Character Count */}
-              <div className="flex justify-between items-center text-sm">
-                <span className={getCharacterCountColor()}>
-                  {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS} characters
-                </span>
-                <span className="text-[var(--foreground-secondary)]">
-                  {validation.wordCount} words
-                </span>
-              </div>
-
-              {/* Validation Messages */}
-              {showValidation && !validation.isValid && (
-                <div className="space-y-2">
-                  {validation.errors.map((error, index) => (
-                    <div key={index} className="flex items-center space-x-2 text-red-600 text-sm">
-                      <AlertCircle className="w-4 h-4" />
-                      <span>{error}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <div className="flex justify-end">
-              <button
-                onClick={handleSubmit}
-                disabled={!validation.isValid || isLoading || hasAnswered}
-                className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                {isLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Submitting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Submit Response</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Feedback Display */}
-            {hasAnswered && feedback && (
-              <div className="mt-6 p-4 bg-[var(--background)] rounded-lg border border-[var(--border)]">
-                <h4 className="font-medium text-[var(--foreground)] mb-2">Feedback</h4>
-                <p className="text-[var(--foreground-secondary)]">{feedback.message || 'Response submitted successfully!'}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Unified sessions now use the same content preview and horizontal layout as standalone sessions
+  // The isUnified flag is used for minor adjustments in data handling, not for completely different rendering
 
   // Determine if we should show the horizontal layout (after preview phase)
   const showHorizontalLayout = previewPhase === 'ready' || previewPhase === 'completed';

@@ -122,7 +122,7 @@ class UnifiedReviewService {
     } catch (error) {
       clearTimeout(timeoutId);
 
-      if (error.name === 'AbortError') {
+      if (error instanceof Error && error.name === 'AbortError') {
         throw new Error('Request timed out. The content may be complex and require more processing time. Please try again.');
       }
 

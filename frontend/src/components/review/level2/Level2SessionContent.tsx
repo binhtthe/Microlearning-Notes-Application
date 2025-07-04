@@ -32,8 +32,33 @@ export function Level2SessionContent() {
 
   const state = isUnifiedSession
     ? {
-        ...regularLevel2Session.state,
-        ...unifiedLevelSession.state
+        // For unified sessions, use unified session state as primary source
+        sessionId: unifiedLevelSession.state.sessionId,
+        sessionData: null, // Unified sessions don't use regular session data
+        currentAtom: null, // Will be derived from atomData
+        isLoading: unifiedLevelSession.state.isLoading,
+        error: unifiedLevelSession.state.error,
+        currentQuestion: unifiedLevelSession.state.currentQuestion,
+        userAnswer: unifiedLevelSession.state.userAnswer,
+        hasAnswered: unifiedLevelSession.state.hasAnswered,
+        feedback: unifiedLevelSession.state.feedback,
+        questionStartTime: unifiedLevelSession.state.questionStartTime,
+        // Content preview state - use unified session values
+        showContentPreview: unifiedLevelSession.state.showContentPreview,
+        contentPreviewTimeLeft: unifiedLevelSession.state.contentPreviewTimeLeft,
+        canStartTyping: unifiedLevelSession.state.canStartTyping,
+        previewPhase: unifiedLevelSession.state.previewPhase,
+        // Progress state
+        currentAttempt: unifiedLevelSession.state.currentAttempt,
+        maxAttempts: unifiedLevelSession.state.maxAttempts,
+        hasCorrectAnswer: unifiedLevelSession.state.hasCorrectAnswer,
+        sessionComplete: false, // Managed by unified session
+        // UI state
+        showFeedback: unifiedLevelSession.state.showFeedback,
+        showNextButton: unifiedLevelSession.state.showNextButton,
+        isSubmitting: unifiedLevelSession.state.isSubmitting,
+        showFailureChoice: false,
+        currentAtomForChoice: null,
       }
     : regularLevel2Session.state;
 
@@ -248,15 +273,34 @@ export function Level2SessionContent() {
         atomIndex={isUnifiedSession ? 0 : currentAtomIndex}
         totalAtoms={isUnifiedSession ? 1 : (state.sessionData?.atomsToReview.length || 1)}
         currentAtom={isUnifiedSession ?
-          unifiedLevelSession.state.atomData ? {
-            atomId: unifiedLevelSession.state.atomData.atomId,
-            title: unifiedLevelSession.state.atomData.title,
-            content: unifiedLevelSession.state.atomData.content,
-            currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
-            level2Status: 'active',
-            maxLevel: 3,
-            keyConcepts: []
-          } : null :
+          unifiedLevelSession.state.atomData ? (() => {
+            const atomData = unifiedLevelSession.state.atomData;
+            const cq = unifiedLevelSession.state.currentQuestion;
+
+            // Extract keyConcepts for header display
+            const extractedKeyConcepts = (() => {
+              if (cq && Array.isArray((cq as Record<string, unknown>).keyConcepts)) {
+                return (cq as Record<string, unknown>).keyConcepts as string[];
+              }
+              if (cq && Array.isArray((cq as Record<string, unknown>).KeyConcepts)) {
+                return (cq as Record<string, unknown>).KeyConcepts as string[];
+              }
+              if (Array.isArray((atomData as Record<string, unknown>).keyConcepts)) {
+                return (atomData as Record<string, unknown>).keyConcepts as string[];
+              }
+              return [];
+            })();
+
+            return {
+              atomId: atomData.atomId,
+              title: atomData.title,
+              content: atomData.content,
+              currentLevel: atomData.currentReviewLevel,
+              level2Status: 'active',
+              maxLevel: 3,
+              keyConcepts: extractedKeyConcepts
+            };
+          })() : null :
           state.currentAtom
         }
         sessionId={isUnifiedSession ? unifiedLevelSession.state.sessionId || undefined : state.sessionId || undefined}
@@ -307,20 +351,45 @@ export function Level2SessionContent() {
               // Show question
               <Level2QuestionDisplay
                 question={isUnifiedSession && unifiedLevelSession.state.currentQuestion ?
-                  {
-                    atomId: unifiedLevelSession.state.atomId || '',
-                    questionId: 'unified-question',
-                    questionType: unifiedLevelSession.state.currentQuestion.questionType,
-                    questionText: unifiedLevelSession.state.currentQuestion.questionText,
-                    hint: unifiedLevelSession.state.currentQuestion.hint || '',
-                    guidance: unifiedLevelSession.state.currentQuestion.explanation || '',
-                    explanation: unifiedLevelSession.state.currentQuestion.explanation || '',
-                    noteParagraph: unifiedLevelSession.state.atomData?.content || '',
-                    exampleAnswer: '',
-                    maxCharacters: 1000,
-                    minWords: 50,
-                    keyConcepts: []
-                  } :
+                  (() => {
+                    const cq = unifiedLevelSession.state.currentQuestion;
+                    console.log('🔍 Mapping unified question data:', cq);
+
+                    // Extract keyConcepts from the question response
+                    // The backend sends keyConcepts in the Level2QuestionResponse
+                    const extractedKeyConcepts = (() => {
+                      // Try to get keyConcepts from various possible locations in the response
+                      if (Array.isArray((cq as Record<string, unknown>).keyConcepts)) {
+                        return (cq as Record<string, unknown>).keyConcepts as string[];
+                      }
+                      if (Array.isArray((cq as Record<string, unknown>).KeyConcepts)) {
+                        return (cq as Record<string, unknown>).KeyConcepts as string[];
+                      }
+                      // Fallback: extract from atom data if available
+                      if (unifiedLevelSession.state.atomData && Array.isArray((unifiedLevelSession.state.atomData as Record<string, unknown>).keyConcepts)) {
+                        return (unifiedLevelSession.state.atomData as Record<string, unknown>).keyConcepts as string[];
+                      }
+                      // Default fallback concepts for Level 2
+                      return ['main concept', 'understanding', 'explanation'];
+                    })();
+
+                    console.log('🎯 Extracted keyConcepts:', extractedKeyConcepts);
+
+                    return {
+                      atomId: unifiedLevelSession.state.atomId || '',
+                      questionId: 'unified-question',
+                      questionType: cq.questionType || 'essay',
+                      questionText: cq.questionText || cq.question || 'Express the content you just saw in your own words.',
+                      hint: cq.hint || 'Think about the main ideas and explain them clearly in your own words.',
+                      guidance: (cq as Record<string, unknown>).guidance as string || cq.explanation || 'Write a comprehensive explanation that demonstrates your understanding.',
+                      explanation: cq.explanation || 'Level 2 tests your understanding by asking you to explain concepts in your own words.',
+                      noteParagraph: unifiedLevelSession.state.atomData?.content || '',
+                      exampleAnswer: (cq as Record<string, unknown>).exampleAnswer as string || 'A good answer should demonstrate understanding of the main concepts and explain them clearly in your own words.',
+                      maxCharacters: (cq as Record<string, unknown>).maxCharacters as number || 1000,
+                      minWords: (cq as Record<string, unknown>).minWords as number || 50,
+                      keyConcepts: extractedKeyConcepts
+                    };
+                  })() :
                   state.currentQuestion && 'atomId' in state.currentQuestion ? state.currentQuestion :
                   {
                     atomId: '',
@@ -338,15 +407,36 @@ export function Level2SessionContent() {
                   }
                 }
                 currentAtom={isUnifiedSession ?
-                  unifiedLevelSession.state.atomData ? {
-                    atomId: unifiedLevelSession.state.atomData.atomId,
-                    title: unifiedLevelSession.state.atomData.title,
-                    content: unifiedLevelSession.state.atomData.content,
-                    currentLevel: unifiedLevelSession.state.atomData.currentReviewLevel,
-                    level2Status: 'active',
-                    maxLevel: 3,
-                    keyConcepts: []
-                  } : null :
+                  unifiedLevelSession.state.atomData ? (() => {
+                    const atomData = unifiedLevelSession.state.atomData;
+                    const cq = unifiedLevelSession.state.currentQuestion;
+
+                    // Extract keyConcepts from question data or atom data
+                    const extractedKeyConcepts = (() => {
+                      if (cq && Array.isArray((cq as Record<string, unknown>).keyConcepts)) {
+                        return (cq as Record<string, unknown>).keyConcepts as string[];
+                      }
+                      if (cq && Array.isArray((cq as Record<string, unknown>).KeyConcepts)) {
+                        return (cq as Record<string, unknown>).KeyConcepts as string[];
+                      }
+                      if (Array.isArray((atomData as Record<string, unknown>).keyConcepts)) {
+                        return (atomData as Record<string, unknown>).keyConcepts as string[];
+                      }
+                      return ['main concept', 'understanding', 'explanation'];
+                    })();
+
+                    console.log('🎯 Current atom keyConcepts:', extractedKeyConcepts);
+
+                    return {
+                      atomId: atomData.atomId,
+                      title: atomData.title,
+                      content: atomData.content,
+                      currentLevel: atomData.currentReviewLevel,
+                      level2Status: 'active',
+                      maxLevel: 3,
+                      keyConcepts: extractedKeyConcepts
+                    };
+                  })() : null :
                   state.currentAtom
                 }
                 userAnswer={isUnifiedSession ? unifiedLevelSession.state.userAnswer : state.userAnswer}

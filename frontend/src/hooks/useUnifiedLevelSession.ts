@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { unifiedReviewService } from '@/services/unifiedReviewService';
 // import { generateFeedbackMessage } from '@/utils/level1AnswerChecker';
@@ -49,6 +49,13 @@ export interface UnifiedLevelSessionState {
     front?: string; // For flashcards
     back?: string;  // For flashcards
     pairs?: Array<{ term: string; description: string }>; // For matching questions
+    // Level 2 specific properties
+    keyConcepts?: string[];
+    guidance?: string;
+    exampleAnswer?: string;
+    maxCharacters?: number;
+    minWords?: number;
+    noteParagraph?: string;
     // Level 3 specific properties
     level3Data?: {
       scenario: string;
@@ -618,26 +625,125 @@ export function useUnifiedLevelSession() {
     }
   }, [state.sessionId, state.atomId, state.currentLevel, updateState]);
 
+  // Timer references for cleanup
+  const previewTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const waitTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Logic content preview timer for Level 2 (moved before loadLevel2Question)
+  const startContentPreview = useCallback(() => {
+    // Clear any existing timers
+    if (previewTimerRef.current) {
+      clearInterval(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    if (waitTimerRef.current) {
+      clearInterval(waitTimerRef.current);
+      waitTimerRef.current = null;
+    }
+
+    let previewTime = 8;
+    const waitTime = 3;
+
+    console.log('🎬 Starting content preview timer for Level 2');
+    updateState({
+      previewPhase: 'showing',
+      showContentPreview: true,
+      contentPreviewTimeLeft: previewTime,
+      canStartTyping: false
+    });
+
+    previewTimerRef.current = setInterval(() => {
+      previewTime--;
+      console.log(`⏱️ Preview countdown: ${previewTime}s remaining`);
+      updateState({ contentPreviewTimeLeft: previewTime });
+
+      if (previewTime <= 0) {
+        if (previewTimerRef.current) {
+          clearInterval(previewTimerRef.current);
+          previewTimerRef.current = null;
+        }
+
+        console.log('⏸️ Preview phase complete, starting wait phase');
+        let currentWaitTime = waitTime;
+        updateState({
+          previewPhase: 'waiting',
+          showContentPreview: false,
+          contentPreviewTimeLeft: currentWaitTime
+        });
+
+        waitTimerRef.current = setInterval(() => {
+          currentWaitTime--;
+          console.log(`⏳ Wait countdown: ${currentWaitTime}s remaining`);
+          updateState({ contentPreviewTimeLeft: currentWaitTime });
+
+          if (currentWaitTime <= 0) {
+            if (waitTimerRef.current) {
+              clearInterval(waitTimerRef.current);
+              waitTimerRef.current = null;
+            }
+            console.log('✅ Wait phase complete, user can start typing');
+            updateState({
+              previewPhase: 'ready',
+              canStartTyping: true,
+              contentPreviewTimeLeft: 0
+            });
+          }
+        }, 1000);
+      }
+    }, 1000);
+  }, [updateState]);
+
   // Load Level 2 question
   const loadLevel2Question = useCallback(async () => {
     if (state.currentLevel !== 2 || !state.sessionId || !state.atomId) return;
+
+    console.log('🔍 Loading Level 2 question for unified session:', {
+      sessionId: state.sessionId,
+      atomId: state.atomId,
+      currentLevel: state.currentLevel
+    });
+
     updateState({ isLoading: true });
     try {
       const questionResponse = await unifiedReviewService.getNextQuestion(state.sessionId, state.atomId);
+      console.log('📥 Received Level 2 question response:', questionResponse);
+
       const typedQuestionData = (questionResponse.questionData || questionResponse) ?? {};
       const tqd = typedQuestionData as Record<string, unknown>;
+
+      // Extract all Level 2 specific data from the question response
+      const extractedKeyConcepts = Array.isArray(tqd.keyConcepts) ? tqd.keyConcepts :
+                                   Array.isArray(tqd.KeyConcepts) ? tqd.KeyConcepts :
+                                   ['main concept', 'understanding', 'explanation'];
+
+      console.log('🎯 Extracted Level 2 question data:', {
+        questionText: tqd.questionText,
+        hint: tqd.hint,
+        guidance: tqd.guidance,
+        keyConcepts: extractedKeyConcepts,
+        maxCharacters: tqd.maxCharacters,
+        minWords: tqd.minWords
+      });
+
       updateState({
         currentQuestion: {
           questionType: 'free_text',
           questionText: typeof tqd.questionText === 'string' ? tqd.questionText : (typeof tqd.question === 'string' ? tqd.question : ''),
           question: typeof tqd.questionText === 'string' ? tqd.questionText : (typeof tqd.question === 'string' ? tqd.question : ''),
-          correctAnswer: typeof tqd.correctAnswer === 'string' ? tqd.correctAnswer : '',
+          correctAnswer: typeof tqd.correctAnswer === 'string' ? tqd.correctAnswer : (typeof tqd.exampleAnswer === 'string' ? tqd.exampleAnswer : ''),
           options: Array.isArray(tqd.options) ? tqd.options : [],
-          hint: typeof tqd.hint === 'string' ? tqd.hint : '',
+          hint: typeof tqd.hint === 'string' ? tqd.hint : 'Think about the main ideas and explain them clearly in your own words.',
           explanation: typeof tqd.explanation === 'string' ? tqd.explanation : (typeof tqd.guidance === 'string' ? tqd.guidance : ''),
           front: typeof tqd.front === 'string' ? tqd.front : '',
           back: typeof tqd.back === 'string' ? tqd.back : '',
-          pairs: Array.isArray(tqd.pairs) ? tqd.pairs : []
+          pairs: Array.isArray(tqd.pairs) ? tqd.pairs : [],
+          // Level 2 specific properties
+          keyConcepts: extractedKeyConcepts,
+          guidance: typeof tqd.guidance === 'string' ? tqd.guidance : '',
+          exampleAnswer: typeof tqd.exampleAnswer === 'string' ? tqd.exampleAnswer : '',
+          maxCharacters: typeof tqd.maxCharacters === 'number' ? tqd.maxCharacters : 1000,
+          minWords: typeof tqd.minWords === 'number' ? tqd.minWords : 50,
+          noteParagraph: typeof tqd.noteParagraph === 'string' ? tqd.noteParagraph : (state.atomData?.content || '')
         },
         userAnswer: '',
         hasAnswered: false,
@@ -652,35 +758,29 @@ export function useUnifiedLevelSession() {
         previewPhase: 'showing',
         questionStartTime: Date.now(),
       });
+
+      console.log('🎬 Starting content preview timer after question load');
       // Start content preview timer
       startContentPreview();
     } catch (error) {
+      console.error('❌ Failed to load Level 2 question:', error);
       updateState({ isLoading: false, error: error instanceof Error ? error.message : 'Failed to load question' });
     }
-  }, [state.currentLevel, state.sessionId, state.atomId, updateState]);
+  }, [state.currentLevel, state.sessionId, state.atomId, updateState, startContentPreview]);
 
-  // Logic content preview timer for Level 2
-  const startContentPreview = useCallback(() => {
-    let previewTime = 8;
-    let waitTime = 3;
-    updateState({ previewPhase: 'showing', showContentPreview: true, contentPreviewTimeLeft: previewTime, canStartTyping: false });
-    const previewInterval = setInterval(() => {
-      previewTime--;
-      updateState({ contentPreviewTimeLeft: previewTime });
-      if (previewTime <= 0) {
-        clearInterval(previewInterval);
-        updateState({ previewPhase: 'waiting', showContentPreview: false, contentPreviewTimeLeft: waitTime });
-        const waitInterval = setInterval(() => {
-          waitTime--;
-          updateState({ contentPreviewTimeLeft: waitTime });
-          if (waitTime <= 0) {
-            clearInterval(waitInterval);
-            updateState({ previewPhase: 'ready', canStartTyping: true, contentPreviewTimeLeft: 0 });
-          }
-        }, 1000);
+
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current) {
+        clearInterval(previewTimerRef.current);
       }
-    }, 1000);
-  }, [updateState]);
+      if (waitTimerRef.current) {
+        clearInterval(waitTimerRef.current);
+      }
+    };
+  }, []);
 
   // Handler input answer for Level 2
   const handleLevel2AnswerChange = useCallback((answer: string) => {
