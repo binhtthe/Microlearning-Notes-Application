@@ -25,7 +25,8 @@ public class AtomRequests
 
         [Required]
         public string Content { get; set; }
-        public string Type { get; set; } = "con        /// <summary>
+        public string Type { get; set; } = "concept";
+        /// <summary>
         /// Importance score on a 5-point scale (1=Low, 2=Below Average, 3=Medium, 4=Above Average, 5=High)
         /// </summary>
         public int? ImportanceScore { get; set; } = 3;
