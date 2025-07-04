@@ -752,27 +752,27 @@ export const notesService = {
         };
       }
 
-      // Prepare request body matching SearchNotesRequest structure
-      const requestBody = {
+      // Prepare query parameters matching backend SearchNotesHandler expectations
+      const queryParams = new URLSearchParams({
         query,
-        page,
-        pageSize,
-        includeArchived,
+        page: page.toString(),
+        pageSize: pageSize.toString(),
+        includeArchived: includeArchived.toString(),
         searchType,
-        userId: userId || '' // Will be filled by backend if not provided
-      };
+        ...(userId && { userId }) // Only include userId if provided
+      });
 
-      console.log('[API] Search notes request body:', requestBody);
+      console.log('[API] Search notes query params:', queryParams.toString());
 
-      // Use POST method to send the search request with body
-      const response = await api.post<ApiResponse<{
+      // Use GET method with query parameters as expected by backend
+      const response = await api.get<ApiResponse<{
         notes: Note[];
         totalCount: number;
         page: number;
         pageSize: number;
         totalPages: number;
         searchType: string;
-      }>>(`${NOTES_ENDPOINT}/search`, requestBody);
+      }>>(`${NOTES_ENDPOINT}/search?${queryParams}`);
 
       // Enhanced logging
       console.log('[API] Search notes response:', {

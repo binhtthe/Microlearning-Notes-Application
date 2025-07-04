@@ -1525,8 +1525,8 @@ export default function NotesScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[currentColors.primary]} />
           }
         >
-          {/* Search state indicators when in search mode */}
-          {isSearchMode && (
+          {/* Search state indicators when in search mode - only show when we have search activity */}
+          {isSearchMode && searchQuery.trim() && (
             <>
               {isSearching && (
                 <View style={styles.searchLoadingContainer}>
@@ -1542,7 +1542,7 @@ export default function NotesScreen() {
                 </View>
               )}
               
-              {searchQuery.trim() && searchResults.length === 0 && !isSearching && !searchError && (
+              {searchResults.length === 0 && !isSearching && !searchError && (
                 <View style={styles.searchNoResultsContainer}>
                   <Ionicons name="document-text-outline" size={48} color={currentColors.text + '40'} />
                   <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
@@ -1552,7 +1552,7 @@ export default function NotesScreen() {
                 </View>
               )}
               
-              {searchQuery.trim() && searchResults.length > 0 && (
+              {searchResults.length > 0 && !isSearching && !searchError && (
                 <View style={styles.searchResultsHeader}>
                   <ThemedText style={styles.searchResultsCount}>
                     {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} for "{searchQuery}"
@@ -1562,8 +1562,15 @@ export default function NotesScreen() {
             </>
           )}
           
-          {/* Notes List - show search results if searching and have results, otherwise show all notes */}
-          {(isSearchMode && searchQuery.trim() && searchResults.length > 0 && !isSearching && !searchError ? searchResults : notes).map((note) => (
+          {/* Notes List - hide when user starts typing in search mode */}
+          {(() => {
+            // If in search mode and user has typed something, only show search results (or empty if no results)
+            if (isSearchMode && searchQuery.trim()) {
+              return searchResults; // This will be empty array until search completes
+            }
+            // If not in search mode or search box is empty, show all notes
+            return notes;
+          })().map((note) => (
             <Link
               key={note.noteId}
               href={`/notes/${note.noteId}` as any}
