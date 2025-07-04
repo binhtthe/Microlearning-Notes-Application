@@ -16,7 +16,7 @@ interface MindmapTreeProps {
 const colorsByDepth = [
   "#FFB7C3", // hồng pastel
   "#A0D2EB", // xanh da trời
-  "#B0F2B6", // xanh mint
+  "#B0F2B6", // xanh mintt
   "#FFF5BA", // vàng nhạt
   "#C3B1E1", // tím nhạt
 ];
