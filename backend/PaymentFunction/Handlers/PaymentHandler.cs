@@ -1,0 +1,358 @@
+﻿using Amazon.Lambda.Core;
+using Amazon.Lambda.APIGatewayEvents;
+using Amazon.DynamoDBv2;
+using Common.Models;
+using Common.Repositories;
+using Common.Requests;
+using Common.Helpers;
+using Common.Responses;
+using PaymentFunction.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace PaymentFunction.Handlers
+{
+    public class PaymentHandler
+    {
+        private readonly IPaymentRepository _paymentRepository;
+        private readonly VNPayService _vnPayService;
+
+        public PaymentHandler()
+        {
+            var dynamoDbClient = new AmazonDynamoDBClient();
+            _paymentRepository = new PaymentRepository(dynamoDbClient);
+
+            // VNPay configuration với thông tin test thực tế của bạn
+            var tmnCode = Environment.GetEnvironmentVariable("VNPAY_TMN_CODE") ?? "R1XEDF06";
+            var hashSecret = Environment.GetEnvironmentVariable("VNPAY_HASH_SECRET") ?? "7UFI6PQLBKVBZT8NFVQBMU8TIF62JQEO";
+            var baseUrl = Environment.GetEnvironmentVariable("VNPAY_BASE_URL") ?? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+            var returnUrl = Environment.GetEnvironmentVariable("VNPAY_RETURN_URL") ?? "https://your-domain.com/payment/callback";
+
+            _vnPayService = new VNPayService(tmnCode, hashSecret, baseUrl, returnUrl);
+        }
+
+        /// <summary>
+        /// API: POST /payment/create
+        /// Tạo URL thanh toán VNPay
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> CreatePaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Processing create payment request");
+
+                var createPaymentRequest = JsonHelper.Deserialize<CreatePaymentRequest>(request.Body);
+
+                // Validate request
+                if (createPaymentRequest == null || createPaymentRequest.Amount <= 0)
+                {
+                    context.Logger.LogError("Invalid payment request");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid payment request");
+                }
+
+                context.Logger.LogInformation($"Creating payment for user: {createPaymentRequest.UserId}, amount: {createPaymentRequest.Amount}");
+
+                // Create payment transaction
+                var transaction = new PaymentTransaction
+                {
+                    UserId = createPaymentRequest.UserId,
+                    Amount = createPaymentRequest.Amount,
+                    SubscriptionType = createPaymentRequest.SubscriptionType,
+                    BillingCycle = createPaymentRequest.BillingCycle,
+                    VnpTxnRef = GenerateTxnRef(),
+                    VnpOrderInfo = $"Thanh toan {createPaymentRequest.SubscriptionType} - {createPaymentRequest.BillingCycle} thang",
+                    PaymentStatus = PaymentStatus.Pending
+                };
+
+                await _paymentRepository.CreatePaymentTransactionAsync(transaction);
+                context.Logger.LogInformation($"Created transaction: {transaction.TransactionId}");
+
+                // Create VNPay payment URL
+                var vnpayRequest = new VnPayPaymentRequest
+                {
+                    TxnRef = transaction.VnpTxnRef,
+                    Amount = transaction.Amount,
+                    OrderInfo = transaction.VnpOrderInfo,
+                    CreatedDate = DateTime.Now,
+                    IpAddress = GetClientIpAddress(request)
+                };
+
+                var paymentUrl = _vnPayService.CreatePaymentUrl(vnpayRequest);
+                context.Logger.LogInformation($"Generated payment URL for transaction: {transaction.TransactionId}");
+
+                var response = new CreatePaymentResponse
+                {
+                    PaymentUrl = paymentUrl,
+                    TransactionId = transaction.TransactionId,
+                    Success = true,
+                    Message = "Payment URL created successfully"
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error creating payment: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: POST /payment/callback
+        /// Xử lý callback từ VNPay
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> PaymentCallbackAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Processing payment callback");
+
+                var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
+                context.Logger.LogInformation($"Callback params count: {queryParams.Count}");
+
+                // Process VNPay response - Convert to IDictionary<string, string>
+                IDictionary<string, string> vnpParams = queryParams;
+                var paymentResponse = _vnPayService.ProcessPaymentReturn(vnpParams);
+                context.Logger.LogInformation($"VNPay response processed: {paymentResponse.VnpTxnRef}, Success: {paymentResponse.Success}");
+
+                // Find the transaction
+                var transaction = await _paymentRepository.GetPaymentTransactionByTxnRefAsync(paymentResponse.VnpTxnRef);
+                if (transaction == null)
+                {
+                    context.Logger.LogError($"Transaction not found: {paymentResponse.VnpTxnRef}");
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                // Update transaction status
+                transaction.VnpTransactionNo = paymentResponse.VnpTransactionNo;
+                transaction.VnpResponseCode = paymentResponse.VnpResponseCode;
+                transaction.UpdatedAt = DateTime.UtcNow;
+
+                if (paymentResponse.Success)
+                {
+                    transaction.PaymentStatus = PaymentStatus.Completed;
+                    transaction.CompletedAt = DateTime.UtcNow;
+                    context.Logger.LogInformation($"Payment completed successfully: {transaction.TransactionId}");
+                }
+                else
+                {
+                    transaction.PaymentStatus = PaymentStatus.Failed;
+                    transaction.FailureReason = paymentResponse.Message;
+                    context.Logger.LogWarning($"Payment failed: {transaction.TransactionId}, Reason: {paymentResponse.Message}");
+                }
+
+                await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
+
+                var response = new VnPayPaymentResponse
+                {
+                    Success = paymentResponse.Success,
+                    VnpTxnRef = paymentResponse.VnpTxnRef,
+                    VnpTransactionNo = paymentResponse.VnpTransactionNo,
+                    VnpResponseCode = paymentResponse.VnpResponseCode,
+                    IsValidSignature = paymentResponse.IsValidSignature,
+                    Message = paymentResponse.Message
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error processing payment callback: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/status/{transactionId}
+        /// Lấy trạng thái thanh toán
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var transactionId = request.PathParameters?["transactionId"];
+                if (string.IsNullOrEmpty(transactionId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting payment status for: {transactionId}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
+                if (transaction == null)
+                {
+                    context.Logger.LogWarning($"Transaction not found: {transactionId}");
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                var response = new PaymentStatusResponse
+                {
+                    TransactionId = transaction.TransactionId,
+                    Status = transaction.Status,
+                    Amount = transaction.Amount,
+                    SubscriptionType = transaction.SubscriptionType,
+                    BillingCycle = transaction.BillingCycle,
+                    CreatedAt = transaction.CreatedAt,
+                    CompletedAt = transaction.CompletedAt,
+                    FailureReason = transaction.FailureReason
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting payment status: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/subscriptions/{userId}
+        /// Lấy danh sách subscription của user
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetUserSubscriptionsAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting subscriptions for user: {userId}");
+
+                var activeSubscriptions = await _paymentRepository.GetActiveSubscriptionsAsync(userId);
+
+                var subscriptions = new List<SubscriptionInfo>();
+                foreach (var s in activeSubscriptions)
+                {
+                    subscriptions.Add(new SubscriptionInfo
+                    {
+                        SubscriptionType = s.SubscriptionType,
+                        BillingCycle = s.BillingCycle,
+                        Amount = s.Amount,
+                        CompletedAt = s.CompletedAt,
+                        ExpiryDate = s.BillingCycle == 1
+                            ? s.CompletedAt?.AddMonths(1)
+                            : s.CompletedAt?.AddYears(1),
+                        IsActive = true
+                    });
+                }
+
+                var response = new UserSubscriptionsResponse
+                {
+                    Subscriptions = subscriptions
+                };
+
+                context.Logger.LogInformation($"Found {subscriptions.Count} active subscriptions for user: {userId}");
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting user subscriptions: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/history/{userId}
+        /// Lấy lịch sử thanh toán của user
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentHistoryAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting payment history for user: {userId}");
+
+                var paymentHistory = await _paymentRepository.GetUserPaymentHistoryAsync(userId);
+
+                var historyResponse = new List<PaymentStatusResponse>();
+                foreach (var p in paymentHistory)
+                {
+                    historyResponse.Add(new PaymentStatusResponse
+                    {
+                        TransactionId = p.TransactionId,
+                        Status = p.Status,
+                        Amount = p.Amount,
+                        SubscriptionType = p.SubscriptionType,
+                        BillingCycle = p.BillingCycle,
+                        CreatedAt = p.CreatedAt,
+                        CompletedAt = p.CompletedAt,
+                        FailureReason = p.FailureReason
+                    });
+                }
+
+                // Sort by CreatedAt descending
+                historyResponse = historyResponse.OrderByDescending(p => p.CreatedAt).ToList();
+
+                context.Logger.LogInformation($"Found {historyResponse.Count} payment records for user: {userId}");
+                return CreateSuccessResponse(historyResponse);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting payment history: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        // Helper Methods
+        private string GenerateTxnRef()
+        {
+            return DateTime.Now.ToString("yyyyMMddHHmmss") + new Random().Next(1000, 9999);
+        }
+
+        private string GetClientIpAddress(APIGatewayHttpApiV2ProxyRequest request)
+        {
+            // HTTP API v2 có cấu trúc khác
+            return request.Headers?.ContainsKey("x-forwarded-for") == true
+                ? request.Headers["x-forwarded-for"].Split(',')[0].Trim()
+                : request.RequestContext?.Http?.SourceIp ?? "127.0.0.1";
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = (int)HttpStatusCode.OK,
+                Body = JsonSerializer.Serialize(data, new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                }),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" },
+                    { "Access-Control-Allow-Origin", "*" },
+                    { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                    { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                }
+            };
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(HttpStatusCode statusCode, string message)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = (int)statusCode,
+                Body = JsonSerializer.Serialize(new { error = message }),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" },
+                    { "Access-Control-Allow-Origin", "*" },
+                    { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                    { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                }
+            };
+        }
+    }
+}

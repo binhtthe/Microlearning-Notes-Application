@@ -33,6 +33,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MindmapOrchestrationFunctio
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MindmapOrchestrationFunction.Tests", "MindmapOrchestrationFunction.Tests\MindmapOrchestrationFunction.Tests.csproj", "{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PaymentFunction", "PaymentFunction\PaymentFunction.csproj", "{EF22373A-7142-4891-9A2D-8E699108908F}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PaymentFunction.Tests", "PaymentFunction.Tests\PaymentFunction.Tests.csproj", "{D5468E8B-B19B-4E1D-992F-F5A093315210}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -99,6 +103,14 @@ Global
 		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{83163B95-FD73-4ABA-B05E-B9FF0DDB6938}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EF22373A-7142-4891-9A2D-8E699108908F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EF22373A-7142-4891-9A2D-8E699108908F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EF22373A-7142-4891-9A2D-8E699108908F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EF22373A-7142-4891-9A2D-8E699108908F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D5468E8B-B19B-4E1D-992F-F5A093315210}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D5468E8B-B19B-4E1D-992F-F5A093315210}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D5468E8B-B19B-4E1D-992F-F5A093315210}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D5468E8B-B19B-4E1D-992F-F5A093315210}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
