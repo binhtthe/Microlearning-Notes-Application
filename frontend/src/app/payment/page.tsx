@@ -1,11 +1,10 @@
-// app/payment/page.tsx
+// app/payment/page.tsx - Complete Updated version
 "use client";
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./components/ui/Button";
-import { PricingPlan, CreatePaymentRequest, User } from "./types/payment";
-import { PaymentAPI } from "./lib/payment-api";
+import { PricingPlan, User } from "./types/payment";
 import { getUserFromToken } from "./lib/auth";
 
 const PRICING_PLANS: PricingPlan[] = [
@@ -44,12 +43,8 @@ const PRICING_PLANS: PricingPlan[] = [
 
 export default function PaymentPage() {
   const router = useRouter();
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
-    "yearly"
-  );
-  const [loading, setLoading] = useState<string | null>(null);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
   const [user, setUser] = useState<User | null>(null);
-  const [error, setError] = useState<string>("");
 
   useEffect(() => {
     const currentUser = getUserFromToken();
@@ -60,57 +55,19 @@ export default function PaymentPage() {
     setUser(currentUser);
   }, [router]);
 
-  const handleSelectPlan = async (plan: PricingPlan) => {
+  const handleSelectPlan = (plan: PricingPlan) => {
     if (!user) {
       router.push("/login");
       return;
     }
 
-    setLoading(plan.id);
-    setError("");
-
-    try {
-      const amount = billingCycle === "yearly" ? plan.price * 12 : plan.price;
-      const billing = billingCycle === "yearly" ? 12 : 1;
-
-      const request: CreatePaymentRequest = {
-        userId: user.userid || user.sub,
-        amount: amount,
-        subscriptionType: plan.name,
-        billingCycle: billing,
-      };
-
-      console.log("Creating payment with request:", request);
-
-      const response = await PaymentAPI.createPayment(request);
-
-      if (response.success && response.paymentUrl) {
-        // Store transaction ID for tracking
-        localStorage.setItem("pendingTransactionId", response.transactionId);
-        localStorage.setItem(
-          "pendingPlan",
-          JSON.stringify({
-            planName: plan.name,
-            amount: amount,
-            billingCycle: billing,
-          })
-        );
-
-        // Redirect to VNPay
-        window.location.href = response.paymentUrl;
-      } else {
-        throw new Error(response.message || "Failed to create payment");
-      }
-    } catch (error: unknown) {
-      console.error("Payment creation failed:", error);
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : "Failed to create payment. Please try again.";
-      setError(errorMessage);
-    } finally {
-      setLoading(null);
-    }
+    // Redirect to checkout page with plan and billing cycle
+    const params = new URLSearchParams({
+      planId: plan.id,
+      billingCycle: billingCycle,
+    });
+    
+    router.push(`/payment/checkout?${params.toString()}`);
   };
 
   const handleViewHistory = () => {
@@ -180,47 +137,14 @@ export default function PaymentPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 pb-16">
-        {/* Error Message */}
-        {error && (
-          <div className="max-w-2xl mx-auto mb-8">
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-6 shadow-sm">
-              <div className="flex items-start">
-                <div className="flex-shrink-0">
-                  <svg
-                    className="w-6 h-6 text-red-500"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                </div>
-                <div className="ml-3">
-                  <h3 className="text-sm font-semibold text-red-800">
-                    Payment Error
-                  </h3>
-                  <p className="text-sm text-red-700 mt-1">{error}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Pricing Cards - Updated with equal height and aligned buttons */}
+        {/* Pricing Cards */}
         <div className="grid lg:grid-cols-3 md:grid-cols-2 gap-8 mb-16">
           {PRICING_PLANS.map((plan) => {
             const isCurrentPlan = plan.id === "free";
             const isPopular = plan.popular;
-            const yearlyPrice =
-              billingCycle === "yearly" ? plan.price * 12 : plan.price;
+            const yearlyPrice = billingCycle === "yearly" ? plan.price * 12 * 0.8 : plan.price;
             const monthlyPrice = plan.price;
-            const savingsAmount =
-              billingCycle === "yearly" ? monthlyPrice * 12 - yearlyPrice : 0;
+            const savingsAmount = billingCycle === "yearly" ? monthlyPrice * 12 - yearlyPrice : 0;
             const savings = savingsAmount > 0 ? savingsAmount.toFixed(2) : "0";
 
             return (
@@ -302,7 +226,7 @@ export default function PaymentPage() {
                   <div className="px-8 flex-grow">
                     <div className="mb-8">
                       <h4 className="font-semibold text-gray-900 mb-4">
-                     What&apos;s included:
+                        What&apos;s included:
                       </h4>
                       <ul className="space-y-3">
                         {plan.features.map((feature, index) => (
@@ -340,18 +264,13 @@ export default function PaymentPage() {
                       ) : (
                         <button
                           onClick={() => handleSelectPlan(plan)}
-                          disabled={loading === plan.id}
                           className={`w-full font-semibold py-4 px-6 rounded-xl transition-all duration-300 ${
                             isPopular
                               ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 shadow-lg"
                               : "bg-gray-900 text-white hover:bg-gray-800"
-                          } ${
-                            loading === plan.id
-                              ? "opacity-50 cursor-not-allowed"
-                              : ""
                           }`}
                         >
-                          {loading === plan.id ? "Processing..." : "Sign up"}
+                          Sign up
                         </button>
                       )}
 

@@ -30,7 +30,7 @@ namespace PaymentFunction.Handlers
             var tmnCode = Environment.GetEnvironmentVariable("VNPAY_TMN_CODE") ?? "R1XEDF06";
             var hashSecret = Environment.GetEnvironmentVariable("VNPAY_HASH_SECRET") ?? "7UFI6PQLBKVBZT8NFVQBMU8TIF62JQEO";
             var baseUrl = Environment.GetEnvironmentVariable("VNPAY_BASE_URL") ?? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-            var returnUrl = Environment.GetEnvironmentVariable("VNPAY_RETURN_URL") ?? "https://your-domain.com/payment/callback";
+            var returnUrl = Environment.GetEnvironmentVariable("VNPAY_RETURN_URL") ?? "https://microlearning-note-study-app.vercel.app/payment/callback";
 
             _vnPayService = new VNPayService(tmnCode, hashSecret, baseUrl, returnUrl);
         }
