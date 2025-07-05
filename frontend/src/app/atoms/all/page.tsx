@@ -40,7 +40,7 @@ function AllAtomsHeader({
               {searchMode ? (
                 <>
                   {totalAtoms} search result{totalAtoms !== 1 ? 's' : ''} 
-                  {searchTerm && <span> for "<span className="font-medium">{searchTerm}</span>"</span>}
+                  {searchTerm && <span> for &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;</span>}
                 </>
               ) : (
                 `${totalAtoms} atoms in your knowledge base`
@@ -336,7 +336,7 @@ export default function AllAtomsPage() {
                   <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms or use different keywords.</p>
                   {searchTerm && (
                     <p className="text-sm text-[var(--foreground-secondary)] mt-2">
-                      Searched for: "<span className="font-medium">{searchTerm}</span>"
+                      Searched for: &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;
                     </p>
                   )}
                 </div>

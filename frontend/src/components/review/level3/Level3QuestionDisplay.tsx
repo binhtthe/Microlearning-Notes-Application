@@ -101,7 +101,7 @@ export function Level3QuestionDisplay({
   isSubmitting = false,
   canStartTyping = true,
   // Unified session props
-  atomData: _atomData, // eslint-disable-line @typescript-eslint/no-unused-vars
+  atomData: _atomData,
   isLoading = false,
   hasAnswered = false,
   feedback,

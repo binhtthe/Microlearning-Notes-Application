@@ -36,7 +36,6 @@ export function ExtractionSidebar({
   onAcceptSuggestion,
   onRejectSuggestion,
   onAddManualAtom,
-  noteId,
 }: ExtractionSidebarProps) {
   const [activeTab, setActiveTab] = useState("atoms");
   const [showInlineCreator, setShowInlineCreator] = useState(false);
