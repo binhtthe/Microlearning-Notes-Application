@@ -240,7 +240,7 @@ export default function Sidebar({
                 <DollarSign
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
-                {!sidebarCollapsed && <span className="text-sm">Payment</span>}
+                {!sidebarCollapsed && <span className="text-sm">Pricing</span>}
               </Link>
               <Link
                 href="/notes/by-user"
