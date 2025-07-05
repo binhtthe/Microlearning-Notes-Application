@@ -1,0 +1,133 @@
+// app/payment/lib/payment-api.ts
+import {
+  CreatePaymentRequest,
+  CreatePaymentResponse,
+  PaymentTransaction,
+  SubscriptionInfo,
+  PaymentStats
+} from '../types/payment';
+import { getAuthHeaders } from './auth';
+
+const API_BASE_URL = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
+
+// Define specific response types for methods that were using 'any'
+interface PaymentVerificationResponse {
+  verified: boolean;
+  transactionId: string;
+  status: 'verified' | 'failed' | 'pending';
+  amount?: number;
+  currency?: string;
+  timestamp?: string;
+  errorMessage?: string;
+}
+
+interface PaymentCancellationResponse {
+  cancelled: boolean;
+  transactionId: string;
+  refundId?: string;
+  refundAmount?: number;
+  status: 'cancelled' | 'refund_pending' | 'refund_completed' | 'failed';
+  message?: string;
+  timestamp?: string;
+}
+
+export class PaymentAPI {
+  static async createPayment(request: CreatePaymentRequest): Promise<CreatePaymentResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/create`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(request)
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to create payment: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async getPaymentStatus(transactionId: string): Promise<PaymentTransaction> {
+    const response = await fetch(`${API_BASE_URL}/payment/status/${transactionId}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get payment status: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async getUserSubscriptions(userId: string): Promise<{ subscriptions: SubscriptionInfo[] }> {
+    const response = await fetch(`${API_BASE_URL}/payment/subscriptions/${userId}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get subscriptions: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async getPaymentHistory(userId: string): Promise<PaymentTransaction[]> {
+    const response = await fetch(`${API_BASE_URL}/payment/history/${userId}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get payment history: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async verifyPayment(transactionId: string): Promise<PaymentVerificationResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/verify/${transactionId}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to verify payment: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async cancelPayment(transactionId: string): Promise<PaymentCancellationResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/cancel/${transactionId}`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to cancel payment: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  static async getPaymentStats(userId: string): Promise<PaymentStats> {
+    const response = await fetch(`${API_BASE_URL}/payment/stats/${userId}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get payment stats: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+}

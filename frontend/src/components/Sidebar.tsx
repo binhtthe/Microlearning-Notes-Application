@@ -12,6 +12,7 @@ import {
   BarChart3,
   Network,
   FileText,
+  DollarSign,
   Star,
   ChevronRight,
   ChevronLeft,
@@ -19,7 +20,7 @@ import {
   Clock,
   MessageCircle,
   Trash2,
-  Database
+  Database,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -228,6 +229,20 @@ export default function Sidebar({
                 )}
               </Link>
               <Link
+                href="/payment"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                title={sidebarCollapsed ? "Payment" : ""}
+              >
+                <DollarSign
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
+                {!sidebarCollapsed && <span className="text-sm">Payment</span>}
+              </Link>
+              <Link
                 href="/notes/by-user"
                 className={`flex items-center ${
                   sidebarCollapsed
@@ -260,14 +275,22 @@ export default function Sidebar({
               {/* Import Button */}
               {/* End Import Button */}
               <Link
-              href="/atoms/all"
-              className={`flex items-center ${sidebarCollapsed ? 'justify-center h-11 rounded-lg' : 'space-x-3 px-2 py-2 rounded-lg'} hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-              title={sidebarCollapsed ? "All Atoms" : ""}
-            >
-              <Database className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-              {!sidebarCollapsed && <span className="text-sm">All Atoms</span>}
-            </Link>
-            <Link
+                href="/atoms/all"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                title={sidebarCollapsed ? "All Atoms" : ""}
+              >
+                <Database
+                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
+                />
+                {!sidebarCollapsed && (
+                  <span className="text-sm">All Atoms</span>
+                )}
+              </Link>
+              <Link
                 href="#"
                 className={`flex items-center ${
                   sidebarCollapsed
