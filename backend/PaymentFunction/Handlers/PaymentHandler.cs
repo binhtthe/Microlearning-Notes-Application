@@ -114,12 +114,14 @@ namespace PaymentFunction.Handlers
                 var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
                 context.Logger.LogInformation($"Callback params count: {queryParams.Count}");
 
-                // Process VNPay response - Convert to IDictionary<string, string>
                 IDictionary<string, string> vnpParams = queryParams;
                 var paymentResponse = _vnPayService.ProcessPaymentReturn(vnpParams);
                 context.Logger.LogInformation($"VNPay response processed: {paymentResponse.VnpTxnRef}, Success: {paymentResponse.Success}");
-
-                // Find the transaction
+                if (string.IsNullOrWhiteSpace(paymentResponse.VnpTxnRef))
+                {
+                    context.Logger.LogError("❌ vnp_TxnRef is missing or empty!");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Missing or invalid vnp_TxnRef");
+                }
                 var transaction = await _paymentRepository.GetPaymentTransactionByTxnRefAsync(paymentResponse.VnpTxnRef);
                 if (transaction == null)
                 {
@@ -127,7 +129,6 @@ namespace PaymentFunction.Handlers
                     return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
                 }
 
-                // Update transaction status
                 transaction.VnpTransactionNo = paymentResponse.VnpTransactionNo;
                 transaction.VnpResponseCode = paymentResponse.VnpResponseCode;
                 transaction.UpdatedAt = DateTime.UtcNow;
@@ -302,6 +303,231 @@ namespace PaymentFunction.Handlers
             catch (Exception ex)
             {
                 context.Logger.LogError($"Error getting payment history: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+        public async Task<APIGatewayHttpApiV2ProxyResponse> VerifyPaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var transactionId = request.PathParameters?["transactionId"];
+                if (string.IsNullOrEmpty(transactionId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
+                }
+
+                context.Logger.LogInformation($"Verifying payment for: {transactionId}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
+                if (transaction == null)
+                {
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                // If already completed or failed, return current status
+                if (transaction.PaymentStatus == PaymentStatus.Completed || transaction.PaymentStatus == PaymentStatus.Failed)
+                {
+                    var response = new PaymentVerificationResponse
+                    {
+                        TransactionId = transaction.TransactionId,
+                        Status = transaction.Status,
+                        IsVerified = transaction.PaymentStatus == PaymentStatus.Completed,
+                        Message = transaction.PaymentStatus == PaymentStatus.Completed ? "Payment verified successfully" : $"Payment failed: {transaction.FailureReason}",
+                        VerifiedAt = DateTime.UtcNow
+                    };
+
+                    return CreateSuccessResponse(response);
+                }
+
+                // For pending transactions, you could implement VNPay query API here
+                // This would require additional VNPay API integration for transaction verification
+
+                context.Logger.LogInformation($"Transaction {transactionId} is still pending");
+
+                var pendingResponse = new PaymentVerificationResponse
+                {
+                    TransactionId = transaction.TransactionId,
+                    Status = transaction.Status,
+                    IsVerified = false,
+                    Message = "Transaction is still pending verification",
+                    VerifiedAt = null
+                };
+
+                return CreateSuccessResponse(pendingResponse);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error verifying payment: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: POST /payment/cancel/{transactionId}
+        /// Cancel a pending payment transaction
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> CancelPaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var transactionId = request.PathParameters?["transactionId"];
+                if (string.IsNullOrEmpty(transactionId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
+                }
+
+                context.Logger.LogInformation($"Canceling payment for: {transactionId}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
+                if (transaction == null)
+                {
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                // Only allow canceling pending transactions
+                if (transaction.PaymentStatus != PaymentStatus.Pending)
+                {
+                    var response = new PaymentCancellationResponse
+                    {
+                        TransactionId = transactionId,
+                        Success = false,
+                        Message = $"Cannot cancel transaction with status: {transaction.Status}",
+                        CancelledAt = null
+                    };
+                    return CreateSuccessResponse(response);
+                }
+
+                // Update transaction to cancelled
+                transaction.PaymentStatus = PaymentStatus.Cancelled;
+                transaction.UpdatedAt = DateTime.UtcNow;
+                transaction.FailureReason = "Cancelled by user";
+
+                await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
+
+                context.Logger.LogInformation($"Transaction cancelled: {transactionId}");
+
+                var successResponse = new PaymentCancellationResponse
+                {
+                    TransactionId = transaction.TransactionId,
+                    Success = true,
+                    Message = "Transaction cancelled successfully",
+                    CancelledAt = DateTime.UtcNow
+                };
+
+                return CreateSuccessResponse(successResponse);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error canceling payment: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/user/{userId}/active
+        /// Get all active subscriptions with expiry details
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetActiveSubscriptionsWithDetailsAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting active subscriptions with details for user: {userId}");
+
+                var activeSubscriptions = await _paymentRepository.GetActiveSubscriptionsAsync(userId);
+
+                var subscriptionsWithDetails = new List<SubscriptionDetailResponse>();
+                foreach (var s in activeSubscriptions)
+                {
+                    var expiryDate = s.BillingCycle == 1
+                        ? s.CompletedAt?.AddMonths(1)
+                        : s.CompletedAt?.AddYears(1);
+
+                    var daysUntilExpiry = expiryDate.HasValue
+                        ? (int)(expiryDate.Value - DateTime.UtcNow).TotalDays
+                        : 0;
+
+                    subscriptionsWithDetails.Add(new SubscriptionDetailResponse
+                    {
+                        TransactionId = s.TransactionId,
+                        SubscriptionType = s.SubscriptionType,
+                        BillingCycle = s.BillingCycle,
+                        Amount = s.Amount,
+                        CompletedAt = s.CompletedAt,
+                        ExpiryDate = expiryDate,
+                        DaysUntilExpiry = daysUntilExpiry,
+                        IsActive = daysUntilExpiry > 0,
+                        Status = daysUntilExpiry > 7 ? "Active" : daysUntilExpiry > 0 ? "Expiring Soon" : "Expired"
+                    });
+                }
+
+                var response = new UserSubscriptionsDetailResponse
+                {
+                    UserId = userId,
+                    TotalActiveSubscriptions = subscriptionsWithDetails.Count(s => s.IsActive),
+                    Subscriptions = subscriptionsWithDetails
+                };
+
+                context.Logger.LogInformation($"Found {subscriptionsWithDetails.Count} subscriptions for user: {userId}");
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting active subscriptions: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/stats/{userId}
+        /// Get payment statistics for user
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatsAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting payment stats for user: {userId}");
+
+                var paymentHistory = await _paymentRepository.GetUserPaymentHistoryAsync(userId);
+                var activeSubscriptions = await _paymentRepository.GetActiveSubscriptionsAsync(userId);
+
+                var stats = new PaymentStatsResponse
+                {
+                    UserId = userId,
+                    TotalTransactions = paymentHistory.Count,
+                    CompletedTransactions = paymentHistory.Count(p => p.PaymentStatus == PaymentStatus.Completed),
+                    FailedTransactions = paymentHistory.Count(p => p.PaymentStatus == PaymentStatus.Failed),
+                    PendingTransactions = paymentHistory.Count(p => p.PaymentStatus == PaymentStatus.Pending),
+                    TotalAmountSpent = paymentHistory
+                        .Where(p => p.PaymentStatus == PaymentStatus.Completed)
+                        .Sum(p => p.Amount),
+                    ActiveSubscriptions = activeSubscriptions.Count,
+                    FirstPaymentDate = paymentHistory
+                        .Where(p => p.PaymentStatus == PaymentStatus.Completed)
+                        .OrderBy(p => p.CreatedAt)
+                        .FirstOrDefault()?.CreatedAt,
+                    LastPaymentDate = paymentHistory
+                        .Where(p => p.PaymentStatus == PaymentStatus.Completed)
+                        .OrderByDescending(p => p.CreatedAt)
+                        .FirstOrDefault()?.CreatedAt
+                };
+
+                return CreateSuccessResponse(stats);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting payment stats: {ex.Message}");
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
             }
         }

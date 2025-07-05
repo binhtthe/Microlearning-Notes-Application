@@ -7,6 +7,8 @@ using System.Text;
 using System.Net;
 using Common.Requests;
 using Common.Responses;
+using PaymentFunction.Services; 
+
 
 namespace PaymentFunction.Services
 {
@@ -49,22 +51,41 @@ namespace PaymentFunction.Services
 
         public VnPayPaymentResponse ProcessPaymentReturn(IDictionary<string, string> vnpParams)
         {
+            Console.WriteLine("🔍 VNPay Params:");
+            foreach (var p in vnpParams)
+            {
+                Console.WriteLine($"  {p.Key}: {p.Value}");
+            }
+
             var pay = new VnPayLibrary();
 
             foreach (var param in vnpParams)
             {
+
                 if (!string.IsNullOrEmpty(param.Key) && param.Key.StartsWith("vnp_"))
                 {
                     pay.AddResponseData(param.Key, param.Value);
                 }
+
+            }
+            Console.WriteLine("✅ Keys stored in pay:");
+            foreach (var key in pay.GetAllKeys())
+            {
+                Console.WriteLine($" - {key}");
             }
 
-            var vnpTxnRef = pay.GetResponseData("vnp_TxnRef");
+            var vnpTxnRef = pay.GetResponseData("vnp_TxnRef") ?? "";
+            Console.WriteLine($"👉 After GetResponseData: vnp_TxnRef = '{vnpTxnRef}'");
             var vnpTransactionNo = pay.GetResponseData("vnp_TransactionNo");
             var vnpResponseCode = pay.GetResponseData("vnp_ResponseCode");
             var vnpSecureHash = vnpParams.ContainsKey("vnp_SecureHash") ? vnpParams["vnp_SecureHash"] : "";
 
             bool checkSignature = pay.ValidateSignature(vnpSecureHash, _hashSecret);
+            Console.WriteLine("📦 Dump _responseData Keys:");
+            foreach (var key in pay.GetAllKeys()) // tạo thêm hàm này nếu cần
+            {
+                Console.WriteLine($" - {key}");
+            }
 
             return new VnPayPaymentResponse
             {
@@ -75,6 +96,7 @@ namespace PaymentFunction.Services
                 IsValidSignature = checkSignature,
                 Message = GetResponseMessage(vnpResponseCode)
             };
+
         }
 
         private string GetResponseMessage(string responseCode)
@@ -103,120 +125,6 @@ namespace PaymentFunction.Services
         }
     }
 
-    public class VnPayLibrary
-    {
-        private readonly SortedList<string, string> _requestData = new SortedList<string, string>(new VnPayCompare());
-        private readonly SortedList<string, string> _responseData = new SortedList<string, string>(new VnPayCompare());
+    
 
-        public void AddRequestData(string key, string value)
-        {
-            if (!string.IsNullOrEmpty(value))
-            {
-                _requestData.Add(key, value);
-            }
-        }
-
-        public void AddResponseData(string key, string value)
-        {
-            if (!string.IsNullOrEmpty(value))
-            {
-                _responseData.Add(key, value);
-            }
-        }
-
-        public string GetResponseData(string key)
-        {
-            return _responseData.TryGetValue(key, out string retValue) ? retValue : string.Empty;
-        }
-
-        public string CreateRequestUrl(string baseUrl, string vnpHashSecret)
-        {
-            var data = new StringBuilder();
-            foreach (var kv in _requestData)
-            {
-                if (!string.IsNullOrEmpty(kv.Value))
-                {
-                    data.Append(WebUtility.UrlEncode(kv.Key) + "=" + WebUtility.UrlEncode(kv.Value) + "&");
-                }
-            }
-
-            string queryString = data.ToString();
-            baseUrl += "?" + queryString;
-            string signData = queryString;
-            if (signData.Length > 0)
-            {
-                signData = signData.Remove(data.Length - 1, 1);
-            }
-
-            string vnpSecureHash = HmacSHA512(vnpHashSecret, signData);
-            baseUrl += "vnp_SecureHash=" + vnpSecureHash;
-
-            return baseUrl;
-        }
-
-        public bool ValidateSignature(string inputHash, string secretKey)
-        {
-            string rspRaw = GetResponseData();
-            string myChecksum = HmacSHA512(secretKey, rspRaw);
-            return myChecksum.Equals(inputHash, StringComparison.InvariantCultureIgnoreCase);
-        }
-
-        private string GetResponseData()
-        {
-            var data = new StringBuilder();
-            if (_responseData.ContainsKey("vnp_SecureHashType"))
-            {
-                _responseData.Remove("vnp_SecureHashType");
-            }
-
-            if (_responseData.ContainsKey("vnp_SecureHash"))
-            {
-                _responseData.Remove("vnp_SecureHash");
-            }
-
-            foreach (var kv in _responseData)
-            {
-                if (!string.IsNullOrEmpty(kv.Value))
-                {
-                    data.Append(WebUtility.UrlEncode(kv.Key) + "=" + WebUtility.UrlEncode(kv.Value) + "&");
-                }
-            }
-
-            if (data.Length > 0)
-            {
-                data.Remove(data.Length - 1, 1);
-            }
-
-            return data.ToString();
-        }
-
-        private static string HmacSHA512(string key, string inputData)
-        {
-            var hash = new StringBuilder();
-            byte[] keyBytes = Encoding.UTF8.GetBytes(key);
-            byte[] inputBytes = Encoding.UTF8.GetBytes(inputData);
-            using (var hmac = new HMACSHA512(keyBytes))
-            {
-                byte[] hashValue = hmac.ComputeHash(inputBytes);
-                foreach (var theByte in hashValue)
-                {
-                    hash.Append(theByte.ToString("x2"));
-                }
-            }
-
-            return hash.ToString();
-        }
-    }
-
-    public class VnPayCompare : IComparer<string>
-    {
-        public int Compare(string x, string y)
-        {
-            if (x == y) return 0;
-            if (x == null) return -1;
-            if (y == null) return 1;
-            var vnpCompare = CompareInfo.GetCompareInfo("en-US");
-            return vnpCompare.Compare(x, y, CompareOptions.Ordinal);
-        }
-    }
 }

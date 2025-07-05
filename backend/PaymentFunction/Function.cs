@@ -20,7 +20,7 @@ namespace PaymentFunction
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
-            var path = (request.RawPath ?? "").ToLower();
+            var path = request.RawPath?.Split('?')[0].ToLower();
             var method = (request.RequestContext?.Http?.Method ?? "").ToUpper();
 
             context.Logger.LogInformation($"Incoming Payment Request: Path={path}, Method={method}");
@@ -38,14 +38,22 @@ namespace PaymentFunction
             // Payment routing
             if (path == "/payment/create" && method == "POST")
                 response = await _paymentHandler.CreatePaymentAsync(request, context);
-            else if (path == "/payment/callback" && method == "POST")
+            else if (path == "/payment/callback" && method == "GET")
                 response = await _paymentHandler.PaymentCallbackAsync(request, context);
             else if (path.StartsWith("/payment/status/") && method == "GET")
                 response = await _paymentHandler.GetPaymentStatusAsync(request, context);
+            else if (path.StartsWith("/payment/verify/") && method == "POST")
+                response = await _paymentHandler.VerifyPaymentAsync(request, context);
+            else if (path.StartsWith("/payment/cancel/") && method == "POST")
+                response = await _paymentHandler.CancelPaymentAsync(request, context);
             else if (path.StartsWith("/payment/subscriptions/") && method == "GET")
                 response = await _paymentHandler.GetUserSubscriptionsAsync(request, context);
             else if (path.StartsWith("/payment/history/") && method == "GET")
                 response = await _paymentHandler.GetPaymentHistoryAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active") && method == "GET")
+                response = await _paymentHandler.GetActiveSubscriptionsWithDetailsAsync(request, context);
+            else if (path.StartsWith("/payment/stats/") && method == "GET")
+                response = await _paymentHandler.GetPaymentStatsAsync(request, context);
             else if (method == "OPTIONS")
             {
                 // Handle CORS preflight

@@ -47,4 +47,55 @@ namespace Common.Responses
         public DateTime? ExpiryDate { get; set; }
         public bool IsActive { get; set; }
     }
+    public class SubscriptionDetailResponse
+    {
+        public string TransactionId { get; set; }
+        public string SubscriptionType { get; set; }
+        public int BillingCycle { get; set; }
+        public decimal Amount { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public int DaysUntilExpiry { get; set; }
+        public bool IsActive { get; set; }
+        public string Status { get; set; } // "Active", "Expiring Soon", "Expired"
+    }
+
+    public class UserSubscriptionsDetailResponse
+    {
+        public string UserId { get; set; }
+        public int TotalActiveSubscriptions { get; set; }
+        public List<SubscriptionDetailResponse> Subscriptions { get; set; } = new List<SubscriptionDetailResponse>();
+    }
+
+    public class PaymentStatsResponse
+    {
+        public string UserId { get; set; }
+        public int TotalTransactions { get; set; }
+        public int CompletedTransactions { get; set; }
+        public int FailedTransactions { get; set; }
+        public int PendingTransactions { get; set; }
+        public decimal TotalAmountSpent { get; set; }
+        public int ActiveSubscriptions { get; set; }
+        public DateTime? FirstPaymentDate { get; set; }
+        public DateTime? LastPaymentDate { get; set; }
+    }
+
+    // Additional helper response
+    public class PaymentVerificationResponse
+    {
+        public string TransactionId { get; set; }
+        public string Status { get; set; }
+        public bool IsVerified { get; set; }
+        public string Message { get; set; }
+        public DateTime? VerifiedAt { get; set; }
+    }
+
+    public class PaymentCancellationResponse
+    {
+        public string TransactionId { get; set; }
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public DateTime? CancelledAt { get; set; }
+    }
+
 }
