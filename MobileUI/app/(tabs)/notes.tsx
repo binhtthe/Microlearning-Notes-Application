@@ -697,7 +697,7 @@ const DeleteNoteModal = ({
 };
 
 // Empty state component
-const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onRefresh: () => Promise<void> }) => {
+const EmptyState = ({ onCreateNote, onRefresh, userId }: { onCreateNote: () => void, onRefresh: () => Promise<void>, userId?: string }) => {
   
   // Sample note templates
   const sampleNotes = [
@@ -724,7 +724,7 @@ const EmptyState = ({ onCreateNote, onRefresh }: { onCreateNote: () => void, onR
         content,
         format: "markdown",
         tags,
-        userId: user?.userid || 'anonymous' // Include userId from auth context
+        userId: userId || 'anonymous' // Include userId from props
       });
       
       if (response.error) {
@@ -804,6 +804,29 @@ export default function NotesScreen() {
   const [searchResults, setSearchResults] = useState<Note[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+
+  // Level color system for tab switcher - Purple theme
+  const getLevelBackgroundColor = (tabName: 'notes' | 'atoms') => {
+    switch (tabName) {
+      case 'notes':
+        return `${currentColors.primary}15`; // Light purple - Level 3 style
+      case 'atoms':
+        return `${currentColors.secondary}15`; // Light secondary purple - Level 3 style
+      default:
+        return `${currentColors.muted}15`;
+    }
+  };
+
+  const getLevelActiveColor = (tabName: 'notes' | 'atoms') => {
+    switch (tabName) {
+      case 'notes':
+        return currentColors.primary; // Purple - Level 3 style
+      case 'atoms':
+        return currentColors.secondary; // Secondary purple - Level 3 style
+      default:
+        return currentColors.primary;
+    }
+  };
 
   const [deleteConfirmationModalVisible, setDeleteConfirmationModalVisible] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
@@ -1036,35 +1059,35 @@ export default function NotesScreen() {
   const fetchAtoms = async () => {
     if (!isAuthenticated || !user) {
       console.log('🔒 [NOTES PAGE] User not authenticated, skipping atom fetch');
+      setAtomsError('Please log in to view your atoms');
+      setAtomsLoading(false);
       return;
     }
 
     try {
       setAtomsLoading(true);
       setAtomsError(null);
-      console.log('📚 [NOTES PAGE] Fetching atoms for user:', user.id);
+      console.log('📚 [NOTES PAGE] Fetching atoms for user:', user.userid);
+      console.log('📚 [NOTES PAGE] User object:', user);
       
-      const response = await atomService.getAtomsByUser(user.id);
+      const userAtoms = await atomService.getAtomsByUser(user.userid);
       
-      if (response.error) {
-        console.error('❌ [NOTES PAGE] Error fetching atoms:', response.error);
-        setAtomsError('Failed to load atoms. Please try again.');
-        return;
-      }
+      console.log('✅ [NOTES PAGE] Successfully fetched atoms:', userAtoms.length);
+      console.log('📊 [NOTES PAGE] Atoms data:', userAtoms);
       
-      if (response.data) {
-        console.log('✅ [NOTES PAGE] Successfully fetched atoms:', response.data.length);
-        setAtoms(response.data);
-      } else {
-        console.log('📭 [NOTES PAGE] No atoms found');
-        setAtoms([]);
+      setAtoms(userAtoms);
+      
+      if (userAtoms.length === 0) {
+        console.log('📭 [NOTES PAGE] No atoms found for user');
       }
     } catch (error) {
       console.error('❌ [NOTES PAGE] Exception in fetchAtoms:', error);
-      setAtomsError('An unexpected error occurred. Please try again.');
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      setAtomsError(`Failed to load atoms: ${errorMessage}`);
       setAtoms([]);
     } finally {
       setAtomsLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -1072,6 +1095,55 @@ export default function NotesScreen() {
   const handleAddNote = () => {
     console.log('📝 [NOTES] Navigating to create note');
     router.push('/notes/create');
+  };
+
+  // Handle atom archive
+  const handleArchiveAtom = async (atomId: string, shouldArchive: boolean) => {
+    try {
+      console.log(`📚 [ATOMS] ${shouldArchive ? 'Archiving' : 'Unarchiving'} atom:`, atomId);
+      
+      const success = await atomService.archiveAtom(atomId, shouldArchive);
+      
+      if (success) {
+        // Update local state
+        setAtoms(prevAtoms => 
+          prevAtoms.map(atom => 
+            atom.id === atomId 
+              ? { ...atom, isArchived: shouldArchive }
+              : atom
+          )
+        );
+        
+        console.log(`✅ [ATOMS] Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
+      } else {
+        console.error(`❌ [ATOMS] Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom`);
+        setAtomsError(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. Please try again.`);
+      }
+    } catch (error) {
+      console.error(`❌ [ATOMS] Exception in handleArchiveAtom:`, error);
+      setAtomsError(`An error occurred while ${shouldArchive ? 'archiving' : 'unarchiving'} the atom.`);
+    }
+  };
+
+  // Handle atom deletion
+  const handleDeleteAtom = async (atomId: string) => {
+    try {
+      console.log('📚 [ATOMS] Deleting atom:', atomId);
+      
+      const success = await atomService.deleteAtom(atomId);
+      
+      if (success) {
+        // Remove from local state
+        setAtoms(prevAtoms => prevAtoms.filter(atom => atom.id !== atomId));
+        console.log('✅ [ATOMS] Atom deleted successfully');
+      } else {
+        console.error('❌ [ATOMS] Failed to delete atom');
+        setAtomsError('Failed to delete atom. Please try again.');
+      }
+    } catch (error) {
+      console.error('❌ [ATOMS] Exception in handleDeleteAtom:', error);
+      setAtomsError('An error occurred while deleting the atom.');
+    }
   };
 
   // Handle note press
@@ -1561,29 +1633,49 @@ export default function NotesScreen() {
         )}
       </View>
 
-      {/* Tab Switcher */}
+      {/* Tab Switcher with Level Colors */}
       <View style={styles.tabSwitcher}>
         <TouchableOpacity 
-          style={[styles.tabButton, activeTab === 'notes' && styles.activeTabButton]} 
+          style={[
+            styles.tabButton, 
+            activeTab === 'notes' 
+              ? { backgroundColor: getLevelActiveColor('notes') }
+              : { backgroundColor: getLevelBackgroundColor('notes') }
+          ]} 
           onPress={() => handleTabChange('notes')}
         >
           <Ionicons 
             name="document-text" 
-            size={18} 
-            color={activeTab === 'notes' ? currentColors.card : currentColors.muted} 
+            size={14} 
+            color={activeTab === 'notes' ? currentColors.card : getLevelActiveColor('notes')} 
           />
-          <ThemedText style={[styles.tabButtonText, activeTab === 'notes' && styles.activeTabButtonText]}>Notes</ThemedText>
+          <ThemedText style={[
+            styles.tabButtonText, 
+            activeTab === 'notes' 
+              ? { color: currentColors.card }
+              : { color: getLevelActiveColor('notes') }
+          ]}>Notes</ThemedText>
         </TouchableOpacity>
         <TouchableOpacity 
-          style={[styles.tabButton, activeTab === 'atoms' && styles.activeTabButton]} 
+          style={[
+            styles.tabButton, 
+            activeTab === 'atoms' 
+              ? { backgroundColor: getLevelActiveColor('atoms') }
+              : { backgroundColor: getLevelBackgroundColor('atoms') }
+          ]} 
           onPress={() => handleTabChange('atoms')}
         >
           <Ionicons 
             name="flash" 
-            size={18} 
-            color={activeTab === 'atoms' ? currentColors.card : currentColors.muted} 
+            size={14} 
+            color={activeTab === 'atoms' ? currentColors.card : getLevelActiveColor('atoms')} 
           />
-          <ThemedText style={[styles.tabButtonText, activeTab === 'atoms' && styles.activeTabButtonText]}>Atoms</ThemedText>
+          <ThemedText style={[
+            styles.tabButtonText, 
+            activeTab === 'atoms' 
+              ? { color: currentColors.card }
+              : { color: getLevelActiveColor('atoms') }
+          ]}>Atoms</ThemedText>
         </TouchableOpacity>
       </View>
 
@@ -1601,12 +1693,19 @@ export default function NotesScreen() {
           </TouchableOpacity>
         </View>
       ) : (activeTab === 'notes' && notes.length === 0) ? (
-        <EmptyState onCreateNote={handleAddNote} onRefresh={fetchNotes} />
+        <EmptyState onCreateNote={handleAddNote} onRefresh={fetchNotes} userId={user?.userid} />
       ) : (activeTab === 'atoms' && atoms.length === 0) ? (
         <View style={styles.emptyStateContainer}>
           <Ionicons name="flash-outline" size={64} color={currentColors.muted} />
           <ThemedText style={styles.emptyStateTitle}>No Atoms Yet</ThemedText>
-          <ThemedText style={styles.emptyStateDescription}>Create some notes and extract atoms to see them here</ThemedText>
+          <ThemedText style={styles.emptyStateDescription}>
+            {atomsError ? 'Failed to load atoms from database. Please check console logs.' : 'Create some notes and extract atoms to see them here'}
+          </ThemedText>
+          {atomsError && (
+            <TouchableOpacity style={styles.retryButton} onPress={fetchAtoms}>
+              <ThemedText style={styles.retryButtonText}>Retry Loading</ThemedText>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <ScrollView
@@ -1775,21 +1874,167 @@ export default function NotesScreen() {
               ))}
             </>
           ) : (
-            /* Atoms Content */
+            /* Atoms Content - List style like Notes */
             <>
               {atoms.map((atom) => (
-                <AtomCard
+                <TouchableOpacity
                   key={atom.id}
-                  atom={atom}
-                  onEdit={(atomId, updatedAtom) => {
-                    // Handle atom edit here
-                    console.log('Edit atom:', atomId, updatedAtom);
+                  onPress={() => {
+                    console.log('📚 [ATOMS] Atom pressed:', atom.id, atom.title);
+                    // Navigate to atom detail or edit
                   }}
-                  onDelete={(atomId) => {
-                    // Handle atom delete here
-                    console.log('Delete atom:', atomId);
-                  }}
-                />
+                  activeOpacity={0.7}
+                >
+                  <ThemedView style={styles.noteCard}>
+                    <View style={styles.noteTitleRow}>
+                      <ThemedText type="defaultSemiBold" style={styles.noteTitle}>
+                        {atom.title}
+                      </ThemedText>
+                      <View style={styles.badgesContainer}>
+                        {/* Archived badge */}
+                        {atom.isArchived && (
+                          <View style={styles.archivedBadge}>
+                            <ThemedText style={styles.archivedText}>Archived</ThemedText>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                    
+                    <ThemedText style={styles.notePreview} numberOfLines={2}>
+                      {atom.content.substring(0, 100)}...
+                    </ThemedText>
+                    
+                    {/* Tags section */}
+                    {atom.tags && atom.tags.length > 0 && (
+                      <View style={styles.tagsContainer}>
+                        {atom.tags.slice(0, 2).map((tag, index) => (
+                          <View 
+                            key={index}
+                            style={[styles.tag, { backgroundColor: `${currentColors.secondary}15` }]}
+                          >
+                            <ThemedText style={[styles.tagText, { color: currentColors.secondary }]}>{tag.toUpperCase()}</ThemedText>
+                          </View>
+                        ))}
+                        {atom.tags.length > 2 && (
+                          <ThemedText style={[styles.moreTagsText, { color: currentColors.muted }]}>
+                            +{atom.tags.length - 2}
+                          </ThemedText>
+                        )}
+                      </View>
+                    )}
+                    
+                    {/* Difficulty and Importance Indicators */}
+                    <View style={styles.scoreIndicatorsContainer}>
+                      {/* Difficulty Indicator - Brain icon with fill */}
+                      <View style={styles.scoreIndicator}>
+                        <View style={styles.iconWithFill}>
+                          {/* Background bulb (unfilled) for difficulty */}
+                          <Ionicons name="bulb-outline" size={16} color={currentColors.muted} />
+                          {/* Filled portion overlay */}
+                          <View style={[
+                            styles.iconFillOverlay, 
+                            { width: `${(atom.difficultyScore * 100)}%` }
+                          ]}>
+                            <Ionicons name="bulb" size={16} color="#8B5CF6" />
+                          </View>
+                        </View>
+                        <ThemedText style={styles.scoreText}>
+                          {Math.round(atom.difficultyScore * 5)}/5
+                        </ThemedText>
+                      </View>
+
+                      {/* Importance Indicator - Star icon with fill */}
+                      <View style={styles.scoreIndicator}>
+                        <View style={styles.iconWithFill}>
+                          {/* Background star (unfilled) */}
+                          <Ionicons name="star-outline" size={16} color={currentColors.muted} />
+                          {/* Filled portion overlay */}
+                          <View style={[
+                            styles.iconFillOverlay, 
+                            { width: `${(atom.importanceScore * 100)}%` }
+                          ]}>
+                            <Ionicons name="star" size={16} color="#F59E0B" />
+                          </View>
+                        </View>
+                        <ThemedText style={styles.scoreText}>
+                          {Math.round(atom.importanceScore * 5)}/5
+                        </ThemedText>
+                      </View>
+
+                      {/* Type badge */}
+                      <View style={styles.typeBadge}>
+                        <ThemedText style={styles.typeText}>{atom.type}</ThemedText>
+                      </View>
+                    </View>
+
+                    <View style={styles.noteFooter}>
+                      <View style={styles.footerLeft}>
+                        <ThemedText style={styles.noteDate}>
+                          {atom.noteId ? 'From Note' : 'Standalone Atom'}
+                        </ThemedText>
+                      </View>
+                      
+                      <View style={styles.actionButtons}>
+                        {/* Edit button */}
+                        <TouchableOpacity 
+                          style={styles.actionButton}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            console.log('Edit atom:', atom.id);
+                          }}
+                        >
+                          <Ionicons name="pencil" size={16} color={currentColors.primary} />
+                        </TouchableOpacity>
+                        
+                        {/* Archive/Unarchive button */}
+                        <TouchableOpacity 
+                          style={styles.actionButton}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleArchiveAtom(atom.id, !atom.isArchived);
+                          }}
+                        >
+                          <Ionicons 
+                            name={atom.isArchived ? "archive-outline" : "archive"} 
+                            size={16} 
+                            color={currentColors.warning} 
+                          />
+                        </TouchableOpacity>
+                        
+                        {/* Delete button */}
+                        <TouchableOpacity 
+                          style={styles.actionButton}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleDeleteAtom(atom.id);
+                          }}
+                        >
+                          <Ionicons name="trash" size={16} color={currentColors.error} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    
+                    {/* Stats footer */}
+                    <View style={styles.statsFooter}>
+                      <View style={styles.statItem}>
+                        <Ionicons name="flash-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                        <ThemedText style={styles.statText}>Atom</ThemedText>
+                      </View>
+                      
+                      <View style={styles.statItem}>
+                        <Ionicons name="star-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                        <ThemedText style={styles.statText}>Level {Math.ceil(atom.difficultyScore * 3)}</ThemedText>
+                      </View>
+                      
+                      {atom.noteId && (
+                        <View style={styles.statItem}>
+                          <Ionicons name="document-text-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
+                          <ThemedText style={styles.statText}>From Note</ThemedText>
+                        </View>
+                      )}
+                    </View>
+                  </ThemedView>
+                </TouchableOpacity>
               ))}
             </>
           )}
@@ -1855,33 +2100,45 @@ const styles = StyleSheet.create({
   },
   tabSwitcher: {
     flexDirection: 'row',
-    backgroundColor: currentColors.muted + '20',
-    borderRadius: 12,
-    padding: 4,
-    marginHorizontal: 20,
-    marginBottom: 16,
+    backgroundColor: 'transparent',
+    borderRadius: 8,
+    padding: 2,
+    marginHorizontal: 0,
+    marginBottom: 8,
+    width: '100%',
+    gap: 0,
   },
   tabButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    gap: 6,
-  },
-  activeTabButton: {
-    backgroundColor: currentColors.primary,
-    ...Shadows.sm,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    gap: 3,
   },
   tabButtonText: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
     color: currentColors.muted,
   },
   activeTabButtonText: {
     color: currentColors.card,
+  },
+  difficultyBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  difficultyText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  badgesContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   emptyStateContainer: {
     flex: 1,
@@ -1901,6 +2158,10 @@ const styles = StyleSheet.create({
     color: currentColors.muted,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  emptyStateIcon: {
+    marginBottom: 20,
+    opacity: 0.7,
   },
   loadingContainer: {
     flex: 1,
@@ -2041,27 +2302,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginLeft: 4,
     opacity: 0.6,
-  },
-  emptyStateContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  emptyStateIcon: {
-    marginBottom: 20,
-    opacity: 0.7,
-  },
-  emptyStateTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 10,
-  },
-  emptyStateDescription: {
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 30,
-    opacity: 0.7,
   },
   emptyStateButton: {
     paddingHorizontal: 20,
@@ -3138,5 +3378,49 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginLeft: 3,
     opacity: 0.6,
+  },
+
+  // Score Indicators Styles (matching web frontend)
+  scoreIndicatorsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 8,
+    gap: 16,
+  },
+  scoreIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  iconWithFill: {
+    position: 'relative',
+    width: 16,
+    height: 16,
+  },
+  iconFillOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    height: '100%',
+    overflow: 'hidden',
+  },
+  scoreText: {
+    fontSize: 12,
+    color: currentColors.text,
+    opacity: 0.7,
+  },
+  typeBadge: {
+    backgroundColor: `${currentColors.primary}15`,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginLeft: 'auto', // Push to right
+  },
+  typeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: currentColors.primary,
+    textTransform: 'capitalize',
   },
 });

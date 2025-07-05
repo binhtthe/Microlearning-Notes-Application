@@ -37,6 +37,7 @@ export interface UIAtom {
   importanceScore: number;
   difficultyScore: number;
   noteId?: string;
+  isArchived?: boolean;
 }
 
 export interface ExtractAtomsRequest {
@@ -270,6 +271,213 @@ export const atomService = {
   },
 
   /**
+   * Get all atoms for a specific user
+   */
+  getAtomsByUser: async (userId: string): Promise<UIAtom[]> => {
+    try {
+      console.log('[API] Getting atoms for user:', userId);
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for user atoms');
+        return [
+          {
+            id: 'mock-atom-1',
+            title: 'React Hooks Concept',
+            content: 'useState is a Hook that lets you add React state to function components. It returns an array with two elements: the current state value and a setter function.',
+            tags: ['react', 'hooks', 'state'],
+            type: 'concept',
+            importanceScore: 0.9,
+            difficultyScore: 0.3, // Easy
+            noteId: 'mock-note-1',
+            isArchived: false
+          },
+          {
+            id: 'mock-atom-2',
+            title: 'JavaScript Closure',
+            content: 'A closure is a function having access to the parent scope, even after the parent function has closed. This is a powerful feature in JavaScript.',
+            tags: ['javascript', 'closure', 'scope'],
+            type: 'definition',
+            importanceScore: 0.8,
+            difficultyScore: 0.8, // Hard
+            noteId: 'mock-note-2',
+            isArchived: false
+          },
+          {
+            id: 'mock-atom-3',
+            title: 'API Integration Pattern',
+            content: 'When integrating with REST APIs, always handle errors gracefully and provide fallback mechanisms for better user experience.',
+            tags: ['api', 'rest', 'integration'],
+            type: 'best-practice',
+            importanceScore: 0.7,
+            difficultyScore: 0.5, // Medium
+            noteId: 'mock-note-3',
+            isArchived: false
+          },
+          {
+            id: 'mock-atom-4',
+            title: 'TypeScript Interface',
+            content: 'Interfaces in TypeScript define the structure of objects and help with type checking during development.',
+            tags: ['typescript', 'interface', 'types'],
+            type: 'concept',
+            importanceScore: 0.85,
+            difficultyScore: 0.4, // Easy-Medium
+            isArchived: true // Archived example
+          },
+          {
+            id: 'mock-atom-5',
+            title: 'Mobile UI Best Practices',
+            content: 'Design mobile interfaces with touch-first approach, adequate spacing for fingers, and clear visual hierarchy.',
+            tags: ['mobile', 'ui', 'design'],
+            type: 'guideline',
+            importanceScore: 0.75,
+            difficultyScore: 0.6, // Medium
+            noteId: 'mock-note-4',
+            isArchived: false
+          }
+        ];
+      }
+      
+      const apiUrl = `${ATOMS_ENDPOINT}?userId=${encodeURIComponent(userId)}`;
+      console.log('[API] Making request to:', apiUrl);
+      console.log('[API] User ID being sent:', userId);
+      
+      const response = await api.get<any>(apiUrl);
+      
+      console.log('[API] Response status:', response.status);
+      console.log('[API] Response error:', response.error);
+      console.log('[API] Raw response from getAtomsByUser:', JSON.stringify(response, null, 2));
+      
+      if (response.error) {
+        console.error('[API] Error getting user atoms:', response.error.message);
+        return [];
+      } else if (!response.data) {
+        console.error('[API] No data returned from getAtomsByUser');
+        return [];
+      }
+      
+      // Handle different response formats from backend
+      let atoms = [];
+      
+      console.log('[API] Analyzing response structure...');
+      console.log('[API] response.data type:', typeof response.data);
+      console.log('[API] response.data keys:', response.data ? Object.keys(response.data) : 'null');
+      
+      // Check if response.data has success field (wrapped response)
+      if (response.data && typeof response.data === 'object') {
+        // Case 1: Wrapped response with success field
+        if (response.data.success !== undefined) {
+          console.log('[API] Detected wrapped response with success field');
+          if (!response.data.success) {
+            console.error('[API] API returned unsuccessful response:', response.data.message || 'Unknown error');
+            return [];
+          }
+          // Try multiple possible paths for atoms array
+          atoms = response.data.atoms || response.data.Atoms || response.data.data?.atoms || response.data.data?.Atoms || [];
+        }
+        // Case 2: Direct response with Success field (PascalCase)
+        else if (response.data.Success !== undefined) {
+          console.log('[API] Detected PascalCase response with Success field');
+          if (!response.data.Success) {
+            console.error('[API] API returned unsuccessful response:', response.data.Message || 'Unknown error');
+            return [];
+          }
+          atoms = response.data.Atoms || response.data.atoms || [];
+        }
+        // Case 3: Direct atoms array or object with atoms
+        else {
+          console.log('[API] Detected direct response format');
+          atoms = response.data.atoms || response.data.Atoms || response.data || [];
+        }
+      } else {
+        console.log('[API] Response data is not an object');
+        atoms = [];
+      }
+      
+      console.log('[API] Extracted atoms array:', atoms);
+      console.log('[API] Atoms array length:', Array.isArray(atoms) ? atoms.length : 'Not an array');
+      
+      if (!Array.isArray(atoms)) {
+        console.error('[API] Atoms is not an array:', atoms);
+        return [];
+      }
+      
+      console.log('[API] User atoms fetched successfully:', atoms.length);
+      
+      if (atoms.length > 0) {
+        console.log('[API] Sample atom structure:', atoms[0]);
+      }
+      
+      return atomService.transformAtomsForUI(atoms);
+    } catch (error) {
+      console.error('[API] Exception in getAtomsByUser:', error);
+      return [];
+    }
+  },
+
+  /**
+   * Archive or unarchive an atom
+   */
+  archiveAtom: async (atomId: string, isArchived: boolean): Promise<boolean> => {
+    try {
+      console.log(`[API] ${isArchived ? 'Archiving' : 'Unarchiving'} atom:`, atomId);
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for atom archive');
+        return true;
+      }
+      
+      const response = await api.put<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}/archive`, { isArchived });
+      
+      if (response.error) {
+        console.error('[API] Error archiving atom:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for atom archive');
+        return false;
+      }
+      
+      console.log(`[API] Atom ${isArchived ? 'archived' : 'unarchived'} successfully`);
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in archiveAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Delete an atom
+   */
+  deleteAtom: async (atomId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Deleting atom:', atomId);
+      
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for atom deletion');
+        return true;
+      }
+      
+      const response = await api.delete<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}`);
+      
+      if (response.error) {
+        console.error('[API] Error deleting atom:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for atom deletion');
+        return false;
+      }
+      
+      console.log('[API] Atom deleted successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in deleteAtom:', error);
+      return false;
+    }
+  },
+
+  /**
    * Transform API atoms to UI format
    */
   transformAtomsForUI: (apiAtoms: Atom[]): UIAtom[] => {
@@ -281,7 +489,8 @@ export const atomService = {
       type: atom.type,
       importanceScore: atom.importanceScore,
       difficultyScore: atom.difficultyScore,
-      noteId: atom.noteId
+      noteId: atom.noteId,
+      isArchived: atom.isArchived || false
     }));
   },
 

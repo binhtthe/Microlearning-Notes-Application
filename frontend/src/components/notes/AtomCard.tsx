@@ -236,25 +236,26 @@ export default function AtomCard({
               <div className="text-xs text-[var(--muted)] italic">No tags yet. Add some above!</div>
             )}
 
-            {/* Importance and Difficulty Sliders in Edit Mode */}
-            <div className="w-full mt-4 p-4 bg-[var(--accent)] rounded-lg border border-[var(--border)] shadow-sm">
+            {/* Assessment Scores Section - Streamlined Design */}
+            <div className="w-full mt-4 p-3 bg-[var(--accent)] rounded-lg border border-[var(--border)]">
+              {/* Header */}
               <div className="flex items-center justify-between mb-3">
-                <div className="text-sm font-medium text-[var(--foreground)]">Assessment Scores</div>
-                <div className="text-xs text-[var(--muted)]">AI-generated • Editable</div>
+                <span className="text-sm font-medium text-[var(--foreground)]">Assessment Scores</span>
+                <span className="text-xs text-[var(--muted)]">AI-generated • Editable</span>
               </div>
 
-              {/* Importance Slider */}
-              <div className="mb-4">
+              {/* Importance Section */}
+              <div className="mb-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <Star size={14} className="text-yellow-500 fill-current" />
-                    <span className="text-sm text-[var(--foreground-secondary)]">Importance</span>
+                    <span className="text-sm text-[var(--foreground)]">Importance</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-sm font-semibold text-[var(--foreground)]">{editImportance.toFixed(1)}</span>
-                    <span className="text-xs text-[var(--muted)]">/5.0</span>
-                  </div>
+                  <span className="text-sm font-semibold text-[var(--foreground)] tabular-nums">
+                    {editImportance.toFixed(1)}/5.0
+                  </span>
                 </div>
+
                 <input
                   type="range"
                   min="1.0"
@@ -262,26 +263,22 @@ export default function AtomCard({
                   step="0.1"
                   value={editImportance}
                   onChange={(e) => setEditImportance(parseFloat(e.target.value))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-yellow"
+                  className="w-full slider-yellow"
                 />
-                <div className="flex justify-between text-xs text-[var(--muted)] mt-1">
-                  <span>Low</span>
-                  <span>Critical</span>
-                </div>
               </div>
 
-              {/* Difficulty Slider */}
+              {/* Difficulty Section */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <Brain size={14} className="text-purple-600 fill-current" />
-                    <span className="text-sm text-[var(--foreground-secondary)]">Difficulty</span>
+                    <span className="text-sm text-[var(--foreground)]">Difficulty</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-sm font-semibold text-[var(--foreground)]">{editDifficulty.toFixed(1)}</span>
-                    <span className="text-xs text-[var(--muted)]">/5.0</span>
-                  </div>
+                  <span className="text-sm font-semibold text-[var(--foreground)] tabular-nums">
+                    {editDifficulty.toFixed(1)}/5.0
+                  </span>
                 </div>
+
                 <input
                   type="range"
                   min="1.0"
@@ -289,12 +286,8 @@ export default function AtomCard({
                   step="0.1"
                   value={editDifficulty}
                   onChange={(e) => setEditDifficulty(parseFloat(e.target.value))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-purple"
+                  className="w-full slider-purple"
                 />
-                <div className="flex justify-between text-xs text-[var(--muted)] mt-1">
-                  <span>Easy</span>
-                  <span>Very Hard</span>
-                </div>
               </div>
             </div>
           </>

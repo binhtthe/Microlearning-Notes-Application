@@ -1,6 +1,19 @@
-/* Custom slider styles for importance and difficulty scores */
+/* Streamlined slider styles for importance and difficulty assessment */
 
 /* Yellow slider for importance */
+.slider-yellow {
+  appearance: none;
+  height: 8px;
+  border-radius: 4px;
+  outline: none;
+  background: #e5e7eb;
+  cursor: pointer;
+}
+
+.slider-yellow:focus {
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.3);
+}
+
 .slider-yellow::-webkit-slider-thumb {
   appearance: none;
   height: 20px;
@@ -8,18 +21,14 @@
   border-radius: 50%;
   background: #eab308;
   cursor: pointer;
-  border: 2px solid #ffffff;
+  border: 2px solid white;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: all 0.2s ease;
 }
 
-.slider-yellow::-moz-range-thumb {
-  height: 20px;
-  width: 20px;
-  border-radius: 50%;
-  background: #eab308;
-  cursor: pointer;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+.slider-yellow::-webkit-slider-thumb:hover {
+  background: #ca8a04;
+  transform: scale(1.1);
 }
 
 .slider-yellow::-webkit-slider-track {
@@ -28,13 +37,20 @@
   background: linear-gradient(to right, #fef3c7 0%, #fbbf24 50%, #d97706 100%);
 }
 
-.slider-yellow::-moz-range-track {
+/* Purple slider for difficulty */
+.slider-purple {
+  appearance: none;
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, #fef3c7 0%, #fbbf24 50%, #d97706 100%);
+  outline: none;
+  background: #e5e7eb;
+  cursor: pointer;
 }
 
-/* Purple slider for difficulty */
+.slider-purple:focus {
+  box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.3);
+}
+
 .slider-purple::-webkit-slider-thumb {
   appearance: none;
   height: 20px;
@@ -42,7 +58,30 @@
   border-radius: 50%;
   background: #9333ea;
   cursor: pointer;
-  border: 2px solid #ffffff;
+  border: 2px solid white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: all 0.2s ease;
+}
+
+.slider-purple::-webkit-slider-thumb:hover {
+  background: #7c3aed;
+  transform: scale(1.1);
+}
+
+.slider-purple::-webkit-slider-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #e9d5ff 0%, #a855f7 50%, #7c3aed 100%);
+}
+
+/* Firefox support */
+.slider-yellow::-moz-range-thumb {
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #eab308;
+  cursor: pointer;
+  border: 2px solid white;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
@@ -52,14 +91,15 @@
   border-radius: 50%;
   background: #9333ea;
   cursor: pointer;
-  border: 2px solid #ffffff;
+  border: 2px solid white;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-.slider-purple::-webkit-slider-track {
+/* Firefox track support */
+.slider-yellow::-moz-range-track {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, #e9d5ff 0%, #a855f7 50%, #7c3aed 100%);
+  background: linear-gradient(to right, #fef3c7 0%, #fbbf24 50%, #d97706 100%);
 }
 
 .slider-purple::-moz-range-track {
@@ -68,38 +108,17 @@
   background: linear-gradient(to right, #e9d5ff 0%, #a855f7 50%, #7c3aed 100%);
 }
 
-/* Focus states */
-.slider-yellow:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.3);
-}
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+  .slider-yellow,
+  .slider-purple {
+    background: #374151;
+  }
 
-.slider-purple:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.3);
-}
-
-/* Hover effects */
-.slider-yellow:hover::-webkit-slider-thumb {
-  background: #ca8a04;
-  transform: scale(1.1);
-  transition: all 0.2s ease;
-}
-
-.slider-purple:hover::-webkit-slider-thumb {
-  background: #7c3aed;
-  transform: scale(1.1);
-  transition: all 0.2s ease;
-}
-
-.slider-yellow:hover::-moz-range-thumb {
-  background: #ca8a04;
-  transform: scale(1.1);
-  transition: all 0.2s ease;
-}
-
-.slider-purple:hover::-moz-range-thumb {
-  background: #7c3aed;
-  transform: scale(1.1);
-  transition: all 0.2s ease;
+  .slider-yellow::-webkit-slider-track,
+  .slider-purple::-webkit-slider-track,
+  .slider-yellow::-moz-range-track,
+  .slider-purple::-moz-range-track {
+    background: #374151;
+  }
 }

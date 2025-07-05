@@ -516,6 +516,115 @@ export const atomService = {
   },
 
   /**
+   * Search atoms using backend API
+   */
+  async searchAtoms(
+    query: string,
+    searchType: 'basic' | 'fulltext' | 'phonetic' = 'basic',
+    page: number = 1,
+    pageSize: number = 20,
+    includeArchived: boolean = false
+  ): Promise<{
+    atoms: UIAtom[];
+    totalCount: number;
+    page: number;
+    pageSize: number;
+    searchType: string;
+  }> {
+    try {
+      const userId = await this.getCurrentUserId();
+
+      if (!userId) {
+        console.error('UserId is required to search atoms');
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      if (!query.trim()) {
+        console.warn('Empty search query provided');
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      console.log('Searching atoms with query:', query, 'searchType:', searchType);
+
+      const requestBody = {
+        query: query.trim(),
+        userId,
+        searchType,
+        page,
+        pageSize,
+        includeArchived
+      };
+
+      const response = await fetch(`${API_URL}/atoms/search`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Search API error! status: ${response.status}, message: ${errorText}`);
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      const data = await response.json();
+      console.log('Search response:', data);
+
+      // Transform the response atoms to UIAtom format
+      const atoms = (data.atoms || []).map((atom: {
+        atomId?: string;
+        id?: string;
+        title?: string;
+        content?: string;
+        tags?: string[];
+        importanceScore?: number;
+        difficultyScore?: number;
+        noteId?: string;
+        createdAt?: string;
+        updatedAt?: string;
+        reviewCount?: number;
+        nextReviewDate?: string;
+        lastReviewDate?: string;
+        easeFactor?: number;
+        currentInterval?: number;
+        type?: string;
+        level?: number;
+      }) => ({
+        id: atom.atomId || atom.id,
+        title: atom.title || this.generateTitleFromContent(atom.content || ''),
+        content: atom.content || '',
+        tags: atom.tags || [],
+        importance: atom.importanceScore || 3,
+        difficulty: atom.difficultyScore || 3,
+        noteId: atom.noteId,
+        noteTitle: 'Unknown Note', // Will be populated by caller if needed
+        atomType: atom.type || 'concept',
+        reviewLevel: atom.level || 1,
+        createdAt: atom.createdAt,
+        updatedAt: atom.updatedAt,
+        reviewCount: atom.reviewCount || 0,
+        nextReviewDate: atom.nextReviewDate,
+        lastReviewDate: atom.lastReviewDate,
+        easeFactor: atom.easeFactor || 2.5,
+        currentInterval: atom.currentInterval || 1
+      }));
+
+      return {
+        atoms,
+        totalCount: data.totalCount || 0,
+        page: data.page || 1,
+        pageSize: data.pageSize || 20,
+        searchType: data.searchType || searchType
+      };
+    } catch (error) {
+      console.error('Error searching atoms:', error);
+      return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+    }
+  },
+
+  /**
    * Generate tags based on content keywords
    */
   generateTagsFromContent(content: string): string[] {
