@@ -11,7 +11,7 @@ interface ExtractionSidebarProps {
   currentNote: string;
   isSaving: boolean;
   isAllSaved: boolean;
-  onEditAtom: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
+  onEditAtom: (atomId: string, updatedAtom: { title: string; content: string; tags: string[]; importance?: number; difficulty?: number }) => void;
   onDeleteAtom: (atomId: string) => void;
   onCreateLink: (atomId: string) => void;
   onAddToCollection: (atomId: string) => void;

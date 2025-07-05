@@ -118,8 +118,8 @@ export const atomService = {
       title: atom.title || this.generateTitleFromContent(atom.content),
       content: atom.content,
       tags: atom.tags || [],
-      importance: Math.ceil((atom.importanceScore || 0.5) * 5), // Convert 0-1 to 1-5
-      difficulty: Math.ceil((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+      importance: atom.importanceScore || 3.0, // Already in 1.0-5.0 scale
+      difficulty: atom.difficultyScore || 3.0, // Already in 1.0-5.0 scale
     }));
   },
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Star, Brain, Tag, Edit, Trash, LinkIcon, FolderPlus, Check, X, Plus } from 'lucide-react';
+import '../../styles/sliders.css';
 
 interface Atom {
   id: string;
@@ -14,7 +15,7 @@ interface Atom {
 
 interface AtomCardProps {
   atom: Atom;
-  onEdit: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
+  onEdit: (atomId: string, updatedAtom: { title: string; content: string; tags: string[]; importance?: number; difficulty?: number }) => void;
   onDelete: () => void;
   onCreateLink?: () => void;
   onAddToCollection?: () => void;
@@ -91,6 +92,8 @@ export default function AtomCard({
   const [editTitle, setEditTitle] = useState(atom.title);
   const [editContent, setEditContent] = useState(atom.content);
   const [editTags, setEditTags] = useState(atom.tags || []);
+  const [editImportance, setEditImportance] = useState(atom.importance);
+  const [editDifficulty, setEditDifficulty] = useState(atom.difficulty);
   const [newTag, setNewTag] = useState('');
 
   const handleStartEdit = () => {
@@ -98,6 +101,8 @@ export default function AtomCard({
     setEditTitle(atom.title);
     setEditContent(atom.content);
     setEditTags([...atom.tags || []]);
+    setEditImportance(atom.importance);
+    setEditDifficulty(atom.difficulty);
     setNewTag('');
   };
 
@@ -105,9 +110,11 @@ export default function AtomCard({
     onEdit(atom.id, {
       title: editTitle,
       content: editContent,
-      tags: editTags
+      tags: editTags,
+      importance: editImportance,
+      difficulty: editDifficulty
     });
-    
+
     setIsEditing(false);
   };
 
@@ -228,6 +235,68 @@ export default function AtomCard({
             {editTags.length === 0 && (
               <div className="text-xs text-[var(--muted)] italic">No tags yet. Add some above!</div>
             )}
+
+            {/* Importance and Difficulty Sliders in Edit Mode */}
+            <div className="w-full mt-4 p-4 bg-[var(--accent)] rounded-lg border border-[var(--border)] shadow-sm">
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-sm font-medium text-[var(--foreground)]">Assessment Scores</div>
+                <div className="text-xs text-[var(--muted)]">AI-generated • Editable</div>
+              </div>
+
+              {/* Importance Slider */}
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <Star size={14} className="text-yellow-500 fill-current" />
+                    <span className="text-sm text-[var(--foreground-secondary)]">Importance</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm font-semibold text-[var(--foreground)]">{editImportance.toFixed(1)}</span>
+                    <span className="text-xs text-[var(--muted)]">/5.0</span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="1.0"
+                  max="5.0"
+                  step="0.1"
+                  value={editImportance}
+                  onChange={(e) => setEditImportance(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-yellow"
+                />
+                <div className="flex justify-between text-xs text-[var(--muted)] mt-1">
+                  <span>Low</span>
+                  <span>Critical</span>
+                </div>
+              </div>
+
+              {/* Difficulty Slider */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <Brain size={14} className="text-purple-600 fill-current" />
+                    <span className="text-sm text-[var(--foreground-secondary)]">Difficulty</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm font-semibold text-[var(--foreground)]">{editDifficulty.toFixed(1)}</span>
+                    <span className="text-xs text-[var(--muted)]">/5.0</span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="1.0"
+                  max="5.0"
+                  step="0.1"
+                  value={editDifficulty}
+                  onChange={(e) => setEditDifficulty(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-purple"
+                />
+                <div className="flex justify-between text-xs text-[var(--muted)] mt-1">
+                  <span>Easy</span>
+                  <span>Very Hard</span>
+                </div>
+              </div>
+            </div>
           </>
         ) : (
           /* View Mode: Read-only tags */
@@ -247,17 +316,17 @@ export default function AtomCard({
       
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
-          <div 
+          <div
             className="flex items-center"
-            title={`Importance: ${atom.importance.toFixed(1)}/5.0`}
+            title={`Importance: ${isEditing ? editImportance.toFixed(1) : atom.importance.toFixed(1)}/5.0`}
           >
-            <ImportanceIndicator level={atom.importance} />
+            <ImportanceIndicator level={isEditing ? editImportance : atom.importance} />
           </div>
-          <div 
+          <div
             className="flex items-center"
-            title={`Difficulty: ${atom.difficulty.toFixed(1)}/5.0`}
+            title={`Difficulty: ${isEditing ? editDifficulty.toFixed(1) : atom.difficulty.toFixed(1)}/5.0`}
           >
-            <DifficultyIndicator level={atom.difficulty} />
+            <DifficultyIndicator level={isEditing ? editDifficulty : atom.difficulty} />
           </div>
         </div>
         

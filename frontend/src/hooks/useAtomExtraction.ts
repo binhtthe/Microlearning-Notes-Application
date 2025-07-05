@@ -96,7 +96,7 @@ export function useAtomExtraction() {
 
   const editAtom = useCallback(async (
     atomId: string,
-    updatedAtom: { title: string; content: string; tags: string[] }
+    updatedAtom: { title: string; content: string; tags: string[]; importance?: number; difficulty?: number }
   ) => {
     console.log("Edit atom:", atomId, updatedAtom);
 
@@ -107,7 +107,13 @@ export function useAtomExtraction() {
     );
 
     try {
-      const success = await atomService.updateAtom(atomId, updatedAtom);
+      const success = await atomService.updateAtom(atomId, {
+        title: updatedAtom.title,
+        content: updatedAtom.content,
+        tags: updatedAtom.tags,
+        importanceScore: updatedAtom.importance,
+        difficultyScore: updatedAtom.difficulty
+      });
       if (!success) {
         console.error("Failed to update atom on server");
       }

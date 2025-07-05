@@ -56,27 +56,42 @@ def split_text_into_chunks(text, chunk_size=800, chunk_overlap=100):
     
     return chunks
 
-def extract_atoms_from_chunk(chunk, api_key, chunk_index=0):
-    """Extract multiple atoms from a single chunk"""
+def extract_atoms_from_chunk(chunk, api_key, chunk_index=0, full_note_context=""):
+    """Extract multiple atoms from a single chunk with context-aware importance/difficulty scoring"""
     url = "https://api.openai.com/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
     }
-    
-    # Updated prompt to extract multiple atomic learning units
-    prompt = f"""Analyze this text and extract specific, atomic learning units. Each atom should be a single, focused concept that can be learned independently. Return JSON only:
 
+    # Enhanced prompt with full note context for better importance/difficulty assessment
+    context_info = ""
+    if full_note_context and len(full_note_context) > 100:
+        # Provide a summary of the full note for context
+        context_info = f"""
+FULL NOTE CONTEXT (for importance/difficulty assessment):
+{full_note_context[:1000]}{'...' if len(full_note_context) > 1000 else ''}
+
+"""
+
+    prompt = f"""{context_info}Analyze this text chunk and extract specific, atomic learning units. Each atom should be a single, focused concept that can be learned independently.
+
+When assessing importance and difficulty, consider:
+- IMPORTANCE: How crucial is this concept for understanding the overall topic/subject matter in the full note?
+- DIFFICULTY: How challenging would this concept be for a student to understand and master?
+
+Return JSON only:
 {{"atoms": [{{"title": "Specific Topic", "content": "Complete explanation in 1-2 sentences", "keywords": ["key1", "key2"], "importance": 0.7, "difficulty": 0.6}}]}}
 
 Guidelines:
 - Extract 3-8 atoms per text chunk
 - Each atom should be atomic (single concept)
 - Include definitions, examples, processes, facts, relationships
-- Importance: 0.1-1.0 (how crucial for understanding)
-- Difficulty: 0.1-1.0 (how hard to grasp)
+- Importance: 1.0-5.0 (1.0=trivial detail, 3.0=moderate importance, 5.0=fundamental concept)
+- Difficulty: 1.0-5.0 (1.0=very easy, 3.0=moderate difficulty, 5.0=very challenging)
+- Base importance/difficulty on the FULL NOTE CONTEXT, not just this chunk
 
-Text chunk:
+Text chunk to analyze:
 {chunk}"""
     
     payload = {
@@ -137,8 +152,8 @@ def create_fallback_atoms(chunk, chunk_index):
             "title": f"Learning Point {chunk_index}-{i+1}",
             "content": sentence,
             "keywords": extract_keywords(sentence),
-            "importance": 0.5,
-            "difficulty": 0.5
+            "importance": 3.0,
+            "difficulty": 3.0
         })
     
     return atoms
@@ -185,11 +200,11 @@ def lambda_handler(event, context):
         chunks = split_text_into_chunks(content, chunk_size, chunk_overlap)
         print(f"Split content into {len(chunks)} chunks")
         
-        # Extract atoms from each chunk
+        # Extract atoms from each chunk with full note context
         all_atoms = []
         for i, chunk in enumerate(chunks):
             print(f"Processing chunk {i+1}/{len(chunks)} ({len(chunk)} chars)")
-            chunk_atoms = extract_atoms_from_chunk(chunk, api_key, i)
+            chunk_atoms = extract_atoms_from_chunk(chunk, api_key, i, content)
             all_atoms.extend(chunk_atoms)
         
         print(f"Extracted {len(all_atoms)} total atoms from {len(chunks)} chunks")
@@ -207,8 +222,8 @@ def lambda_handler(event, context):
                 'Title': title,  # Separate title field
                 'Content': content,  # Content without title
                 'Type': 'concept',
-                'ImportanceScore': float(atom.get('importance', 0.5)),
-                'DifficultyScore': float(atom.get('difficulty', 0.5)),
+                'ImportanceScore': max(1.0, min(5.0, float(atom.get('importance', 3.0)))),
+                'DifficultyScore': max(1.0, min(5.0, float(atom.get('difficulty', 3.0)))),
                 'Tags': atom.get('keywords', [])[:5],
                 'CreatedAt': datetime.utcnow().isoformat()
             })
