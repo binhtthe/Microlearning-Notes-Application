@@ -802,6 +802,7 @@ export default function NotesScreen() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Note[]>([]);
+  const [atomSearchResults, setAtomSearchResults] = useState<UIAtom[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -1040,9 +1041,30 @@ export default function NotesScreen() {
 
   // Handle tab change
   const handleTabChange = (tab: 'notes' | 'atoms') => {
+    console.log(`[TAB SWITCH] Switching from ${activeTab} to ${tab}`);
+    console.log(`[TAB SWITCH] Search mode: ${isSearchMode}, Query: "${searchQuery}"`);
+    
     setActiveTab(tab);
     setError(null);
     setAtomsError(null);
+    
+    // Handle search when switching tabs
+    if (isSearchMode && searchQuery.trim()) {
+      console.log(`[TAB SWITCH] Auto-searching "${searchQuery}" for ${tab} tab`);
+      // If we have an active search query, clear old results and search for the new tab
+      setSearchResults([]);
+      setAtomSearchResults([]);
+      
+      // Automatically search for the new tab after a brief delay to allow tab switch to complete
+      setTimeout(() => {
+        performSearch(searchQuery);
+      }, 100);
+    } else if (isSearchMode) {
+      console.log('[TAB SWITCH] In search mode but no query, clearing results');
+      // If in search mode but no query, just clear results
+      setSearchResults([]);
+      setAtomSearchResults([]);
+    }
   };
 
   // Handle refresh
@@ -1512,6 +1534,7 @@ export default function NotesScreen() {
       // Exiting search mode
       setSearchQuery('');
       setSearchResults([]);
+      setAtomSearchResults([]);
       setSearchError(null);
       Keyboard.dismiss();
     }
@@ -1520,6 +1543,7 @@ export default function NotesScreen() {
   const performSearch = async (query: string) => {
     if (!query.trim()) {
       setSearchResults([]);
+      setAtomSearchResults([]);
       setSearchError(null);
       return;
     }
@@ -1528,38 +1552,75 @@ export default function NotesScreen() {
       setIsSearching(true);
       setSearchError(null);
 
-      console.log('[SEARCH] Performing search with query:', query);
+      console.log(`[SEARCH] Performing ${activeTab} search with query:`, query);
 
-      const response = await notesService.searchNotes(query, {
-        page: 1,
-        pageSize: 50, // Get more results for search
-        includeArchived: false,
-        searchType: 'basic',
-        userId: user?.userid
-      });
+      if (activeTab === 'notes') {
+        // Search notes
+        const response = await notesService.searchNotes(query, {
+          page: 1,
+          pageSize: 50, // Get more results for search
+          includeArchived: false,
+          searchType: 'basic',
+          userId: user?.userid
+        });
 
-      if (response.error) {
-        console.error('[SEARCH] Search error:', response.error.message);
-        setSearchError('Search failed. Please try again.');
-        setSearchResults([]);
-        return;
+        if (response.error) {
+          console.error('[SEARCH] Notes search error:', response.error.message);
+          setSearchError('Search failed. Please try again.');
+          setSearchResults([]);
+          return;
+        }
+
+        if (!response.data || !response.data.success) {
+          console.error('[SEARCH] Notes API returned unsuccessful response');
+          setSearchError(response.data?.message || 'Search failed. Please try again.');
+          setSearchResults([]);
+          return;
+        }
+
+        const results = response.data.data?.notes || [];
+        console.log('[SEARCH] Notes search completed successfully, found', results.length, 'results');
+        setSearchResults(results);
+        setAtomSearchResults([]); // Clear atoms when searching notes
+
+      } else if (activeTab === 'atoms') {
+        // Search atoms
+        console.log('[SEARCH] Calling atomService.searchAtoms with userId:', user?.userid);
+        const response = await atomService.searchAtoms(query, {
+          page: 1,
+          pageSize: 50,
+          includeArchived: false,
+          searchType: 'basic',
+          userId: user?.userid
+        });
+
+        console.log('[SEARCH] Atoms search response:', response);
+
+        if (response.error) {
+          console.error('[SEARCH] Atoms search error:', response.error.message);
+          setSearchError('Search failed. Please try again.');
+          setAtomSearchResults([]);
+          return;
+        }
+
+        if (!response.data || !response.data.success) {
+          console.error('[SEARCH] Atoms API returned unsuccessful response:', response.data);
+          setSearchError(response.data?.message || 'Search failed. Please try again.');
+          setAtomSearchResults([]);
+          return;
+        }
+
+        const results = response.data.atoms || [];
+        console.log('[SEARCH] Atoms search completed successfully, found', results.length, 'results');
+        setAtomSearchResults(results);
+        setSearchResults([]); // Clear notes when searching atoms
       }
-
-      if (!response.data || !response.data.success) {
-        console.error('[SEARCH] API returned unsuccessful response');
-        setSearchError(response.data?.message || 'Search failed. Please try again.');
-        setSearchResults([]);
-        return;
-      }
-
-      const results = response.data.data?.notes || [];
-      console.log('[SEARCH] Search completed successfully, found', results.length, 'results');
-      setSearchResults(results);
 
     } catch (error) {
       console.error('[SEARCH] Search exception:', error);
       setSearchError('An error occurred while searching. Please try again.');
       setSearchResults([]);
+      setAtomSearchResults([]);
     } finally {
       setIsSearching(false);
     }
@@ -1597,7 +1658,7 @@ export default function NotesScreen() {
             <TouchableOpacity style={styles.backButton}>
               <Ionicons name="chevron-back" size={24} color={currentColors.text} />
             </TouchableOpacity>
-            <ThemedText type="title" style={styles.headerTitle}>My Content</ThemedText>
+            <ThemedText type="title" style={styles.headerTitle}>Contents</ThemedText>
             <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
               <Ionicons name="search" size={24} color={currentColors.text} />
             </TouchableOpacity>
@@ -1609,7 +1670,7 @@ export default function NotesScreen() {
             </TouchableOpacity>
             <TextInput
               style={styles.searchInput}
-              placeholder="Search notes..."
+              placeholder={activeTab === 'notes' ? "Search notes..." : "Search atoms..."}
               placeholderTextColor={currentColors.text + '60'}
               value={searchQuery}
               onChangeText={handleSearchInputChange}
@@ -1623,6 +1684,7 @@ export default function NotesScreen() {
                 onPress={() => {
                   setSearchQuery('');
                   setSearchResults([]);
+                  setAtomSearchResults([]);
                   setSearchError(null);
                 }}
               >
@@ -1735,20 +1797,27 @@ export default function NotesScreen() {
                 </View>
               )}
               
-              {searchResults.length === 0 && !isSearching && !searchError && (
+              {((activeTab === 'notes' && searchResults.length === 0) || 
+                (activeTab === 'atoms' && atomSearchResults.length === 0)) && 
+                !isSearching && !searchError && (
                 <View style={styles.searchNoResultsContainer}>
-                  <Ionicons name="document-text-outline" size={48} color={currentColors.text + '40'} />
+                  <Ionicons name={activeTab === 'notes' ? "document-text-outline" : "cube-outline"} size={48} color={currentColors.text + '40'} />
                   <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
                   <ThemedText style={styles.searchNoResultsDescription}>
-                    No notes match "{searchQuery}". Try different keywords.
+                    No {activeTab} match "{searchQuery}". Try different keywords.
                   </ThemedText>
                 </View>
               )}
               
-              {searchResults.length > 0 && !isSearching && !searchError && (
+              {((activeTab === 'notes' && searchResults.length > 0) || 
+                (activeTab === 'atoms' && atomSearchResults.length > 0)) && 
+                !isSearching && !searchError && (
                 <View style={styles.searchResultsHeader}>
                   <ThemedText style={styles.searchResultsCount}>
-                    {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} for "{searchQuery}"
+                    {activeTab === 'notes' 
+                      ? `${searchResults.length} result${searchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                      : `${atomSearchResults.length} result${atomSearchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                    }
                   </ThemedText>
                 </View>
               )}
@@ -1756,7 +1825,7 @@ export default function NotesScreen() {
               )}
               
               {/* Notes List - hide when user starts typing in search mode */}
-              {(() => {
+              {activeTab === 'notes' && (() => {
                 // If in search mode and user has typed something, only show search results (or empty if no results)
                 if (isSearchMode && searchQuery.trim()) {
                   return searchResults; // This will be empty array until search completes
@@ -1876,7 +1945,14 @@ export default function NotesScreen() {
           ) : (
             /* Atoms Content - List style like Notes */
             <>
-              {atoms.map((atom) => (
+              {(() => {
+                // If in search mode and user has typed something, only show search results (or empty if no results)
+                if (isSearchMode && searchQuery.trim()) {
+                  return atomSearchResults; // This will be empty array until search completes
+                }
+                // If not in search mode or search box is empty, show all atoms
+                return atoms;
+              })().map((atom) => (
                 <TouchableOpacity
                   key={atom.id}
                   onPress={() => {

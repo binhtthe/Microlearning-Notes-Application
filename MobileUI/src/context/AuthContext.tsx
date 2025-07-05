@@ -2,6 +2,7 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { authService } from '../services/api/authService';
+import { setAuthContextRefreshFunction } from '../services/api/client';
 
 // Define user data structure to match backend JWT
 interface UserData {
@@ -58,6 +59,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState<UserData | null>(null);
   const [tokenExpiryWarning, setTokenExpiryWarning] = useState(false);
+
+  // Set up API client integration on mount
+  useEffect(() => {
+    // Set the refresh function for API client to use
+    setAuthContextRefreshFunction(refreshTokenWithRetry);
+    console.log('🔗 [AUTH] AuthContext refresh function set for API client');
+  }, []);
 
   // Check for existing token on mount
   useEffect(() => {
@@ -267,21 +275,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       const currentRefreshToken = await getRefreshToken();
       if (!currentRefreshToken) {
-        console.error('❌ No refresh token available');
+        console.error('❌ [AUTH] No refresh token available for refresh attempt');
+        
+        // If no refresh token but user is authenticated, force logout
+        if (isAuthenticated) {
+          console.log('🚨 [AUTH] No refresh token but user authenticated - forcing logout');
+          await logout();
+        }
         return false;
       }
 
       const response = await authService.refreshToken(currentRefreshToken);
       
       if (response.error) {
-        console.error('❌ Refresh token failed:', response.error);
+        const errorMessage = response.error.message || 'Unknown error';
+        console.error(`❌ [AUTH] Refresh token failed: ${errorMessage}`);
         
+        // Check if it's a "refresh token expired" error - don't retry for these
+        if (errorMessage.includes('expired') || errorMessage.includes('Invalid') || response.status === 403) {
+          console.log('🚨 [AUTH] Refresh token expired or invalid - forcing logout');
+          await logout();
+          return false;
+        }
+        
+        // Retry for other errors (network issues, etc.)
         if (retryCount < MAX_REFRESH_RETRIES - 1) {
-          console.log(`⏳ Retrying in ${REFRESH_RETRY_DELAY}ms...`);
+          console.log(`⏳ [AUTH] Retrying refresh in ${REFRESH_RETRY_DELAY}ms... (attempt ${retryCount + 2}/${MAX_REFRESH_RETRIES})`);
           await new Promise(resolve => setTimeout(resolve, REFRESH_RETRY_DELAY));
           return refreshTokenWithRetry(retryCount + 1);
         }
         
+        console.log('🚨 [AUTH] All refresh attempts failed - forcing logout');
+        await logout();
         return false;
       }
 

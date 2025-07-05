@@ -574,16 +574,18 @@ export const atomService = {
         };
       }
 
-      const searchParams = new URLSearchParams({
+      const requestBody = {
         query,
-        page: page.toString(),
-        pageSize: pageSize.toString(),
-        includeArchived: includeArchived.toString(),
-        searchType,
-        ...(userId && { userId })
-      });
+        userId,
+        page,
+        pageSize,
+        includeArchived,
+        searchType
+      };
 
-      const response = await api.get<any>(`${ATOMS_ENDPOINT}/search?${searchParams}`);
+      console.log('[API] Search atoms request body:', requestBody);
+
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/search`, requestBody);
       
       console.log('[API] Search atoms response:', response);
       
