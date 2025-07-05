@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
@@ -846,6 +846,9 @@ export default function NotesScreen() {
   const [deleteNoteTitle, setDeleteNoteTitle] = useState<string>("");
   const [isDeletingWithAtoms, setIsDeletingWithAtoms] = useState(false);
 
+  // Add options modal state
+  const [addOptionsModalVisible, setAddOptionsModalVisible] = useState(false);
+
   // Format date to relative time
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -1117,6 +1120,27 @@ export default function NotesScreen() {
   const handleAddNote = () => {
     console.log('📝 [NOTES] Navigating to create note');
     router.push('/notes/create');
+  };
+
+  // Handle add atom
+  const handleAddAtom = () => {
+    console.log('⚛️ [ATOMS] Navigating to create atom');
+    router.push('/atoms/create');
+  };
+
+  // Handle FAB press - show options modal
+  const handleFabPress = () => {
+    setAddOptionsModalVisible(true);
+  };
+
+  // Handle option selection
+  const handleOptionSelect = (option: 'note' | 'atom') => {
+    setAddOptionsModalVisible(false);
+    if (option === 'note') {
+      handleAddNote();
+    } else {
+      handleAddAtom();
+    }
   };
 
   // Handle atom archive
@@ -2113,15 +2137,13 @@ export default function NotesScreen() {
       )}
 
 
-      {/* Floating Action Button - only show for notes tab */}
-      {activeTab === 'notes' && (
-        <TouchableOpacity 
-          style={[styles.fab, { backgroundColor: currentColors.primary }]}
-          onPress={handleAddNote}
-        >
-          <Ionicons name="add" size={28} color={currentColors.card} />
-        </TouchableOpacity>
-      )}
+      {/* Floating Action Button - show for both tabs */}
+      <TouchableOpacity 
+        style={[styles.fab, { backgroundColor: currentColors.primary }]}
+        onPress={handleFabPress}
+      >
+        <Ionicons name="add" size={28} color={currentColors.card} />
+      </TouchableOpacity>
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -2142,6 +2164,47 @@ export default function NotesScreen() {
         onCancel={handleArchiveModalCancel}
         isLoading={isArchiving}
       />
+
+      {/* Add Options Modal */}
+      <Modal
+        visible={addOptionsModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setAddOptionsModalVisible(false)}
+      >
+        <Pressable 
+          style={styles.addModalOverlay}
+          onPress={() => setAddOptionsModalVisible(false)}
+        >
+          <View style={styles.addModalContainer}>
+            <TouchableOpacity 
+              style={styles.addOption}
+              onPress={() => handleOptionSelect('note')}
+            >
+              <Ionicons name="document-text-outline" size={28} color={currentColors.primary} />
+              <View style={styles.addOptionContent}>
+                <ThemedText style={styles.addOptionTitle}>Add Note</ThemedText>
+                <ThemedText style={styles.addOptionDescription}>Create a new note</ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+            </TouchableOpacity>
+            
+            <View style={[styles.addOptionSeparator, { backgroundColor: currentColors.border }]} />
+            
+            <TouchableOpacity 
+              style={styles.addOption}
+              onPress={() => handleOptionSelect('atom')}
+            >
+              <Ionicons name="bulb-outline" size={28} color={currentColors.secondary} />
+              <View style={styles.addOptionContent}>
+                <ThemedText style={styles.addOptionTitle}>Add Atom</ThemedText>
+                <ThemedText style={styles.addOptionDescription}>Create a new knowledge atom</ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Modal>
     </ThemedView>
   );
 }
@@ -2448,6 +2511,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     ...Shadows.lg,
+  },
+  addModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  addModalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 16,
+    padding: 0,
+    width: '90%',
+    maxWidth: 400,
+    ...Shadows.lg,
+  },
+  addOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 20,
+    gap: 16,
+  },
+  addOptionContent: {
+    flex: 1,
+  },
+  addOptionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  addOptionDescription: {
+    fontSize: 14,
+    color: currentColors.muted,
+  },
+  addOptionSeparator: {
+    height: 1,
+    marginHorizontal: 16,
   },
   modalOverlay: {
     flex: 1,
