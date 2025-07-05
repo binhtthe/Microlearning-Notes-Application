@@ -109,7 +109,7 @@ function CheckoutContent() {
 
       const request: CreatePaymentRequest = {
         userId: user.userid || user.sub,
-        amount: amount,
+        amount: Math.round(amount * 24000),
         subscriptionType: selectedPlan.name,
         billingCycle: billing,
       };
