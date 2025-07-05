@@ -503,7 +503,6 @@ function EditAtomPage() {
                       onFormatting={handleFormattingClick}
                       onToggleRecording={handleToggleRecording}
                       onImageUpload={handleImageUpload}
-                      onExport={() => setShowExportModal(true)}
                     />
                   )}
                 </div>
