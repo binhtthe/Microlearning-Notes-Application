@@ -30,12 +30,18 @@ namespace PaymentFunction.Services
         public string CreatePaymentUrl(VnPayPaymentRequest request)
         {
             var tick = DateTime.Now.Ticks.ToString();
+            var amountInCents = Convert.ToInt64(request.Amount * 100);
+            Console.WriteLine($"🔍 VNPay Parameters:");
+            Console.WriteLine($"  TMN Code: {_tmnCode}");
+            Console.WriteLine($"  Return URL: {_returnUrl}");
+            Console.WriteLine($"  Amount: {request.Amount} -> {(request.Amount * 100)}");
+            Console.WriteLine($"  TxnRef: {request.TxnRef}");
             var pay = new VnPayLibrary();
 
             pay.AddRequestData("vnp_Version", "2.1.0");
             pay.AddRequestData("vnp_Command", "pay");
             pay.AddRequestData("vnp_TmnCode", _tmnCode);
-            pay.AddRequestData("vnp_Amount", (request.Amount * 100).ToString()); // VNPay yêu cầu amount * 100
+            pay.AddRequestData("vnp_Amount", amountInCents.ToString()); // VNPay yêu cầu amount * 100
             pay.AddRequestData("vnp_CreateDate", request.CreatedDate.ToString("yyyyMMddHHmmss"));
             pay.AddRequestData("vnp_CurrCode", "VND");
             pay.AddRequestData("vnp_IpAddr", request.IpAddress);
@@ -46,6 +52,7 @@ namespace PaymentFunction.Services
             pay.AddRequestData("vnp_TxnRef", request.TxnRef);
 
             var paymentUrl = pay.CreateRequestUrl(_baseUrl, _hashSecret);
+            Console.WriteLine($"🚀 FULL Payment URL: {paymentUrl}");
             return paymentUrl;
         }
 
