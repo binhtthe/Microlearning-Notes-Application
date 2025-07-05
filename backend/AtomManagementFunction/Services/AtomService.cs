@@ -228,6 +228,7 @@ namespace AtomManagementFunction.Services
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                Title = atom.Title, // Added missing Title field
                 Content = atom.Content,
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,

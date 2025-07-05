@@ -12,18 +12,12 @@ export const atomService = {
   /**
    * Get a specific atom by ID directly from the backend
    */
-  async getAtomById(atomId: string, userId?: string): Promise<UIAtom | null> {
+  async getAtomById(atomId: string): Promise<UIAtom | null> {
     try {
-      const finalUserId = userId || await this.getCurrentUserId();
-      
-      if (!finalUserId) {
-        console.error('UserId is required to fetch atom');
-        return null;
-      }
+      console.log('🚀 Fetching atom by ID:', atomId);
+      console.log('🚀 API URL:', `${API_URL}/atoms/${atomId}`);
 
-      console.log('Fetching atom by ID:', atomId, 'for user:', finalUserId);
-
-      const response = await fetch(`${API_URL}/atoms/${atomId}?userId=${encodeURIComponent(finalUserId)}`, {
+      const response = await fetch(`${API_URL}/atoms/${atomId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -31,14 +25,25 @@ export const atomService = {
       });
 
       if (!response.ok) {
-        console.error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error(`❌ HTTP error! status: ${response.status}, response: ${errorText}`);
         return null;
       }
 
+      console.log('✅ Response OK, status:', response.status);
+
       const data = await response.json();
-      
+      console.log('🔍 Raw backend response:', data); // Debug log
+      console.log('🔍 Response keys:', Object.keys(data));
+      console.log('🔍 AtomId:', data.AtomId);
+      console.log('🔍 Title:', data.Title);
+      console.log('🔍 Content:', data.Content?.substring(0, 100) + '...');
+      console.log('🔍 Tags:', data.Tags);
+      console.log('🔍 ImportanceScore:', data.ImportanceScore);
+      console.log('🔍 DifficultyScore:', data.DifficultyScore);
+
       // Transform the response to UIAtom format
-      return {
+      const transformedAtom = {
         id: data.AtomId || atomId,
         title: data.Title || this.generateTitleFromContent(data.Content || ''),
         content: data.Content || '',
@@ -55,8 +60,14 @@ export const atomService = {
         easeFactor: data.EaseFactor || 2.5,
         currentInterval: data.CurrentInterval || 1
       };
+
+      console.log('🔍 Raw backend data:', data);
+      console.log('🔄 Transformed atom:', transformedAtom);
+
+      console.log('✅ Transformed UIAtom:', transformedAtom); // Debug log
+      return transformedAtom;
     } catch (error) {
-      console.error('Error fetching atom by ID:', error);
+      console.error('❌ Error fetching atom by ID:', error);
       return null;
     }
   },
@@ -259,19 +270,45 @@ export const atomService = {
       // Create a map to store note titles to avoid duplicate fetches
       const noteTitleCache = new Map<string, string>();
 
-      // Fetch note titles for all unique noteIds
-      const noteIds = atoms.map((atom: { noteId?: string }) => atom.noteId).filter((id: string | undefined): id is string => Boolean(id));
-      const uniqueNoteIds: string[] = Array.from(new Set(noteIds));
+      // Skip note fetching for now to avoid 404 errors - can be re-enabled later
+      const SKIP_NOTE_FETCHING = true;
 
-      for (const noteId of uniqueNoteIds) {
-        try {
-          const note = await noteService.getNoteById(noteId);
-          if (note) {
-            noteTitleCache.set(noteId, note.title);
+      if (!SKIP_NOTE_FETCHING) {
+        // Fetch note titles for all unique noteIds (with better error handling and timeout)
+        const noteIds = atoms.map((atom: { noteId?: string }) => atom.noteId).filter((id: string | undefined): id is string => Boolean(id));
+        const uniqueNoteIds: string[] = Array.from(new Set(noteIds));
+
+        console.log(`Attempting to fetch ${uniqueNoteIds.length} unique note titles...`);
+
+        // Fetch note titles with timeout and parallel processing
+        const notePromises = uniqueNoteIds.map(async (noteId) => {
+          try {
+            // Add timeout to prevent hanging
+            const timeoutPromise = new Promise<null>((_, reject) =>
+              setTimeout(() => reject(new Error('Timeout')), 5000)
+            );
+
+            const notePromise = noteService.getNoteById(noteId);
+            const note = await Promise.race([notePromise, timeoutPromise]);
+
+            if (note) {
+              noteTitleCache.set(noteId, note.title);
+              console.log(`✅ Successfully fetched note title for ${noteId}: ${note.title}`);
+            } else {
+              console.warn(`⚠️ Note not found for noteId ${noteId}`);
+              noteTitleCache.set(noteId, 'Unknown Note');
+            }
+          } catch (error) {
+            console.warn(`❌ Failed to fetch note title for noteId ${noteId}:`, error);
+            // Set a fallback title instead of leaving it undefined
+            noteTitleCache.set(noteId, 'Unknown Note');
           }
-        } catch (error) {
-          console.warn(`Failed to fetch note title for noteId ${noteId}:`, error);
-        }
+        });
+
+        // Wait for all note fetches to complete (or timeout)
+        await Promise.allSettled(notePromises);
+      } else {
+        console.log('⏭️ Skipping note title fetching to avoid 404 errors');
       }
 
       return atoms.map((atom: {

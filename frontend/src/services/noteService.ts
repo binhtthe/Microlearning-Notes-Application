@@ -186,6 +186,8 @@ export const noteService = {
    */
   async getNoteById(noteId: string): Promise<Note | null> {
     try {
+      console.log(`Fetching note by ID: ${noteId}`);
+
       const response = await fetch(`${API_URL}/notes/${noteId}`, {
         method: 'GET',
         headers: getAuthHeaders(),
@@ -193,8 +195,10 @@ export const noteService = {
 
       if (!response.ok) {
         if (response.status === 404) {
+          console.log(`Note not found: ${noteId}`);
           return null
         }
+        console.error(`HTTP error fetching note ${noteId}! status: ${response.status}`);
         throw new Error(`HTTP error! status: ${response.status}`)
       }
 

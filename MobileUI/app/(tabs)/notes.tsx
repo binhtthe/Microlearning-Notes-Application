@@ -1597,7 +1597,7 @@ export default function NotesScreen() {
             <TouchableOpacity style={styles.backButton}>
               <Ionicons name="chevron-back" size={24} color={currentColors.text} />
             </TouchableOpacity>
-            <ThemedText type="title" style={styles.headerTitle}>My {activeTab === 'notes' ? 'Notes' : 'Atoms'}</ThemedText>
+            <ThemedText type="title" style={styles.headerTitle}>My Content</ThemedText>
             <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
               <Ionicons name="search" size={24} color={currentColors.text} />
             </TouchableOpacity>
@@ -1891,6 +1891,10 @@ export default function NotesScreen() {
                         {atom.title}
                       </ThemedText>
                       <View style={styles.badgesContainer}>
+                        {/* Type badge */}
+                        <View style={styles.typeBadge}>
+                          <ThemedText style={styles.typeText}>{atom.type}</ThemedText>
+                        </View>
                         {/* Archived badge */}
                         {atom.isArchived && (
                           <View style={styles.archivedBadge}>
@@ -1910,9 +1914,9 @@ export default function NotesScreen() {
                         {atom.tags.slice(0, 2).map((tag, index) => (
                           <View 
                             key={index}
-                            style={[styles.tag, { backgroundColor: `${currentColors.secondary}15` }]}
+                            style={[styles.tag, { backgroundColor: '#F5F5F5' }]}
                           >
-                            <ThemedText style={[styles.tagText, { color: currentColors.secondary }]}>{tag.toUpperCase()}</ThemedText>
+                            <ThemedText style={[styles.tagText, { color: '#666' }]}>{tag.toUpperCase()}</ThemedText>
                           </View>
                         ))}
                         {atom.tags.length > 2 && (
@@ -1923,55 +1927,51 @@ export default function NotesScreen() {
                       </View>
                     )}
                     
-                    {/* Difficulty and Importance Indicators */}
-                    <View style={styles.scoreIndicatorsContainer}>
-                      {/* Difficulty Indicator - Brain icon with fill */}
-                      <View style={styles.scoreIndicator}>
-                        <View style={styles.iconWithFill}>
-                          {/* Background bulb (unfilled) for difficulty */}
-                          <Ionicons name="bulb-outline" size={16} color={currentColors.muted} />
-                          {/* Filled portion overlay */}
-                          <View style={[
-                            styles.iconFillOverlay, 
-                            { width: `${(atom.difficultyScore * 100)}%` }
-                          ]}>
-                            <Ionicons name="bulb" size={16} color="#8B5CF6" />
-                          </View>
-                        </View>
-                        <ThemedText style={styles.scoreText}>
-                          {Math.round(atom.difficultyScore * 5)}/5
-                        </ThemedText>
-                      </View>
-
-                      {/* Importance Indicator - Star icon with fill */}
-                      <View style={styles.scoreIndicator}>
-                        <View style={styles.iconWithFill}>
-                          {/* Background star (unfilled) */}
-                          <Ionicons name="star-outline" size={16} color={currentColors.muted} />
-                          {/* Filled portion overlay */}
-                          <View style={[
-                            styles.iconFillOverlay, 
-                            { width: `${(atom.importanceScore * 100)}%` }
-                          ]}>
-                            <Ionicons name="star" size={16} color="#F59E0B" />
-                          </View>
-                        </View>
-                        <ThemedText style={styles.scoreText}>
-                          {Math.round(atom.importanceScore * 5)}/5
-                        </ThemedText>
-                      </View>
-
-                      {/* Type badge */}
-                      <View style={styles.typeBadge}>
-                        <ThemedText style={styles.typeText}>{atom.type}</ThemedText>
-                      </View>
-                    </View>
+                    {/* Source note section */}
+                    {atom.noteId && (
+                      <ThemedText style={styles.sourceNoteText}>
+                        Source: {atom.noteTitle || 'Untitled Note'}
+                      </ThemedText>
+                    )}
+                    
 
                     <View style={styles.noteFooter}>
-                      <View style={styles.footerLeft}>
-                        <ThemedText style={styles.noteDate}>
-                          {atom.noteId ? 'From Note' : 'Standalone Atom'}
-                        </ThemedText>
+                      <View style={styles.scoresContainer}>
+                        {/* Difficulty Indicator - Shield icon with fill */}
+                        <View style={styles.scoreIndicator}>
+                          <View style={styles.iconWithFill}>
+                            {/* Background shield (unfilled) for difficulty */}
+                            <Ionicons name="shield-outline" size={16} color={currentColors.muted} />
+                            {/* Filled portion overlay */}
+                            <View style={[
+                              styles.iconFillOverlay, 
+                              { width: `${((atom.difficultyScore || 3) / 5) * 100}%` }
+                            ]}>
+                              <Ionicons name="shield" size={16} color="#8B5CF6" />
+                            </View>
+                          </View>
+                          <ThemedText style={styles.scoreText}>
+                            {atom.difficultyScore || 3}/5
+                          </ThemedText>
+                        </View>
+
+                        {/* Importance Indicator - Star icon with fill */}
+                        <View style={styles.scoreIndicator}>
+                          <View style={styles.iconWithFill}>
+                            {/* Background star (unfilled) */}
+                            <Ionicons name="star-outline" size={16} color={currentColors.muted} />
+                            {/* Filled portion overlay */}
+                            <View style={[
+                              styles.iconFillOverlay, 
+                              { width: `${((atom.importanceScore || 3) / 5) * 100}%` }
+                            ]}>
+                              <Ionicons name="star" size={16} color="#F59E0B" />
+                            </View>
+                          </View>
+                          <ThemedText style={styles.scoreText}>
+                            {atom.importanceScore || 3}/5
+                          </ThemedText>
+                        </View>
                       </View>
                       
                       <View style={styles.actionButtons}>
@@ -2017,21 +2017,16 @@ export default function NotesScreen() {
                     {/* Stats footer */}
                     <View style={styles.statsFooter}>
                       <View style={styles.statItem}>
-                        <Ionicons name="flash-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
-                        <ThemedText style={styles.statText}>Atom</ThemedText>
+                        <ThemedText style={styles.statText}>
+                          {atom.content.split(' ').length} words
+                        </ThemedText>
                       </View>
                       
                       <View style={styles.statItem}>
-                        <Ionicons name="star-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
-                        <ThemedText style={styles.statText}>Level {Math.ceil(atom.difficultyScore * 3)}</ThemedText>
+                        <ThemedText style={styles.statText}>
+                          Level {atom.reviewLevel || atom.level || 1}
+                        </ThemedText>
                       </View>
-                      
-                      {atom.noteId && (
-                        <View style={styles.statItem}>
-                          <Ionicons name="document-text-outline" size={12} color={currentColors.text} style={{ opacity: 0.6 }} />
-                          <ThemedText style={styles.statText}>From Note</ThemedText>
-                        </View>
-                      )}
                     </View>
                   </ThemedView>
                 </TouchableOpacity>
@@ -3422,5 +3417,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: currentColors.primary,
     textTransform: 'capitalize',
+  },
+  scoresContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  sourceNoteText: {
+    fontSize: 12,
+    color: currentColors.muted,
+    marginTop: 4,
+    marginBottom: 8,
   },
 });

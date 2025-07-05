@@ -520,6 +520,115 @@ export const atomService = {
   },
 
   /**
+   * Search atoms with various search types
+   */
+  searchAtoms: async (
+    query: string, 
+    options: {
+      page?: number;
+      pageSize?: number;
+      includeArchived?: boolean;
+      searchType?: 'basic' | 'fulltext' | 'phonetic';
+      userId?: string;
+    } = {}
+  ) => {
+    try {
+      const {
+        page = 1,
+        pageSize = 20,
+        includeArchived = false,
+        searchType = 'basic',
+        userId
+      } = options;
+
+      console.log('[API] Searching atoms with query:', query, 'options:', options);
+
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for atom search');
+        // Return mock search results based on query
+        const mockResults = [
+          {
+            id: 'search-atom-1',
+            title: `Search result for "${query}"`,
+            content: `This is a search result atom containing information about ${query}. It demonstrates how search functionality works.`,
+            tags: ['search', 'result', query.toLowerCase()],
+            type: 'concept',
+            importanceScore: 0.9,
+            difficultyScore: 0.4,
+            noteId: 'search-note-1',
+            isArchived: false
+          }
+        ];
+        return {
+          data: {
+            success: true,
+            atoms: mockResults,
+            totalCount: mockResults.length,
+            page,
+            pageSize,
+            searchType,
+            message: `Mock search completed for "${query}"`
+          },
+          error: null,
+          status: 200
+        };
+      }
+
+      const searchParams = new URLSearchParams({
+        query,
+        page: page.toString(),
+        pageSize: pageSize.toString(),
+        includeArchived: includeArchived.toString(),
+        searchType,
+        ...(userId && { userId })
+      });
+
+      const response = await api.get<any>(`${ATOMS_ENDPOINT}/search?${searchParams}`);
+      
+      console.log('[API] Search atoms response:', response);
+      
+      if (response.error) {
+        console.error('[API] Error searching atoms:', response.error.message);
+        return {
+          data: null,
+          error: response.error,
+          status: response.status || 500
+        };
+      }
+
+      if (!response.data) {
+        console.error('[API] No data returned from searchAtoms');
+        return {
+          data: null,
+          error: new Error('No data returned from search'),
+          status: 500
+        };
+      }
+
+      // Handle different response formats
+      let searchResult = response.data;
+      
+      // If the response has atoms, transform them for UI
+      if (searchResult.atoms && Array.isArray(searchResult.atoms)) {
+        searchResult.atoms = atomService.transformAtomsForUI(searchResult.atoms);
+      }
+
+      return {
+        data: searchResult,
+        error: null,
+        status: 200
+      };
+    } catch (error) {
+      console.error('[API] Exception in searchAtoms:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred during atom search'),
+        status: 500
+      };
+    }
+  },
+
+  /**
    * Get optimal chunk parameters for extraction
    */
   getExtractionParameters: (content: string) => {
