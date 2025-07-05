@@ -39,6 +39,7 @@ export function convertMindmapToTree(node?: RawMindmapNode): TreeNode {
   if (!node || !Array.isArray(node.atomIds)) {
     console.warn("⚠️ Skipping invalid node:", node);
     return {
+      id: "Invalid",
       name: "Invalid node",
       icon: "❓",
       nodeRef: {
@@ -50,7 +51,7 @@ export function convertMindmapToTree(node?: RawMindmapNode): TreeNode {
         children: [],
         content: `${node?.title}`,
         userId: getCurrentUserId(),
-        ParentAtomId: ""
+        ParentAtomId: "",
       },
       children: [],
     };
@@ -66,10 +67,11 @@ export function convertMindmapToTree(node?: RawMindmapNode): TreeNode {
     children: [], // không dùng thực tế nhưng phải có field
     content: `${node?.title}`,
     userId: getCurrentUserId(),
-    ParentAtomId: ""
+    ParentAtomId: "",
   };
 
   return {
+    id: fakeAtom.id,
     name: node.title,
     icon: fakeAtom.icon,
     nodeRef: fakeAtom,
@@ -85,6 +87,64 @@ function patchNodeWithId(node: RawMindmapNode): void {
   if (Array.isArray(node.children)) {
     node.children.forEach(patchNodeWithId);
   }
+}
+
+function addChildToTree(
+  tree: TreeNode[],
+  parentId: string,
+  child: TreeNode
+): TreeNode[] {
+  return tree.map((node) => {
+    if (node.nodeRef?.id === parentId) {
+      const safeNodeRef = node.nodeRef!;
+      return {
+        ...node,
+        children: [...(node.children || []), child],
+        nodeRef: {
+          ...safeNodeRef,
+          children: [
+            ...(safeNodeRef.children?.filter(Boolean) || []),
+            child.nodeRef!,
+          ],
+          atomIds: [...(safeNodeRef.atomIds || []), child.nodeRef!.id],
+        },
+      };
+    }
+
+    return {
+      ...node,
+      children: addChildToTree(node.children || [], parentId, child),
+    };
+  });
+}
+
+function updateNodeInTree(
+  tree: TreeNode[],
+  atomId: string,
+  updatedAtom: Atom
+): TreeNode[] {
+  return tree.map((node) => {
+    if (node.nodeRef?.id === atomId) {
+      const updatedNode: TreeNode = {
+        ...node,
+        id: node.id ?? node.nodeRef.id,
+        name: updatedAtom.title,
+        icon: updatedAtom.icon,
+        nodeRef: {
+          ...node.nodeRef,
+          ...updatedAtom,
+        },
+      };
+
+      console.log("✅ Updated node in tree:", updatedNode);
+      return updatedNode;
+    }
+
+    return {
+      ...node,
+      children: updateNodeInTree(node.children || [], atomId, updatedAtom),
+    };
+  });
 }
 
 export default function MindmapModal({
@@ -198,8 +258,8 @@ export default function MindmapModal({
       fetchMindmap();
     }
   }, [noteId, mode, setTreeData]);
-  
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleSaveMindmap = async () => {
     try {
       const token = localStorage.getItem("token");
@@ -229,171 +289,176 @@ export default function MindmapModal({
   //   }
   // };
   const [isProcessing, setIsProcessing] = useState(false);
+
   const handleCreateChildNode = async (data: {
-  title: string;
-  description: string;
-  icon: string;
-}) => {
-  if (!selectedNode?.nodeRef?.id) {
-    toast.error("❌ Không xác định được node cha để tạo node con.");
-    return;
-  }
+    title: string;
+    description: string;
+    icon: string;
+  }) => {
+    if (!selectedNode?.nodeRef?.id) {
+      toast.error("❌ Không xác định được node cha để tạo node con.");
+      return;
+    }
 
-  const userId = getCurrentUserId();
-
-  const payload = {
-    title: data.title,
-    description: data.description,
-    icon: data.icon,
-    ["ParentAtomId"]: selectedNode.nodeRef.id,
-    noteId,
-    userId,
-    content: `${data.description}`,
-  };
-
-  setIsProcessing(true);
-
-  try {
-    const res = await createAtom(payload);
-    const createdAtom: Atom = res.data;
-
-    const newNode: TreeNode = {
-      name: createdAtom.title,
-      icon: createdAtom.icon,
-      nodeRef: createdAtom,
-      children: [],
-    };
-
-    selectedNode.children = selectedNode.children || [];
-    selectedNode.children.push(newNode);
-
-    selectedNode.nodeRef.children = selectedNode.nodeRef.children || [];
-    selectedNode.nodeRef.children.push(createdAtom);
-
-    selectedNode.nodeRef.atomIds = selectedNode.nodeRef.atomIds || [];
-    selectedNode.nodeRef.atomIds.push(createdAtom.id);
-
-    await updateAtom(selectedNode.nodeRef.id, {
-      ...selectedNode.nodeRef,
-      userId,
-      content: `${selectedNode.nodeRef.title}: ${selectedNode.nodeRef.description}`,
-    });
-
-    setTreeData(treeData ? [...treeData] : null);
-    console.log("Payload gửi createAtom:", JSON.stringify(payload, null, 2));
-    console.log("Response:", res);
-    toast.success("✅ Tạo node con thành công!");
-  } catch (error) {
-    console.error("❌ Failed to create atom", error);
-    toast.error("❌ Lỗi khi tạo node con");
-  } finally {
-    setIsProcessing(false);
-    setSelectedNode(null);
-    setEditMode(null);
-  }
-};
-
-  const handleUpdateNode = async (data: {
-  title: string;
-  description: string;
-  icon: string;
-}) => {
-  if (!selectedNode?.nodeRef?.id) return;
-
-  setIsProcessing(true);
-
-  try {
     const userId = getCurrentUserId();
 
     const payload = {
       title: data.title,
       description: data.description,
       icon: data.icon,
-      userId,
-      content: `${data.title}: ${data.description}`,
+      ParentAtomId: selectedNode.nodeRef.id,
       noteId,
-      ParentAtomId: selectedNode.nodeRef.ParentAtomId,
+      userId,
+      content: `${data.description}`,
     };
 
-    await updateAtom(selectedNode.nodeRef.id, payload);
+    setIsProcessing(true);
 
-    selectedNode.name = data.title;
-    selectedNode.icon = data.icon;
-    if (selectedNode.nodeRef) {
-      selectedNode.nodeRef.title = data.title;
-      selectedNode.nodeRef.description = data.description;
-      selectedNode.nodeRef.icon = data.icon;
+    try {
+      const res = await createAtom(payload);
+      console.log("🔎 Full response data:", res.data);
+      const createdAtom: Atom = res.data.atom;
+
+      const newNode: TreeNode = {
+        id: createdAtom.id,
+        name: createdAtom.title,
+        icon: createdAtom.icon,
+        nodeRef: createdAtom,
+        children: [],
+      };
+
+      const updatedTree = addChildToTree(
+        treeData || [],
+        selectedNode.nodeRef.id,
+        newNode
+      );
+      setTreeData(updatedTree);
+
+      console.log("📌 Payload gửi createAtom:", payload);
+      console.log("🧩 Created TreeNode:", newNode);
+      console.log("✅ Atom trả về:", createdAtom);
+      toast.success("✅ Tạo node con thành công!");
+    } catch (error) {
+      console.error("❌ Failed to create atom", error);
+      toast.error("❌ Lỗi khi tạo node con");
+    } finally {
+      setIsProcessing(false);
+      setSelectedNode(null);
+      setEditMode(null);
+    }
+  };
+
+  const handleUpdateNode = async (data: {
+    title: string;
+    description: string;
+    icon: string;
+  }) => {
+    if (!selectedNode?.nodeRef?.id) return;
+
+    setIsProcessing(true);
+
+    try {
+      const userId = getCurrentUserId();
+
+      const payload = {
+        title: data.title,
+        description: data.description,
+        icon: data.icon,
+        userId,
+        content: `${data.title}: ${data.description}`,
+        noteId,
+        ParentAtomId: selectedNode.nodeRef.ParentAtomId,
+      };
+
+      console.log("📤 Payload gửi updateAtom:", payload);
+
+      const res = await updateAtom(selectedNode.nodeRef.id, payload);
+      const updatedAtom: Atom = res.data.atom;
+
+      console.log("📥 Atom trả về từ API:", updatedAtom);
+
+      const updatedTree = updateNodeInTree(
+        treeData || [],
+        updatedAtom.id,
+        updatedAtom
+      );
+      setTreeData(updatedTree);
+
+      // ✅ Cập nhật lại selectedNode để panel hiển thị đúng nội dung
+      setSelectedNode({
+        ...selectedNode,
+        name: updatedAtom.title,
+        icon: updatedAtom.icon,
+        nodeRef: updatedAtom,
+      });
+
+      toast.success("✅ Node updated!");
+    } catch (error) {
+      console.error("❌ Failed to update atom", error);
+      toast.error("❌ Failed to update node");
     }
 
-    setTreeData(treeData ? [...treeData] : null);
-  } catch (error) {
-    console.error("❌ Failed to update atom", error);
-    toast.error("❌ Failed to update node");
-  }
-
-  setSelectedNode(null);
-  setEditMode(null);
-};
-
+    setEditMode(null);
+    setIsProcessing(false);
+  };
 
   const handleDeleteNode = async () => {
-  if (!selectedNode?.nodeRef?.id) return;
+    if (!selectedNode?.nodeRef?.id) return;
 
-  setIsProcessing(true);
+    setIsProcessing(true);
 
-  try {
-    await deleteAtom(selectedNode.nodeRef.id);
+    try {
+      await deleteAtom(selectedNode.nodeRef.id);
 
-    const userId = getCurrentUserId();
+      const userId = getCurrentUserId();
 
-    const updateParentChildren = (nodes: TreeNode[]): TreeNode[] => {
-      return nodes.map((node) => {
-        const isParent = node.children?.some(
-          (child) => child === selectedNode
-        );
+      const updateParentChildren = (nodes: TreeNode[]): TreeNode[] => {
+        return nodes.map((node) => {
+          const isParent = node.children?.some(
+            (child) => child === selectedNode
+          );
 
-        if (isParent && node.nodeRef) {
-          node.children =
-            node.children?.filter((child) => child !== selectedNode) ?? [];
+          if (isParent && node.nodeRef) {
+            node.children =
+              node.children?.filter((child) => child !== selectedNode) ?? [];
 
-          node.nodeRef.children =
-            node.nodeRef.children?.filter(
-              (child) => child.id !== selectedNode.nodeRef?.id
-            ) ?? [];
+            node.nodeRef.children =
+              node.nodeRef.children?.filter(
+                (child) => child.id !== selectedNode.nodeRef?.id
+              ) ?? [];
 
-          node.nodeRef.atomIds =
-            node.nodeRef.atomIds?.filter(
-              (id) => id !== selectedNode.nodeRef?.id
-            ) ?? [];
+            node.nodeRef.atomIds =
+              node.nodeRef.atomIds?.filter(
+                (id) => id !== selectedNode.nodeRef?.id
+              ) ?? [];
 
-          updateAtom(node.nodeRef.id, {
-            ...node.nodeRef,
-            userId,
-            content: `${node.nodeRef.title}: ${node.nodeRef.description}`,
-            ParentAtomId: node.nodeRef.ParentAtomId, // giữ nguyên nếu có
-          });
-        }
+            updateAtom(node.nodeRef.id, {
+              ...node.nodeRef,
+              userId,
+              content: `${node.nodeRef.title}: ${node.nodeRef.description}`,
+              ParentAtomId: node.nodeRef.ParentAtomId, // giữ nguyên nếu có
+            });
+          }
 
-        return {
-          ...node,
-          children: updateParentChildren(node.children ?? []),
-        };
-      });
-    };
+          return {
+            ...node,
+            children: updateParentChildren(node.children ?? []),
+          };
+        });
+      };
 
-    const updatedTree = updateParentChildren(treeData || []);
-    setTreeData(updatedTree);
-    toast.success("🗑 Node deleted and parent updated!");
-  } catch (error) {
-    console.error("❌ Failed to delete atom", error);
-    toast.error("❌ Failed to delete node");
-  } finally {
-    setIsProcessing(false);
-    setSelectedNode(null);
-    setEditMode(null);
-  }
-};
-
+      const updatedTree = updateParentChildren(treeData || []);
+      setTreeData(updatedTree);
+      toast.success("🗑 Node deleted and parent updated!");
+    } catch (error) {
+      console.error("❌ Failed to delete atom", error);
+      toast.error("❌ Failed to delete node");
+    } finally {
+      setIsProcessing(false);
+      setSelectedNode(null);
+      setEditMode(null);
+    }
+  };
 
   const getThemeBackground = () => {
     switch (theme) {
@@ -425,7 +490,7 @@ export default function MindmapModal({
     <div
       className={`fixed inset-0 flex items-center justify-center z-50 transition-colors duration-300 ${getThemeBackground()}`}
     >
-      <div className="rounded-lg shadow-md border border-gray-300 p-4 w-[90vw] h-[80vh] relative overflow-hidden">
+      <div className="rounded-2xl shadow-xl border border-gray-200 p-6 w-[90vw] max-w-6xl h-[85vh] relative overflow-hidden bg-[#1e293b]">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-gray-600 hover:text-black"

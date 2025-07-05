@@ -3,6 +3,7 @@
 import { Menu, FileText } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
+import Image from "next/image";
 
 interface CreateNoteHeaderProps {
   documentTitle: string;
@@ -33,7 +34,7 @@ export function CreateNoteHeader({
   hasContent,
   isExtracting,
   hasExtractedCurrentContent,
-  autoSaveStatus = 'idle',
+  autoSaveStatus = "idle",
 }: CreateNoteHeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
@@ -87,7 +88,6 @@ export function CreateNoteHeader({
 
         {/* Right Section - Extract and Mindmap Buttons */}
         <div className="flex items-center space-x-2">
-
           {/* Extract Atoms Button */}
           <button
             onClick={(e) => {
@@ -105,27 +105,16 @@ export function CreateNoteHeader({
               transition: "all 0.2s ease",
             }}
             onMouseEnter={(e) => {
-              if (
-                !isExtracting &&
-                hasContent &&
-                !hasExtractedCurrentContent
-              ) {
-                e.currentTarget.style.backgroundColor =
-                  "var(--primary-hover)";
+              if (!isExtracting && hasContent && !hasExtractedCurrentContent) {
+                e.currentTarget.style.backgroundColor = "var(--primary-hover)";
               }
             }}
             onMouseLeave={(e) => {
-              if (
-                !isExtracting &&
-                hasContent &&
-                !hasExtractedCurrentContent
-              ) {
+              if (!isExtracting && hasContent && !hasExtractedCurrentContent) {
                 e.currentTarget.style.backgroundColor = "var(--primary)";
               }
             }}
-            disabled={
-              isExtracting || !hasContent || hasExtractedCurrentContent
-            }
+            disabled={isExtracting || !hasContent || hasExtractedCurrentContent}
           >
             {isExtracting ? (
               <>
@@ -144,9 +133,7 @@ export function CreateNoteHeader({
           <button
             onClick={onMindmapClick}
             className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
-              !hasContent
-                ? "cursor-not-allowed opacity-40"
-                : "hover:opacity-90"
+              !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
             }`}
             style={{
               boxShadow: "var(--shadow-md)",
@@ -165,7 +152,13 @@ export function CreateNoteHeader({
             }}
             disabled={!hasContent}
           >
-            <span>🧠</span>
+            <Image
+              src="/map.png"
+              alt="Mindmap Icon"
+              width={20}
+              height={20}
+              className="w-5 h-5"
+            />
             <span>Mindmap Notes</span>
           </button>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMindmapStore } from "@/hooks/useMindmapStore";
+import React from "react";
 
 export default function MindmapToolbar() {
   const orientation = useMindmapStore((state) => state.orientation);
@@ -19,33 +20,53 @@ export default function MindmapToolbar() {
 
   const handleToggleTheme = () => {
     if (theme === "light") setTheme("dark");
-    // else if (theme === "dark") setTheme("biology");
-    // else if (theme === "biology") setTheme("history");
     else setTheme("light");
   };
 
+  const ToolbarButton = ({
+    icon,
+    label,
+    onClick,
+    bgColor = "bg-blue-500",
+  }: {
+    icon: string;
+    label: string;
+    onClick: () => void;
+    bgColor?: string;
+  }) => (
+    <div className="relative group">
+      <button
+        onClick={onClick}
+        className={`w-10 h-10 flex items-center justify-center ${bgColor} text-white rounded-full hover:brightness-110 transition`}
+      >
+        <span className="text-lg">{icon}</span>
+      </button>
+      <div className="absolute left-12 top-1/2 -translate-y-1/2 bg-black text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-50">
+        {label}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="absolute top-4 left-4 z-50 flex gap-2">
-      <button
+    <div className="absolute top-4 left-4 z-50 flex flex-col gap-3 p-3 bg-white/90 dark:bg-[#1f2937]/90 rounded-xl shadow-lg border border-gray-200 dark:border-gray-600">
+      <ToolbarButton
+        icon="🔄"
+        label={`Layout: ${orientation}`}
         onClick={handleToggleOrientation}
-        className="bg-blue-500 text-white px-3 py-1 rounded hover:brightness-110"
-      >
-        🔄 Layout: {orientation}
-      </button>
-
-      <button
+        bgColor="bg-blue-500"
+      />
+      <ToolbarButton
+        icon="🎨"
+        label={`Giao diện: ${theme}`}
         onClick={handleToggleTheme}
-        className="bg-green-500 text-white px-3 py-1 rounded hover:brightness-110"
-      >
-        🎨 Theme: {theme}
-      </button>
-
-      <button
+        bgColor="bg-green-500"
+      />
+      <ToolbarButton
+        icon="🔍"
+        label="Zoom to Fit"
         onClick={setTriggerZoomToFit}
-        className="bg-purple-500 text-white px-3 py-1 rounded hover:brightness-110"
-      >
-        🔍 Auto-Fit
-      </button>
+        bgColor="bg-purple-500"
+      />
     </div>
   );
 }

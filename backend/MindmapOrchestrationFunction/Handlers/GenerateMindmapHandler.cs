@@ -69,7 +69,6 @@ namespace MindmapOrchestrationFunction.Handlers
                 var rawJson = await reader.ReadToEndAsync();
 
                 _logger.LogInformation("[AsyncEntryPoint] Raw payload: {Json}", rawJson);
-
                 var payload = JsonHelper.Deserialize<MindmapPipelinePayload>(rawJson);
 
                 if (payload == null || string.IsNullOrEmpty(payload.NoteId) || string.IsNullOrEmpty(payload.UserId))
@@ -78,38 +77,68 @@ namespace MindmapOrchestrationFunction.Handlers
                     return;
                 }
 
-                string mindmapJson = payload.Mindmap.GetRawText();
+                var mindmapJson = payload.Mindmap.GetRawText();
+                var atomsJson = payload.Atoms.GetRawText();
 
-                if (string.IsNullOrWhiteSpace(mindmapJson))
+                if (!string.IsNullOrWhiteSpace(mindmapJson) && !string.IsNullOrWhiteSpace(atomsJson))
                 {
-                    _logger.LogWarning("[AsyncEntryPoint] No mindmap passed from pipeline. Re-generating from note...");
+                    _logger.LogInformation("[Pipeline] Using provided mindmap and atoms");
 
-                    var note = await _mindmapService.NoteRepository.GetByIdAsync(payload.NoteId, payload.UserId);
-                    if (note == null)
+                    var root = JsonHelper.Deserialize<MindmapOrchestrationService.MindmapNodeModel>(mindmapJson);
+
+                    var atoms = JsonHelper.Deserialize<List<Atom>>(atomsJson) ?? new();
+                    foreach (var atom in atoms)
                     {
-                        _logger.LogError("Note not found in AsyncEntryPoint!");
-                        return;
+                        atom.NoteId = payload.NoteId;
+                        atom.UserId = payload.UserId;
+                        atom.CreatedAt = DateTime.UtcNow;
+                        atom.IsArchived = false;
+                        atom.Tags ??= new HashSet<string>();
+                        atom.Type ??= "concept";
                     }
 
-                    _logger.LogInformation("Note found: title={Title}", note.Title);
-                    mindmapJson = await _mindmapService.FullOrchestrationAsync(note);
-                }
+                    _logger.LogInformation($"[INFO] Received {atoms.Count} atoms, mindmap root title: {root?.Title}");
+                    var atomMap = atoms.ToDictionary(a => a.AtomId);
 
-                if (string.IsNullOrWhiteSpace(mindmapJson))
-                {
-                    _logger.LogError("Mindmap generation failed or is empty.");
+                    void ReplaceClusterTitles(MindmapOrchestrationService.MindmapNodeModel node)
+                    {
+                        if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
+                            node.AtomIds != null && node.AtomIds.Count > 0 &&
+                            atomMap.ContainsKey(node.AtomIds[0]))
+                        {
+                            node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
+                        }
+                        foreach (var child in node.Children ?? new()) ReplaceClusterTitles(child);
+                    }
+
+                    ReplaceClusterTitles(root);
+                    var createdAtomIds = new HashSet<string>();
+                    await _mindmapService.SaveAtomsFromMindmapAsync(root, payload.NoteId, payload.UserId, atomMap, createdAtomIds);
+                    await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
+
+                    _logger.LogInformation("✅ Saved mindmap and atoms.");
                     return;
                 }
 
-                await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
-                _logger.LogInformation("✅ Mindmap saved successfully.");
+                _logger.LogWarning("[Fallback] Missing atoms or mindmap. Running full orchestration.");
+                var note = await _mindmapService.NoteRepository.GetByIdAsync(payload.NoteId, payload.UserId);
+                if (note == null)
+                {
+                    _logger.LogError("Note not found in fallback.");
+                    return;
+                }
+
+                var regenerated = await _mindmapService.FullOrchestrationAsync(note);
+                if (!string.IsNullOrWhiteSpace(regenerated))
+                {
+                    await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, regenerated);
+                }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[AsyncEntryPoint] Unhandled error");
+                _logger.LogError(ex, "[AsyncEntryPoint] Failed during execution");
             }
         }
-
 
         private string ExtractUserIdFromAuthorizationHeader(IDictionary<string, string>? headers)
         {
@@ -133,7 +162,6 @@ namespace MindmapOrchestrationFunction.Handlers
                 Headers = GetCorsHeaders()
             };
         }
-
         private Dictionary<string, string> GetCorsHeaders()
         {
             return new Dictionary<string, string>

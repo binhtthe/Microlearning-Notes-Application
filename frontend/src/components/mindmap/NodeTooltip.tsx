@@ -24,8 +24,10 @@ export default function NodeTooltip() {
   };
 
   return (
-    <div style={style}>
-      {tooltipContent}
-    </div>
-  );
+  <div style={style}>
+    {tooltipContent.split("\n").map((line, idx) => (
+      <div key={idx}>{line}</div>
+    ))}
+  </div>
+);
 }

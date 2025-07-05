@@ -19,6 +19,9 @@ public class AtomResponses
         public string NoteId { get; set; }
         public string Title { get; set; } // Added title field
         public string Content { get; set; }
+        public string ParentAtomId { get; set; }
+        public string Icon { get; set; }
+        public string Description { get; set; }
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }
         public decimal? DifficultyScore { get; set; }

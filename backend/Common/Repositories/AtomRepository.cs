@@ -177,7 +177,11 @@ public class AtomRepository : IAtomRepository
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
             UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
             IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
-            Path = item.GetValueOrDefault("Path")?.SS?.ToList() ?? new List<string>(),
+            ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
+            ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
+            Icon = item.GetValueOrDefault("Icon")?.S,
+            Description = item.GetValueOrDefault("Description")?.S,
+
             // Level-specific fields
             Level1Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level1Status")?.S),
             Level2Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level2Status")?.S),
@@ -222,11 +226,18 @@ public class AtomRepository : IAtomRepository
             ["IsDeleted"] = new AttributeValue { BOOL = atom.IsDeleted },
             ["DeletedAt"] = new AttributeValue { S = atom.DeletedAt.HasValue && atom.DeletedAt.Value != DateTime.MinValue ? atom.DeletedAt.Value.ToString("o") : string.Empty }
         };
-        //Add path for children of atom
-        if (atom.Path != null && atom.Path.Any())
-        {
-            item["Path"] = new AttributeValue { SS = atom.Path };
-        }
+        //Add mindmap attribute after generating mindmap
+        if (!string.IsNullOrEmpty(atom.ParentAtomId))
+            item["ParentAtomId"] = new AttributeValue { S = atom.ParentAtomId };
+
+        if (atom.ChildAtomIds != null && atom.ChildAtomIds.Count > 0)
+            item["ChildAtomIds"] = new AttributeValue { SS = atom.ChildAtomIds };
+
+        if (!string.IsNullOrEmpty(atom.Icon))
+            item["Icon"] = new AttributeValue { S = atom.Icon };
+
+        if (!string.IsNullOrEmpty(atom.Description))
+            item["Description"] = new AttributeValue { S = atom.Description };
 
         // Add optional fields if they have values
         if (atom.ImportanceScore.HasValue)

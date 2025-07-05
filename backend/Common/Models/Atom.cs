@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2.DataModel;
 using Common.Enums;
+using System.Text.Json.Serialization;
 
 namespace Common.Models;
 
@@ -33,7 +34,13 @@ public class Atom
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool IsArchived { get; set; }
-    public List<string> Path { get; set; } = new(); 
+    // Mindmap Structure
+    [JsonPropertyName("ParentAtomId")]
+    public string? ParentAtomId { get; set; }
+    public List<string> ChildAtomIds { get; set; } = new();
+    // Extended Information
+    public string? Icon { get; set; }
+    public string? Description { get; set; }
 
     public AtomLevelStatus Level1Status { get; set; } = AtomLevelStatus.Active;
     public AtomLevelStatus Level2Status { get; set; } = AtomLevelStatus.Locked;

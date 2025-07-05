@@ -299,7 +299,6 @@ namespace AtomManagementFunction.Services
                 Priority = atom.Priority,
                 Level = atom.Level,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
-                Path = atom.Path ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -328,6 +327,8 @@ namespace AtomManagementFunction.Services
                 AtomId = atomId,
                 UserId = request.UserId,
                 NoteId = request.NoteId,
+                ParentAtomId = request.ParentAtomId,
+                Icon = request.Icon,
                 Title = request.Title ?? string.Empty,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
@@ -363,6 +364,8 @@ namespace AtomManagementFunction.Services
                 AtomId = createdAtom.AtomId,
                 UserId = createdAtom.UserId,
                 NoteId = createdAtom.NoteId,
+                ParentAtomId = createdAtom.ParentAtomId,
+                Icon = createdAtom.Icon,
                 Title = createdAtom.Title,
                 Content = createdAtom.Content,
                 Type = createdAtom.Type,
@@ -415,6 +418,24 @@ namespace AtomManagementFunction.Services
                 hasChanges = true;
             }
 
+            if (!string.IsNullOrEmpty(request.Icon) && request.Icon != existingAtom.Icon)
+            {
+                existingAtom.Icon = request.Icon;
+                hasChanges = true;
+            }
+
+            if (!string.IsNullOrEmpty(request.Description) && request.Description != existingAtom.Description)
+            {
+                existingAtom.Description = request.Description;
+                hasChanges = true;
+            }
+
+            if (!string.IsNullOrEmpty(request.ParentAtomId) && request.ParentAtomId != existingAtom.ParentAtomId)
+            {
+                existingAtom.ParentAtomId = request.ParentAtomId;
+                hasChanges = true;
+            }
+
             if (request.NoteId != null && request.NoteId != existingAtom.NoteId) // Allow setting to null or empty to remove association
             {
                 existingAtom.NoteId = request.NoteId;
@@ -461,6 +482,9 @@ namespace AtomManagementFunction.Services
                 UserId = updatedAtom.UserId,
                 NoteId = updatedAtom.NoteId,
                 Title = updatedAtom.Title,
+                Description = updatedAtom.Description,
+                Icon = updatedAtom.Icon,
+                ParentAtomId = updatedAtom.ParentAtomId,
                 Content = updatedAtom.Content,
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,

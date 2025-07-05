@@ -9,10 +9,11 @@ export interface MindmapNode {
 }
 
 export interface TreeNode {
+  id: string;
   name: string;
   icon?: string;
-  children?: TreeNode[];
-  nodeRef?: Atom;
+  children: TreeNode[];
+  nodeRef: Atom;
   __rd3t?: {
     depth: number;
   };
