@@ -83,6 +83,7 @@ function CreateNotePage() {
     extractAtoms,
     editAtom,
     deleteAtom,
+    addManualAtom,
     saveAllAtoms,
     resetExtractionState,
   } = useAtomExtraction();
@@ -499,6 +500,8 @@ function CreateNotePage() {
         onSaveAllAtoms={handleSaveAllAtoms}
         onAcceptSuggestion={handleAcceptSuggestion}
         onRejectSuggestion={handleRejectSuggestion}
+        onAddManualAtom={(atomData) => addManualAtom(atomData, savedNoteId)}
+        noteId={savedNoteId}
       />
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}

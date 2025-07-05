@@ -46,6 +46,7 @@ namespace AtomManagementFunction.Handlers
 
                 if (response == null)
                 {
+                    context.Logger.LogWarning($"Atom not found for ID: {atomId}");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
@@ -54,10 +55,14 @@ namespace AtomManagementFunction.Handlers
                     };
                 }
 
+                context.Logger.LogInformation($"Successfully retrieved atom: {response.AtomId}, Title: {response.Title}");
+                var serializedResponse = JsonHelper.Serialize(response);
+                context.Logger.LogInformation($"Serialized response: {serializedResponse}");
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonHelper.Serialize(response),
+                    Body = serializedResponse,
                     Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                 };
             }

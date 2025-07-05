@@ -12,18 +12,9 @@ export const atomService = {
   /**
    * Get a specific atom by ID directly from the backend
    */
-  async getAtomById(atomId: string, userId?: string): Promise<UIAtom | null> {
+  async getAtomById(atomId: string): Promise<UIAtom | null> {
     try {
-      const finalUserId = userId || await this.getCurrentUserId();
-      
-      if (!finalUserId) {
-        console.error('UserId is required to fetch atom');
-        return null;
-      }
-
-      console.log('Fetching atom by ID:', atomId, 'for user:', finalUserId);
-
-      const response = await fetch(`${API_URL}/atoms/${atomId}?userId=${encodeURIComponent(finalUserId)}`, {
+      const response = await fetch(`${API_URL}/atoms/${atomId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -31,30 +22,35 @@ export const atomService = {
       });
 
       if (!response.ok) {
-        console.error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error(`HTTP error! status: ${response.status}, response: ${errorText}`);
         return null;
       }
 
       const data = await response.json();
-      
+      console.log('🔍 Raw API response for atom:', JSON.stringify(data, null, 2));
+
       // Transform the response to UIAtom format
-      return {
-        id: data.AtomId || atomId,
-        title: data.Title || this.generateTitleFromContent(data.Content || ''),
-        content: data.Content || '',
-        tags: data.Tags || [],
-        importance: data.ImportanceScore || 3,
-        difficulty: data.DifficultyScore || 3,
+      const transformedAtom = {
+        id: data.AtomId || data.atomId || data.id || atomId,
+        title: data.Title || data.title || this.generateTitleFromContent(data.Content || data.content || ''),
+        content: data.Content || data.content || '',
+        tags: data.Tags || data.tags || [],
+        importance: data.ImportanceScore || data.importanceScore || data.importance || 3,
+        difficulty: data.DifficultyScore || data.difficultyScore || data.difficulty || 3,
         // Additional metadata
-        noteId: data.NoteId,
-        createdAt: data.CreatedAt,
-        updatedAt: data.UpdatedAt,
-        reviewCount: data.ReviewCount || 0,
-        nextReviewDate: data.NextReviewDate,
-        lastReviewDate: data.LastReviewDate,
-        easeFactor: data.EaseFactor || 2.5,
-        currentInterval: data.CurrentInterval || 1
+        noteId: data.NoteId || data.noteId,
+        createdAt: data.CreatedAt || data.createdAt,
+        updatedAt: data.UpdatedAt || data.updatedAt,
+        reviewCount: data.ReviewCount || data.reviewCount || 0,
+        nextReviewDate: data.NextReviewDate || data.nextReviewDate,
+        lastReviewDate: data.LastReviewDate || data.lastReviewDate,
+        easeFactor: data.EaseFactor || data.easeFactor || 2.5,
+        currentInterval: data.CurrentInterval || data.currentInterval || 1
       };
+
+      console.log('🔄 Transformed atom for UI:', JSON.stringify(transformedAtom, null, 2));
+      return transformedAtom;
     } catch (error) {
       console.error('Error fetching atom by ID:', error);
       return null;
@@ -118,8 +114,8 @@ export const atomService = {
       title: atom.title || this.generateTitleFromContent(atom.content),
       content: atom.content,
       tags: atom.tags || [],
-      importance: Math.ceil((atom.importanceScore || 0.5) * 5), // Convert 0-1 to 1-5
-      difficulty: Math.ceil((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+      importance: atom.importanceScore || 3.0, // Already in 1.0-5.0 scale
+      difficulty: atom.difficultyScore || 3.0, // Already in 1.0-5.0 scale
     }));
   },
 
@@ -259,19 +255,47 @@ export const atomService = {
       // Create a map to store note titles to avoid duplicate fetches
       const noteTitleCache = new Map<string, string>();
 
-      // Fetch note titles for all unique noteIds
-      const noteIds = atoms.map((atom: { noteId?: string }) => atom.noteId).filter((id: string | undefined): id is string => Boolean(id));
-      const uniqueNoteIds: string[] = Array.from(new Set(noteIds));
+      // Backend now provides note titles directly, so skip frontend fetching
+      const SKIP_NOTE_FETCHING = true;
 
-      for (const noteId of uniqueNoteIds) {
-        try {
-          const note = await noteService.getNoteById(noteId);
-          if (note) {
-            noteTitleCache.set(noteId, note.title);
+      console.log('✅ Using note titles from backend response');
+
+      if (!SKIP_NOTE_FETCHING) {
+        // Fetch note titles for all unique noteIds (with better error handling and timeout)
+        const noteIds = atoms.map((atom: { noteId?: string }) => atom.noteId).filter((id: string | undefined): id is string => Boolean(id));
+        const uniqueNoteIds: string[] = Array.from(new Set(noteIds));
+
+        console.log(`Attempting to fetch ${uniqueNoteIds.length} unique note titles...`);
+
+        // Fetch note titles with timeout and parallel processing
+        const notePromises = uniqueNoteIds.map(async (noteId) => {
+          try {
+            // Add timeout to prevent hanging
+            const timeoutPromise = new Promise<null>((_, reject) =>
+              setTimeout(() => reject(new Error('Timeout')), 5000)
+            );
+
+            const notePromise = noteService.getNoteById(noteId);
+            const note = await Promise.race([notePromise, timeoutPromise]);
+
+            if (note) {
+              noteTitleCache.set(noteId, note.title);
+              console.log(`✅ Successfully fetched note title for ${noteId}: ${note.title}`);
+            } else {
+              console.warn(`⚠️ Note not found for noteId ${noteId}`);
+              noteTitleCache.set(noteId, 'Unknown Note');
+            }
+          } catch (error) {
+            console.warn(`❌ Failed to fetch note title for noteId ${noteId}:`, error);
+            // Set a fallback title instead of leaving it undefined
+            noteTitleCache.set(noteId, 'Unknown Note');
           }
-        } catch (error) {
-          console.warn(`Failed to fetch note title for noteId ${noteId}:`, error);
-        }
+        });
+
+        // Wait for all note fetches to complete (or timeout)
+        await Promise.allSettled(notePromises);
+      } else {
+        console.log('⏭️ Skipping note title fetching to avoid 404 errors');
       }
 
       return atoms.map((atom: {
@@ -283,6 +307,7 @@ export const atomService = {
         importanceScore?: number;
         difficultyScore?: number;
         noteId?: string;
+        noteTitle?: string; // Add noteTitle field from backend
         createdAt?: string;
         updatedAt?: string;
         reviewCount?: number;
@@ -301,7 +326,7 @@ export const atomService = {
         difficulty: atom.difficultyScore || 3,
         // Additional metadata
         noteId: atom.noteId,
-        noteTitle: atom.noteId ? noteTitleCache.get(atom.noteId) || 'Unknown Note' : 'Unknown Note',
+        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1, // Use actual review level from database
         createdAt: atom.createdAt,
@@ -328,61 +353,86 @@ export const atomService = {
     importance: number;
     difficulty: number;
     tags: string[];
+    noteId?: string | null;
   }): Promise<UIAtom | null> {
     try {
       const userId = await this.getCurrentUserId();
+      console.log('🔍 Current userId for atom creation:', userId);
+
+      // Check if we have a valid token
+      const token = localStorage.getItem('token');
+      console.log('🔑 Token exists:', !!token);
+      if (token) {
+        console.log('🔑 Token preview:', token.substring(0, 50) + '...');
+      }
 
       if (!userId) {
-        console.error('UserId is required to create atom');
+        console.error('❌ UserId is required to create atom');
         return null;
       }
 
       console.log('Creating new atom:', atomData);
+
+      const requestBody = {
+        userId,
+        title: atomData.title,
+        content: atomData.content,
+        type: atomData.type,
+        importanceScore: atomData.importance,
+        difficultyScore: atomData.difficulty,
+        tags: atomData.tags,
+        noteId: atomData.noteId
+      };
+
+      console.log('Request body being sent:', requestBody);
+      console.log('API URL:', `${API_URL}/atoms`);
 
       const response = await fetch(`${API_URL}/atoms`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          userId,
-          title: atomData.title,
-          content: atomData.content,
-          type: atomData.type,
-          importanceScore: atomData.importance,
-          difficultyScore: atomData.difficulty,
-          tags: atomData.tags
-        }),
+        body: JSON.stringify(requestBody),
       });
 
+      console.log('Response status:', response.status);
+      console.log('Response headers:', response.headers);
+
       if (!response.ok) {
-        console.error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error(`HTTP error! status: ${response.status}, body: ${errorText}`);
         return null;
       }
 
       const data = await response.json();
       console.log('Atom created successfully:', data);
 
-      // Transform the response to UIAtom format
-      const atom = data.atom || data;
+      // The backend returns response with lowercase "atom" property
+      const atom = data.atom || data.Atom || data;
+
+      if (!atom) {
+        console.error('No atom data in response:', data);
+        return null;
+      }
+
       return {
-        id: atom.atomId || atom.id,
-        title: atom.title || atomData.title,
-        content: atom.content || atomData.content,
-        tags: atom.tags || atomData.tags,
-        importance: atom.importanceScore || atomData.importance,
-        difficulty: atom.difficultyScore || atomData.difficulty,
-        atomType: atom.type || atomData.type,
-        reviewLevel: atom.level || 1,
-        noteId: atom.noteId,
+        id: atom.atomId || atom.AtomId || atom.id,
+        title: atom.title || atom.Title || atomData.title,
+        content: atom.content || atom.Content || atomData.content,
+        tags: atom.tags || atom.Tags || atomData.tags,
+        importance: atom.importanceScore || atom.ImportanceScore || atomData.importance,
+        difficulty: atom.difficultyScore || atom.DifficultyScore || atomData.difficulty,
+        atomType: atom.type || atom.Type || atomData.type,
+        reviewLevel: atom.level || atom.Level || 1,
+        noteId: atom.noteId || atom.NoteId,
         noteTitle: 'Manual Entry',
-        createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt,
-        reviewCount: atom.reviewCount || 0,
-        nextReviewDate: atom.nextReviewDate,
-        lastReviewDate: atom.lastReviewDate,
-        easeFactor: atom.easeFactor || 2.5,
-        currentInterval: atom.currentInterval || 1
+        createdAt: atom.createdAt || atom.CreatedAt,
+        updatedAt: atom.updatedAt || atom.UpdatedAt,
+        reviewCount: atom.reviewCount || atom.ReviewCount || 0,
+        nextReviewDate: atom.nextReviewDate || atom.NextReviewDate,
+        lastReviewDate: atom.lastReviewDate || atom.LastReviewDate,
+        easeFactor: atom.easeFactor || atom.EaseFactor || 2.5,
+        currentInterval: atom.currentInterval || atom.CurrentInterval || 1
       };
     } catch (error) {
       console.error('Error creating atom:', error);
@@ -414,30 +464,55 @@ export const atomService = {
   },
 
   /**
-   * Update an existing atom
+   * Update an existing atom with full metadata support
    */
-  async updateAtom(atomId: string, updatedAtom: { title: string; content: string; tags: string[] }): Promise<boolean> {
+  async updateAtom(atomId: string, updatedAtom: {
+    atomId?: string;
+    title: string;
+    content: string;
+    tags: string[];
+    importanceScore?: number;
+    difficultyScore?: number;
+    noteId?: string | null;
+  }): Promise<boolean> {
     try {
+      const userId = await this.getCurrentUserId();
+
+      if (!userId) {
+        console.error('UserId is required to update atom');
+        return false;
+      }
+
+      const requestBody = {
+        userId: userId,
+        atomId: atomId,
+        title: updatedAtom.title,
+        content: updatedAtom.content,
+        tags: updatedAtom.tags,
+        importanceScore: updatedAtom.importanceScore,
+        difficultyScore: updatedAtom.difficultyScore,
+        noteId: updatedAtom.noteId
+      };
+
+      console.log('Updating atom with request body:', requestBody);
+
       const response = await fetch(`${API_URL}/atoms/${atomId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          atomId: atomId,
-          title: updatedAtom.title,
-          content: updatedAtom.content,
-          tags: updatedAtom.tags
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error('Error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
       }
 
       const data = await response.json();
       console.log('Atom updated successfully:', data);
-      return true;
+      return data.success === true || data.Success === true || true; // Handle different response formats
     } catch (error) {
       console.error('Error updating atom:', error);
       return false;
@@ -463,6 +538,116 @@ export const atomService = {
     }
     
     return firstSentence || content.substring(0, 50) + '...';
+  },
+
+  /**
+   * Search atoms using backend API
+   */
+  async searchAtoms(
+    query: string,
+    searchType: 'basic' | 'fulltext' | 'phonetic' = 'basic',
+    page: number = 1,
+    pageSize: number = 20,
+    includeArchived: boolean = false
+  ): Promise<{
+    atoms: UIAtom[];
+    totalCount: number;
+    page: number;
+    pageSize: number;
+    searchType: string;
+  }> {
+    try {
+      const userId = await this.getCurrentUserId();
+
+      if (!userId) {
+        console.error('UserId is required to search atoms');
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      if (!query.trim()) {
+        console.warn('Empty search query provided');
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      console.log('Searching atoms with query:', query, 'searchType:', searchType);
+
+      const requestBody = {
+        query: query.trim(),
+        userId,
+        searchType,
+        page,
+        pageSize,
+        includeArchived
+      };
+
+      const response = await fetch(`${API_URL}/atoms/search`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Search API error! status: ${response.status}, message: ${errorText}`);
+        return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+      }
+
+      const data = await response.json();
+      console.log('Search response:', data);
+
+      // Transform the response atoms to UIAtom format
+      const atoms = (data.atoms || []).map((atom: {
+        atomId?: string;
+        id?: string;
+        title?: string;
+        content?: string;
+        tags?: string[];
+        importanceScore?: number;
+        difficultyScore?: number;
+        noteId?: string;
+        noteTitle?: string; // Add noteTitle field from backend
+        createdAt?: string;
+        updatedAt?: string;
+        reviewCount?: number;
+        nextReviewDate?: string;
+        lastReviewDate?: string;
+        easeFactor?: number;
+        currentInterval?: number;
+        type?: string;
+        level?: number;
+      }) => ({
+        id: atom.atomId || atom.id,
+        title: atom.title || this.generateTitleFromContent(atom.content || ''),
+        content: atom.content || '',
+        tags: atom.tags || [],
+        importance: atom.importanceScore || 3,
+        difficulty: atom.difficultyScore || 3,
+        noteId: atom.noteId,
+        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
+        atomType: atom.type || 'concept',
+        reviewLevel: atom.level || 1,
+        createdAt: atom.createdAt,
+        updatedAt: atom.updatedAt,
+        reviewCount: atom.reviewCount || 0,
+        nextReviewDate: atom.nextReviewDate,
+        lastReviewDate: atom.lastReviewDate,
+        easeFactor: atom.easeFactor || 2.5,
+        currentInterval: atom.currentInterval || 1
+      }));
+
+      return {
+        atoms,
+        totalCount: data.totalCount || 0,
+        page: data.page || 1,
+        pageSize: data.pageSize || 20,
+        searchType: data.searchType || searchType
+      };
+    } catch (error) {
+      console.error('Error searching atoms:', error);
+      return { atoms: [], totalCount: 0, page: 1, pageSize: 20, searchType };
+    }
   },
 
   /**

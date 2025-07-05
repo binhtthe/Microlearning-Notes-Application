@@ -43,11 +43,12 @@ public class Function
         // Initialize the DynamoDB client
         _dynamoDbClient = new AmazonDynamoDBClient();
 
-        // Initialize the Repository
+        // Initialize the Repositories
         var atomRepository = new AtomRepository(_dynamoDbClient);
+        var noteRepository = new NoteRepository(_dynamoDbClient);
 
-        // Initialize the Service
-        _atomService = new AtomService(atomRepository);
+        // Initialize the Service with both repositories
+        _atomService = new AtomService(atomRepository, noteRepository);
 
         // Initialize Knowledge Extraction Service
         var knowledgeExtractionService = new Services.KnowledgeExtractionService();

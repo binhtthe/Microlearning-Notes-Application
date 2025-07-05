@@ -94,30 +94,61 @@ export function useAtomExtraction() {
     }
   }, []);
 
-  const editAtom = useCallback(async (
+  const editAtom = useCallback((
     atomId: string,
-    updatedAtom: { title: string; content: string; tags: string[] }
+    updatedAtom: { title: string; content: string; tags: string[]; importance?: number; difficulty?: number }
   ) => {
-    console.log("Edit atom:", atomId, updatedAtom);
+    console.log("Edit atom (preview mode):", atomId, updatedAtom);
 
+    // During preview phase, only update local state
+    // No API calls until "Save All" is clicked
     setExtractedAtoms((atoms) =>
       atoms.map((atom) =>
-        atom.id === atomId ? { ...atom, ...updatedAtom } : atom
+        atom.id === atomId ? {
+          ...atom,
+          title: updatedAtom.title,
+          content: updatedAtom.content,
+          tags: updatedAtom.tags,
+          importance: updatedAtom.importance ?? atom.importance,
+          difficulty: updatedAtom.difficulty ?? atom.difficulty
+        } : atom
       )
     );
-
-    try {
-      const success = await atomService.updateAtom(atomId, updatedAtom);
-      if (!success) {
-        console.error("Failed to update atom on server");
-      }
-    } catch (error) {
-      console.error("Error updating atom:", error);
-    }
   }, []);
 
   const deleteAtom = useCallback((atomId: string) => {
     setExtractedAtoms((atoms) => atoms.filter((atom) => atom.id !== atomId));
+  }, []);
+
+  const addManualAtom = useCallback((
+    atomData: {
+      title: string;
+      content: string;
+      tags: string[];
+      importance?: number;
+      difficulty?: number;
+    },
+    noteId?: string
+  ) => {
+    console.log("Adding manual atom:", atomData);
+
+    // Generate unique ID for the manual atom
+    const manualAtomId = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+    const newAtom: UIAtom = {
+      id: manualAtomId,
+      title: atomData.title,
+      content: atomData.content,
+      tags: atomData.tags,
+      importance: atomData.importance ?? 3.0,
+      difficulty: atomData.difficulty ?? 3.0,
+      noteId: noteId,
+      atomType: 'manual', // Mark as manually created
+    };
+
+    // Add to local state (no API calls until "Save All")
+    setExtractedAtoms((atoms) => [...atoms, newAtom]);
+    setIsAllSaved(false); // Reset save state since we have new content
   }, []);
 
   const saveAllAtoms = useCallback(async (
@@ -198,11 +229,12 @@ export function useAtomExtraction() {
     isSaving,
     isAllSaved,
     hasExtractedCurrentContent,
-    
+
     // Actions
     extractAtoms,
     editAtom,
     deleteAtom,
+    addManualAtom,
     saveAllAtoms,
     resetExtractionState,
     setIsAllSaved,

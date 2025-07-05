@@ -19,12 +19,16 @@ function AllAtomsHeader({
   totalAtoms,
   searchTerm,
   onSearchChange,
-  onCreateAtom
+  onCreateAtom,
+  isSearching,
+  searchMode
 }: {
   totalAtoms: number;
   searchTerm: string;
   onSearchChange: (term: string) => void;
   onCreateAtom: () => void;
+  isSearching?: boolean;
+  searchMode?: boolean;
 }) {
   return (
     <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10">
@@ -33,7 +37,14 @@ function AllAtomsHeader({
           <div>
             <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">All Atoms</h1>
             <p className="text-sm text-[var(--foreground-secondary)]">
-              {totalAtoms} atoms in your knowledge base
+              {searchMode ? (
+                <>
+                  {totalAtoms} search result{totalAtoms !== 1 ? 's' : ''} 
+                  {searchTerm && <span> for &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;</span>}
+                </>
+              ) : (
+                `${totalAtoms} atoms in your knowledge base`
+              )}
             </p>
           </div>
           <button
@@ -51,10 +62,16 @@ function AllAtomsHeader({
             type="text"
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search atoms..."
+            placeholder="Search atoms... (powered by backend search)"
             className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
           />
-          <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
+          <div className="absolute right-3 top-2.5">
+            {isSearching ? (
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-[var(--primary)]"></div>
+            ) : (
+              <Search className="w-4 h-4 text-[var(--muted)]" />
+            )}
+          </div>
         </div>
       </div>
     </header>
@@ -87,9 +104,13 @@ export default function AllAtomsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [isSearching, setIsSearching] = useState(false)
+  const [searchMode, setSearchMode] = useState(false) // Track if we're in search mode
+  const [totalSearchResults, setTotalSearchResults] = useState(0)
+  const [searchDebounceTimer, setSearchDebounceTimer] = useState<NodeJS.Timeout | null>(null)
 
   const atomsPerPage = 4
-  const totalAtoms = filteredAtoms.length
+  const totalAtoms = searchMode ? totalSearchResults : filteredAtoms.length
 
   // Fetch all atoms on component mount
   useEffect(() => {
@@ -161,30 +182,90 @@ export default function AllAtomsPage() {
   useEffect(() => {
     if (!searchTerm.trim()) {
       setFilteredAtoms(allAtoms);
-    } else {
-      // Re-apply current search when atoms list changes
-      handleSearchChange(searchTerm);
+      setSearchMode(false);
     }
-  }, [allAtoms]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allAtoms, searchTerm]);
 
-  // Search functionality
+  // Cleanup debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+      }
+    };
+  }, [searchDebounceTimer]);
+
+  // Perform backend search
+  const performSearch = async (query: string, page: number = 1) => {
+    if (!query.trim()) {
+      setSearchMode(false);
+      setFilteredAtoms(allAtoms);
+      setTotalSearchResults(0);
+      return;
+    }
+
+    try {
+      setIsSearching(true);
+      setError(null);
+
+      console.log('Performing backend search for:', query, 'page:', page);
+
+      const searchResult = await atomService.searchAtoms(
+        query,
+        'basic', // Use basic search by default
+        page,
+        atomsPerPage
+      );
+
+      console.log('Search completed:', searchResult);
+
+      setSearchMode(true);
+      setFilteredAtoms(searchResult.atoms.map(convertUIAtomToAtom));
+      setTotalSearchResults(searchResult.totalCount);
+    } catch (error) {
+      console.error('Search error:', error);
+      setError('Search failed. Please try again.');
+      setSearchMode(false);
+      setFilteredAtoms([]);
+      setTotalSearchResults(0);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // Search functionality with debouncing
   const handleSearchChange = (term: string) => {
     setSearchTerm(term);
     setCurrentPage(1); // Reset to first page when searching
 
+    // Clear existing timer
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+    }
+
+    // If search term is empty, show all atoms immediately
     if (!term.trim()) {
+      setSearchMode(false);
       setFilteredAtoms(allAtoms);
+      setTotalSearchResults(0);
       return;
     }
 
-    const filtered = allAtoms.filter(atom =>
-      atom.title.toLowerCase().includes(term.toLowerCase()) ||
-      atom.content.toLowerCase().includes(term.toLowerCase()) ||
-      atom.category.toLowerCase().includes(term.toLowerCase()) ||
-      atom.source.toLowerCase().includes(term.toLowerCase())
-    );
+    // Set up debounced search
+    const timer = setTimeout(() => {
+      performSearch(term, 1);
+    }, 500); // 500ms debounce delay
 
-    setFilteredAtoms(filtered);
+    setSearchDebounceTimer(timer);
+  };
+
+  // Handle page change for search results
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    
+    if (searchMode && searchTerm.trim()) {
+      performSearch(searchTerm, page);
+    }
   };
 
   // Create atom handler
@@ -196,7 +277,10 @@ export default function AllAtomsPage() {
   const totalPages = Math.ceil(totalAtoms / atomsPerPage)
   const startIndex = (currentPage - 1) * atomsPerPage
   const endIndex = startIndex + atomsPerPage
-  const currentAtoms = filteredAtoms.slice(startIndex, endIndex)
+  
+  // For search mode, don't slice since backend already handles pagination
+  // For non-search mode, slice the local array
+  const currentAtoms = searchMode ? filteredAtoms : filteredAtoms.slice(startIndex, endIndex)
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
@@ -215,6 +299,8 @@ export default function AllAtomsPage() {
           searchTerm={searchTerm}
           onSearchChange={handleSearchChange}
           onCreateAtom={handleCreateAtom}
+          isSearching={isSearching}
+          searchMode={searchMode}
         />
 
         {/* Main Content Area */}
@@ -223,14 +309,42 @@ export default function AllAtomsPage() {
             {/* Loading State */}
             {loading && <LoadingState message="Loading your atoms..." />}
 
+            {/* Search Loading State */}
+            {isSearching && !loading && (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                  <p className="text-[var(--foreground-secondary)]">Searching atoms...</p>
+                </div>
+              </div>
+            )}
+
             {/* Error State */}
-            {error && !loading && <ErrorState error={error} />}
+            {error && !loading && !isSearching && <ErrorState error={error} />}
 
             {/* Empty State */}
-            {!loading && !error && allAtoms.length === 0 && <AllAtomsEmptyState />}
+            {!loading && !error && !isSearching && allAtoms.length === 0 && <AllAtomsEmptyState />}
 
             {/* No Search Results */}
-            {!loading && !error && allAtoms.length > 0 && filteredAtoms.length === 0 && (
+            {!loading && !error && !isSearching && searchMode && filteredAtoms.length === 0 && (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <div className="text-[var(--foreground-secondary)] mb-4">
+                    <Search className="w-12 h-12 mx-auto" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No atoms found</h3>
+                  <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms or use different keywords.</p>
+                  {searchTerm && (
+                    <p className="text-sm text-[var(--foreground-secondary)] mt-2">
+                      Searched for: &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* No Local Results (when not searching but have local atoms) */}
+            {!loading && !error && !isSearching && !searchMode && allAtoms.length > 0 && filteredAtoms.length === 0 && (
               <div className="flex items-center justify-center py-12">
                 <div className="text-center">
                   <div className="text-[var(--foreground-secondary)] mb-4">
@@ -243,19 +357,19 @@ export default function AllAtomsPage() {
             )}
 
             {/* Atoms Grid */}
-            {!loading && !error && filteredAtoms.length > 0 && (
+            {!loading && !error && !isSearching && filteredAtoms.length > 0 && (
               <AllAtomsGrid atoms={currentAtoms} />
             )}
 
             {/* Pagination Controls */}
-            {!loading && !error && filteredAtoms.length > 0 && (
+            {!loading && !error && !isSearching && filteredAtoms.length > 0 && (
               <PaginationControls
                 currentPage={currentPage}
                 totalPages={totalPages}
                 startIndex={startIndex}
                 endIndex={endIndex}
                 totalAtoms={totalAtoms}
-                onPageChange={setCurrentPage}
+                onPageChange={handlePageChange}
               />
             )}
           </div>
