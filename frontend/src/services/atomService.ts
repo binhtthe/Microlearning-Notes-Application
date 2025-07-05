@@ -14,9 +14,6 @@ export const atomService = {
    */
   async getAtomById(atomId: string): Promise<UIAtom | null> {
     try {
-      console.log('🚀 Fetching atom by ID:', atomId);
-      console.log('🚀 API URL:', `${API_URL}/atoms/${atomId}`);
-
       const response = await fetch(`${API_URL}/atoms/${atomId}`, {
         method: 'GET',
         headers: {
@@ -26,48 +23,36 @@ export const atomService = {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error(`❌ HTTP error! status: ${response.status}, response: ${errorText}`);
+        console.error(`HTTP error! status: ${response.status}, response: ${errorText}`);
         return null;
       }
 
-      console.log('✅ Response OK, status:', response.status);
-
       const data = await response.json();
-      console.log('🔍 Raw backend response:', data); // Debug log
-      console.log('🔍 Response keys:', Object.keys(data));
-      console.log('🔍 AtomId:', data.AtomId);
-      console.log('🔍 Title:', data.Title);
-      console.log('🔍 Content:', data.Content?.substring(0, 100) + '...');
-      console.log('🔍 Tags:', data.Tags);
-      console.log('🔍 ImportanceScore:', data.ImportanceScore);
-      console.log('🔍 DifficultyScore:', data.DifficultyScore);
+      console.log('🔍 Raw API response for atom:', JSON.stringify(data, null, 2));
 
       // Transform the response to UIAtom format
       const transformedAtom = {
-        id: data.AtomId || atomId,
-        title: data.Title || this.generateTitleFromContent(data.Content || ''),
-        content: data.Content || '',
-        tags: data.Tags || [],
-        importance: data.ImportanceScore || 3,
-        difficulty: data.DifficultyScore || 3,
+        id: data.AtomId || data.atomId || data.id || atomId,
+        title: data.Title || data.title || this.generateTitleFromContent(data.Content || data.content || ''),
+        content: data.Content || data.content || '',
+        tags: data.Tags || data.tags || [],
+        importance: data.ImportanceScore || data.importanceScore || data.importance || 3,
+        difficulty: data.DifficultyScore || data.difficultyScore || data.difficulty || 3,
         // Additional metadata
-        noteId: data.NoteId,
-        createdAt: data.CreatedAt,
-        updatedAt: data.UpdatedAt,
-        reviewCount: data.ReviewCount || 0,
-        nextReviewDate: data.NextReviewDate,
-        lastReviewDate: data.LastReviewDate,
-        easeFactor: data.EaseFactor || 2.5,
-        currentInterval: data.CurrentInterval || 1
+        noteId: data.NoteId || data.noteId,
+        createdAt: data.CreatedAt || data.createdAt,
+        updatedAt: data.UpdatedAt || data.updatedAt,
+        reviewCount: data.ReviewCount || data.reviewCount || 0,
+        nextReviewDate: data.NextReviewDate || data.nextReviewDate,
+        lastReviewDate: data.LastReviewDate || data.lastReviewDate,
+        easeFactor: data.EaseFactor || data.easeFactor || 2.5,
+        currentInterval: data.CurrentInterval || data.currentInterval || 1
       };
 
-      console.log('🔍 Raw backend data:', data);
-      console.log('🔄 Transformed atom:', transformedAtom);
-
-      console.log('✅ Transformed UIAtom:', transformedAtom); // Debug log
+      console.log('🔄 Transformed atom for UI:', JSON.stringify(transformedAtom, null, 2));
       return transformedAtom;
     } catch (error) {
-      console.error('❌ Error fetching atom by ID:', error);
+      console.error('Error fetching atom by ID:', error);
       return null;
     }
   },
@@ -270,8 +255,10 @@ export const atomService = {
       // Create a map to store note titles to avoid duplicate fetches
       const noteTitleCache = new Map<string, string>();
 
-      // Skip note fetching for now to avoid 404 errors - can be re-enabled later
+      // Backend now provides note titles directly, so skip frontend fetching
       const SKIP_NOTE_FETCHING = true;
+
+      console.log('✅ Using note titles from backend response');
 
       if (!SKIP_NOTE_FETCHING) {
         // Fetch note titles for all unique noteIds (with better error handling and timeout)
@@ -320,6 +307,7 @@ export const atomService = {
         importanceScore?: number;
         difficultyScore?: number;
         noteId?: string;
+        noteTitle?: string; // Add noteTitle field from backend
         createdAt?: string;
         updatedAt?: string;
         reviewCount?: number;
@@ -338,7 +326,7 @@ export const atomService = {
         difficulty: atom.difficultyScore || 3,
         // Additional metadata
         noteId: atom.noteId,
-        noteTitle: atom.noteId ? noteTitleCache.get(atom.noteId) || 'Unknown Note' : 'Unknown Note',
+        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1, // Use actual review level from database
         createdAt: atom.createdAt,
@@ -619,6 +607,7 @@ export const atomService = {
         importanceScore?: number;
         difficultyScore?: number;
         noteId?: string;
+        noteTitle?: string; // Add noteTitle field from backend
         createdAt?: string;
         updatedAt?: string;
         reviewCount?: number;
@@ -636,7 +625,7 @@ export const atomService = {
         importance: atom.importanceScore || 3,
         difficulty: atom.difficultyScore || 3,
         noteId: atom.noteId,
-        noteTitle: 'Unknown Note', // Will be populated by caller if needed
+        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1,
         createdAt: atom.createdAt,

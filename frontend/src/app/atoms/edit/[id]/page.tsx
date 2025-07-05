@@ -14,7 +14,6 @@ import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 import { AutoSaveStatusIndicator } from "@/components/notes/AutoSaveStatusIndicator";
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { AtomConfigSidebar } from "@/components/atoms/AtomConfigSidebar";
-import { DebugPanel } from "@/components/debug/DebugPanel";
 
 // Hooks
 import { useAtomAutoSave } from "@/hooks/useAtomAutoSave";
@@ -44,22 +43,24 @@ function EditAtomHeader({
   onMenuToggle: () => void;
   autoSaveStatus?: 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
 }) {
-  // Debug render
-  console.log('📝 EditAtomHeader rendering with title:', atomTitle);
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
       <div className="flex items-center justify-between px-6 py-3">
-        {/* Left Section - Menu Button */}
-        <div className="flex items-center">
-          <button
-            onClick={onMenuToggle}
-            className="p-2 hover:bg-[var(--accent)] rounded-lg transition-colors"
-            aria-label="Toggle menu"
-          >
-            <svg className="w-5 h-5 text-[var(--foreground-secondary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
+        {/* Left Section - Brain Icon and Menu */}
+        <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2">
+            <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
+              <span className="text-lg">🧠</span>
+            </div>
+            <button
+              onClick={onMenuToggle}
+              className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* Center Section - Document Title and Auto-Save Status */}
@@ -141,71 +142,12 @@ function EditAtomPage() {
   const [importance, setImportance] = useState(3.0);
   const [sourceNoteId, setSourceNoteId] = useState<string | null>(null);
 
-  console.log('🔧 Component initialized with atomId:', atomId);
-
   // Loading state
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Computed values
   const hasContent = title.trim().length > 0 || editorContent.trim().length > 0;
-
-  // Debug state values
-  console.log('🔍 Current state values:', {
-    title,
-    editorContent: editorContent?.substring(0, 50) + '...',
-    tags,
-    difficulty,
-    importance,
-    sourceNoteId,
-    savedAtomId,
-    isLoading,
-    loadError
-  });
-
-  // Debug log to check when data is loaded and ready for rendering
-  useEffect(() => {
-    if (!isLoading) {
-      console.log('🎨 Edit page ready to render with data:', {
-        title,
-        contentLength: editorContent?.length || 0,
-        tags,
-        difficulty,
-        importance,
-        sourceNoteId,
-        savedAtomId
-      });
-    }
-  }, [isLoading, title, editorContent, tags, difficulty, importance, sourceNoteId, savedAtomId]);
-
-  // Debug log for component rendering
-  useEffect(() => {
-    console.log('📝 EditAtomHeader will render with title:', title);
-  }, [title]);
-
-  useEffect(() => {
-    console.log('🔧 AtomConfigSidebar will render with props:', {
-      tags,
-      difficulty,
-      importance,
-      sourceNoteId
-    });
-  }, [tags, difficulty, importance, sourceNoteId]);
-
-  // Ensure all state is properly synchronized after loading
-  useEffect(() => {
-    if (!isLoading && savedAtomId) {
-      console.log('🔄 All state synchronized:', {
-        title,
-        contentLength: editorContent?.length || 0,
-        tags,
-        difficulty,
-        importance,
-        sourceNoteId,
-        savedAtomId
-      });
-    }
-  }, [isLoading, title, editorContent, tags, difficulty, importance, sourceNoteId, savedAtomId]);
 
   // Load atom data on mount
   useEffect(() => {
@@ -220,25 +162,13 @@ function EditAtomPage() {
         setIsLoading(true);
         setLoadError(null);
 
-        console.log('🔄 Loading atom data for ID:', atomId);
         const atomData = await atomService.getAtomById(atomId);
 
         if (!atomData) {
-          console.error('❌ Atom data is null or undefined');
           setLoadError('Atom not found');
           setIsLoading(false);
           return;
         }
-
-        console.log('✅ Loaded atom data:', atomData); // Debug log
-        console.log('📝 Atom fields:', {
-          title: atomData.title,
-          content: atomData.content?.substring(0, 100) + '...',
-          tags: atomData.tags,
-          difficulty: atomData.difficulty,
-          importance: atomData.importance,
-          noteId: atomData.noteId
-        });
 
         // Pre-populate form fields with atom data
         const atomTitle = atomData.title || '';
@@ -248,13 +178,14 @@ function EditAtomPage() {
         const atomImportance = atomData.importance || 3.0;
         const atomNoteId = atomData.noteId || null;
 
-        console.log('🔄 Setting state values:', {
+        console.log('📝 Setting state with atom data:', {
           title: atomTitle,
-          content: atomContent?.substring(0, 50) + '...',
+          content: atomContent,
           tags: atomTags,
           difficulty: atomDifficulty,
           importance: atomImportance,
-          noteId: atomNoteId
+          noteId: atomNoteId,
+          atomId: atomData.id
         });
 
         // Set all state values at once to ensure consistency
@@ -266,10 +197,10 @@ function EditAtomPage() {
         setSourceNoteId(atomNoteId);
         setSavedAtomId(atomData.id);
 
-        console.log('✅ State updated successfully');
         setIsLoading(false);
+        console.log('✅ Atom data loaded and state updated successfully');
       } catch (error) {
-        console.error('❌ Error loading atom data:', error);
+        console.error('Error loading atom data:', error);
         setLoadError('Failed to load atom data');
         setIsLoading(false);
       }
@@ -277,6 +208,20 @@ function EditAtomPage() {
 
     loadAtomData();
   }, [atomId]);
+
+  // Debug effect to track state changes
+  useEffect(() => {
+    console.log('🔍 Component state updated:', {
+      title,
+      editorContent: editorContent?.substring(0, 100) + '...',
+      tags,
+      difficulty,
+      importance,
+      sourceNoteId,
+      isLoading,
+      savedAtomId
+    });
+  }, [title, editorContent, tags, difficulty, importance, sourceNoteId, isLoading, savedAtomId]);
 
   // Auto-save hook for atoms (editing mode)
   const { saveStatus } = useAtomAutoSave({
@@ -296,7 +241,7 @@ function EditAtomPage() {
     showNotification,
   });
 
-  // Initialize Tiptap editor - only when not loading
+  // Initialize Tiptap editor
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -316,7 +261,7 @@ function EditAtomPage() {
       }),
       Image,
     ],
-    content: editorContent || '', // Use current editorContent if available
+    content: '', // Start with empty content, will be updated via useEffect
     editorProps: {
       attributes: {
         class:
@@ -335,37 +280,27 @@ function EditAtomPage() {
       const words = text.trim() ? text.trim().split(/\s+/).length : 0;
       setWordCount(words);
     },
-  }, [!isLoading]); // Only initialize when not loading
+  }); // Remove dependency array to prevent recreation
 
   // Update editor content when atom data is loaded
   useEffect(() => {
-    if (editor && !isLoading && editorContent !== undefined) {
-      console.log('🎨 Editor ready, setting content:', editorContent); // Debug log
-
-      // Set content even if it's empty (for new atoms or atoms without content)
+    if (editor && !isLoading && savedAtomId && editorContent !== undefined) {
+      // Set content when data is loaded
       const contentToSet = editorContent || '';
-      editor.commands.setContent(contentToSet, false);
-
-      // Update word count after content is set
-      const text = editor.getText();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      setWordCount(words);
-
-      console.log('✅ Editor content set successfully, word count:', words); // Debug log
-    }
-  }, [editor, isLoading, editorContent]);
-
-  // Force editor content update when data is loaded
-  useEffect(() => {
-    if (editor && !isLoading && savedAtomId) {
-      console.log('🔄 Force updating editor content after data load');
-      const contentToSet = editorContent || '';
-      editor.commands.setContent(contentToSet, false);
+      console.log('📝 Setting editor content:', contentToSet);
+      console.log('📝 Editor current content before set:', editor.getHTML());
       
-      // Update word count
-      const text = editor.getText();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      setWordCount(words);
+      // Use setTimeout to ensure the editor is ready
+      setTimeout(() => {
+        editor.commands.setContent(contentToSet, false);
+        
+        // Update word count after content is set
+        const text = editor.getText();
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        setWordCount(words);
+        console.log('📊 Word count updated:', words);
+        console.log('📝 Editor content after set:', editor.getHTML());
+      }, 100);
     }
   }, [editor, isLoading, savedAtomId, editorContent]);
 
@@ -508,20 +443,6 @@ function EditAtomPage() {
     </div>
   );
 
-  // Debug render state
-  console.log('🎨 Rendering EditAtomPage with state:', {
-    isLoading,
-    loadError,
-    title,
-    contentLength: editorContent?.length || 0,
-    tags,
-    difficulty,
-    importance,
-    sourceNoteId,
-    savedAtomId,
-    editorReady: !!editor
-  });
-
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen flex">
       {/* Notification System */}
@@ -537,7 +458,7 @@ function EditAtomPage() {
           <div className="flex-1 flex flex-col">
             {/* Header */}
             <EditAtomHeader
-              atomTitle={title}
+              atomTitle={title || "Loading..."}
               isEditingTitle={isEditingTitle}
               onTitleClick={handleTitleClick}
               onTitleChange={handleTitleChangeWithUpdate}
@@ -606,26 +527,6 @@ function EditAtomPage() {
 
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}
-
-      {/* Debug Panel */}
-      <DebugPanel
-        title="Edit Atom State"
-        data={{
-          isLoading,
-          loadError,
-          title,
-          editorContent: editorContent?.substring(0, 100) + '...',
-          tags,
-          difficulty,
-          importance,
-          sourceNoteId,
-          savedAtomId,
-          atomId,
-          editorReady: !!editor,
-          wordCount
-        }}
-        isVisible={true}
-      />
     </div>
   );
 }

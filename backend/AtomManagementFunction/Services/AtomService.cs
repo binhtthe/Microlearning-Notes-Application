@@ -17,6 +17,7 @@ namespace AtomManagementFunction.Services
     public class AtomService
     {
         private readonly IAtomRepository _atomRepository;
+        private readonly INoteRepository _noteRepository;
         private readonly IThreeLevelSuperMemoService _threeLevelSuperMemoService;
         private readonly LuceneSearchService _luceneSearchService = new LuceneSearchService(
             Environment.GetEnvironmentVariable("LUCENE_INDEX_PATH") ?? "/tmp/lucene-index",
@@ -24,9 +25,10 @@ namespace AtomManagementFunction.Services
             "atom-index"
         );
 
-        public AtomService(IAtomRepository atomRepository, IThreeLevelSuperMemoService threeLevelSuperMemoService = null)
+        public AtomService(IAtomRepository atomRepository, INoteRepository noteRepository = null, IThreeLevelSuperMemoService threeLevelSuperMemoService = null)
         {
             _atomRepository = atomRepository;
+            _noteRepository = noteRepository;
             _threeLevelSuperMemoService = threeLevelSuperMemoService ?? new ThreeLevelSuperMemoService();
         }
 
@@ -250,11 +252,48 @@ namespace AtomManagementFunction.Services
         {
             var atoms = await _atomRepository.GetByUserIdAsync(userId);
 
+            // Create a dictionary to cache note titles
+            var noteTitleCache = new Dictionary<string, string>();
+
+            // Get unique note IDs
+            var noteIds = atoms.Where(a => !string.IsNullOrEmpty(a.NoteId))
+                              .Select(a => a.NoteId)
+                              .Distinct()
+                              .ToList();
+
+            // Fetch note titles if we have a note repository
+            if (_noteRepository != null && noteIds.Any())
+            {
+                foreach (var noteId in noteIds)
+                {
+                    try
+                    {
+                        var note = await _noteRepository.GetByIdAsync(noteId);
+                        if (note != null)
+                        {
+                            noteTitleCache[noteId] = note.Title ?? "Untitled Note";
+                        }
+                        else
+                        {
+                            noteTitleCache[noteId] = "Note Not Found";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error fetching note {noteId}: {ex.Message}");
+                        noteTitleCache[noteId] = "Error Loading Note";
+                    }
+                }
+            }
+
             var atomResponses = atoms.Select(atom => new AtomResponse
             {
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                NoteTitle = !string.IsNullOrEmpty(atom.NoteId) && noteTitleCache.ContainsKey(atom.NoteId)
+                    ? noteTitleCache[atom.NoteId]
+                    : "No Source Note",
                 Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
@@ -706,11 +745,49 @@ namespace AtomManagementFunction.Services
                 (a.Tags?.Any(tag => tag.ToLowerInvariant().Contains(q)) ?? false)
             ).ToList();
             var paged = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+
+            // Create a dictionary to cache note titles for search results
+            var noteTitleCache = new Dictionary<string, string>();
+
+            // Get unique note IDs from search results
+            var noteIds = paged.Where(a => !string.IsNullOrEmpty(a.NoteId))
+                              .Select(a => a.NoteId)
+                              .Distinct()
+                              .ToList();
+
+            // Fetch note titles if we have a note repository
+            if (_noteRepository != null && noteIds.Any())
+            {
+                foreach (var noteId in noteIds)
+                {
+                    try
+                    {
+                        var note = await _noteRepository.GetByIdAsync(noteId);
+                        if (note != null)
+                        {
+                            noteTitleCache[noteId] = note.Title ?? "Untitled Note";
+                        }
+                        else
+                        {
+                            noteTitleCache[noteId] = "Note Not Found";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error fetching note {noteId} in search: {ex.Message}");
+                        noteTitleCache[noteId] = "Error Loading Note";
+                    }
+                }
+            }
+
             var atomResponses = paged.Select(atom => new AtomResponse
             {
                 AtomId = atom.AtomId,
                 UserId = atom.UserId,
                 NoteId = atom.NoteId,
+                NoteTitle = !string.IsNullOrEmpty(atom.NoteId) && noteTitleCache.ContainsKey(atom.NoteId)
+                    ? noteTitleCache[atom.NoteId]
+                    : "No Source Note",
                 Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,

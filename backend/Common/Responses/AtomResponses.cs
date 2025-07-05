@@ -17,6 +17,7 @@ public class AtomResponses
         public string AtomId { get; set; }
         public string UserId { get; set; }
         public string NoteId { get; set; }
+        public string NoteTitle { get; set; } // Added note title field
         public string Title { get; set; } // Added title field
         public string Content { get; set; }
         public string Type { get; set; }

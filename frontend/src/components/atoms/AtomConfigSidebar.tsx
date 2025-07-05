@@ -31,13 +31,7 @@ export function AtomConfigSidebar({
   sourceNoteId,
   onSourceNoteChange,
 }: AtomConfigSidebarProps) {
-  const [newTag, setNewTag] = useState("");
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [isLoadingNotes, setIsLoadingNotes] = useState(true);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Debug log to check received props
+  // Debug effect to track received props
   useEffect(() => {
     console.log('🔧 AtomConfigSidebar received props:', {
       tags,
@@ -46,26 +40,19 @@ export function AtomConfigSidebar({
       sourceNoteId
     });
   }, [tags, difficulty, importance, sourceNoteId]);
-
-  // Debug render
-  console.log('🎨 AtomConfigSidebar rendering with:', {
-    tags,
-    difficulty,
-    importance,
-    sourceNoteId,
-    notesCount: notes.length,
-    isLoadingNotes
-  });
+  const [newTag, setNewTag] = useState("");
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [isLoadingNotes, setIsLoadingNotes] = useState(true);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Fetch user's notes for source selection
   useEffect(() => {
     const fetchNotes = async () => {
       try {
         setIsLoadingNotes(true);
-        console.log('AtomConfigSidebar: Fetching notes for dropdown...');
 
         const userNotes = await noteService.getAllNotes();
-        console.log('AtomConfigSidebar: Received notes:', userNotes.length);
 
         // Transform notes to the format expected by the component
         const transformedNotes: Note[] = userNotes.map(note => ({
@@ -75,9 +62,8 @@ export function AtomConfigSidebar({
         }));
 
         setNotes(transformedNotes);
-        console.log('AtomConfigSidebar: Transformed notes:', transformedNotes.length);
       } catch (error) {
-        console.error("AtomConfigSidebar: Failed to fetch notes:", error);
+        console.error("Failed to fetch notes:", error);
         // Don't fail the entire component if notes can't be loaded
         // Just show an empty dropdown
         setNotes([]);
@@ -120,8 +106,6 @@ export function AtomConfigSidebar({
       handleAddTag();
     }
   };
-
-
 
   return (
     <aside 
