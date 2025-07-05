@@ -32,7 +32,7 @@ export default function PaginationControls({
         </button>
 
         <div className="flex items-center space-x-1">
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+          {[1, 2, 3].filter(page => page <= totalPages).map((page) => (
             <button
               key={page}
               onClick={() => onPageChange(page)}

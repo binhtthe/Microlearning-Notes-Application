@@ -176,7 +176,7 @@ export default function AtomDetailPage() {
         
         // If not found in due list, try to fetch directly by ID
         console.log('❌ Atom not found in due list, trying direct fetch...')
-        const directAtom = await atomService.getAtomById(atomId as string, userId)
+        const directAtom = await atomService.getAtomById(atomId as string)
         
         if (directAtom) {
           console.log('✅ Found atom via direct fetch:', directAtom)

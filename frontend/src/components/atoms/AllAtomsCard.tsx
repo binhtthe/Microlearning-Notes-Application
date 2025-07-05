@@ -104,8 +104,7 @@ export default function AllAtomsCard({ atom }: AllAtomsCardProps) {
 
   const handleEditClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    // TODO: Implement edit functionality
-    console.log('Edit atom:', atom.id)
+    router.push(`/atoms/edit/${atom.id}`)
   }
 
   const handleArchiveClick = (e: React.MouseEvent) => {
