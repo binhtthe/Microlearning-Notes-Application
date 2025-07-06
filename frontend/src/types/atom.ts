@@ -102,8 +102,11 @@ export interface AtomPayload {
 }
 
 // Atom structure returned by the API (used as nodeRef in mindmap)
-export interface Atom extends AtomPayload {
-  id: string;
-  children?: Atom[];
-  atomIds?: string[];
+export interface Atom {
+  atomId: string;
+  noteId: string;
+  parentAtomId: string | null;
+  childAtomIds: string[];
+  title: string;
+  content: string;
 }

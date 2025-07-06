@@ -28,7 +28,6 @@ public class AtomRequests
         public string Content { get; set; }
         [JsonPropertyName("ParentAtomId")]
         public string? ParentAtomId { get; set; }
-        public string Icon { get; set; }
         public string Type { get; set; } = "concept";
         /// <summary>
         /// Importance score on a 5-point decimal scale (1.0=Low, 2.0=Below Average, 3.0=Medium, 4.0=Above Average, 5.0=High)
@@ -61,7 +60,6 @@ public class AtomRequests
         /// Supports 0.1 precision for granular scoring (e.g., 2.5, 3.7, 4.2)
         /// </summary>
         public decimal? DifficultyScore { get; set; }
-        public string Icon { get; set; }
         public string Description { get; set; }
         public string ParentAtomId { get; set; }
         public List<string> Tags { get; set; } = new List<string>();

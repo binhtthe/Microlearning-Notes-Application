@@ -179,7 +179,6 @@ public class AtomRepository : IAtomRepository
             IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
             ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
             ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
-            Icon = item.GetValueOrDefault("Icon")?.S,
             Description = item.GetValueOrDefault("Description")?.S,
 
             // Level-specific fields
@@ -232,9 +231,6 @@ public class AtomRepository : IAtomRepository
 
         if (atom.ChildAtomIds != null && atom.ChildAtomIds.Count > 0)
             item["ChildAtomIds"] = new AttributeValue { SS = atom.ChildAtomIds };
-
-        if (!string.IsNullOrEmpty(atom.Icon))
-            item["Icon"] = new AttributeValue { S = atom.Icon };
 
         if (!string.IsNullOrEmpty(atom.Description))
             item["Description"] = new AttributeValue { S = atom.Description };

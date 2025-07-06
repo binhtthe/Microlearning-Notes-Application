@@ -39,7 +39,6 @@ public class Atom
     public string? ParentAtomId { get; set; }
     public List<string> ChildAtomIds { get; set; } = new();
     // Extended Information
-    public string? Icon { get; set; }
     public string? Description { get; set; }
 
     public AtomLevelStatus Level1Status { get; set; } = AtomLevelStatus.Active;

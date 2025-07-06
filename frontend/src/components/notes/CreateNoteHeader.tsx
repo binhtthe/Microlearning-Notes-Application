@@ -3,7 +3,6 @@
 import { Menu, FileText } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
-import Image from "next/image";
 
 interface CreateNoteHeaderProps {
   documentTitle: string;
@@ -152,13 +151,7 @@ export function CreateNoteHeader({
             }}
             disabled={!hasContent}
           >
-            <Image
-              src="/map.png"
-              alt="Mindmap Icon"
-              width={20}
-              height={20}
-              className="w-5 h-5"
-            />
+            <FileText className="w-4 h-4" />
             <span>Mindmap Notes</span>
           </button>
         </div>
