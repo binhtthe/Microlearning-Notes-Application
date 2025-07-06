@@ -22,74 +22,82 @@ function PaymentProcessingContent() {
   const [checkCount, setCheckCount] = useState(0);
 
   useEffect(() => {
-    let pollInterval: NodeJS.Timeout;
+  let pollInterval: NodeJS.Timeout;
 
-    const checkPaymentStatus = async () => {
-      try {
-        // Get transaction ID from URL params or localStorage
-        const transactionId =
-          searchParams.get("transactionId") ||
-          localStorage.getItem("pendingTransactionId");
+  const checkPaymentStatus = async () => {
+    try {
+      // ✅ KIỂM TRA VNPTXNREF TRƯỚC, SAU ĐÓ FALLBACK SANG TRANSACTIONID
+      const vnpTxnRef = searchParams.get("vnpTxnRef");
+      const transactionId = searchParams.get("transactionId") || 
+        localStorage.getItem("pendingTransactionId");
 
-        if (!transactionId) {
-          setError("Transaction ID not found");
-          setStatus("failed");
-          return;
-        }
+      let result: PaymentTransaction;
 
-        // Check payment status
-        const result = await PaymentAPI.getPaymentStatus(transactionId);
-        setTransaction(result);
-        setCheckCount((prev) => prev + 1);
-
-        if (result.status === PaymentStatus.Completed) {
-          setStatus("success");
-          // Clean up localStorage
-          localStorage.removeItem("pendingTransactionId");
-          localStorage.removeItem("pendingPlan");
-
-          // Redirect to success page after 2 seconds
-          setTimeout(() => {
-            router.push("/payment/success?transactionId=" + transactionId);
-          }, 2000);
-        } else if (result.status === PaymentStatus.Failed) {
-          setStatus("failed");
-          setTimeout(() => {
-            router.push("/payment/failed?transactionId=" + transactionId);
-          }, 2000);
-        } else if (checkCount >= 20) {
-          // Stop checking after 20 attempts (60 seconds)
-          setError(
-            "Payment verification timeout. Please check your payment status later."
-          );
-          setStatus("failed");
-        } else {
-          // Still pending, continue polling
-          return;
-        }
-      } catch (error: unknown) {
-        console.error("Error checking payment status:", error);
-        const errorMessage =
-          error instanceof Error ? error.message : "Unknown error occurred";
-        setError("Failed to check payment status: " + errorMessage);
+      if (vnpTxnRef) {
+        // ✅ SỬ DỤNG API MỚI VỚI VNPTXNREF
+        console.log('🔍 Checking payment status by VnpTxnRef:', vnpTxnRef);
+        result = await PaymentAPI.getPaymentStatusByRef(vnpTxnRef);
+      } else if (transactionId) {
+        // Fallback về TransactionId cũ
+        console.log('🔍 Checking payment status by TransactionId:', transactionId);
+        result = await PaymentAPI.getPaymentStatus(transactionId);
+      } else {
+        setError("Transaction ID not found");
         setStatus("failed");
+        return;
       }
-    };
+
+      setTransaction(result);
+      setCheckCount((prev) => prev + 1);
+
+      if (result.status === PaymentStatus.Completed) {
+        setStatus("success");
+        // Clean up localStorage
+        localStorage.removeItem("pendingTransactionId");
+        localStorage.removeItem("pendingPlan");
+
+        // Redirect to success page after 2 seconds
+        setTimeout(() => {
+          router.push("/payment/success?transactionId=" + result.transactionId);
+        }, 2000);
+      } else if (result.status === PaymentStatus.Failed) {
+        setStatus("failed");
+        setTimeout(() => {
+          router.push("/payment/failed?transactionId=" + result.transactionId);
+        }, 2000);
+      } else if (checkCount >= 20) {
+        // Stop checking after 20 attempts (60 seconds)
+        setError(
+          "Payment verification timeout. Please check your payment status later."
+        );
+        setStatus("failed");
+      } else {
+        // Still pending, continue polling
+        return;
+      }
+    } catch (error: unknown) {
+      console.error("Error checking payment status:", error);
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error occurred";
+      setError("Failed to check payment status: " + errorMessage);
+      setStatus("failed");
+    }
+  };
 
     // Initial check
-    checkPaymentStatus();
+      checkPaymentStatus();
 
-    // Set up polling every 3 seconds if still checking
-    if (status === "checking") {
-      pollInterval = setInterval(checkPaymentStatus, 3000);
+  // Set up polling every 3 seconds if still checking
+  if (status === "checking") {
+    pollInterval = setInterval(checkPaymentStatus, 3000);
+  }
+
+  return () => {
+    if (pollInterval) {
+      clearInterval(pollInterval);
     }
-
-    return () => {
-      if (pollInterval) {
-        clearInterval(pollInterval);
-      }
-    };
-  }, [searchParams, router, status, checkCount]);
+  };
+}, [searchParams, router, status, checkCount]);
 
   const handleReturnHome = () => {
     router.push("/payment");

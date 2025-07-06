@@ -26,13 +26,32 @@ function VNPayCallbackContent() {
         const responseCode = vnpParams.vnp_ResponseCode;
         const txnRef = vnpParams.vnp_TxnRef;
 
+        // ✅ GỌI BACKEND CALLBACK ĐỂ UPDATE TRANSACTION STATUS
+        try {
+          const response = await fetch(
+            'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/payment/callback?' + 
+            searchParams.toString(), 
+            {
+              method: 'GET',
+              headers: {
+                'Content-Type': 'application/json',
+              }
+            }
+          );
+
+          const result = await response.json();
+          console.log('✅ Backend callback result:', result);
+        } catch (error) {
+          console.error('❌ Error calling backend callback:', error);
+        }
+
         if (responseCode === '00') {
           // Thanh toán thành công
           console.log('✅ Payment successful, redirecting to processing...');
           
-          // Redirect đến processing page với txnRef để polling status
+          // ✅ SỬ DỤNG VnpTxnRef THAY VÌ TransactionId
           if (txnRef) {
-            router.push(`/payment/processing?transactionId=${txnRef}`);
+            router.push(`/payment/processing?vnpTxnRef=${txnRef}`);
           } else {
             router.push('/payment/processing');
           }
@@ -40,27 +59,8 @@ function VNPayCallbackContent() {
           // Thanh toán thất bại
           console.log('❌ Payment failed with code:', responseCode);
           
-          // Gọi backend để update transaction status nếu có txnRef
           if (txnRef) {
-            try {
-              const response = await fetch(
-                'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/payment/callback?' + 
-                searchParams.toString(), 
-                {
-                  method: 'GET',
-                  headers: {
-                    'Content-Type': 'application/json',
-                  }
-                }
-              );
-
-              const result = await response.json();
-              console.log('Backend callback result:', result);
-            } catch (error) {
-              console.error('Error calling backend callback:', error);
-            }
-
-            router.push(`/payment/failed?transactionId=${txnRef}`);
+            router.push(`/payment/failed?vnpTxnRef=${txnRef}`);
           } else {
             router.push('/payment/failed');
           }

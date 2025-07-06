@@ -46,6 +46,19 @@ export class PaymentAPI {
 
     return response.json();
   }
+   static async getPaymentStatusByRef(vnpTxnRef: string): Promise<PaymentTransaction> {
+    const response = await fetch(`${API_BASE_URL}/payment/status/ref/${vnpTxnRef}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get payment status by ref: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
 
   static async getPaymentStatus(transactionId: string): Promise<PaymentTransaction> {
     const response = await fetch(`${API_BASE_URL}/payment/status/${transactionId}`, {

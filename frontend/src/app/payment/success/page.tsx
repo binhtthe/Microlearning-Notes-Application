@@ -44,25 +44,26 @@ function PaymentSuccessContent() {
   };
 
   useEffect(() => {
-    const fetchTransactionDetails = async () => {
-      try {
-        const transactionId = searchParams.get('transactionId');
-        if (!transactionId) {
-          router.push('/payment');
-          return;
-        }
-
-        const result = await PaymentAPI.getPaymentStatus(transactionId);
-        setTransaction(result);
-      } catch (error) {
-        console.error('Error fetching transaction details:', error);
-      } finally {
-        setLoading(false);
+  const fetchTransactionDetails = async () => {
+    try {
+      // ✅ LẤY TRANSACTIONID TỪ URL PARAMS (Đã được set trong processing page)
+      const transactionId = searchParams.get('transactionId');
+      if (!transactionId) {
+        router.push('/payment');
+        return;
       }
-    };
 
-    fetchTransactionDetails();
-  }, [searchParams, router]);
+      const result = await PaymentAPI.getPaymentStatus(transactionId);
+      setTransaction(result);
+    } catch (error) {
+      console.error('Error fetching transaction details:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchTransactionDetails();
+}, [searchParams, router]);
 
   const getExpiryDate = () => {
     if (!transaction?.completedAt) return null;
