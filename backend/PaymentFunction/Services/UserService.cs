@@ -31,9 +31,16 @@ namespace PaymentFunction.Services
                 throw new InvalidOperationException($"User not found: {userId}");
             }
 
-            user.Role = UserRoles.Basic;
-            user.SubscriptionTier = SubscriptionTiers.Free;
-            user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100);
+            Console.WriteLine($"🔄 Downgrading user {userId} from roles: {user.Role}");
+            Console.WriteLine($"   Current tier: {user.SubscriptionTier}");
+            Console.WriteLine($"   Expiry: {user.SubscriptionExpiry}");
+
+            // 🆕 XỬ LÝ MULTIPLE ROLES KHI HẾT HẠN - RESET VỀ BASIC
+            user.Role = UserRoles.Basic;  // Reset về "basic" (xóa tất cả premium roles)
+            user.SubscriptionTier = SubscriptionTiers.Free;  // "free"
+            user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100);  // Xa xa trong tương lai
+
+            Console.WriteLine($"✅ User downgraded to: role={user.Role}, tier={user.SubscriptionTier}");
 
             return await _userRepository.UpdateAsync(user);
         }
