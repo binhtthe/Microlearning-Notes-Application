@@ -12,7 +12,9 @@ import { UIAtom } from '@/types/atom'
 // Import components for All Atoms page
 import AllAtomsGrid from '@/components/atoms/AllAtomsGrid'
 import PaginationControls from '@/components/review/PaginationControls'
-import { LoadingState, ErrorState } from '@/components/review/ReviewStates'
+import { LoadingState } from '@/components/review/ReviewStates'
+import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal'
+import Notification from '@/components/common/Notification'
 
 // Custom header component for All Atoms page
 function AllAtomsHeader({
@@ -102,12 +104,14 @@ export default function AllAtomsPage() {
   const [filteredAtoms, setFilteredAtoms] = useState<Atom[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [searchMode, setSearchMode] = useState(false) // Track if we're in search mode
   const [totalSearchResults, setTotalSearchResults] = useState(0)
   const [searchDebounceTimer, setSearchDebounceTimer] = useState<NodeJS.Timeout | null>(null)
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
 
   const atomsPerPage = 4
   const totalAtoms = searchMode ? totalSearchResults : filteredAtoms.length
@@ -118,7 +122,6 @@ export default function AllAtomsPage() {
       try {
         console.log('🚀 Starting to fetch all atoms...');
         setLoading(true);
-        setError(null);
 
         let userId: string;
         try {
@@ -126,7 +129,6 @@ export default function AllAtomsPage() {
           console.log('✅ Successfully got user ID for all atoms:', userId);
         } catch (authError) {
           console.warn('❌ Authentication required:', authError);
-          setError('Please log in to view your atoms');
           setAllAtoms([]);
           setLoading(false);
           return;
@@ -167,7 +169,6 @@ export default function AllAtomsPage() {
         }
       } catch (error) {
         console.error('❌ Error fetching all atoms:', error);
-        setError(`Failed to load atoms: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setAllAtoms([]);
         setFilteredAtoms([]);
       } finally {
@@ -206,7 +207,6 @@ export default function AllAtomsPage() {
 
     try {
       setIsSearching(true);
-      setError(null);
 
       console.log('Performing backend search for:', query, 'page:', page);
 
@@ -224,7 +224,6 @@ export default function AllAtomsPage() {
       setTotalSearchResults(searchResult.totalCount);
     } catch (error) {
       console.error('Search error:', error);
-      setError('Search failed. Please try again.');
       setSearchMode(false);
       setFilteredAtoms([]);
       setTotalSearchResults(0);
@@ -282,6 +281,40 @@ export default function AllAtomsPage() {
   // For non-search mode, slice the local array
   const currentAtoms = searchMode ? filteredAtoms : filteredAtoms.slice(startIndex, endIndex)
 
+  // Hàm gọi khi bấm nút delete trên atom card
+  const handleDeleteRequest = (atomId: string) => {
+    setPendingDeleteId(atomId);
+    setShowConfirm(true);
+  };
+
+  // Hàm xác nhận xóa (chuyển vào recycle bin)
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    setShowConfirm(false);
+    try {
+      const userId = getCurrentUserId();
+      const success = await atomService.softDeleteAtom(pendingDeleteId, userId);
+      if (success) {
+        setAllAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
+        setFilteredAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
+        setNotification({ title: 'Moved to Recycle Bin', message: 'The atom has been moved to the recycle bin successfully!', type: 'success' });
+        setTimeout(() => setNotification(null), 2000);
+      } else {
+        alert('Failed to move atom to recycle bin.');
+      }
+    } catch {
+      alert('Error moving atom to recycle bin.');
+    } finally {
+      setPendingDeleteId(null);
+    }
+  };
+
+  // Hàm hủy popup
+  const handleCancelDelete = () => {
+    setShowConfirm(false);
+    setPendingDeleteId(null);
+  };
+
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
       {/* Fixed Notion-style Sidebar */}
@@ -319,14 +352,11 @@ export default function AllAtomsPage() {
               </div>
             )}
 
-            {/* Error State */}
-            {error && !loading && !isSearching && <ErrorState error={error} />}
-
             {/* Empty State */}
-            {!loading && !error && !isSearching && allAtoms.length === 0 && <AllAtomsEmptyState />}
+            {!loading && !isSearching && allAtoms.length === 0 && <AllAtomsEmptyState />}
 
             {/* No Search Results */}
-            {!loading && !error && !isSearching && searchMode && filteredAtoms.length === 0 && (
+            {!loading && !isSearching && searchMode && filteredAtoms.length === 0 && (
               <div className="flex items-center justify-center py-12">
                 <div className="text-center">
                   <div className="text-[var(--foreground-secondary)] mb-4">
@@ -344,7 +374,7 @@ export default function AllAtomsPage() {
             )}
 
             {/* No Local Results (when not searching but have local atoms) */}
-            {!loading && !error && !isSearching && !searchMode && allAtoms.length > 0 && filteredAtoms.length === 0 && (
+            {!loading && !isSearching && !searchMode && allAtoms.length > 0 && filteredAtoms.length === 0 && (
               <div className="flex items-center justify-center py-12">
                 <div className="text-center">
                   <div className="text-[var(--foreground-secondary)] mb-4">
@@ -357,12 +387,12 @@ export default function AllAtomsPage() {
             )}
 
             {/* Atoms Grid */}
-            {!loading && !error && !isSearching && filteredAtoms.length > 0 && (
-              <AllAtomsGrid atoms={currentAtoms} />
+            {!loading && !isSearching && filteredAtoms.length > 0 && (
+              <AllAtomsGrid atoms={currentAtoms} onDelete={handleDeleteRequest} />
             )}
 
             {/* Pagination Controls */}
-            {!loading && !error && !isSearching && filteredAtoms.length > 0 && (
+            {!loading && !isSearching && filteredAtoms.length > 0 && (
               <PaginationControls
                 currentPage={currentPage}
                 totalPages={totalPages}
@@ -370,6 +400,27 @@ export default function AllAtomsPage() {
                 endIndex={endIndex}
                 totalAtoms={totalAtoms}
                 onPageChange={handlePageChange}
+              />
+            )}
+
+            {showConfirm && (
+              <DeleteConfirmationModal
+                noteId={pendingDeleteId || ''}
+                onCancel={handleCancelDelete}
+                onConfirm={() => handleConfirmDelete()}
+                customTitle="Move Atom to Recycle Bin?"
+                customMessage="Are you sure you want to move this atom to the recycle bin? You can restore it later from the Recycle Bin."
+                confirmText="Move to Recycle Bin"
+                confirmColor="yellow"
+              />
+            )}
+
+            {notification && (
+              <Notification
+                title={notification.title}
+                message={notification.message}
+                type={notification.type}
+                onClose={() => setNotification(null)}
               />
             )}
           </div>

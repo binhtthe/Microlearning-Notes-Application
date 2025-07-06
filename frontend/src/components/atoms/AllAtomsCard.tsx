@@ -1,6 +1,9 @@
 import { useRouter } from 'next/navigation'
 import { BarChart3, BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/reviewUtils'
+import { atomService } from '@/services/atomService'
+import { getCurrentUserId } from '@/utils/auth'
+import { useState } from 'react'
 
 interface AllAtomsCardProps {
   atom: {
@@ -20,7 +23,8 @@ interface AllAtomsCardProps {
     details: {
       estimatedStudyTime: string
     }
-  }
+  },
+  onDelete?: () => void
 }
 
 // Difficulty indicator component with single brain icon divided into 5 parts
@@ -95,8 +99,9 @@ function capitalizeFirstLetter(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-export default function AllAtomsCard({ atom }: AllAtomsCardProps) {
+export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
   const router = useRouter()
+  const [deleting, setDeleting] = useState(false);
 
   const handleCardClick = () => {
     router.push(`/atoms/${atom.id}`)
@@ -113,11 +118,32 @@ export default function AllAtomsCard({ atom }: AllAtomsCardProps) {
     console.log('Archive atom:', atom.id)
   }
 
-  const handleDeleteClick = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    // TODO: Implement delete functionality
-    console.log('Delete atom:', atom.id)
-  }
+  const handleDeleteClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onDelete) {
+      onDelete();
+      return;
+    }
+    setDeleting(true);
+    try {
+      const userId = await getCurrentUserId();
+      if (!userId) {
+        alert('User not found. Please login again.');
+        setDeleting(false);
+        return;
+      }
+      const success = await atomService.softDeleteAtom(atom.id, userId);
+      if (success) {
+        window.location.reload();
+      } else {
+        alert('Failed to move atom to recycle bin.');
+      }
+    } catch {
+      alert('Error moving atom to recycle bin.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div
@@ -196,6 +222,7 @@ export default function AllAtomsCard({ atom }: AllAtomsCardProps) {
             onClick={handleDeleteClick}
             className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
             title="Delete atom"
+            disabled={deleting}
           >
             <Trash2 className="w-4 h-4" />
           </button>

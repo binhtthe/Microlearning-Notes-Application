@@ -333,7 +333,7 @@ export default function NotesListPage() {
 
 
   return (
-  <div className="flex h-screen">
+  <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
     {/* Sidebar */}
     <Sidebar
       todayReviewCount={0}
@@ -341,121 +341,115 @@ export default function NotesListPage() {
       setSidebarCollapsed={setSidebarCollapsed}
     />
 
-
     {/* Main content */}
-    <div className="flex-1 overflow-y-auto p-6 transition-all duration-300">
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-3xl font-bold">View Notes</h1>
-          <Link href="/notes/create">
-            <button className="flex items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors space-x-2">
-              <FilePlus className="w-4 h-4" />
-              <span>New Note</span>
-            </button>
-          </Link>
-        </div>
-
-
-        {/* Search + Tags */}
-        <div className="mb-6 flex flex-col gap-4">
-          <div className="relative w-full">
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={handleSearch}
-              placeholder="Search notes..."
-              className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
-            />
-            <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
+    <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
+      <div className="flex-1 overflow-hidden p-6">
+        <div className="max-w-7xl mx-auto h-full flex flex-col">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-6">
+            <h1 className="text-3xl font-bold">View Notes</h1>
+            <Link href="/notes/create">
+              <button className="flex items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors space-x-2">
+                <FilePlus className="w-4 h-4" />
+                <span>New Note</span>
+              </button>
+            </Link>
+          </div>
+          {/* Search + Tags */}
+          <div className="mb-6 flex flex-col gap-4">
+            <div className="relative w-full">
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={handleSearch}
+                placeholder="Search notes..."
+                className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
+              />
+              <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
+            </div>
+            {tags.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {tags.map((tag) => (
+                  <TagBadge
+                    key={tag}
+                    tag={tag}
+                    selected={selectedTag === tag}
+                    onClick={() => handleTagFilter(tag)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          {/* Notes list + Pagination */}
+          <div className="flex-1 flex flex-col min-h-0">
+            {loading ? (
+              <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
+            ) : currentNotes.length === 0 ? (
+              <div className="text-center py-20 text-[var(--muted)]">No notes found.</div>
+            ) : (
+              <div className="flex-1 min-h-0">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 h-full overflow-y-auto" style={{maxHeight: '100%'}}>
+                  {currentNotes.map((note) => (
+                    <NoteCard
+                      key={note.id}
+                      note={note}
+                      onDelete={confirmDeleteNote}
+                      onArchiveToggle={handleArchiveToggle}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex justify-center mt-8 space-x-2">
+                {Array.from({ length: totalPages }, (_, index) => (
+                  <button
+                    key={index}
+                    onClick={() => setCurrentPage(index + 1)}
+                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === index + 1
+                        ? 'bg-[var(--primary)] text-white'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                    }`}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
+          {/* Modals */}
+          {selectedNoteIdToDelete && (
+            <DeleteConfirmationModal
+              noteId={selectedNoteIdToDelete}
+              onCancel={() => setSelectedNoteIdToDelete(null)}
+              onConfirm={handleDelete}
+            />
+          )}
 
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {tags.map((tag) => (
-                <TagBadge
-                  key={tag}
-                  tag={tag}
-                  selected={selectedTag === tag}
-                  onClick={() => handleTagFilter(tag)}
-                />
-              ))}
-            </div>
+          {selectedNoteIdToArchive && (
+            <ArchiveNoteModal
+              noteId={selectedNoteIdToArchive}
+              onCancel={() => setSelectedNoteIdToArchive(null)}
+              onConfirm={handleArchiveConfirm}
+              setNotification={setNotification}
+            />
+          )}
+
+          {/* Notification */}
+          {notification && (
+            <Notification
+              title={notification.title}
+              message={notification.message}
+              type={notification.type}
+              onClose={() => setNotification(null)}
+            />
           )}
         </div>
-
-
-        {/* Notes list */}
-        {loading ? (
-          <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
-        ) : currentNotes.length === 0 ? (
-          <div className="text-center py-20 text-[var(--muted)]">No notes found.</div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-10">
-            {currentNotes.map((note) => (
-              <NoteCard
-                key={note.id}
-                note={note}
-                onDelete={confirmDeleteNote}
-                onArchiveToggle={handleArchiveToggle}
-              />
-            ))}
-          </div>
-        )}
-
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex justify-center mt-8 space-x-2">
-            {Array.from({ length: totalPages }, (_, index) => (
-              <button
-                key={index}
-                onClick={() => setCurrentPage(index + 1)}
-                className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                  currentPage === index + 1
-                    ? 'bg-[var(--primary)] text-white'
-                    : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-                }`}
-              >
-                {index + 1}
-              </button>
-            ))}
-          </div>
-        )}
-
-
-        {/* Modals */}
-        {selectedNoteIdToDelete && (
-          <DeleteConfirmationModal
-            noteId={selectedNoteIdToDelete}
-            onCancel={() => setSelectedNoteIdToDelete(null)}
-            onConfirm={handleDelete}
-          />
-        )}
-
-
-        {selectedNoteIdToArchive && (
-          <ArchiveNoteModal
-            noteId={selectedNoteIdToArchive}
-            onCancel={() => setSelectedNoteIdToArchive(null)}
-            onConfirm={handleArchiveConfirm}
-            setNotification={setNotification}
-          />
-        )}
-
-
-        {/* Notification */}
-        {notification && (
-          <Notification
-            title={notification.title}
-            message={notification.message}
-            type={notification.type}
-            onClose={() => setNotification(null)}
-          />
-        )}
       </div>
-    </div>
+    </main>
   </div>
 );
 }

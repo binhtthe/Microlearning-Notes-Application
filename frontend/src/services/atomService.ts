@@ -688,4 +688,30 @@ export const atomService = {
     
     return tags.slice(0, 3); // Limit to 3 tags
   },
+
+  /**
+   * Soft delete an atom (move to recycle bin)
+   */
+  async softDeleteAtom(atomId: string, userId: string): Promise<boolean> {
+    try {
+      const requestBody = { atomId, userId };
+      const response = await fetch(`${API_URL}/atoms/soft-delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Soft delete atom failed:', errorText);
+        return false;
+      }
+      const data = await response.json();
+      return data.success === true || data.Success === true;
+    } catch (error) {
+      console.error('Error in softDeleteAtom:', error);
+      return false;
+    }
+  },
 };
