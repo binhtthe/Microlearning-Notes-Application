@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { DraggableFAB } from '@/src/components/shared/ui';
+import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
@@ -848,6 +850,9 @@ export default function NotesScreen() {
 
   // Add options modal state
   const [addOptionsModalVisible, setAddOptionsModalVisible] = useState(false);
+
+  // AI Chat state
+  const [isChatVisible, setIsChatVisible] = useState(false);
 
   // Format date to relative time
   const formatDate = (dateString: string) => {
@@ -1719,49 +1724,46 @@ export default function NotesScreen() {
         )}
       </View>
 
-      {/* Tab Switcher with Level Colors */}
-      <View style={styles.tabSwitcher}>
-        <TouchableOpacity 
+      {/* Tab Switcher */}
+      <View style={[styles.tabContainer, { backgroundColor: currentColors.background, borderBottomColor: currentColors.border }]}>
+        <TouchableOpacity
           style={[
-            styles.tabButton, 
-            activeTab === 'notes' 
-              ? { backgroundColor: getLevelActiveColor('notes') }
-              : { backgroundColor: getLevelBackgroundColor('notes') }
-          ]} 
+            styles.tabButton,
+            activeTab === 'notes' && { backgroundColor: currentColors.primary + '20' }
+          ]}
           onPress={() => handleTabChange('notes')}
         >
           <Ionicons 
-            name="document-text" 
-            size={14} 
-            color={activeTab === 'notes' ? currentColors.card : getLevelActiveColor('notes')} 
+            name="document-text-outline" 
+            size={20} 
+            color={activeTab === 'notes' ? currentColors.primary : currentColors.muted} 
           />
           <ThemedText style={[
-            styles.tabButtonText, 
-            activeTab === 'notes' 
-              ? { color: currentColors.card }
-              : { color: getLevelActiveColor('notes') }
-          ]}>Notes</ThemedText>
+            styles.tabButtonText,
+            { color: activeTab === 'notes' ? currentColors.primary : currentColors.muted }
+          ]}>
+            Notes ({notes.length})
+          </ThemedText>
         </TouchableOpacity>
-        <TouchableOpacity 
+        
+        <TouchableOpacity
           style={[
-            styles.tabButton, 
-            activeTab === 'atoms' 
-              ? { backgroundColor: getLevelActiveColor('atoms') }
-              : { backgroundColor: getLevelBackgroundColor('atoms') }
-          ]} 
+            styles.tabButton,
+            activeTab === 'atoms' && { backgroundColor: currentColors.primary + '20' }
+          ]}
           onPress={() => handleTabChange('atoms')}
         >
           <Ionicons 
-            name="flash" 
-            size={14} 
-            color={activeTab === 'atoms' ? currentColors.card : getLevelActiveColor('atoms')} 
+            name="flash-outline" 
+            size={20} 
+            color={activeTab === 'atoms' ? currentColors.primary : currentColors.muted} 
           />
           <ThemedText style={[
-            styles.tabButtonText, 
-            activeTab === 'atoms' 
-              ? { color: currentColors.card }
-              : { color: getLevelActiveColor('atoms') }
-          ]}>Atoms</ThemedText>
+            styles.tabButtonText,
+            { color: activeTab === 'atoms' ? currentColors.primary : currentColors.muted }
+          ]}>
+            Atoms ({atoms.length})
+          </ThemedText>
         </TouchableOpacity>
       </View>
 
@@ -2137,13 +2139,20 @@ export default function NotesScreen() {
       )}
 
 
-      {/* Floating Action Button - show for both tabs */}
-      <TouchableOpacity 
-        style={[styles.fab, { backgroundColor: currentColors.primary }]}
+      {/* AI Chat Floating Button */}
+      <AIFloatingButton
+        onPress={() => setIsChatVisible(true)}
+        isActive={isChatVisible}
+      />
+
+      {/* Draggable Floating Action Button */}
+      <DraggableFAB
         onPress={handleFabPress}
-      >
-        <Ionicons name="add" size={28} color={currentColors.card} />
-      </TouchableOpacity>
+        icon="add"
+        size={48}
+        backgroundColor={currentColors.primary + '15'}
+        iconColor={currentColors.primary}
+      />
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -2205,6 +2214,12 @@ export default function NotesScreen() {
           </View>
         </Pressable>
       </Modal>
+
+      {/* AI Chat Modal */}
+      <ChatModal
+        visible={isChatVisible}
+        onClose={() => setIsChatVisible(false)}
+      />
     </ThemedView>
   );
 }
@@ -2232,30 +2247,26 @@ const styles = StyleSheet.create({
   searchButton: {
     padding: 8,
   },
-  tabSwitcher: {
+  tabContainer: {
     flexDirection: 'row',
-    backgroundColor: 'transparent',
-    borderRadius: 8,
-    padding: 2,
-    marginHorizontal: 0,
-    marginBottom: 8,
-    width: '100%',
-    gap: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tabButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    gap: 3,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginHorizontal: 4,
   },
   tabButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: currentColors.muted,
+    fontSize: 14,
+    fontWeight: '500',
+    marginLeft: 8,
   },
   activeTabButtonText: {
     color: currentColors.card,
@@ -2505,12 +2516,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 90, // Above tab bar
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.lg,
+  },
+  fabEmoji: {
+    fontSize: 32,
+    textAlign: 'center',
   },
   addModalOverlay: {
     flex: 1,

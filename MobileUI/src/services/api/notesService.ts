@@ -17,6 +17,8 @@ export interface Note {
   createdAt: string;
   updatedAt: string;
   isArchived: boolean;
+  isDeleted?: boolean;
+  deletedAt?: string;
   sourceType?: string;
   sourceUrl?: string;
   qualityScore: number;
@@ -84,6 +86,47 @@ export interface UserLearningStatistics {
   totalAtoms: number;
   averageQualityScore: number;
   topTags: string[];
+}
+
+// Note deletion-related interfaces
+export interface SoftDeleteNoteRequest {
+  NoteId: string;
+  UserId: string;
+}
+
+export interface RestoreNoteRequest {
+  NoteId: string;
+  UserId: string;
+}
+
+export interface PermanentDeleteNoteRequest {
+  NoteId: string;
+  UserId: string;
+}
+
+export interface EmptyTrashNotesRequest {
+  UserId: string;
+}
+
+export interface GetTrashNotesRequest {
+  UserId: string;
+}
+
+export interface TrashNoteResponse {
+  noteId: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  deletedAt: string;
+  userId: string;
+  tags?: string[];
+  wordCount?: number;
+  qualityScore?: number;
+}
+
+export interface TrashListResponse {
+  notes: TrashNoteResponse[];
+  totalCount: number;
 }
 
 // Configuration for mock data
@@ -1180,6 +1223,232 @@ export const notesService = {
         error: error instanceof Error ? error : new Error('Unknown error occurred while batch deleting atoms'),
         status: 500
       };
+    }
+  },
+
+  /**
+   * Soft delete a note (move to trash)
+   */
+  softDeleteNote: async (noteId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Soft deleting note:', noteId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for soft delete note');
+        return true;
+      }
+      
+      const request: SoftDeleteNoteRequest = { NoteId: noteId, UserId: userId };
+      const response = await api.post<ApiResponse<any>>(`${NOTES_ENDPOINT}/soft-delete`, request);
+      
+      if (response.error) {
+        console.error('[API] Error soft deleting note:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for soft delete note');
+        return false;
+      }
+      
+      console.log('[API] Note moved to trash successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in softDeleteNote:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Restore a note from trash
+   */
+  restoreNote: async (noteId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Restoring note from trash:', noteId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for restore note');
+        return true;
+      }
+      
+      const request: RestoreNoteRequest = { NoteId: noteId, UserId: userId };
+      const response = await api.post<ApiResponse<any>>(`${NOTES_ENDPOINT}/restore-from-trash`, request);
+      
+      if (response.error) {
+        console.error('[API] Error restoring note:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for restore note');
+        return false;
+      }
+      
+      console.log('[API] Note restored successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in restoreNote:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Permanently delete a note from trash
+   */
+  permanentlyDeleteNote: async (noteId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Permanently deleting note:', noteId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for permanent delete note');
+        return true;
+      }
+      
+      const request: PermanentDeleteNoteRequest = { NoteId: noteId, UserId: userId };
+      const response = await api.delete<ApiResponse<any>>(`${NOTES_ENDPOINT}/permanent-delete`, {
+        data: request
+      });
+      
+      if (response.error) {
+        console.error('[API] Error permanently deleting note:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for permanent delete note');
+        return false;
+      }
+      
+      console.log('[API] Note permanently deleted successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in permanentlyDeleteNote:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Get all notes in trash for a user
+   */
+  getTrashNotes: async (userId: string): Promise<Note[]> => {
+    try {
+      console.log('[API] Getting trash notes for user:', userId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for trash notes');
+        return [
+          {
+            noteId: 'trash-note-1',
+            title: 'Deleted Note 1',
+            content: 'This is a deleted note that is now in trash.',
+            format: 'markdown',
+            tags: ['deleted', 'sample'],
+            createdAt: new Date(Date.now() - 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            isArchived: false,
+            isDeleted: true,
+            deletedAt: new Date().toISOString(),
+            qualityScore: 0.7,
+            knowledgeDensity: 0.6,
+            wordCount: 25,
+            atomCount: 1
+          },
+          {
+            noteId: 'trash-note-2',
+            title: 'Deleted Note 2',
+            content: 'Another deleted note in the trash.',
+            format: 'markdown',
+            tags: ['deleted'],
+            createdAt: new Date(Date.now() - 172800000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            isArchived: false,
+            isDeleted: true,
+            deletedAt: new Date(Date.now() - 86400000).toISOString(),
+            qualityScore: 0.6,
+            knowledgeDensity: 0.5,
+            wordCount: 18,
+            atomCount: 0
+          }
+        ];
+      }
+      
+      const request: GetTrashNotesRequest = { UserId: userId };
+      const response = await api.post<ApiResponse<TrashListResponse>>(`${NOTES_ENDPOINT}/trash`, request);
+      
+      if (response.error) {
+        console.error('[API] Error getting trash notes:', response.error.message);
+        return [];
+      } else if (!response.data) {
+        console.error('[API] No data returned from getTrashNotes');
+        return [];
+      }
+      
+      // Handle different response formats
+      let trashResponse: TrashListResponse;
+      if (response.data.success !== undefined) {
+        if (!response.data.success) {
+          console.error('[API] API returned unsuccessful response:', response.data.message);
+          return [];
+        }
+        trashResponse = response.data.data as TrashListResponse;
+      } else {
+        trashResponse = response.data as unknown as TrashListResponse;
+      }
+      
+      if (!trashResponse || !Array.isArray(trashResponse.Notes)) {
+        console.error('[API] Trash notes is not an array:', trashResponse);
+        return [];
+      }
+      
+      console.log('[API] Trash notes fetched successfully:', trashResponse.Notes.length);
+      
+      // Transform TrashNoteResponse to Note format
+      return trashResponse.Notes.map(trashNote => ({
+        noteId: trashNote.NoteId,
+        title: trashNote.Title,
+        content: trashNote.Content,
+        format: 'markdown',
+        tags: trashNote.Tags || [],
+        createdAt: trashNote.CreatedAt,
+        updatedAt: trashNote.CreatedAt,
+        isArchived: false,
+        isDeleted: true,
+        deletedAt: trashNote.DeletedAt,
+        qualityScore: trashNote.QualityScore || 0,
+        knowledgeDensity: 0,
+        wordCount: trashNote.WordCount || 0,
+        atomCount: 0
+      }));
+    } catch (error) {
+      console.error('[API] Exception in getTrashNotes:', error);
+      return [];
+    }
+  },
+
+  /**
+   * Empty entire trash (permanently delete all trashed notes)
+   */
+  emptyTrashNotes: async (userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Emptying trash notes for user:', userId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for empty trash notes');
+        return true;
+      }
+      
+      const request: EmptyTrashNotesRequest = { UserId: userId };
+      const response = await api.delete<ApiResponse<any>>(`${NOTES_ENDPOINT}/trash`, {
+        data: request
+      });
+      
+      if (response.error) {
+        console.error('[API] Error emptying trash notes:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for empty trash notes');
+        return false;
+      }
+      
+      console.log('[API] Trash notes emptied successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in emptyTrashNotes:', error);
+      return false;
     }
   },
 };

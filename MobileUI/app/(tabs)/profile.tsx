@@ -207,16 +207,12 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView
-      style={[styles.container, { paddingTop: insets.top }]}
+      style={styles.container}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
       {/* Header */}
       <View style={styles.header}>
-        <ThemedText type="title">Profile</ThemedText>
-        <TouchableOpacity style={styles.headerButton} onPress={handleViewProfile}>
-          <Ionicons name="person-outline" size={24} color={currentColors.primary} />
-        </TouchableOpacity>
       </View>
       
       {/* User Info Card */}
@@ -416,6 +412,17 @@ export default function ProfileScreen() {
             <Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />
           </View>
           <ThemedText style={styles.optionText}>Privacy</ThemedText>
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={styles.optionItem}
+          onPress={() => router.push('/atoms/trash')}
+        >
+          <View style={styles.optionIcon}>
+            <Ionicons name="trash-outline" size={20} color={currentColors.primary} />
+          </View>
+          <ThemedText style={styles.optionText}>Trash</ThemedText>
           <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         

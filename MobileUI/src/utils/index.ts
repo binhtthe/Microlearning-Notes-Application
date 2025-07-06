@@ -13,3 +13,6 @@ export * from './formatting';
 
 // Export storage utilities
 export * from './storage';
+
+// Export AI chat utilities
+export * from './aiChatUtils';

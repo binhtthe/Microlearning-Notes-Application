@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
-import * as ImagePicker from 'expo-image-picker';
+// import * as ImagePicker from 'expo-image-picker';
 
 interface AtomFormattingToolbarProps {
   wordCount: number;
@@ -49,24 +49,25 @@ export function AtomFormattingToolbar({
 
   const handleImageUpload = async () => {
     try {
-      // Request permission first
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      
-      if (permissionResult.granted === false) {
-        alert('Permission to access camera roll is required!');
-        return;
-      }
+      // TODO: Re-enable when expo-image-picker is properly configured
+      alert('Image upload feature is temporarily disabled');
+      // const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // 
+      // if (permissionResult.granted === false) {
+      //   alert('Permission to access camera roll is required!');
+      //   return;
+      // }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 1,
-      });
-      
-      if (!result.canceled && result.assets[0]) {
-        onImageUpload?.(result.assets[0].uri);
-      }
+      // const result = await ImagePicker.launchImageLibraryAsync({
+      //   mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      //   allowsEditing: true,
+      //   aspect: [4, 3],
+      //   quality: 1,
+      // });
+      // 
+      // if (!result.canceled && result.assets[0]) {
+      //   onImageUpload?.(result.assets[0].uri);
+      // }
     } catch (error) {
       console.error('Error picking image:', error);
     }
