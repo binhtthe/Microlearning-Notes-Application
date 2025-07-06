@@ -1,5 +1,5 @@
-import { Atom } from "@/types/Atom";
-import { TreeNode } from "@/types/MindmapTypes";
+import { Atom } from "@/types/atom";
+import { TreeNode } from "@/types/mindmapTypes";
 
 export function buildMindmapTreeFromAtoms(atoms: Atom[]): TreeNode | null {
   const atomMap = new Map<string, Atom>();
