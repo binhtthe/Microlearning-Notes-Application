@@ -98,7 +98,19 @@ namespace MindmapOrchestrationFunction.Handlers
                     }
 
                     _logger.LogInformation($"[INFO] Received {atoms.Count} atoms, mindmap root title: {root?.Title}");
+                    // Tạo atomMap để tra nhanh theo atomId
                     var atomMap = atoms.ToDictionary(a => a.AtomId);
+                    // ✅ Gán ParentAtomId = null cho node gốc, dựa trên mindmap.atomIds[0]
+                    var rootAtomId = root?.AtomIds?.FirstOrDefault();
+                    if (rootAtomId != null && atomMap.TryGetValue(rootAtomId, out var rootAtom))
+                    {
+                        rootAtom.ParentAtomId = null;
+                        _logger.LogInformation($"🟢 [FORCE ROOT] AtomId = {rootAtomId} được gán ParentAtomId = null (node gốc của mindmap)");
+                    }
+                    else
+                    {
+                        _logger.LogWarning($"⚠️ [NO ROOT FOUND] Không tìm thấy AtomId gốc {rootAtomId} trong atomMap.");
+                    }
 
                     void ReplaceClusterTitles(MindmapOrchestrationService.MindmapNodeModel node)
                     {

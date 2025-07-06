@@ -1,27 +1,9 @@
-import type { Atom } from "./atom";
-export interface MindmapNode {
-  id: string;
-  title: string;
-  icon?: string;
-  description?: string;
-  atomIds: string[];
-  children: MindmapNode[];
-}
-
+// Kiểu node dùng để render bằng react-d3-tree
 export interface TreeNode {
-  id: string;
-  name: string;
-  icon?: string;
-  children: TreeNode[];
-  nodeRef: Atom;
-  __rd3t?: {
-    depth: number;
+  name: string; // hiển thị title
+  attributes: {
+    content: string;
+    atomId: string;
   };
-}
-
-export interface RawMindmapNode {
-  id?: string; // thêm dòng này
-  title: string;
-  atomIds: string[];
-  children: RawMindmapNode[];
+  children?: TreeNode[];
 }

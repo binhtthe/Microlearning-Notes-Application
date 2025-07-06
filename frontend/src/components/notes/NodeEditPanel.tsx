@@ -1,101 +1,76 @@
-import React, { useState, useEffect } from "react";
-import Picker from "@emoji-mart/react";
-import data from "@emoji-mart/data";
+import { useState } from "react";
 import type { TreeNode } from "@/types/mindmapTypes";
-import { Pencil } from "lucide-react";
 
 interface NodeEditPanelProps {
-  mode: "edit" | "create";
   node: TreeNode;
-  onSave: (data: { title: string; description: string; icon: string }) => void;
-  onCancel: () => void;
+  mode: "edit" | "create";
+  onSave: (data: { title: string; description: string }) => void;
   onDelete?: () => void;
+  onCancel: () => void;
 }
 
 export default function NodeEditPanel({
-  mode,
   node,
+  mode,
   onSave,
+  onDelete,
   onCancel,
 }: NodeEditPanelProps) {
-  const [title, setTitle] = useState(mode === "edit" ? node.name : "");
-  const [description, setDescription] = useState(
-    mode === "edit" ? node.nodeRef?.description || "" : ""
-  );
-  const [icon, setIcon] = useState(mode === "edit" ? node.icon || "🧠" : "🧠");
-  const [showPicker, setShowPicker] = useState(false);
+  const [title, setTitle] = useState(node.name);
+  const [description, setDescription] = useState(node.attributes.content);
 
-  useEffect(() => {
-    console.log("🧩 NodeEditPanel opened in mode:", mode);
-  }, [mode]);
-
-  const handleSubmit = () => {
-    onSave({ title, description, icon });
-  };
-
-  const handleEmojiSelect = (emoji: { native: string }) => {
-    setIcon(emoji.native);
-    setShowPicker(false);
+  const handleSave = () => {
+    if (!title.trim()) return alert("Tiêu đề không được để trống");
+    onSave({ title: title.trim(), description: description.trim() });
   };
 
   return (
-    <div className="fixed top-1/2 left-1/2 z-50 w-[360px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-xl rounded-lg p-4 border border-gray-200 space-y-4">
-      <h3 className="text-lg font-semibold text-center">
+    <div className="fixed top-1/2 left-1/2 z-50 w-[360px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-xl rounded-lg p-5 border border-gray-200 space-y-4">
+      <h3 className="text-lg font-bold text-center">
+        {mode === "edit" ? "🛠 Chỉnh sửa Node" : "➕ Tạo Node Con"}
       </h3>
 
-      <div className="space-y-3">
-        {/* Icon hiển thị ở giữa, có nút đổi ở góc */}
-        <div className="relative w-full flex justify-center">
-          <div className="text-4xl">{icon}</div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Tiêu đề</label>
+        <input
+          type="text"
+          className="w-full border px-3 py-2 rounded"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Nhập tiêu đề node"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Nội dung</label>
+        <textarea
+          className="w-full border px-3 py-2 rounded resize-none"
+          rows={4}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Mô tả ngắn gọn nội dung node"
+        />
+      </div>
+
+      <div className="flex justify-between items-center pt-2">
+        <button onClick={onCancel} className="px-4 py-1 border rounded">
+          Hủy
+        </button>
+
+        <div className="flex gap-2">
+          {mode === "edit" && onDelete && (
+            <button
+              onClick={onDelete}
+              className="bg-red-500 text-white px-4 py-1 rounded"
+            >
+              Xoá
+            </button>
+          )}
           <button
-            onClick={() => setShowPicker(!showPicker)}
-            className="absolute bottom-0 right-[calc(50%-1rem)] bg-yellow-300 hover:bg-yellow-400 text-xs px-1 py-0.5 rounded-full shadow border"
-            title="Đổi icon"
+            onClick={handleSave}
+            className="bg-blue-500 text-white px-4 py-1 rounded"
           >
-            <Pencil size={12} />
-          </button>
-        </div>
-
-        {showPicker && (
-          <div className="mt-2">
-            <Picker data={data} onEmojiSelect={handleEmojiSelect} />
-          </div>
-        )}
-
-        <div>
-          <label className="block text-sm font-medium">🏷 Tiêu đề</label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Nhập tiêu đề cho node..."
-            className="w-full px-3 py-1 rounded border border-gray-300"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">📝 Mô tả</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Mô tả chi tiết nội dung node..."
-            className="w-full px-3 py-1 rounded border border-gray-300"
-            rows={3}
-          />
-        </div>
-
-        <div className="flex justify-between gap-2 pt-4">
-          <button
-            onClick={onCancel}
-            className="px-4 py-1 rounded border border-gray-400 text-gray-700"
-          >
-            ❌ Hủy
-          </button>
-
-          <button
-            onClick={handleSubmit}
-            className="px-4 py-1 rounded bg-green-500 text-white font-semibold"
-          >
-            {mode === "edit" ? "💾 Lưu Node" : "➕ Tạo Node"}
+            {mode === "edit" ? "Lưu" : "Tạo"}
           </button>
         </div>
       </div>
