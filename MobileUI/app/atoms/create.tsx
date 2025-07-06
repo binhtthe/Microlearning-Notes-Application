@@ -1,0 +1,183 @@
+import React, { useState } from 'react';
+import {
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { router } from 'expo-router';
+
+// Components
+import {
+  CreateAtomHeader,
+  AtomContentInput,
+  AtomMetadataSidebar,
+  AtomFormattingToolbar,
+} from '@/src/components/atoms';
+import { MoreActionsModal } from '@/src/components/notes';
+
+// Hooks
+import { useThemeColor } from '@/src/hooks';
+import { useAtomContent, useAtomAutoSave } from '@/src/hooks/atoms';
+import { useFormattingActions } from '@/src/hooks/notes';
+
+export default function CreateAtomScreen() {
+  // Use custom hooks for business logic
+  const atomContent = useAtomContent();
+  const {
+    title,
+    content,
+    wordCount,
+    tags,
+    difficulty,
+    importance,
+    sourceNoteId,
+    hasContent,
+    contentChanged,
+    setTitle,
+    setContent,
+    setTags,
+    setDifficulty,
+    setImportance,
+    setSourceNoteId,
+    handleContentFocus,
+    handleContentBlur,
+    clearAllContent,
+    duplicateAtom,
+    markContentSaved,
+  } = atomContent;
+
+  // Auto-save hook with enhanced features
+  const { savedAtomId, saveStatus } = useAtomAutoSave({
+    title,
+    content,
+    tags,
+    difficulty,
+    importance,
+    sourceNoteId,
+    hasContent,
+    contentChanged,
+    onContentSaved: markContentSaved,
+  });
+
+  // Formatting actions hook
+  const formattingActions = useFormattingActions({
+    content,
+    selectionStart: 0,
+    selectionEnd: 0,
+    onContentChange: setContent,
+  });
+
+  // UI state
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showMetadataSidebar, setShowMetadataSidebar] = useState(false);
+
+  // Handle more actions
+  const handleDuplicateAtom = () => {
+    duplicateAtom();
+    Alert.alert('Atom Duplicated', 'A copy has been created.');
+  };
+
+  const handleClearAll = () => {
+    clearAllContent();
+    Alert.alert('Content Cleared', 'All content has been cleared.');
+  };
+
+  // Handle back navigation
+  const handleBack = () => {
+    if (title.trim() || content.trim()) {
+      Alert.alert(
+        'Discard Changes',
+        'Are you sure you want to discard your changes?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Discard', style: 'destructive', onPress: () => router.back() }
+        ]
+      );
+    } else {
+      router.back();
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    >
+      {/* Custom Header */}
+      <CreateAtomHeader
+        hasContent={hasContent}
+        saveStatus={saveStatus}
+        onShowMoreMenu={() => setShowMoreMenu(true)}
+        onBack={handleBack}
+      />
+
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1 }}
+      >
+        {/* Title and Content Input */}
+        <AtomContentInput
+          title={title}
+          content={content}
+          wordCount={wordCount}
+          onTitleChange={setTitle}
+          onContentChange={setContent}
+          onContentFocus={handleContentFocus}
+          onContentBlur={handleContentBlur}
+        />
+
+        {/* Metadata Sidebar */}
+        <AtomMetadataSidebar
+          tags={tags}
+          onTagsChange={setTags}
+          difficulty={difficulty}
+          onDifficultyChange={setDifficulty}
+          importance={importance}
+          onImportanceChange={setImportance}
+          sourceNoteId={sourceNoteId}
+          onSourceNoteChange={setSourceNoteId}
+        />
+      </ScrollView>
+
+      {/* Bottom Toolbar */}
+      <AtomFormattingToolbar
+        wordCount={wordCount}
+        isRecording={formattingActions.isRecording}
+        showFormattingToolbar={formattingActions.showFormattingToolbar}
+        isFormattingActive={false}
+        onFormatting={formattingActions.handleFormatting}
+        onToggleRecording={formattingActions.toggleRecording}
+        onToggleFormattingToolbar={formattingActions.toggleFormattingToolbar}
+        onImageUpload={(uri) => {
+          // Handle image upload logic here
+          console.log('Image uploaded:', uri);
+        }}
+      />
+
+      {/* More Actions Modal */}
+      <MoreActionsModal
+        visible={showMoreMenu}
+        title={title}
+        content={content}
+        wordCount={wordCount}
+        onClose={() => setShowMoreMenu(false)}
+        onDuplicateNote={handleDuplicateAtom}
+        onClearAll={handleClearAll}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  content: {
+    flex: 1,
+  },
+});

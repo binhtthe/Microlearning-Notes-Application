@@ -67,7 +67,7 @@ export default function NoteDetailPage() {
     
     Alert.alert(
       "Delete Note",
-      `Are you sure you want to delete "${note.title}"? This action cannot be undone.`,
+      `Are you sure you want to delete "${note.title}"? It will be moved to trash.`,
       [
         {
           text: "Cancel",
@@ -80,16 +80,16 @@ export default function NoteDetailPage() {
             try {
               setIsDeleting(true);
               
-              const response = await notesService.deleteNote(noteId);
+              const success = await notesService.softDeleteNote(noteId, note.userId);
               
-              if (response.error) {
+              if (!success) {
                 Alert.alert("Error", "Failed to delete note. Please try again.");
                 return;
               }
               
               Alert.alert(
-                "Success", 
-                "Note deleted successfully",
+                "Note Deleted", 
+                "The note has been moved to trash.",
                 [
                   {
                     text: "OK",

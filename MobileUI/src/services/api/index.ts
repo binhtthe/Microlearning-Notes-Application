@@ -15,6 +15,7 @@ export { notesService, Note } from './notesService';
 export { atomService, UIAtom } from './atomService';
 export { reviewService } from './reviewService';
 export { userService, UserProfile, UserPreference } from './userService';
+export { aiChatService } from './aiChatService';
 
 // Export common types
 export type { ApiResponse } from './notesService';

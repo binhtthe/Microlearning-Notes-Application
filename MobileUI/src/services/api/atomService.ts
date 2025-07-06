@@ -19,6 +19,8 @@ export interface Atom {
   createdAt: string;
   updatedAt: string;
   isArchived: boolean;
+  isDeleted?: boolean;
+  deletedAt?: string;
   importanceScore: number;
   difficultyScore: number;
   currentInterval?: number;
@@ -38,6 +40,8 @@ export interface UIAtom {
   difficultyScore: number;
   noteId?: string;
   isArchived?: boolean;
+  isDeleted?: boolean;
+  deletedAt?: string;
 }
 
 export interface ExtractAtomsRequest {
@@ -85,6 +89,40 @@ export interface ApiResponse<T> {
   success: boolean;
   data: T;
   message: string;
+}
+
+// Deletion-related interfaces
+export interface SoftDeleteAtomRequest {
+  atomId: string;
+  userId: string;
+}
+
+export interface RestoreAtomRequest {
+  atomId: string;
+  userId: string;
+}
+
+export interface PermanentDeleteAtomRequest {
+  atomId: string;
+  userId: string;
+}
+
+export interface EmptyTrashRequest {
+  userId: string;
+}
+
+export interface GetTrashAtomsRequest {
+  userId: string;
+}
+
+export interface BatchDeleteAtomsRequest {
+  AtomIds: string[];
+}
+
+export interface BatchDeleteAtomsResponse {
+  DeletedAtoms: UIAtom[];
+  Errors: string[];
+  Success: boolean;
 }
 
 // Configuration for mock data
@@ -240,9 +278,103 @@ export const atomService = {
   },
 
   /**
+   * Create a new atom
+   */
+  createAtom: async (atomData: {
+    userId: string;
+    title: string;
+    content: string;
+    type: string;
+    importanceScore: number;
+    difficultyScore: number;
+    tags: string[];
+    noteId?: string | null;
+  }): Promise<UIAtom | null> => {
+    try {
+      console.log('[API] Creating new atom:', atomData);
+      console.log('[API] Endpoint URL:', `${ATOMS_ENDPOINT}`);
+      console.log('[API] Full request payload:', JSON.stringify(atomData, null, 2));
+
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for atom creation');
+
+        // Simulate API delay
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        const mockAtom: UIAtom = {
+          id: `mock-atom-${Date.now()}`,
+          title: atomData.title,
+          content: atomData.content,
+          tags: atomData.tags,
+          type: atomData.type,
+          importanceScore: atomData.importanceScore,
+          difficultyScore: atomData.difficultyScore,
+          noteId: atomData.noteId || undefined,
+          isArchived: false
+        };
+
+        console.log('[API] Successfully created atom (mock):', mockAtom);
+        return mockAtom;
+      }
+
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}`, atomData);
+
+      console.log('[API] Raw response from createAtom:', response);
+      console.log('[API] Response status:', response.status);
+      console.log('[API] Response error:', response.error);
+      console.log('[API] Response data:', response.data);
+
+      if (response.error) {
+        console.error('[API] Error creating atom:', response.error.message);
+        console.error('[API] Full error object:', response.error);
+        return null;
+      } else if (!response.data) {
+        console.error('[API] No response data from atom creation');
+        console.error('[API] Response status was:', response.status);
+        return null;
+      }
+
+      // The backend returns CreateAtomResponse directly: { Atom: {...}, Message: "..." }
+      const createAtomResponse = response.data;
+      const createdAtom = createAtomResponse.Atom || createAtomResponse.atom;
+
+      if (!createdAtom) {
+        console.error('[API] No atom data in response:', createAtomResponse);
+        return null;
+      }
+
+      const uiAtom: UIAtom = {
+        id: createdAtom.AtomId || createdAtom.atomId,
+        title: createdAtom.Title || createdAtom.title,
+        content: createdAtom.Content || createdAtom.content,
+        tags: createdAtom.Tags || createdAtom.tags || [],
+        type: createdAtom.Type || createdAtom.type,
+        importanceScore: createdAtom.ImportanceScore || createdAtom.importanceScore,
+        difficultyScore: createdAtom.DifficultyScore || createdAtom.difficultyScore,
+        noteId: createdAtom.NoteId || createdAtom.noteId,
+        isArchived: createdAtom.IsArchived || createdAtom.isArchived || false
+      };
+
+      console.log('[API] Atom created successfully:', uiAtom);
+      return uiAtom;
+    } catch (error) {
+      console.error('[API] Exception in createAtom:', error);
+      return null;
+    }
+  },
+
+  /**
    * Update an existing atom
    */
-  updateAtom: async (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }): Promise<boolean> => {
+  updateAtom: async (atomId: string, updatedAtom: {
+    title: string;
+    content: string;
+    tags: string[];
+    importanceScore?: number;
+    difficultyScore?: number;
+    noteId?: string | null;
+  }): Promise<boolean> => {
     try {
       console.log('[API] Updating atom:', atomId);
       
@@ -447,11 +579,11 @@ export const atomService = {
   },
 
   /**
-   * Delete an atom
+   * Hard delete an atom (immediate permanent removal)
    */
   deleteAtom: async (atomId: string): Promise<boolean> => {
     try {
-      console.log('[API] Deleting atom:', atomId);
+      console.log('[API] Hard deleting atom:', atomId);
       
       // Check if we should use mock data (for testing or when API is down)
       if (USE_MOCK_DATA) {
@@ -478,6 +610,256 @@ export const atomService = {
   },
 
   /**
+   * Soft delete an atom (move to trash)
+   */
+  softDeleteAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Soft deleting atom:', atomId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for soft delete');
+        return true;
+      }
+      
+      const request: SoftDeleteAtomRequest = { atomId, userId };
+      const response = await api.post<ApiResponse<any>>(`${ATOMS_ENDPOINT}/soft-delete`, request);
+      
+      if (response.error) {
+        console.error('[API] Error soft deleting atom:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for soft delete');
+        return false;
+      }
+      
+      console.log('[API] Atom moved to trash successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in softDeleteAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Restore an atom from trash
+   */
+  restoreAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Restoring atom from trash:', atomId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for restore');
+        return true;
+      }
+      
+      const request: RestoreAtomRequest = { atomId, userId };
+      const response = await api.post<ApiResponse<any>>(`${ATOMS_ENDPOINT}/restore-from-trash`, request);
+      
+      if (response.error) {
+        console.error('[API] Error restoring atom:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for restore');
+        return false;
+      }
+      
+      console.log('[API] Atom restored successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in restoreAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Permanently delete an atom from trash
+   */
+  permanentlyDeleteAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Permanently deleting atom:', atomId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for permanent delete');
+        return true;
+      }
+      
+      const request: PermanentDeleteAtomRequest = { atomId, userId };
+      const response = await api.delete<ApiResponse<any>>(`${ATOMS_ENDPOINT}/permanent-delete`, {
+        data: request
+      });
+      
+      if (response.error) {
+        console.error('[API] Error permanently deleting atom:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for permanent delete');
+        return false;
+      }
+      
+      console.log('[API] Atom permanently deleted successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in permanentlyDeleteAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Get all atoms in trash for a user
+   */
+  getTrashAtoms: async (userId: string): Promise<UIAtom[]> => {
+    try {
+      console.log('[API] Getting trash atoms for user:', userId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for trash atoms');
+        return [
+          {
+            id: 'trash-atom-1',
+            title: 'Deleted React Concept',
+            content: 'This is a deleted atom that is now in trash.',
+            tags: ['react', 'deleted'],
+            type: 'concept',
+            importanceScore: 0.7,
+            difficultyScore: 0.4,
+            noteId: 'note-1',
+            isArchived: false,
+            isDeleted: true,
+            deletedAt: new Date().toISOString()
+          },
+          {
+            id: 'trash-atom-2',
+            title: 'Deleted JavaScript Tip',
+            content: 'Another deleted atom in the trash.',
+            tags: ['javascript', 'deleted'],
+            type: 'tip',
+            importanceScore: 0.6,
+            difficultyScore: 0.3,
+            noteId: 'note-2',
+            isArchived: false,
+            isDeleted: true,
+            deletedAt: new Date(Date.now() - 86400000).toISOString() // 1 day ago
+          }
+        ];
+      }
+      
+      const request: GetTrashAtomsRequest = { userId };
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/trash`, request);
+      
+      if (response.error) {
+        console.error('[API] Error getting trash atoms:', response.error.message);
+        return [];
+      } else if (!response.data) {
+        console.error('[API] No data returned from getTrashAtoms');
+        return [];
+      }
+      
+      // Handle different response formats
+      let atoms = [];
+      if (response.data.success !== undefined) {
+        if (!response.data.success) {
+          console.error('[API] API returned unsuccessful response:', response.data.message);
+          return [];
+        }
+        atoms = response.data.atoms || response.data.Atoms || [];
+      } else {
+        atoms = response.data.atoms || response.data.Atoms || response.data || [];
+      }
+      
+      if (!Array.isArray(atoms)) {
+        console.error('[API] Trash atoms is not an array:', atoms);
+        return [];
+      }
+      
+      console.log('[API] Trash atoms fetched successfully:', atoms.length);
+      return atomService.transformAtomsForUI(atoms);
+    } catch (error) {
+      console.error('[API] Exception in getTrashAtoms:', error);
+      return [];
+    }
+  },
+
+  /**
+   * Empty entire trash (permanently delete all trashed atoms)
+   */
+  emptyTrash: async (userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Emptying trash for user:', userId);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for empty trash');
+        return true;
+      }
+      
+      const request: EmptyTrashRequest = { userId };
+      const response = await api.delete<ApiResponse<any>>(`${ATOMS_ENDPOINT}/trash`, {
+        data: request
+      });
+      
+      if (response.error) {
+        console.error('[API] Error emptying trash:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for empty trash');
+        return false;
+      }
+      
+      console.log('[API] Trash emptied successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in emptyTrash:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Batch delete multiple atoms (hard delete)
+   */
+  batchDeleteAtoms: async (atomIds: string[]): Promise<BatchDeleteAtomsResponse> => {
+    try {
+      console.log('[API] Batch deleting atoms:', atomIds);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for batch delete');
+        return {
+          DeletedAtoms: [],
+          Errors: [],
+          Success: true
+        };
+      }
+      
+      const request: BatchDeleteAtomsRequest = { AtomIds: atomIds };
+      const response = await api.post<BatchDeleteAtomsResponse>(`${ATOMS_ENDPOINT}/batch-delete`, request);
+      
+      if (response.error) {
+        console.error('[API] Error batch deleting atoms:', response.error.message);
+        return {
+          DeletedAtoms: [],
+          Errors: [response.error.message],
+          Success: false
+        };
+      } else if (!response.data) {
+        console.error('[API] No data returned from batch delete');
+        return {
+          DeletedAtoms: [],
+          Errors: ['No response data'],
+          Success: false
+        };
+      }
+      
+      console.log('[API] Batch delete completed:', response.data.Success);
+      return response.data;
+    } catch (error) {
+      console.error('[API] Exception in batchDeleteAtoms:', error);
+      return {
+        DeletedAtoms: [],
+        Errors: [error instanceof Error ? error.message : 'Unknown error'],
+        Success: false
+      };
+    }
+  },
+
+  /**
    * Transform API atoms to UI format
    */
   transformAtomsForUI: (apiAtoms: Atom[]): UIAtom[] => {
@@ -490,7 +872,9 @@ export const atomService = {
       importanceScore: atom.importanceScore,
       difficultyScore: atom.difficultyScore,
       noteId: atom.noteId,
-      isArchived: atom.isArchived || false
+      isArchived: atom.isArchived || false,
+      isDeleted: atom.isDeleted || false,
+      deletedAt: atom.deletedAt
     }));
   },
 
@@ -574,16 +958,18 @@ export const atomService = {
         };
       }
 
-      const searchParams = new URLSearchParams({
+      const requestBody = {
         query,
-        page: page.toString(),
-        pageSize: pageSize.toString(),
-        includeArchived: includeArchived.toString(),
-        searchType,
-        ...(userId && { userId })
-      });
+        userId,
+        page,
+        pageSize,
+        includeArchived,
+        searchType
+      };
 
-      const response = await api.get<any>(`${ATOMS_ENDPOINT}/search?${searchParams}`);
+      console.log('[API] Search atoms request body:', requestBody);
+
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/search`, requestBody);
       
       console.log('[API] Search atoms response:', response);
       

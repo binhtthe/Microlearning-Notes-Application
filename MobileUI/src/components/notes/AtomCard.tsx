@@ -16,6 +16,7 @@ interface AtomCardProps {
   atom: UIAtom;
   onEdit?: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
   onDelete?: (atomId: string) => void;
+  onSoftDelete?: (atomId: string) => void;
   onSave?: () => void;
   isEditing?: boolean;
   onToggleEdit?: () => void;
@@ -25,6 +26,7 @@ export function AtomCard({
   atom,
   onEdit,
   onDelete,
+  onSoftDelete,
   onSave,
   isEditing = false,
   onToggleEdit
@@ -64,10 +66,36 @@ export function AtomCard({
   const handleDelete = () => {
     Alert.alert(
       'Delete Atom',
-      'Are you sure you want to delete this atom?',
+      'Choose how you want to delete this atom:',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(atom.id) }
+        { 
+          text: 'Move to Trash', 
+          onPress: () => {
+            Alert.alert(
+              'Move to Trash',
+              'Move this atom to trash? You can restore it later.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Move to Trash', onPress: () => onSoftDelete?.(atom.id) }
+              ]
+            );
+          }
+        },
+        { 
+          text: 'Delete Forever', 
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Delete Forever',
+              'Permanently delete this atom? This action cannot be undone.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete Forever', style: 'destructive', onPress: () => onDelete?.(atom.id) }
+              ]
+            );
+          }
+        }
       ]
     );
   };

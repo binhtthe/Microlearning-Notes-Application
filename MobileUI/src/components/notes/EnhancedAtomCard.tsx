@@ -8,6 +8,7 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 import { UIAtom } from '@/src/services/api/atomService';
@@ -15,7 +16,7 @@ import { Shadows } from '@/src/constants';
 
 interface EnhancedAtomCardProps {
   atom: UIAtom;
-  onEdit?: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
+  onEdit?: (atomId: string, updatedAtom: { title: string; content: string; tags: string[]; importanceScore?: number; difficultyScore?: number }) => void;
   onDelete?: (atomId: string) => void;
   onCreateLink?: (atomId: string) => void;
   onAddToCollection?: (atomId: string) => void;
@@ -38,6 +39,8 @@ export function EnhancedAtomCard({
   const [editContent, setEditContent] = useState(atom.content);
   const [editTags, setEditTags] = useState([...atom.tags]);
   const [newTag, setNewTag] = useState('');
+  const [editImportanceScore, setEditImportanceScore] = useState(atom.importanceScore || 3);
+  const [editDifficultyScore, setEditDifficultyScore] = useState(atom.difficultyScore || 3);
 
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -46,6 +49,28 @@ export function EnhancedAtomCard({
   const mutedColor = useThemeColor({}, 'tabIconDefault');
   const primaryColor = useThemeColor({}, 'tint');
   const borderColor = useThemeColor({ light: '#E5E5E7', dark: '#38383A' }, 'border');
+
+  // Score indicator component
+  const ScoreIndicator = ({ score, type }: { score: number; type: 'importance' | 'difficulty' }) => {
+    const iconName = type === 'importance' ? 'star' : 'shield';
+    const iconOutlineName = type === 'importance' ? 'star-outline' : 'shield-outline';
+    const iconColor = type === 'importance' ? '#F59E0B' : '#8B5CF6';
+    const fillPercentage = (score / 5) * 100;
+
+    return (
+      <View style={styles.scoreIndicator}>
+        <View style={styles.iconWithFill}>
+          <Ionicons name={iconOutlineName} size={16} color={mutedColor} />
+          <View style={[styles.iconFillOverlay, { width: `${fillPercentage}%` }]}>
+            <Ionicons name={iconName} size={16} color={iconColor} />
+          </View>
+        </View>
+        <Text style={[styles.scoreText, { color: textColor }]}>
+          {score}/5
+        </Text>
+      </View>
+    );
+  };
 
   // Helper function to get star color based on importance (0-1 scale to 1-5 scale)
   const getStarColor = (importance: number): string => {
@@ -82,7 +107,9 @@ export function EnhancedAtomCard({
     const updatedAtom = {
       title: editTitle.trim(),
       content: editContent.trim(),
-      tags: editTags
+      tags: editTags,
+      importanceScore: editImportanceScore,
+      difficultyScore: editDifficultyScore
     };
 
     onEdit?.(atom.id, updatedAtom);
@@ -94,6 +121,8 @@ export function EnhancedAtomCard({
     setEditContent(atom.content);
     setEditTags([...atom.tags]);
     setNewTag('');
+    setEditImportanceScore(atom.importanceScore || 3);
+    setEditDifficultyScore(atom.difficultyScore || 3);
     onToggleEdit?.();
   };
 
@@ -238,32 +267,70 @@ export function EnhancedAtomCard({
         </View>
       </View>
 
-      {/* Bottom Section with Scores and Actions */}
+      {/* Scores Section */}
+      {isEditing ? (
+        <View style={[styles.scoresEditingSection, { backgroundColor: mutedColor + '08', borderColor: mutedColor + '20' }]}>
+          {/* Header */}
+          <View style={styles.assessmentHeader}>
+            <Text style={[styles.scoresTitle, { color: textColor }]}>Assessment Scores</Text>
+            <Text style={[styles.assessmentSubtitle, { color: mutedColor }]}>AI-generated • Editable</Text>
+          </View>
+          
+          {/* Importance Section */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreHeader}>
+              <View style={styles.scoreLabel}>
+                <Ionicons name="star" size={14} color="#F59E0B" />
+                <Text style={[styles.scoreLabelText, { color: textColor }]}>Importance</Text>
+              </View>
+              <Text style={[styles.scoreValue, { color: textColor }]}>{editImportanceScore.toFixed(1)}/5.0</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={1.0}
+              maximumValue={5.0}
+              step={0.1}
+              value={editImportanceScore}
+              onValueChange={(value) => setEditImportanceScore(value)}
+              minimumTrackTintColor="#F59E0B"
+              maximumTrackTintColor={mutedColor + '30'}
+              thumbTintColor="#F59E0B"
+            />
+          </View>
+          
+          {/* Difficulty Section */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreHeader}>
+              <View style={styles.scoreLabel}>
+                <Ionicons name="shield" size={14} color="#8B5CF6" />
+                <Text style={[styles.scoreLabelText, { color: textColor }]}>Difficulty</Text>
+              </View>
+              <Text style={[styles.scoreValue, { color: textColor }]}>{editDifficultyScore.toFixed(1)}/5.0</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={1.0}
+              maximumValue={5.0}
+              step={0.1}
+              value={editDifficultyScore}
+              onValueChange={(value) => setEditDifficultyScore(value)}
+              minimumTrackTintColor="#8B5CF6"
+              maximumTrackTintColor={mutedColor + '30'}
+              thumbTintColor="#8B5CF6"
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.scoresContainer}>
+          <ScoreIndicator score={atom.importanceScore || 3} type="importance" />
+          <ScoreIndicator score={atom.difficultyScore || 3} type="difficulty" />
+        </View>
+      )}
+
+      {/* Bottom Section with Actions */}
       <View style={styles.bottomSection}>
         <View style={styles.scores}>
-          {/* Importance Score */}
-          <View style={styles.scoreItem}>
-            <Ionicons 
-              name="star" 
-              size={14} 
-              color={getStarColor(atom.importanceScore)}
-            />
-            <Text style={[styles.scoreText, { color: getStarColor(atom.importanceScore) }]}>
-              {Math.round(atom.importanceScore * 5)}/5
-            </Text>
-          </View>
-
-          {/* Difficulty Score */}
-          <View style={styles.scoreItem}>
-            <Ionicons 
-              name="trending-up" 
-              size={14} 
-              color={getDifficultyColor(atom.difficultyScore)}
-            />
-            <Text style={[styles.scoreText, { color: getDifficultyColor(atom.difficultyScore) }]}>
-              {Math.round(atom.difficultyScore * 5)}/5
-            </Text>
-          </View>
+          {/* Spacer to maintain layout */}
         </View>
 
         {/* Action Buttons */}
@@ -459,5 +526,77 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 6,
     backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+  // Score Indicator Styles (from notes.tsx)
+  scoresContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
+  },
+  scoreIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  iconWithFill: {
+    position: 'relative',
+    width: 16,
+    height: 16,
+  },
+  iconFillOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    height: '100%',
+    overflow: 'hidden',
+  },
+  // Score Editing Styles
+  scoresEditingSection: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  assessmentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  scoresTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  assessmentSubtitle: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  scoreSection: {
+    marginBottom: 12,
+  },
+  scoreHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  scoreLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scoreLabelText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  scoreValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
   },
 });

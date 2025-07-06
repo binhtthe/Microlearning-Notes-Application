@@ -12,3 +12,4 @@ export { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';
 export { CompactAtomCard } from './CompactAtomCard';
 export { EnhancedAtomCard } from './EnhancedAtomCard';
 export { AtomExtractionModal } from './AtomExtractionModal';
+export { TrashNoteCard } from './TrashNoteCard';

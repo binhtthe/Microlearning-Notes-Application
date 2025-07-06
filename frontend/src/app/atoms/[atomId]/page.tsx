@@ -379,7 +379,7 @@ export default function AtomDetailPage() {
                     <p className="text-sm text-[var(--foreground-secondary)]">Review and study this learning atom</p>
                   </div>
                 </div>
-                
+
                 <button className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center space-x-2 text-sm shadow-sm">
                   <Play className="w-3.5 h-3.5" />
                   <span>Start Review</span>
@@ -388,73 +388,77 @@ export default function AtomDetailPage() {
             </div>
           </header>
 
-          {/* Content */}
-          <div className="p-6 max-w-4xl mx-auto">
-            <div className="space-y-6">
-              {/* Atom Header */}
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center space-x-2">
-                    <span className={`px-3 py-1 rounded-md text-sm font-medium border ${getCategoryColor(atom.category)}`}>
-                      {atom.category}
-                    </span>
-                    {atom.nextReview === 'Overdue' && (
-                      <span className="px-3 py-1 rounded-md text-sm font-medium bg-red-100 text-red-700 border border-red-200">
-                        Overdue
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-[var(--primary)] mb-1">{atom.masteryLevel}%</div>
-                    <div className="text-xs text-[var(--foreground-secondary)]">Mastery</div>
-                  </div>
-                </div>
-                
-                <h1 className="text-2xl font-bold text-[var(--foreground)] mb-4 leading-tight">
-                  {atom.title}
-                </h1>
-                
-                <div className="flex items-center space-x-6 text-sm text-[var(--foreground-secondary)]">
-                  <div className="flex items-center space-x-1">
-                    <Clock className="w-4 h-4" />
-                    <span>{atom.estimatedStudyTime}</span>
-                  </div>
-                  <div className="flex items-center space-x-1">
-                    <Target className="w-4 h-4" />
-                    <span>Level {atom.difficulty}</span>
-                  </div>
-                  <div className="flex items-center space-x-1">
-                    <BarChart3 className="w-4 h-4" />
-                    <span>{atom.reviewCount} reviews</span>
-                  </div>
-                  <div>Last review: {atom.lastReview}</div>
-                </div>
-              </div>
+          {/* Content - Optimized Horizontal Layout */}
+          <div className="p-6 max-w-7xl mx-auto">
+            {/* Main Content Grid - 2/3 + 1/3 Layout */}
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
 
-              {/* Main Content - Description */}
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-                <h2 className="text-xl font-semibold text-[var(--foreground)] mb-4 flex items-center space-x-2">
-                  <BookOpen className="w-5 h-5 text-[var(--primary)]" />
-                  <span>Content</span>
-                </h2>
-                <div className="prose prose-gray max-w-none">
+              {/* Left Column - Primary Content (2/3) */}
+              <div className="xl:col-span-2 space-y-6">
+
+                {/* Atom Header - Compact Horizontal Layout */}
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2 mb-3">
+                        <span className={`px-3 py-1 rounded-md text-sm font-medium border ${getCategoryColor(atom.category)}`}>
+                          {atom.category}
+                        </span>
+                        {atom.nextReview === 'Overdue' && (
+                          <span className="px-3 py-1 rounded-md text-sm font-medium bg-red-100 text-red-700 border border-red-200">
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+                      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-3 leading-tight">
+                        {atom.title}
+                      </h1>
+                    </div>
+                    <div className="text-right ml-4 flex-shrink-0">
+                      <div className="text-3xl font-bold text-[var(--primary)] mb-1">{atom.masteryLevel}%</div>
+                      <div className="text-xs text-[var(--foreground-secondary)]">Mastery</div>
+                    </div>
+                  </div>
+
+                  {/* Compact Stats Row */}
+                  <div className="flex items-center space-x-6 text-sm text-[var(--foreground-secondary)]">
+                    <div className="flex items-center space-x-1">
+                      <Clock className="w-4 h-4" />
+                      <span>{atom.estimatedStudyTime}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <Target className="w-4 h-4" />
+                      <span>Level {atom.difficulty}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <BarChart3 className="w-4 h-4" />
+                      <span>{atom.reviewCount} reviews</span>
+                    </div>
+                    <div>Last: {atom.lastReview}</div>
+                  </div>
+                </div>
+
+                {/* Main Content */}
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
+                  <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center space-x-2">
+                    <BookOpen className="w-5 h-5 text-[var(--primary)]" />
+                    <span>Content</span>
+                  </h2>
                   <div className="text-[var(--foreground)] leading-relaxed text-base bg-gradient-to-r from-[var(--accent)]/30 to-[var(--accent)]/10 rounded-lg p-6 border-l-4 border-[var(--primary)]">
                     {atom.content}
                   </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Source Note */}
+                {/* Source Note - Horizontal Layout */}
                 <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
                   <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Source Note</h3>
-                  <div 
+                  <div
                     className="p-4 bg-gradient-to-r from-[var(--primary)]/10 to-[var(--primary)]/5 border border-[var(--primary)]/20 rounded-lg hover:bg-[var(--accent)] transition-colors cursor-pointer group"
                     onClick={() => note && router.push(`/notes/${note.id}`)}
                   >
                     <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors">
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">
                           {note?.title || atom.noteTitle}
                         </div>
                         <div className="text-sm text-[var(--foreground-secondary)] mt-1">
@@ -466,32 +470,71 @@ export default function AtomDetailPage() {
                           </div>
                         )}
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[var(--primary)] group-hover:translate-x-1 transition-transform" />
+                      <ChevronRight className="w-5 h-5 text-[var(--primary)] group-hover:translate-x-1 transition-transform ml-4 flex-shrink-0" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column - Metadata Sidebar (1/3) */}
+              <div className="space-y-6">
+
+                {/* Learning Progress - Compact */}
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
+                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Progress</h3>
+
+                  {/* Progress Bar */}
+                  <div className="mb-4">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-sm text-[var(--foreground-secondary)]">Mastery</span>
+                      <span className="text-sm font-medium text-[var(--primary)]">{atom.masteryLevel}%</span>
+                    </div>
+                    <div className="w-full bg-[var(--accent)] rounded-full h-2">
+                      <div
+                        className="bg-gradient-to-r from-purple-400 via-pink-400 to-purple-500 h-2 rounded-full transition-all duration-500"
+                        style={{ width: `${atom.masteryLevel}%` }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Compact Stats */}
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center p-3 bg-[var(--accent)]/50 rounded-lg">
+                      <span className="text-sm text-[var(--foreground-secondary)]">Reviews</span>
+                      <span className="font-semibold text-[var(--foreground)]">{atom.reviewCount}</span>
+                    </div>
+                    <div className="flex justify-between items-center p-3 bg-[var(--accent)]/50 rounded-lg">
+                      <span className="text-sm text-[var(--foreground-secondary)]">Difficulty</span>
+                      <span className="font-semibold text-[var(--foreground)]">Level {atom.difficulty}</span>
+                    </div>
+                    <div className="flex justify-between items-center p-3 bg-[var(--accent)]/50 rounded-lg">
+                      <span className="text-sm text-[var(--foreground-secondary)]">Last Review</span>
+                      <span className="font-semibold text-[var(--foreground)] text-right">{atom.lastReview}</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Tags */}
+                {/* Tags - Compact */}
                 <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
                   <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center space-x-2">
                     <Tag className="w-5 h-5 text-[var(--primary)]" />
                     <span>Tags</span>
                   </h3>
-                  
+
                   {/* Debug: Show atom.tags info */}
                   {(() => {
                     console.log('🕵️ Rendering tags section. atom.tags:', atom.tags, 'type:', typeof atom.tags, 'length:', atom.tags?.length)
                     return null
                   })()}
-                  
+
                   {atom.tags && atom.tags.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {atom.tags.map((tag, index) => {
                         console.log(`🏷️ Rendering tag ${index}:`, tag, 'color:', getTagColor(tag, index))
                         return (
-                          <span 
-                            key={index} 
-                            className={`px-3 py-2 rounded-full text-sm font-medium border ${getTagColor(tag, index)} hover:scale-105 transition-transform cursor-pointer shadow-sm`}
+                          <span
+                            key={index}
+                            className={`px-2 py-1 rounded-full text-xs font-medium border ${getTagColor(tag, index)} hover:scale-105 transition-transform cursor-pointer shadow-sm`}
                             title={`Filter by ${tag}`}
                           >
                             #{tag}
@@ -502,46 +545,28 @@ export default function AtomDetailPage() {
                   ) : (
                     <div className="text-center py-4">
                       <p className="text-[var(--foreground-secondary)] text-sm mb-2">
-                        No tags assigned (tags: {JSON.stringify(atom.tags)})
+                        No tags assigned
                       </p>
-                      <p className="text-xs text-[var(--foreground-secondary)] opacity-70">Tags help organize and categorize learning atoms</p>
+                      <p className="text-xs text-[var(--foreground-secondary)] opacity-70">Tags help organize atoms</p>
                     </div>
                   )}
                 </div>
-              </div>
 
-              {/* Learning Progress */}
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-                <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Learning Progress</h3>
-                <div className="space-y-4">
-                  {/* Progress Bar */}
-                  <div>
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-sm text-[var(--foreground-secondary)]">Mastery Level</span>
-                      <span className="text-sm font-medium text-[var(--primary)]">{atom.masteryLevel}%</span>
-                    </div>
-                    <div className="w-full bg-[var(--accent)] rounded-full h-2">
-                      <div
-                        className="bg-gradient-to-r from-purple-400 via-pink-400 to-purple-500 h-2 rounded-full transition-all duration-500"
-                        style={{ width: `${atom.masteryLevel}%` }}
-                      ></div>
-                    </div>
-                  </div>
-                  
-                  {/* Stats Grid */}
-                  <div className="grid grid-cols-3 gap-4 mt-6">
-                    <div className="text-center p-4 bg-[var(--accent)]/50 rounded-lg">
-                      <div className="text-2xl font-bold text-[var(--foreground)]">{atom.reviewCount}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Total Reviews</div>
-                    </div>
-                    <div className="text-center p-4 bg-[var(--accent)]/50 rounded-lg">
-                      <div className="text-2xl font-bold text-[var(--foreground)]">Level {atom.difficulty}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Difficulty</div>
-                    </div>
-                    <div className="text-center p-4 bg-[var(--accent)]/50 rounded-lg">
-                      <div className="text-2xl font-bold text-[var(--foreground)]">{atom.lastReview}</div>
-                      <div className="text-sm text-[var(--foreground-secondary)]">Last Review</div>
-                    </div>
+                {/* Quick Actions */}
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
+                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Actions</h3>
+                  <div className="space-y-3">
+                    <button className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 px-4 rounded-md transition-all duration-200 flex items-center justify-center space-x-2 text-sm">
+                      <Play className="w-4 h-4" />
+                      <span>Start Review</span>
+                    </button>
+                    <button
+                      onClick={() => note && router.push(`/notes/${note.id}`)}
+                      className="w-full bg-[var(--accent)] hover:bg-[var(--accent)]/80 text-[var(--foreground)] font-medium py-2 px-4 rounded-md transition-colors flex items-center justify-center space-x-2 text-sm border border-[var(--border)]"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>View Source</span>
+                    </button>
                   </div>
                 </div>
               </div>
