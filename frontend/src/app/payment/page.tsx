@@ -200,9 +200,9 @@ export default function PaymentPage() {
             return (
               <div key={plan.id} className="relative h-full">
                 {/* Popular Badge */}
-                {isPopular && (
+                {isPopular && !isCurrentPlan && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2 z-10">
-                    <span className="bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-6 py-2 rounded-full text-sm font-semibold shadow-lg">
+                    <span className="bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-8 py-2 rounded-full text-sm font-semibold shadow-lg min-w-[140px] text-center">
                       ⭐ Most Popular
                     </span>
                   </div>
@@ -211,7 +211,7 @@ export default function PaymentPage() {
                 {/* Current Plan Badge */}
                 {isCurrentPlan && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2 z-10">
-                    <span className="bg-green-500 text-white px-6 py-2 rounded-full text-sm font-semibold shadow-lg">
+                    <span className="bg-green-500 text-white px-8 py-2 rounded-full text-sm font-semibold shadow-lg min-w-[140px] text-center">
                       Current Plan
                     </span>
                   </div>
