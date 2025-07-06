@@ -1,7 +1,7 @@
 // app/payment/components/UserStatusCard.tsx
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { UserAPI } from '../lib/user-api';
 import { UserProfileResponse, UserRoles, SubscriptionTiers } from '../types/payment';
 import { Card } from './ui/Card';
@@ -23,13 +23,9 @@ export const UserStatusCard: React.FC<UserStatusCardProps> = ({
   const [error, setError] = useState<string>('');
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadUserProfile();
-  }, [userId]);
-
-  const loadUserProfile = async () => {
+  // ✅ Use useCallback to memoize loadUserProfile
+  const loadUserProfile = useCallback(async () => {
     try {
-      setLoading(true);
       setError('');
       const profile = await UserAPI.getUserProfile(userId);
       setUserProfile(profile);
@@ -40,18 +36,23 @@ export const UserStatusCard: React.FC<UserStatusCardProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId, onRefresh]); // ✅ Dependencies are stable
 
-  const handleRefresh = async () => {
+  // ✅ Now useEffect has proper dependency
+  useEffect(() => {
+    loadUserProfile();
+  }, [loadUserProfile]);
+
+  const handleRefresh = useCallback(async () => {
     try {
       setRefreshing(true);
       await loadUserProfile();
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [loadUserProfile]);
 
-  const getRoleColor = (role: string) => {
+  const getRoleColor = useCallback((role: string) => {
     switch (role.toLowerCase()) {
       case UserRoles.Premium:
         return 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white';
@@ -60,9 +61,9 @@ export const UserStatusCard: React.FC<UserStatusCardProps> = ({
       default:
         return 'bg-gray-200 text-gray-700';
     }
-  };
+  }, []);
 
-  const getSubscriptionStatus = () => {
+  const getSubscriptionStatus = useCallback(() => {
     if (!userProfile) return null;
     
     if (userProfile.subscriptionTier === SubscriptionTiers.Free) {
@@ -105,7 +106,7 @@ export const UserStatusCard: React.FC<UserStatusCardProps> = ({
         icon: '❌'
       };
     }
-  };
+  }, [userProfile]);
 
   if (loading) {
     return (
