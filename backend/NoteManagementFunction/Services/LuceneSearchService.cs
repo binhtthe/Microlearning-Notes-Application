@@ -295,12 +295,12 @@ namespace NoteManagementFunction.Services
 
                 // Store metadata
                 var createdAtStr = note.CreatedAt.ToString("o");
-                var updatedAtStr = note.UpdatedAt.ToString("o");
+                var updatedAtStr = note.UpdatedAt?.ToString("o") ?? ""; // Handle nullable UpdatedAt
                 var isArchivedStr = note.IsArchived.ToString().ToLowerInvariant();
-                
+
                 Console.WriteLine($"[DEBUG] Adding createdAt field: {createdAtStr}");
                 doc.Add(new StringField("createdAt", createdAtStr, Field.Store.YES));
-                
+
                 Console.WriteLine($"[DEBUG] Adding updatedAt field: {updatedAtStr}");
                 doc.Add(new StringField("updatedAt", updatedAtStr, Field.Store.YES));
                 

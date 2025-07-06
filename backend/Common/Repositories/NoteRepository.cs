@@ -34,7 +34,6 @@ namespace Common.Repositories
                 ["Content"] = new AttributeValue { S = note.Content },
                 ["Format"] = new AttributeValue { S = note.Format },
                 ["CreatedAt"] = new AttributeValue { S = note.CreatedAt.ToString("o") }, // ISO 8601 string
-                ["UpdatedAt"] = new AttributeValue { S = note.UpdatedAt.ToString("o") },
                 ["IsArchived"] = new AttributeValue { BOOL = note.IsArchived },
                 ["IsDeleted"] = new AttributeValue { BOOL = note.IsDeleted },
                 ["SourceType"] = new AttributeValue { S = note.SourceType ?? "manual" },
@@ -43,6 +42,12 @@ namespace Common.Repositories
                 ["WordCount"] = new AttributeValue { N = note.WordCount.ToString() },
                 ["AtomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
             };
+
+            // Add UpdatedAt only if it has a value (null for newly created notes)
+            if (note.UpdatedAt.HasValue)
+            {
+                item["UpdatedAt"] = new AttributeValue { S = note.UpdatedAt.Value.ToString("o") };
+            }
 
             // Add DeletedAt only if it has a value
             if (note.DeletedAt.HasValue && note.DeletedAt.Value != DateTime.MinValue)
@@ -349,7 +354,7 @@ namespace Common.Repositories
                 [":title"] = new AttributeValue { S = note.Title },
                 [":content"] = new AttributeValue { S = note.Content },
                 [":format"] = new AttributeValue { S = note.Format },
-                [":updatedAt"] = new AttributeValue { N = ((DateTimeOffset)note.UpdatedAt).ToUnixTimeSeconds().ToString() },
+                [":updatedAt"] = new AttributeValue { S = note.UpdatedAt.Value.ToString("o") }, // ISO 8601 format
                 [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
                 [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
                 [":wordCount"] = new AttributeValue { N = note.WordCount.ToString() },
@@ -588,7 +593,7 @@ namespace Common.Repositories
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":archived"] = new AttributeValue { BOOL = archive },
-                    [":updatedAt"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() }
+                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("o") } // ISO 8601 format
                 },
                 // Add condition to ensure the item exists
                 ConditionExpression = "attribute_exists(NoteId) AND attribute_exists(UserId)",
@@ -648,7 +653,7 @@ namespace Common.Repositories
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":archive"] = new AttributeValue { BOOL = archive },
-                    [":updatedAt"] = new AttributeValue { N = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString() }
+                    [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("o") } // ISO 8601 format
                 },
                 ReturnValues = ReturnValue.ALL_NEW
             };
@@ -785,6 +790,19 @@ namespace Common.Repositories
                     return defaultValue;
                 }
 
+                // Helper function to safely get nullable DateTime value
+                DateTime? GetNullableDateTimeValue(string key)
+                {
+                    if (item.ContainsKey(key) && item[key].S != null)
+                    {
+                        if (DateTime.TryParse(item[key].S, out DateTime result))
+                        {
+                            return result;
+                        }
+                    }
+                    return null; // Return null if key doesn't exist or parsing fails
+                }
+
                 var note = new Note
                 {
                     UserId = GetStringValue("UserId") ?? throw new KeyNotFoundException("UserId not found in note data"),
@@ -796,7 +814,7 @@ namespace Common.Repositories
                         ? new HashSet<string>(item["Tags"].SS) 
                         : new HashSet<string>(),
                     CreatedAt = GetDateTimeValue("CreatedAt", DateTime.UtcNow),
-                    UpdatedAt = GetDateTimeValue("UpdatedAt", DateTime.UtcNow),
+                    UpdatedAt = GetNullableDateTimeValue("UpdatedAt"), // Null for newly created notes
                     IsArchived = GetBoolValue("IsArchived", false),
                     IsDeleted = GetBoolValue("IsDeleted", false),
                     DeletedAt = GetDateTimeValue("DeletedAt", DateTime.MinValue),

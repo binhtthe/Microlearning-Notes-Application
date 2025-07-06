@@ -377,7 +377,7 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                LastReviewDate = null, // Should be null for newly created atoms - only set when actually reviewed
                 Priority = 0.5, // Default priority
                 Level = 1, // Default level
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),

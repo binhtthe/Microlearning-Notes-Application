@@ -1,5 +1,5 @@
 import { useRouter } from 'next/navigation'
-import { Clock, Target, BarChart3, ChevronRight, BookOpen } from 'lucide-react'
+import { BarChart3, BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/reviewUtils'
 
 interface AtomCardProps {
@@ -10,6 +10,7 @@ interface AtomCardProps {
     preview: string
     source: string
     difficulty: number
+    importance: number // Add importance field
     lastReview: string
     masteryLevel: number
     category: string
@@ -23,20 +24,117 @@ interface AtomCardProps {
   }
 }
 
+// Difficulty indicator component with single brain icon divided into 5 parts
+function DifficultyIndicator({ level }: { level: number }) {
+  // Ensure level is within 1-5 range
+  const clampedLevel = Math.max(1, Math.min(5, level));
+  const fillPercentage = (clampedLevel / 5) * 100;
+
+  return (
+    <div className="flex items-center space-x-1">
+      <div className="relative">
+        {/* Background brain (unfilled) */}
+        <Brain
+          size={16}
+          className="text-gray-300"
+          fill="none"
+          stroke="currentColor"
+        />
+        {/* Filled portion */}
+        <div
+          className="absolute top-0 left-0 overflow-hidden"
+          style={{ width: `${fillPercentage}%` }}
+        >
+          <Brain
+            size={16}
+            className="text-purple-600"
+            fill="currentColor"
+          />
+        </div>
+      </div>
+      <span className="text-xs text-[var(--foreground-secondary)]">
+        {clampedLevel}/5
+      </span>
+    </div>
+  )
+}
+
+// Importance indicator component with single star icon divided into 5 parts
+function ImportanceIndicator({ level }: { level: number }) {
+  // Ensure level is within 1-5 range
+  const clampedLevel = Math.max(1, Math.min(5, level));
+  const fillPercentage = (clampedLevel / 5) * 100;
+
+  return (
+    <div className="flex items-center space-x-1">
+      <div className="relative">
+        {/* Background star (unfilled) */}
+        <Star
+          size={16}
+          className="text-gray-300"
+          fill="none"
+          stroke="currentColor"
+        />
+        {/* Filled portion */}
+        <div
+          className="absolute top-0 left-0 overflow-hidden"
+          style={{ width: `${fillPercentage}%` }}
+        >
+          <Star
+            size={16}
+            className="text-yellow-500"
+            fill="currentColor"
+          />
+        </div>
+      </div>
+      <span className="text-xs text-[var(--foreground-secondary)]">
+        {clampedLevel}/5
+      </span>
+    </div>
+  )
+}
+
+// Helper function to capitalize first letter
+function capitalizeFirstLetter(str: string): string {
+  if (!str) return str;
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
 export default function AtomCard({ atom }: AtomCardProps) {
   const router = useRouter()
+
+  const handleCardClick = () => {
+    router.push(`/atoms/${atom.id}`)
+  }
+
+  const handleEditClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    router.push(`/atoms/edit/${atom.id}`)
+  }
+
+  const handleArchiveClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    // TODO: Implement archive functionality
+    console.log('Archive atom:', atom.id)
+  }
+
+  const handleDeleteClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    // TODO: Implement delete functionality
+    console.log('Delete atom:', atom.id)
+  }
 
   return (
     <div
       key={atom.id}
-      onClick={() => router.push(`/atoms/${atom.id}`)}
-      className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 cursor-pointer group"
+      onClick={handleCardClick}
+      className="bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 cursor-pointer group relative"
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center space-x-2">
           <span className={`px-2 py-1 rounded-md text-xs font-medium ${getCategoryColor(atom.category)}`}>
-            {atom.category}
+            {capitalizeFirstLetter(atom.category)}
           </span>
           <span className={`px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(atom.reviewLevel)}`}>
             Level {atom.reviewLevel}
@@ -46,7 +144,6 @@ export default function AtomCard({ atom }: AtomCardProps) {
               ✓ Reviewed
             </span>
           )}
-          {/* Overdue indicator removed - using priority-based algorithm */}
         </div>
         <div className={`text-sm font-semibold px-2 py-1 rounded-md ${getMasteryColorClass(atom.masteryLevel)}`}>
           {atom.masteryLevel}%
@@ -67,23 +164,47 @@ export default function AtomCard({ atom }: AtomCardProps) {
         </div>
       </div>
 
-      {/* Footer */}
+      {/* Footer - Difficulty, Importance, Review Count, and Action Buttons */}
       <div className="flex items-center justify-between text-sm text-[var(--foreground-secondary)]">
         <div className="flex items-center space-x-4">
-          <div className="flex items-center space-x-1">
-            <Clock className="w-4 h-4" />
-            <span>{atom.details.estimatedStudyTime}</span>
-          </div>
-          <div className="flex items-center space-x-1">
-            <Target className="w-4 h-4" />
-            <span>Level {atom.difficulty}</span>
-          </div>
+          {/* Difficulty Indicator */}
+          <DifficultyIndicator level={atom.difficulty} />
+
+          {/* Importance Indicator */}
+          <ImportanceIndicator level={atom.importance} />
+
+          {/* Review Count */}
           <div className="flex items-center space-x-1">
             <BarChart3 className="w-4 h-4" />
             <span>{atom.reviewCount} reviews</span>
           </div>
+
         </div>
-        <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--primary)] transition-colors" />
+
+        {/* Action Buttons */}
+        <div className="flex items-center space-x-1">
+          <button
+            onClick={handleEditClick}
+            className="p-1.5 rounded-md hover:bg-purple-50 text-[var(--muted)] hover:text-purple-600 transition-colors"
+            title="Edit atom"
+          >
+            <Edit3 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleArchiveClick}
+            className="p-1.5 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
+            title="Archive atom"
+          >
+            <Archive className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleDeleteClick}
+            className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
+            title="Delete atom"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   )
