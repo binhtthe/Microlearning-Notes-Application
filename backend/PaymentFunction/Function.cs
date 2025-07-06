@@ -52,6 +52,8 @@ namespace PaymentFunction
                 response = await _paymentHandler.GetUserSubscriptionsAsync(request, context);
             else if (path.StartsWith("/payment/history/") && method == "GET")
                 response = await _paymentHandler.GetPaymentHistoryAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active-plans") && method == "GET")
+                response = await _paymentHandler.GetUserActivePlansAsync(request, context);
             else if (path.StartsWith("/payment/user/") && path.EndsWith("/active") && method == "GET")
                 response = await _paymentHandler.GetActiveSubscriptionsWithDetailsAsync(request, context);
             else if (path.StartsWith("/payment/stats/") && method == "GET")

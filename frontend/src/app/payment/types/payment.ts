@@ -35,6 +35,17 @@ export interface CreatePaymentResponse {
   success: boolean;
   message: string;
 }
+export interface ActivePlan {
+  subscriptionType: string;
+  isActive: boolean;
+  expiryDate: string;
+  daysUntilExpiry: number;
+  transactionId: string;
+}
+
+export interface UserActivePlansResponse {
+  activePlans: ActivePlan[];
+}
 
 export interface PaymentTransaction {
   transactionId: string;

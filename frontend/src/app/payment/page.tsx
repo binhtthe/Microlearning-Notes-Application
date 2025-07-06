@@ -4,8 +4,9 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./components/ui/Button";
-import { PricingPlan, User } from "./types/payment";
+import { PricingPlan, User, ActivePlan } from "./types/payment";
 import { getUserFromToken } from "./lib/auth";
+import { PaymentAPI } from "./lib/payment-api";   // ← ĐÚNG!
 
 const PRICING_PLANS: PricingPlan[] = [
   {
@@ -43,8 +44,11 @@ const PRICING_PLANS: PricingPlan[] = [
 
 export default function PaymentPage() {
   const router = useRouter();
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
+    "yearly"
+  );
   const [user, setUser] = useState<User | null>(null);
+  const [activePlans, setActivePlans] = useState<ActivePlan[]>([]);
 
   useEffect(() => {
     const currentUser = getUserFromToken();
@@ -53,7 +57,35 @@ export default function PaymentPage() {
       return;
     }
     setUser(currentUser);
+    loadActivePlans(currentUser);
   }, [router]);
+  const loadActivePlans = async (currentUser: User) => {
+    try {
+      const userId = currentUser.userid || currentUser.sub;
+      const result = await PaymentAPI.getUserActivePlans(userId);
+      setActivePlans(result.activePlans);
+    } catch (error) {
+      console.error("Error loading active plans:", error);
+    }
+  };
+
+  // Helper function để check plan có active không
+  const isPlanActive = (planName: string): boolean => {
+    return activePlans.some(
+      (plan) =>
+        plan.subscriptionType.toLowerCase() === planName.toLowerCase() &&
+        plan.isActive
+    );
+  };
+
+  // Helper function để lấy expiry info
+  const getPlanExpiryInfo = (planName: string): ActivePlan | null => {
+    return (
+      activePlans.find(
+        (plan) => plan.subscriptionType.toLowerCase() === planName.toLowerCase()
+      ) || null
+    );
+  };
 
   const handleSelectPlan = (plan: PricingPlan) => {
     if (!user) {
@@ -61,17 +93,25 @@ export default function PaymentPage() {
       return;
     }
 
-    // Redirect to checkout page with plan and billing cycle
+    // ✅ KIỂM TRA XEM PLAN NÀY CÓ ĐANG ACTIVE KHÔNG
+    if (isPlanActive(plan.name)) {
+      const expiryInfo = getPlanExpiryInfo(plan.name);
+      const expiryDate = expiryInfo
+        ? new Date(expiryInfo.expiryDate).toLocaleDateString()
+        : "";
+      alert(
+        `You already have an active ${plan.name} subscription until ${expiryDate}!`
+      );
+      return;
+    }
+
+    // Cho phép mua vì plan không active (đã hết hạn hoặc chưa từng mua)
     const params = new URLSearchParams({
       planId: plan.id,
       billingCycle: billingCycle,
     });
-    
-    router.push(`/payment/checkout?${params.toString()}`);
-  };
 
-  const handleViewHistory = () => {
-    router.push("/payment/history");
+    router.push(`/payment/checkout?${params.toString()}`);
   };
 
   const handleViewSubscriptions = () => {
@@ -79,6 +119,9 @@ export default function PaymentPage() {
       router.push("/payment/history");
     }
   };
+  const handleViewHistory = () => {
+  router.push("/payment/history");
+};
 
   if (!user) {
     return (
@@ -140,11 +183,14 @@ export default function PaymentPage() {
         {/* Pricing Cards */}
         <div className="grid lg:grid-cols-3 md:grid-cols-2 gap-8 mb-16">
           {PRICING_PLANS.map((plan) => {
-            const isCurrentPlan = plan.id === "free";
+            const isCurrentPlan = isPlanActive(plan.name);
+            const expiryInfo = getPlanExpiryInfo(plan.name);
             const isPopular = plan.popular;
-            const yearlyPrice = billingCycle === "yearly" ? plan.price * 12 * 0.8 : plan.price;
+            const yearlyPrice =
+              billingCycle === "yearly" ? plan.price * 12 * 0.8 : plan.price;
             const monthlyPrice = plan.price;
-            const savingsAmount = billingCycle === "yearly" ? monthlyPrice * 12 - yearlyPrice : 0;
+            const savingsAmount =
+              billingCycle === "yearly" ? monthlyPrice * 12 - yearlyPrice : 0;
             const savings = savingsAmount > 0 ? savingsAmount.toFixed(2) : "0";
 
             return (
@@ -250,6 +296,22 @@ export default function PaymentPage() {
                       </ul>
                     </div>
                   </div>
+                  {/* Expiry Info for Current Plan */}
+                  {isCurrentPlan && expiryInfo && (
+                    <div className="px-8 pb-4">
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                        <div className="text-sm text-green-800">
+                          <strong>Valid until:</strong>{" "}
+                          {new Date(expiryInfo.expiryDate).toLocaleDateString()}
+                        </div>
+                        <div className="text-xs text-green-600 mt-1">
+                          {expiryInfo.daysUntilExpiry > 0
+                            ? `${expiryInfo.daysUntilExpiry} days remaining`
+                            : "Expired"}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Buttons - Aligned at bottom */}
                   <div className="p-8 pt-0 mt-auto">

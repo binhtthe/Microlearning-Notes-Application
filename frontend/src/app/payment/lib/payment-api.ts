@@ -4,7 +4,9 @@ import {
   CreatePaymentResponse,
   PaymentTransaction,
   SubscriptionInfo,
-  PaymentStats
+  PaymentStats,
+  //ActivePlan,
+  UserActivePlansResponse
 } from '../types/payment';
 import { getAuthHeaders } from './auth';
 
@@ -143,4 +145,18 @@ export class PaymentAPI {
 
     return response.json();
   }
+static async getUserActivePlans(userId: string): Promise<UserActivePlansResponse> {
+  const response = await fetch(`${API_BASE_URL}/payment/user/${userId}/active-plans`, {
+    method: 'GET',
+    headers: getAuthHeaders()
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || `Failed to get user active plans: ${response.statusText}`);
+  }
+
+  return response.json();
+}
+
 }
