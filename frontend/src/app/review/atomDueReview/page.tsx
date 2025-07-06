@@ -7,6 +7,7 @@ import { reviewService, GetDueReviewsResponse } from '@/services/reviewService'
 import { getCurrentUserId } from '@/utils/auth'
 // import { debugTimezone } from '@/utils/timezone' // Removed - using priority-based algorithm
 import { Atom, convertReviewAtomToAtom } from '@/utils/atomConversion'
+import { ReviewAtom } from '@/services/reviewService'
 
 // Import review components
 import ReviewHeader from '@/components/review/ReviewHeader'
@@ -30,7 +31,7 @@ export default function ReviewPage() {
   const learnedToday = Math.max(0, totalAtoms - reviewAtoms.length) // Atoms completed today
 
   // Function to fetch note titles for atoms that don't have noteTitle
-  const fetchNoteTitlesForAtoms = async (atoms: any[]) => {
+  const fetchNoteTitlesForAtoms = async (atoms: ReviewAtom[]) => {
     console.log('🔄 Fetching note titles for atoms...');
     
     // Create a map to store note titles
@@ -52,14 +53,16 @@ export default function ReviewPage() {
     // Fetch note titles with timeout
     const { noteService } = await import('@/services/noteService');
     const notePromises = noteIdsToFetch.map(async (noteId) => {
+      if (!noteId) return; // Skip if noteId is undefined
+
       try {
         const timeoutPromise = new Promise<null>((_, reject) =>
           setTimeout(() => reject(new Error('Timeout')), 3000)
         );
-        
+
         const notePromise = noteService.getNoteById(noteId);
         const note = await Promise.race([notePromise, timeoutPromise]);
-        
+
         if (note) {
           noteTitleCache.set(noteId, note.title);
           console.log(`✅ Fetched note title for ${noteId}: ${note.title}`);
@@ -79,7 +82,7 @@ export default function ReviewPage() {
     // Update atoms with fetched note titles
     const updatedAtoms = atoms.map(atom => ({
       ...atom,
-      noteTitle: atom.noteTitle || noteTitleCache.get(atom.noteId) || 'Unknown Note'
+      noteTitle: atom.noteTitle || (atom.noteId ? noteTitleCache.get(atom.noteId) : null) || 'Unknown Note'
     }));
     
     console.log('✅ Updated atoms with note titles');
