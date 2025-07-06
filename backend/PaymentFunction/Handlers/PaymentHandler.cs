@@ -39,6 +39,50 @@ namespace PaymentFunction.Handlers
         /// API: POST /payment/create
         /// Tạo URL thanh toán VNPay
         /// </summary>
+        /// <summary>
+        /// API: GET /payment/status/ref/{vnpTxnRef}
+        /// Lấy trạng thái thanh toán theo VnpTxnRef
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusByRefAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var vnpTxnRef = request.PathParameters?["vnpTxnRef"];
+                if (string.IsNullOrEmpty(vnpTxnRef))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "VnpTxnRef is required");
+                }
+
+                context.Logger.LogInformation($"Getting payment status by VnpTxnRef: {vnpTxnRef}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionByTxnRefAsync(vnpTxnRef);
+                if (transaction == null)
+                {
+                    context.Logger.LogWarning($"Transaction not found by VnpTxnRef: {vnpTxnRef}");
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                var response = new PaymentStatusResponse
+                {
+                    TransactionId = transaction.TransactionId,
+                    Status = transaction.Status,
+                    Amount = transaction.Amount,
+                    SubscriptionType = transaction.SubscriptionType,
+                    BillingCycle = transaction.BillingCycle,
+                    CreatedAt = transaction.CreatedAt,
+                    CompletedAt = transaction.CompletedAt,
+                    FailureReason = transaction.FailureReason
+                };
+
+                context.Logger.LogInformation($"Found transaction by VnpTxnRef: {vnpTxnRef}, TransactionId: {transaction.TransactionId}");
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting payment status by ref: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
         public async Task<APIGatewayHttpApiV2ProxyResponse> CreatePaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try

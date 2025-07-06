@@ -40,6 +40,8 @@ namespace PaymentFunction
                 response = await _paymentHandler.CreatePaymentAsync(request, context);
             else if (path == "/payment/callback" && method == "GET")
                 response = await _paymentHandler.PaymentCallbackAsync(request, context);
+            else if (path.StartsWith("/payment/status/ref/") && method == "GET") // ? THÊM DÒNG NÀY
+                response = await _paymentHandler.GetPaymentStatusByRefAsync(request, context);
             else if (path.StartsWith("/payment/status/") && method == "GET")
                 response = await _paymentHandler.GetPaymentStatusAsync(request, context);
             else if (path.StartsWith("/payment/verify/") && method == "POST")
