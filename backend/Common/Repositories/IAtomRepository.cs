@@ -8,6 +8,7 @@ public interface IAtomRepository
     Task<Atom> GetByIdAsync(string atomId);
     Task<List<Atom>> GetByUserIdAsync(string userId);
     Task<List<Atom>> GetByNoteIdAsync(string noteId);
+    Task<List<Atom>> GetAllByUserIdAsync(string userId);
     Task<Atom> CreateAsync(Atom atom);
     Task<Atom> UpdateAsync(Atom atom);
     Task<bool> DeleteAsync(string atomId);

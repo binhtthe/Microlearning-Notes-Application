@@ -930,7 +930,7 @@ namespace AtomManagementFunction.Services
         // Get atoms in trash by user
         public async Task<List<AtomResponse>> GetTrashAtomsAsync(string userId)
         {
-            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+            var atoms = await _atomRepository.GetAllByUserIdAsync(userId); // Sử dụng hàm mới, không filter IsDeleted ở repo
             var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
             return trashAtoms.Select(atom => new AtomResponse
             {
