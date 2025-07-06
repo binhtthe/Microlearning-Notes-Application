@@ -29,6 +29,7 @@ export default function EditNoteScreen() {
   const [tags, setTags] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [errors, setErrors] = useState<{
     title?: string;
     content?: string;
@@ -215,6 +216,55 @@ export default function EditNoteScreen() {
     }
   };
   
+  // Handle note deletion
+  const handleDeleteNote = async () => {
+    if (!noteId) return;
+    
+    Alert.alert(
+      'Delete Note',
+      'Are you sure you want to delete this note? It will be moved to trash.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeleting(true);
+            
+            try {
+              console.log('🗑️ [EDIT NOTE] Deleting note:', noteId);
+              
+              const success = await notesService.softDeleteNote(noteId, note?.userId || '');
+              
+              if (success) {
+                console.log('✅ [EDIT NOTE] Note deleted successfully');
+                Alert.alert(
+                  'Note Deleted',
+                  'The note has been moved to trash.',
+                  [
+                    {
+                      text: 'OK',
+                      onPress: () => {
+                        router.back();
+                      }
+                    }
+                  ]
+                );
+              } else {
+                Alert.alert('Error', 'Failed to delete note. Please try again.');
+              }
+            } catch (error) {
+              console.error('💥 [EDIT NOTE] Unexpected error deleting note:', error);
+              Alert.alert('Error', 'An unexpected error occurred. Please try again later.');
+            } finally {
+              setIsDeleting(false);
+            }
+          }
+        }
+      ]
+    );
+  };
+  
   // Navigate back with confirmation if there are unsaved changes
   const handleBack = () => {
     if (hasUnsavedChanges()) {
@@ -260,7 +310,7 @@ export default function EditNoteScreen() {
     >
       <StatusBar style="auto" />
       
-      {/* Back button */}
+      {/* Header */}
       <View style={styles.headerContainer}>
         <TouchableOpacity 
           style={styles.backButton}
@@ -268,6 +318,20 @@ export default function EditNoteScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={textColor} />
         </TouchableOpacity>
+        
+        <View style={styles.headerActions}>
+          <TouchableOpacity 
+            style={styles.deleteButton}
+            onPress={handleDeleteNote}
+            disabled={isDeleting}
+          >
+            {isDeleting ? (
+              <ActivityIndicator size="small" color="#dc2626" />
+            ) : (
+              <Ionicons name="trash-outline" size={24} color="#dc2626" />
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
       
       <ScrollView
@@ -327,12 +391,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
+    paddingTop: 60, // Account for status bar
   },
   backButton: {
     padding: 8,
-    alignSelf: 'flex-start',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  deleteButton: {
+    padding: 8,
   },
   content: {
     flex: 1,

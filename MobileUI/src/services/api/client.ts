@@ -57,18 +57,38 @@ function decodeJWT(token: string): any {
   }
 }
 
+// Global reference to AuthContext refresh function - will be set by AuthContext
+let authContextRefreshFunction: (() => Promise<boolean>) | null = null;
+
 /**
- * Attempt to refresh the authentication token
+ * Set the AuthContext refresh function to avoid duplication
+ */
+export function setAuthContextRefreshFunction(refreshFn: () => Promise<boolean>) {
+  authContextRefreshFunction = refreshFn;
+}
+
+/**
+ * Attempt to refresh the authentication token using AuthContext
  */
 async function attemptTokenRefresh(): Promise<boolean> {
   try {
+    console.log('🔄 [API Client] Attempting token refresh via AuthContext...');
+    
+    // Use AuthContext refresh if available
+    if (authContextRefreshFunction) {
+      const success = await authContextRefreshFunction();
+      console.log(`🔄 [API Client] AuthContext refresh result: ${success}`);
+      return success;
+    }
+    
+    // Fallback: check if we still have valid tokens in storage
     const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
     if (!refreshToken) {
-      console.error('❌ No refresh token available');
+      console.error('❌ [API Client] No refresh token available and no AuthContext refresh function');
       return false;
     }
 
-    console.log('📡 Attempting token refresh...');
+    console.log('📡 [API Client] Fallback: Direct refresh token API call...');
     
     const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
@@ -80,17 +100,14 @@ async function attemptTokenRefresh(): Promise<boolean> {
     });
 
     if (!refreshResponse.ok) {
-      // Only log as error if it's not a typical 400/401 (expired token)
-      if (refreshResponse.status !== 400 && refreshResponse.status !== 401) {
-        console.error('❌ Refresh token request failed:', refreshResponse.status);
-      }
+      console.log(`❌ [API Client] Direct refresh failed: ${refreshResponse.status}`);
       return false;
     }
 
     const refreshData = await refreshResponse.json();
     
     if (refreshData.token) {
-      console.log('✅ New token received');
+      console.log('✅ [API Client] New token received from direct call');
       
       // Decode new JWT to get updated user information
       const decoded = decodeJWT(refreshData.token);
@@ -108,14 +125,14 @@ async function attemptTokenRefresh(): Promise<boolean> {
         await SecureStore.setItemAsync(TOKEN_KEY, refreshData.token);
         await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
         
-        console.log('✅ Token and user data updated in storage');
+        console.log('✅ [API Client] Token and user data updated in storage');
         return true;
       }
     }
     
     return false;
   } catch (error) {
-    console.error('❌ Token refresh error:', error);
+    console.error('❌ [API Client] Token refresh error:', error);
     return false;
   }
 }
@@ -236,12 +253,12 @@ export async function apiRequest<T>(
             };
           }
         } else {
-          console.log('🧹 Token refresh failed, clearing auth data');
-          await clearAuthData();
+          console.log('🧹 [API Client] Token refresh failed via AuthContext');
+          // Don't clear auth data here - let AuthContext handle logout
         }
       } catch (refreshError) {
-        console.log('🧹 Token refresh error, clearing auth data');
-        await clearAuthData();
+        console.log('🧹 [API Client] Token refresh error via AuthContext');
+        // Don't clear auth data here - let AuthContext handle logout
       }
     }
     

@@ -63,7 +63,6 @@ export default function KnowledgeScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <ThemedText type="title">Knowledge Map</ThemedText>
         <View style={styles.headerButtons}>
           <TouchableOpacity style={styles.headerButton}>
             <Ionicons name="search-outline" size={24} color={colors.tint} />

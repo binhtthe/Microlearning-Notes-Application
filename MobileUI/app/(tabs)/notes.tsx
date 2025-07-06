@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { DraggableFAB } from '@/src/components/shared/ui';
+import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
@@ -802,6 +804,7 @@ export default function NotesScreen() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Note[]>([]);
+  const [atomSearchResults, setAtomSearchResults] = useState<UIAtom[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -844,6 +847,12 @@ export default function NotesScreen() {
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
   const [deleteNoteTitle, setDeleteNoteTitle] = useState<string>("");
   const [isDeletingWithAtoms, setIsDeletingWithAtoms] = useState(false);
+
+  // Add options modal state
+  const [addOptionsModalVisible, setAddOptionsModalVisible] = useState(false);
+
+  // AI Chat state
+  const [isChatVisible, setIsChatVisible] = useState(false);
 
   // Format date to relative time
   const formatDate = (dateString: string) => {
@@ -1040,9 +1049,30 @@ export default function NotesScreen() {
 
   // Handle tab change
   const handleTabChange = (tab: 'notes' | 'atoms') => {
+    console.log(`[TAB SWITCH] Switching from ${activeTab} to ${tab}`);
+    console.log(`[TAB SWITCH] Search mode: ${isSearchMode}, Query: "${searchQuery}"`);
+    
     setActiveTab(tab);
     setError(null);
     setAtomsError(null);
+    
+    // Handle search when switching tabs
+    if (isSearchMode && searchQuery.trim()) {
+      console.log(`[TAB SWITCH] Auto-searching "${searchQuery}" for ${tab} tab`);
+      // If we have an active search query, clear old results and search for the new tab
+      setSearchResults([]);
+      setAtomSearchResults([]);
+      
+      // Automatically search for the new tab after a brief delay to allow tab switch to complete
+      setTimeout(() => {
+        performSearch(searchQuery);
+      }, 100);
+    } else if (isSearchMode) {
+      console.log('[TAB SWITCH] In search mode but no query, clearing results');
+      // If in search mode but no query, just clear results
+      setSearchResults([]);
+      setAtomSearchResults([]);
+    }
   };
 
   // Handle refresh
@@ -1095,6 +1125,27 @@ export default function NotesScreen() {
   const handleAddNote = () => {
     console.log('📝 [NOTES] Navigating to create note');
     router.push('/notes/create');
+  };
+
+  // Handle add atom
+  const handleAddAtom = () => {
+    console.log('⚛️ [ATOMS] Navigating to create atom');
+    router.push('/atoms/create');
+  };
+
+  // Handle FAB press - show options modal
+  const handleFabPress = () => {
+    setAddOptionsModalVisible(true);
+  };
+
+  // Handle option selection
+  const handleOptionSelect = (option: 'note' | 'atom') => {
+    setAddOptionsModalVisible(false);
+    if (option === 'note') {
+      handleAddNote();
+    } else {
+      handleAddAtom();
+    }
   };
 
   // Handle atom archive
@@ -1512,6 +1563,7 @@ export default function NotesScreen() {
       // Exiting search mode
       setSearchQuery('');
       setSearchResults([]);
+      setAtomSearchResults([]);
       setSearchError(null);
       Keyboard.dismiss();
     }
@@ -1520,6 +1572,7 @@ export default function NotesScreen() {
   const performSearch = async (query: string) => {
     if (!query.trim()) {
       setSearchResults([]);
+      setAtomSearchResults([]);
       setSearchError(null);
       return;
     }
@@ -1528,38 +1581,75 @@ export default function NotesScreen() {
       setIsSearching(true);
       setSearchError(null);
 
-      console.log('[SEARCH] Performing search with query:', query);
+      console.log(`[SEARCH] Performing ${activeTab} search with query:`, query);
 
-      const response = await notesService.searchNotes(query, {
-        page: 1,
-        pageSize: 50, // Get more results for search
-        includeArchived: false,
-        searchType: 'basic',
-        userId: user?.userid
-      });
+      if (activeTab === 'notes') {
+        // Search notes
+        const response = await notesService.searchNotes(query, {
+          page: 1,
+          pageSize: 50, // Get more results for search
+          includeArchived: false,
+          searchType: 'basic',
+          userId: user?.userid
+        });
 
-      if (response.error) {
-        console.error('[SEARCH] Search error:', response.error.message);
-        setSearchError('Search failed. Please try again.');
-        setSearchResults([]);
-        return;
+        if (response.error) {
+          console.error('[SEARCH] Notes search error:', response.error.message);
+          setSearchError('Search failed. Please try again.');
+          setSearchResults([]);
+          return;
+        }
+
+        if (!response.data || !response.data.success) {
+          console.error('[SEARCH] Notes API returned unsuccessful response');
+          setSearchError(response.data?.message || 'Search failed. Please try again.');
+          setSearchResults([]);
+          return;
+        }
+
+        const results = response.data.data?.notes || [];
+        console.log('[SEARCH] Notes search completed successfully, found', results.length, 'results');
+        setSearchResults(results);
+        setAtomSearchResults([]); // Clear atoms when searching notes
+
+      } else if (activeTab === 'atoms') {
+        // Search atoms
+        console.log('[SEARCH] Calling atomService.searchAtoms with userId:', user?.userid);
+        const response = await atomService.searchAtoms(query, {
+          page: 1,
+          pageSize: 50,
+          includeArchived: false,
+          searchType: 'basic',
+          userId: user?.userid
+        });
+
+        console.log('[SEARCH] Atoms search response:', response);
+
+        if (response.error) {
+          console.error('[SEARCH] Atoms search error:', response.error.message);
+          setSearchError('Search failed. Please try again.');
+          setAtomSearchResults([]);
+          return;
+        }
+
+        if (!response.data || !response.data.success) {
+          console.error('[SEARCH] Atoms API returned unsuccessful response:', response.data);
+          setSearchError(response.data?.message || 'Search failed. Please try again.');
+          setAtomSearchResults([]);
+          return;
+        }
+
+        const results = response.data.atoms || [];
+        console.log('[SEARCH] Atoms search completed successfully, found', results.length, 'results');
+        setAtomSearchResults(results);
+        setSearchResults([]); // Clear notes when searching atoms
       }
-
-      if (!response.data || !response.data.success) {
-        console.error('[SEARCH] API returned unsuccessful response');
-        setSearchError(response.data?.message || 'Search failed. Please try again.');
-        setSearchResults([]);
-        return;
-      }
-
-      const results = response.data.data?.notes || [];
-      console.log('[SEARCH] Search completed successfully, found', results.length, 'results');
-      setSearchResults(results);
 
     } catch (error) {
       console.error('[SEARCH] Search exception:', error);
       setSearchError('An error occurred while searching. Please try again.');
       setSearchResults([]);
+      setAtomSearchResults([]);
     } finally {
       setIsSearching(false);
     }
@@ -1597,7 +1687,7 @@ export default function NotesScreen() {
             <TouchableOpacity style={styles.backButton}>
               <Ionicons name="chevron-back" size={24} color={currentColors.text} />
             </TouchableOpacity>
-            <ThemedText type="title" style={styles.headerTitle}>My Content</ThemedText>
+            <ThemedText type="title" style={styles.headerTitle}>Contents</ThemedText>
             <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
               <Ionicons name="search" size={24} color={currentColors.text} />
             </TouchableOpacity>
@@ -1609,7 +1699,7 @@ export default function NotesScreen() {
             </TouchableOpacity>
             <TextInput
               style={styles.searchInput}
-              placeholder="Search notes..."
+              placeholder={activeTab === 'notes' ? "Search notes..." : "Search atoms..."}
               placeholderTextColor={currentColors.text + '60'}
               value={searchQuery}
               onChangeText={handleSearchInputChange}
@@ -1623,6 +1713,7 @@ export default function NotesScreen() {
                 onPress={() => {
                   setSearchQuery('');
                   setSearchResults([]);
+                  setAtomSearchResults([]);
                   setSearchError(null);
                 }}
               >
@@ -1633,49 +1724,46 @@ export default function NotesScreen() {
         )}
       </View>
 
-      {/* Tab Switcher with Level Colors */}
-      <View style={styles.tabSwitcher}>
-        <TouchableOpacity 
+      {/* Tab Switcher */}
+      <View style={[styles.tabContainer, { backgroundColor: currentColors.background, borderBottomColor: currentColors.border }]}>
+        <TouchableOpacity
           style={[
-            styles.tabButton, 
-            activeTab === 'notes' 
-              ? { backgroundColor: getLevelActiveColor('notes') }
-              : { backgroundColor: getLevelBackgroundColor('notes') }
-          ]} 
+            styles.tabButton,
+            activeTab === 'notes' && { backgroundColor: currentColors.primary + '20' }
+          ]}
           onPress={() => handleTabChange('notes')}
         >
           <Ionicons 
-            name="document-text" 
-            size={14} 
-            color={activeTab === 'notes' ? currentColors.card : getLevelActiveColor('notes')} 
+            name="document-text-outline" 
+            size={20} 
+            color={activeTab === 'notes' ? currentColors.primary : currentColors.muted} 
           />
           <ThemedText style={[
-            styles.tabButtonText, 
-            activeTab === 'notes' 
-              ? { color: currentColors.card }
-              : { color: getLevelActiveColor('notes') }
-          ]}>Notes</ThemedText>
+            styles.tabButtonText,
+            { color: activeTab === 'notes' ? currentColors.primary : currentColors.muted }
+          ]}>
+            Notes ({notes.length})
+          </ThemedText>
         </TouchableOpacity>
-        <TouchableOpacity 
+        
+        <TouchableOpacity
           style={[
-            styles.tabButton, 
-            activeTab === 'atoms' 
-              ? { backgroundColor: getLevelActiveColor('atoms') }
-              : { backgroundColor: getLevelBackgroundColor('atoms') }
-          ]} 
+            styles.tabButton,
+            activeTab === 'atoms' && { backgroundColor: currentColors.primary + '20' }
+          ]}
           onPress={() => handleTabChange('atoms')}
         >
           <Ionicons 
-            name="flash" 
-            size={14} 
-            color={activeTab === 'atoms' ? currentColors.card : getLevelActiveColor('atoms')} 
+            name="flash-outline" 
+            size={20} 
+            color={activeTab === 'atoms' ? currentColors.primary : currentColors.muted} 
           />
           <ThemedText style={[
-            styles.tabButtonText, 
-            activeTab === 'atoms' 
-              ? { color: currentColors.card }
-              : { color: getLevelActiveColor('atoms') }
-          ]}>Atoms</ThemedText>
+            styles.tabButtonText,
+            { color: activeTab === 'atoms' ? currentColors.primary : currentColors.muted }
+          ]}>
+            Atoms ({atoms.length})
+          </ThemedText>
         </TouchableOpacity>
       </View>
 
@@ -1735,20 +1823,27 @@ export default function NotesScreen() {
                 </View>
               )}
               
-              {searchResults.length === 0 && !isSearching && !searchError && (
+              {((activeTab === 'notes' && searchResults.length === 0) || 
+                (activeTab === 'atoms' && atomSearchResults.length === 0)) && 
+                !isSearching && !searchError && (
                 <View style={styles.searchNoResultsContainer}>
-                  <Ionicons name="document-text-outline" size={48} color={currentColors.text + '40'} />
+                  <Ionicons name={activeTab === 'notes' ? "document-text-outline" : "cube-outline"} size={48} color={currentColors.text + '40'} />
                   <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
                   <ThemedText style={styles.searchNoResultsDescription}>
-                    No notes match "{searchQuery}". Try different keywords.
+                    No {activeTab} match "{searchQuery}". Try different keywords.
                   </ThemedText>
                 </View>
               )}
               
-              {searchResults.length > 0 && !isSearching && !searchError && (
+              {((activeTab === 'notes' && searchResults.length > 0) || 
+                (activeTab === 'atoms' && atomSearchResults.length > 0)) && 
+                !isSearching && !searchError && (
                 <View style={styles.searchResultsHeader}>
                   <ThemedText style={styles.searchResultsCount}>
-                    {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} for "{searchQuery}"
+                    {activeTab === 'notes' 
+                      ? `${searchResults.length} result${searchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                      : `${atomSearchResults.length} result${atomSearchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                    }
                   </ThemedText>
                 </View>
               )}
@@ -1756,7 +1851,7 @@ export default function NotesScreen() {
               )}
               
               {/* Notes List - hide when user starts typing in search mode */}
-              {(() => {
+              {activeTab === 'notes' && (() => {
                 // If in search mode and user has typed something, only show search results (or empty if no results)
                 if (isSearchMode && searchQuery.trim()) {
                   return searchResults; // This will be empty array until search completes
@@ -1876,7 +1971,14 @@ export default function NotesScreen() {
           ) : (
             /* Atoms Content - List style like Notes */
             <>
-              {atoms.map((atom) => (
+              {(() => {
+                // If in search mode and user has typed something, only show search results (or empty if no results)
+                if (isSearchMode && searchQuery.trim()) {
+                  return atomSearchResults; // This will be empty array until search completes
+                }
+                // If not in search mode or search box is empty, show all atoms
+                return atoms;
+              })().map((atom) => (
                 <TouchableOpacity
                   key={atom.id}
                   onPress={() => {
@@ -2037,15 +2139,20 @@ export default function NotesScreen() {
       )}
 
 
-      {/* Floating Action Button - only show for notes tab */}
-      {activeTab === 'notes' && (
-        <TouchableOpacity 
-          style={[styles.fab, { backgroundColor: currentColors.primary }]}
-          onPress={handleAddNote}
-        >
-          <Ionicons name="add" size={28} color={currentColors.card} />
-        </TouchableOpacity>
-      )}
+      {/* AI Chat Floating Button */}
+      <AIFloatingButton
+        onPress={() => setIsChatVisible(true)}
+        isActive={isChatVisible}
+      />
+
+      {/* Draggable Floating Action Button */}
+      <DraggableFAB
+        onPress={handleFabPress}
+        icon="add"
+        size={48}
+        backgroundColor={currentColors.primary + '15'}
+        iconColor={currentColors.primary}
+      />
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -2065,6 +2172,53 @@ export default function NotesScreen() {
         onConfirm={handleArchiveModalConfirm}
         onCancel={handleArchiveModalCancel}
         isLoading={isArchiving}
+      />
+
+      {/* Add Options Modal */}
+      <Modal
+        visible={addOptionsModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setAddOptionsModalVisible(false)}
+      >
+        <Pressable 
+          style={styles.addModalOverlay}
+          onPress={() => setAddOptionsModalVisible(false)}
+        >
+          <View style={styles.addModalContainer}>
+            <TouchableOpacity 
+              style={styles.addOption}
+              onPress={() => handleOptionSelect('note')}
+            >
+              <Ionicons name="document-text-outline" size={28} color={currentColors.primary} />
+              <View style={styles.addOptionContent}>
+                <ThemedText style={styles.addOptionTitle}>Add Note</ThemedText>
+                <ThemedText style={styles.addOptionDescription}>Create a new note</ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+            </TouchableOpacity>
+            
+            <View style={[styles.addOptionSeparator, { backgroundColor: currentColors.border }]} />
+            
+            <TouchableOpacity 
+              style={styles.addOption}
+              onPress={() => handleOptionSelect('atom')}
+            >
+              <Ionicons name="bulb-outline" size={28} color={currentColors.secondary} />
+              <View style={styles.addOptionContent}>
+                <ThemedText style={styles.addOptionTitle}>Add Atom</ThemedText>
+                <ThemedText style={styles.addOptionDescription}>Create a new knowledge atom</ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* AI Chat Modal */}
+      <ChatModal
+        visible={isChatVisible}
+        onClose={() => setIsChatVisible(false)}
       />
     </ThemedView>
   );
@@ -2093,30 +2247,26 @@ const styles = StyleSheet.create({
   searchButton: {
     padding: 8,
   },
-  tabSwitcher: {
+  tabContainer: {
     flexDirection: 'row',
-    backgroundColor: 'transparent',
-    borderRadius: 8,
-    padding: 2,
-    marginHorizontal: 0,
-    marginBottom: 8,
-    width: '100%',
-    gap: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tabButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    gap: 3,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginHorizontal: 4,
   },
   tabButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: currentColors.muted,
+    fontSize: 14,
+    fontWeight: '500',
+    marginLeft: 8,
   },
   activeTabButtonText: {
     color: currentColors.card,
@@ -2366,12 +2516,52 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 90, // Above tab bar
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  fabEmoji: {
+    fontSize: 32,
+    textAlign: 'center',
+  },
+  addModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  addModalContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: 16,
+    padding: 0,
+    width: '90%',
+    maxWidth: 400,
     ...Shadows.lg,
+  },
+  addOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 20,
+    gap: 16,
+  },
+  addOptionContent: {
+    flex: 1,
+  },
+  addOptionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  addOptionDescription: {
+    fontSize: 14,
+    color: currentColors.muted,
+  },
+  addOptionSeparator: {
+    height: 1,
+    marginHorizontal: 16,
   },
   modalOverlay: {
     flex: 1,

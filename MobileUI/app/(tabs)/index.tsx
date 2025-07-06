@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { DraggableFAB } from '@/src/components/shared/ui';
+import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { useColorScheme } from '@/src/hooks';
 import { reviewService, UIReviewAtom } from '@/src/services/api/reviewService';
@@ -22,6 +24,9 @@ export default function HomeScreen() {
   const [isLoadingNotes, setIsLoadingNotes] = useState(true);
   const [userStatistics, setUserStatistics] = useState<UserLearningStatistics | null>(null);
   const [isLoadingStatistics, setIsLoadingStatistics] = useState(true);
+
+  // AI Chat state
+  const [isChatVisible, setIsChatVisible] = useState(false);
 
 
   // Function to get the most recent activity time for a note
@@ -737,13 +742,26 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Action Button */}
-      <TouchableOpacity 
-        style={[styles.fab, { backgroundColor: currentColors.primary }]}
+      {/* AI Chat Floating Button */}
+      <AIFloatingButton
+        onPress={() => setIsChatVisible(true)}
+        isActive={isChatVisible}
+      />
+
+      {/* Draggable Floating Action Button */}
+      <DraggableFAB
         onPress={() => router.push('/notes/create')}
-      >
-        <Ionicons name="add" size={28} color="white" />
-      </TouchableOpacity>
+        icon="add"
+        size={48}
+        backgroundColor={currentColors.primary + '15'}
+        iconColor={currentColors.primary}
+      />
+
+      {/* AI Chat Modal */}
+      <ChatModal
+        visible={isChatVisible}
+        onClose={() => setIsChatVisible(false)}
+      />
     </View>
   );
 }
@@ -1244,11 +1262,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 90, // Above tab bar
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.lg,
+  },
+  fabEmoji: {
+    fontSize: 32,
+    textAlign: 'center',
   },
 });

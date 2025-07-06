@@ -22,6 +22,7 @@ function RootLayoutNav() {
 
       {/* Feature-specific screens */}
       <Stack.Screen name="notes" options={{ headerShown: false }} />
+      <Stack.Screen name="atoms" options={{ headerShown: false }} />
       <Stack.Screen name="review" options={{ headerShown: false }} />
       <Stack.Screen name="profile" options={{ headerShown: false }} />
 

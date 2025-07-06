@@ -12,3 +12,4 @@ export * from './notes';
 export * from './review';
 export * from './profile';
 export * from './knowledge';
+export * from './ai-chat';

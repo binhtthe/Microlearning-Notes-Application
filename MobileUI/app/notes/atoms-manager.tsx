@@ -3,11 +3,14 @@ import {
   View,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   ScrollView,
   Alert,
   SafeAreaView,
+  ActivityIndicator,
 } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +36,15 @@ export default function AtomsManagerScreen() {
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
+  const [showManualCreator, setShowManualCreator] = useState(false);
+  const [manualAtomForm, setManualAtomForm] = useState({
+    title: '',
+    content: '',
+    tags: [] as string[],
+    tagInput: '',
+    importanceScore: 3,
+    difficultyScore: 3,
+  });
 
   // Theme colors - call hooks at component level
   const backgroundColor = useThemeColor({}, 'background');
@@ -70,7 +82,7 @@ export default function AtomsManagerScreen() {
     }
   };
 
-  const handleEditAtom = (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => {
+  const handleEditAtom = (atomId: string, updatedAtom: { title: string; content: string; tags: string[]; importanceScore?: number; difficultyScore?: number }) => {
     setExtractedAtoms(prev => 
       prev.map(atom => 
         atom.id === atomId 
@@ -86,6 +98,55 @@ export default function AtomsManagerScreen() {
     if (editingAtomId === atomId) {
       setEditingAtomId(null);
     }
+  };
+
+  const handleAddManualAtom = () => {
+    if (!manualAtomForm.title.trim() || !manualAtomForm.content.trim()) {
+      Alert.alert('Error', 'Please enter both title and content for the atom.');
+      return;
+    }
+
+    const newAtom: UIAtom = {
+      id: `manual-atom-${Date.now()}`,
+      title: manualAtomForm.title.trim(),
+      content: manualAtomForm.content.trim(),
+      tags: manualAtomForm.tags,
+      type: 'manual',
+      importanceScore: manualAtomForm.importanceScore,
+      difficultyScore: manualAtomForm.difficultyScore,
+      isArchived: false,
+    };
+
+    setExtractedAtoms(prev => [...prev, newAtom]);
+    
+    // Reset form
+    setManualAtomForm({
+      title: '',
+      content: '',
+      tags: [],
+      tagInput: '',
+      importanceScore: 3,
+      difficultyScore: 3,
+    });
+    setShowManualCreator(false);
+  };
+
+  const handleAddTag = () => {
+    const tag = manualAtomForm.tagInput.trim();
+    if (tag && !manualAtomForm.tags.includes(tag)) {
+      setManualAtomForm(prev => ({
+        ...prev,
+        tags: [...prev.tags, tag],
+        tagInput: ''
+      }));
+    }
+  };
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    setManualAtomForm(prev => ({
+      ...prev,
+      tags: prev.tags.filter(tag => tag !== tagToRemove)
+    }));
   };
 
   const handleToggleAtomEdit = (atomId: string) => {
@@ -169,7 +230,7 @@ export default function AtomsManagerScreen() {
           Manage Atoms
         </Text>
         <Text style={[styles.headerSubtitle, { color: tabIconDefaultColor }]}>
-          {extractedAtoms.length} atoms extracted
+          {extractedAtoms.length} atoms total
         </Text>
       </View>
 
@@ -221,28 +282,205 @@ export default function AtomsManagerScreen() {
       
       {renderHeader()}
 
-      {extractedAtoms.length === 0 ? (
-        renderEmptyState()
-      ) : (
-        <ScrollView
-          style={styles.atomsList}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.atomsListContent}
-        >
-          {extractedAtoms.map((atom) => (
-            <EnhancedAtomCard
-              key={atom.id}
-              atom={atom}
-              onEdit={handleEditAtom}
-              onDelete={handleDeleteAtom}
-              onCreateLink={(atomId) => console.log('Create link for atom:', atomId)}
-              onAddToCollection={(atomId) => console.log('Add to collection:', atomId)}
-              isEditing={editingAtomId === atom.id}
-              onToggleEdit={() => handleToggleAtomEdit(atom.id)}
+      <ScrollView
+        style={styles.atomsList}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.atomsListContent}
+      >
+        {/* Manual Atom Creator */}
+        {!showManualCreator ? (
+          <TouchableOpacity
+            style={[styles.addManualButton, { backgroundColor: tintColor + '15', borderColor: tintColor + '40' }]}
+            onPress={() => setShowManualCreator(true)}
+          >
+            <Ionicons name="add-circle-outline" size={20} color={tintColor} />
+            <Text style={[styles.addManualButtonText, { color: tintColor }]}>
+              Create Manual Atom
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={[styles.manualCreatorCard, { backgroundColor: backgroundColor, borderColor: tabIconDefaultColor + '30' }]}>
+            {/* Title Input */}
+            <TextInput
+              style={[styles.titleInput, { color: textColor, borderColor: backgroundColor === '#000000' ? '#38383A' : '#E5E5E7' }]}
+              value={manualAtomForm.title}
+              onChangeText={(text) => setManualAtomForm(prev => ({ ...prev, title: text }))}
+              placeholder="Atom title..."
+              placeholderTextColor={tabIconDefaultColor}
+              maxLength={100}
             />
-          ))}
-        </ScrollView>
-      )}
+            
+            {/* Content Input */}
+            <TextInput
+              style={[styles.contentInput, { color: textColor, borderColor: backgroundColor === '#000000' ? '#38383A' : '#E5E5E7' }]}
+              value={manualAtomForm.content}
+              onChangeText={(text) => setManualAtomForm(prev => ({ ...prev, content: text }))}
+              placeholder="Atom content..."
+              placeholderTextColor={tabIconDefaultColor}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              maxLength={1000}
+            />
+            
+            {/* Tags Section */}
+            <View style={styles.tagsSection}>
+              <View style={styles.tagsContainer}>
+                {/* Existing Tags */}
+                {manualAtomForm.tags.map((tag, index) => (
+                  <View key={index} style={styles.editableTag}>
+                    <View style={styles.tagContent}>
+                      <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                      <Text style={styles.tagText}>{tag}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveTag(tag)}
+                      style={styles.removeTagButton}
+                    >
+                      <Ionicons name="close" size={8} color="#ef4444" />
+                    </TouchableOpacity>
+                  </View>
+                ))}\n              
+                {/* Add New Tag Interface */}
+                <View style={styles.addTagContainer}>
+                  <TextInput
+                    style={[styles.addTagInput, { borderColor: backgroundColor === '#000000' ? '#38383A' : '#E5E5E7' }]}
+                    value={manualAtomForm.tagInput}
+                    onChangeText={(text) => setManualAtomForm(prev => ({ ...prev, tagInput: text }))}
+                    onSubmitEditing={handleAddTag}
+                    placeholder="Add tag..."
+                    placeholderTextColor={tabIconDefaultColor}
+                    maxLength={20}
+                  />
+                  <TouchableOpacity
+                    onPress={handleAddTag}
+                    disabled={!manualAtomForm.tagInput.trim() || manualAtomForm.tags.map(t => t.toLowerCase()).includes(manualAtomForm.tagInput.trim().toLowerCase())}
+                    style={[
+                      styles.addTagButton,
+                      { backgroundColor: '#3b82f6' },
+                      (!manualAtomForm.tagInput.trim() || manualAtomForm.tags.map(t => t.toLowerCase()).includes(manualAtomForm.tagInput.trim().toLowerCase())) && styles.addTagButtonDisabled
+                    ]}
+                  >
+                    <Ionicons name="add" size={12} color="white" />
+                  </TouchableOpacity>
+                </View>
+                
+                {manualAtomForm.tags.length === 0 && (
+                  <Text style={[styles.noTagsText, { color: tabIconDefaultColor }]}>No tags yet. Add some!</Text>
+                )}
+              </View>
+            </View>
+            
+            {/* Assessment Scores Section */}
+            <View style={[styles.assessmentSection, { backgroundColor: tabIconDefaultColor + '08', borderColor: tabIconDefaultColor + '20' }]}>
+              {/* Header */}
+              <View style={styles.assessmentHeader}>
+                <Text style={[styles.assessmentTitle, { color: textColor }]}>Assessment Scores</Text>
+                <Text style={[styles.assessmentSubtitle, { color: tabIconDefaultColor }]}>AI-generated • Editable</Text>
+              </View>
+              
+              {/* Importance Section */}
+              <View style={styles.scoreSection}>
+                <View style={styles.scoreHeader}>
+                  <View style={styles.scoreLabel}>
+                    <Ionicons name="star" size={14} color="#F59E0B" />
+                    <Text style={[styles.scoreLabelText, { color: textColor }]}>Importance</Text>
+                  </View>
+                  <Text style={[styles.scoreValue, { color: textColor }]}>{manualAtomForm.importanceScore.toFixed(1)}/5.0</Text>
+                </View>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={1.0}
+                  maximumValue={5.0}
+                  step={0.1}
+                  value={manualAtomForm.importanceScore}
+                  onValueChange={(value) => setManualAtomForm(prev => ({ ...prev, importanceScore: value }))}
+                  minimumTrackTintColor="#F59E0B"
+                  maximumTrackTintColor={tabIconDefaultColor + '30'}
+                  thumbTintColor="#F59E0B"
+                />
+              </View>
+              
+              {/* Difficulty Section */}
+              <View style={styles.scoreSection}>
+                <View style={styles.scoreHeader}>
+                  <View style={styles.scoreLabel}>
+                    <Ionicons name="shield" size={14} color="#8B5CF6" />
+                    <Text style={[styles.scoreLabelText, { color: textColor }]}>Difficulty</Text>
+                  </View>
+                  <Text style={[styles.scoreValue, { color: textColor }]}>{manualAtomForm.difficultyScore.toFixed(1)}/5.0</Text>
+                </View>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={1.0}
+                  maximumValue={5.0}
+                  step={0.1}
+                  value={manualAtomForm.difficultyScore}
+                  onValueChange={(value) => setManualAtomForm(prev => ({ ...prev, difficultyScore: value }))}
+                  minimumTrackTintColor="#8B5CF6"
+                  maximumTrackTintColor={tabIconDefaultColor + '30'}
+                  thumbTintColor="#8B5CF6"
+                />
+              </View>
+            </View>
+            
+            {/* Action Buttons */}
+            <View style={styles.actionButtons}>
+              <TouchableOpacity
+                style={[styles.iconButton, { backgroundColor: '#ef444410' }]}
+                onPress={() => setShowManualCreator(false)}
+              >
+                <Ionicons name="close" size={16} color="#ef4444" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.iconButton, { backgroundColor: '#10b98110' }]}
+                onPress={handleAddManualAtom}
+                disabled={!manualAtomForm.title.trim() || !manualAtomForm.content.trim()}
+              >
+                <Ionicons name="add" size={16} color="#10b981" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+        
+        {/* Atoms List */}
+        {extractedAtoms.length > 0 && (
+          <View style={styles.atomsSection}>
+            {/* Section Header */}
+            <View style={styles.sectionHeader}>
+              <Ionicons name="bulb" size={20} color={tintColor} />
+              <Text style={[styles.sectionTitle, { color: textColor }]}>All Atoms ({extractedAtoms.length})</Text>
+            </View>
+            
+            {/* Atoms */}
+            {extractedAtoms.map((atom) => (
+              <EnhancedAtomCard
+                key={atom.id}
+                atom={atom}
+                onEdit={handleEditAtom}
+                onDelete={handleDeleteAtom}
+                onCreateLink={(atomId) => console.log('Create link for atom:', atomId)}
+                onAddToCollection={(atomId) => console.log('Add to collection:', atomId)}
+                isEditing={editingAtomId === atom.id}
+                onToggleEdit={() => handleToggleAtomEdit(atom.id)}
+              />
+            ))}
+          </View>
+        )}
+        
+        {/* Empty State */}
+        {extractedAtoms.length === 0 && !showManualCreator && (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="book-outline" size={64} color={tabIconDefaultColor} />
+            <Text style={[styles.emptyTitle, { color: textColor }]}>
+              No Atoms Yet
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: tabIconDefaultColor }]}>
+              Create manual atoms or extract them from content
+            </Text>
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -324,5 +562,182 @@ const styles = StyleSheet.create({
   },
   saveAllButtonDisabled: {
     opacity: 0.6,
+  },
+  addManualButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    marginBottom: 16,
+    gap: 8,
+  },
+  addManualButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  manualCreatorCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  titleInput: {
+    fontSize: 16,
+    fontWeight: '600',
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  contentInput: {
+    fontSize: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    marginBottom: 8,
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  tagsSection: {
+    marginBottom: 12,
+  },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editableTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dbeafe',
+    paddingLeft: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  tagContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tagIcon: {
+    marginRight: 4,
+  },
+  tagText: {
+    fontSize: 12,
+    color: '#1e40af',
+    fontWeight: '500',
+  },
+  removeTagButton: {
+    marginLeft: 4,
+    padding: 2,
+    borderRadius: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  addTagContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  addTagInput: {
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderRadius: 6,
+    minWidth: 80,
+    maxWidth: 120,
+  },
+  addTagButton: {
+    marginLeft: 4,
+    padding: 4,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addTagButtonDisabled: {
+    opacity: 0.5,
+  },
+  noTagsText: {
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  assessmentSection: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  assessmentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  assessmentTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  assessmentSubtitle: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  scoreSection: {
+    marginBottom: 12,
+  },
+  scoreHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  scoreLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scoreLabelText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  scoreValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  iconButton: {
+    padding: 8,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  atomsSection: {
+    marginTop: 8,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
