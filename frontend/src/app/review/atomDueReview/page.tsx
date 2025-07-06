@@ -29,6 +29,63 @@ export default function ReviewPage() {
   const totalAtoms = reviewMetadata?.totalCount || reviewAtoms.length
   const learnedToday = Math.max(0, totalAtoms - reviewAtoms.length) // Atoms completed today
 
+  // Function to fetch note titles for atoms that don't have noteTitle
+  const fetchNoteTitlesForAtoms = async (atoms: any[]) => {
+    console.log('🔄 Fetching note titles for atoms...');
+    
+    // Create a map to store note titles
+    const noteTitleCache = new Map<string, string>();
+    
+    // Get unique noteIds that don't have noteTitle
+    const noteIdsToFetch = atoms
+      .filter(atom => atom.noteId && !atom.noteTitle)
+      .map(atom => atom.noteId)
+      .filter((noteId, index, arr) => arr.indexOf(noteId) === index); // Remove duplicates
+    
+    console.log('📋 Note IDs to fetch:', noteIdsToFetch);
+    
+    if (noteIdsToFetch.length === 0) {
+      console.log('✅ All atoms already have note titles or no noteIds');
+      return atoms;
+    }
+    
+    // Fetch note titles with timeout
+    const { noteService } = await import('@/services/noteService');
+    const notePromises = noteIdsToFetch.map(async (noteId) => {
+      try {
+        const timeoutPromise = new Promise<null>((_, reject) =>
+          setTimeout(() => reject(new Error('Timeout')), 3000)
+        );
+        
+        const notePromise = noteService.getNoteById(noteId);
+        const note = await Promise.race([notePromise, timeoutPromise]);
+        
+        if (note) {
+          noteTitleCache.set(noteId, note.title);
+          console.log(`✅ Fetched note title for ${noteId}: ${note.title}`);
+        } else {
+          noteTitleCache.set(noteId, 'Unknown Note');
+          console.log(`⚠️ Note not found for ${noteId}`);
+        }
+      } catch (error) {
+        console.warn(`❌ Failed to fetch note title for ${noteId}:`, error);
+        noteTitleCache.set(noteId, 'Unknown Note');
+      }
+    });
+    
+    // Wait for all fetches to complete
+    await Promise.allSettled(notePromises);
+    
+    // Update atoms with fetched note titles
+    const updatedAtoms = atoms.map(atom => ({
+      ...atom,
+      noteTitle: atom.noteTitle || noteTitleCache.get(atom.noteId) || 'Unknown Note'
+    }));
+    
+    console.log('✅ Updated atoms with note titles');
+    return updatedAtoms;
+  };
+
 
 
 
@@ -93,10 +150,18 @@ export default function ReviewPage() {
             console.log('🔍 content preview:', metadata.dueAtoms[0].content?.substring(0, 100));
             console.log('🔍 reviewLevel field present:', !!metadata.dueAtoms[0].reviewLevel);
             console.log('🔍 reviewLevel value:', metadata.dueAtoms[0].reviewLevel);
+            console.log('🔍 importanceScore field present:', !!metadata.dueAtoms[0].importanceScore);
+            console.log('🔍 importanceScore value:', metadata.dueAtoms[0].importanceScore);
+            console.log('🔍 difficultyScore field present:', !!metadata.dueAtoms[0].difficultyScore);
+            console.log('🔍 difficultyScore value:', metadata.dueAtoms[0].difficultyScore);
+
+            // Fetch note titles for atoms that don't have noteTitle
+            console.log('📡 Fetching missing note titles...');
+            const atomsWithTitles = await fetchNoteTitlesForAtoms(metadata.dueAtoms);
 
             // Convert ReviewAtom[] to Atom[]
             console.log('🔄 Converting ReviewAtoms to UI Atoms...');
-            const convertedAtoms = metadata.dueAtoms.map(convertReviewAtomToAtom);
+            const convertedAtoms = atomsWithTitles.map(convertReviewAtomToAtom);
             setReviewAtoms(convertedAtoms);
 
             console.log('✅ Successfully loaded review atoms:', convertedAtoms.length);

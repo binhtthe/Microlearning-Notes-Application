@@ -8,6 +8,7 @@ interface AtomGridProps {
     preview: string
     source: string
     difficulty: number
+    importance: number // Add importance field
     lastReview: string
     masteryLevel: number
     category: string
