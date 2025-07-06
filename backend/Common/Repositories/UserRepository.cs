@@ -135,8 +135,8 @@ public class UserRepository : IUserRepository
 
         var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
                               "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
-                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin" +
-                          "#role = :role";
+                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin, " +
+                            "#role = :role";
 
         var expressionAttributeNames = new Dictionary<string, string>
         {
