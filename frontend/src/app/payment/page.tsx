@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "./components/ui/Button";
 import { PricingPlan, User, ActivePlan } from "./types/payment";
 import { getUserFromToken } from "./lib/auth";
-import { PaymentAPI } from "./lib/payment-api";   // ← ĐÚNG!
+import { PaymentAPI } from "./lib/payment-api"; // ← ĐÚNG!
 
 const PRICING_PLANS: PricingPlan[] = [
   {
@@ -120,8 +120,8 @@ export default function PaymentPage() {
     }
   };
   const handleViewHistory = () => {
-  router.push("/payment/history");
-};
+    router.push("/payment/history");
+  };
 
   if (!user) {
     return (
@@ -183,7 +183,11 @@ export default function PaymentPage() {
         {/* Pricing Cards */}
         <div className="grid lg:grid-cols-3 md:grid-cols-2 gap-8 mb-16">
           {PRICING_PLANS.map((plan) => {
-            const isCurrentPlan = isPlanActive(plan.name);
+            const isCurrentPlan =
+              plan.id === "free"
+                ? true // Free luôn = Current Plan
+                : isPlanActive(plan.name); // Paid plans check như bình thường
+
             const expiryInfo = getPlanExpiryInfo(plan.name);
             const isPopular = plan.popular;
             const yearlyPrice =
