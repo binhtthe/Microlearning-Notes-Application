@@ -158,9 +158,55 @@ export const notesService = {
       pageSize: pageSize.toString(),
       includeArchived: includeArchived.toString()
     });
-    
+
     const response = await api.get<ApiResponse<NoteListResponse>>(`${NOTES_ENDPOINT}?${queryParams}`);
     return response;
+  },
+
+  /**
+   * Get notes by user ID (simplified version for dropdowns)
+   */
+  getNotesByUser: async (userId: string) => {
+    try {
+      console.log('[API] Getting notes for user:', userId);
+
+      // Use the existing method but extract just the basic note info
+      const response = await notesService.getNotesByUserWithAtoms(true, userId, false);
+
+      if (response.error) {
+        console.error('[API] Error getting notes by user:', response.error.message);
+        return response;
+      }
+
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for getNotesByUser');
+        return response;
+      }
+
+      // Transform the response to simple note format
+      const notes = response.data.data?.map(note => ({
+        noteId: note.noteId,
+        title: note.title,
+        createdAt: note.createdAt
+      })) || [];
+
+      return {
+        data: {
+          success: true,
+          data: notes,
+          message: 'Notes retrieved successfully'
+        },
+        error: null,
+        status: response.status
+      };
+    } catch (error) {
+      console.error('[API] Exception in getNotesByUser:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred'),
+        status: 500
+      };
+    }
   },
 
   /**

@@ -240,9 +240,103 @@ export const atomService = {
   },
 
   /**
+   * Create a new atom
+   */
+  createAtom: async (atomData: {
+    userId: string;
+    title: string;
+    content: string;
+    type: string;
+    importanceScore: number;
+    difficultyScore: number;
+    tags: string[];
+    noteId?: string | null;
+  }): Promise<UIAtom | null> => {
+    try {
+      console.log('[API] Creating new atom:', atomData);
+      console.log('[API] Endpoint URL:', `${ATOMS_ENDPOINT}`);
+      console.log('[API] Full request payload:', JSON.stringify(atomData, null, 2));
+
+      // Check if we should use mock data (for testing or when API is down)
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for atom creation');
+
+        // Simulate API delay
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        const mockAtom: UIAtom = {
+          id: `mock-atom-${Date.now()}`,
+          title: atomData.title,
+          content: atomData.content,
+          tags: atomData.tags,
+          type: atomData.type,
+          importanceScore: atomData.importanceScore,
+          difficultyScore: atomData.difficultyScore,
+          noteId: atomData.noteId || undefined,
+          isArchived: false
+        };
+
+        console.log('[API] Successfully created atom (mock):', mockAtom);
+        return mockAtom;
+      }
+
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}`, atomData);
+
+      console.log('[API] Raw response from createAtom:', response);
+      console.log('[API] Response status:', response.status);
+      console.log('[API] Response error:', response.error);
+      console.log('[API] Response data:', response.data);
+
+      if (response.error) {
+        console.error('[API] Error creating atom:', response.error.message);
+        console.error('[API] Full error object:', response.error);
+        return null;
+      } else if (!response.data) {
+        console.error('[API] No response data from atom creation');
+        console.error('[API] Response status was:', response.status);
+        return null;
+      }
+
+      // The backend returns CreateAtomResponse directly: { Atom: {...}, Message: "..." }
+      const createAtomResponse = response.data;
+      const createdAtom = createAtomResponse.Atom || createAtomResponse.atom;
+
+      if (!createdAtom) {
+        console.error('[API] No atom data in response:', createAtomResponse);
+        return null;
+      }
+
+      const uiAtom: UIAtom = {
+        id: createdAtom.AtomId || createdAtom.atomId,
+        title: createdAtom.Title || createdAtom.title,
+        content: createdAtom.Content || createdAtom.content,
+        tags: createdAtom.Tags || createdAtom.tags || [],
+        type: createdAtom.Type || createdAtom.type,
+        importanceScore: createdAtom.ImportanceScore || createdAtom.importanceScore,
+        difficultyScore: createdAtom.DifficultyScore || createdAtom.difficultyScore,
+        noteId: createdAtom.NoteId || createdAtom.noteId,
+        isArchived: createdAtom.IsArchived || createdAtom.isArchived || false
+      };
+
+      console.log('[API] Atom created successfully:', uiAtom);
+      return uiAtom;
+    } catch (error) {
+      console.error('[API] Exception in createAtom:', error);
+      return null;
+    }
+  },
+
+  /**
    * Update an existing atom
    */
-  updateAtom: async (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }): Promise<boolean> => {
+  updateAtom: async (atomId: string, updatedAtom: {
+    title: string;
+    content: string;
+    tags: string[];
+    importanceScore?: number;
+    difficultyScore?: number;
+    noteId?: string | null;
+  }): Promise<boolean> => {
     try {
       console.log('[API] Updating atom:', atomId);
       
