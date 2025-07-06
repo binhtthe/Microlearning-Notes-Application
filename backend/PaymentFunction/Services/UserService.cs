@@ -3,6 +3,7 @@ using Common.Repositories;
 using Common.Responses;
 using System;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace PaymentFunction.Services
 {
@@ -56,19 +57,41 @@ namespace PaymentFunction.Services
                 throw new InvalidOperationException($"User not found: {userId}");
             }
 
-            var (subscriptionTier, role) = GetTierAndRoleFromSubscriptionType(subscriptionType);
+            var (_, newRole) = GetTierAndRoleFromSubscriptionType(subscriptionType);
 
+            // 🆕 XỬ LÝ MULTIPLE ROLES
+            var currentRoles = string.IsNullOrEmpty(user.Role) ? new List<string> { "basic" }
+                              : user.Role.Split(',').Select(r => r.Trim()).ToList();
+
+            Console.WriteLine($"📋 Current roles: [{string.Join(", ", currentRoles)}]");
+            Console.WriteLine($"➕ Adding new role: {newRole}");
+
+            // Thêm role mới nếu chưa có
+            if (!currentRoles.Contains(newRole))
+            {
+                currentRoles.Add(newRole);
+            }
+
+            // Xóa "basic" nếu có premium/teams
+            if (currentRoles.Any(r => r == "premium" || r == "teams"))
+            {
+                currentRoles.Remove("basic");
+            }
+
+            // Tính expiry date
             DateTime baseDate = DateTime.UtcNow;
             if (user.SubscriptionExpiry > DateTime.UtcNow)
             {
                 baseDate = user.SubscriptionExpiry;
             }
 
-            user.Role = role;
-            user.SubscriptionTier = subscriptionTier;
-            user.SubscriptionExpiry = billingCycle == 1
-                ? baseDate.AddMonths(1)
-                : baseDate.AddYears(1);
+            // Cập nhật user
+            user.Role = string.Join(",", currentRoles.Distinct().OrderBy(r => r));
+            user.SubscriptionTier = GetHighestTier(currentRoles);
+            user.SubscriptionExpiry = billingCycle == 1 ? baseDate.AddMonths(1) : baseDate.AddYears(1);
+
+            Console.WriteLine($"✅ Final roles: {user.Role}");
+            Console.WriteLine($"✅ Final tier: {user.SubscriptionTier}");
 
             return await _userRepository.UpdateAsync(user);
         }
@@ -113,6 +136,26 @@ namespace PaymentFunction.Services
                 "teams/education" => (SubscriptionTiers.Teams, UserRoles.Teams),
                 _ => (SubscriptionTiers.Premium, UserRoles.Premium)
             };
+        }
+        // 🆕 THÊM METHOD MỚI
+        private string GetHighestTier(List<string> roles)
+        {
+            if (roles.Contains("teams")) return SubscriptionTiers.Teams;
+            if (roles.Contains("premium")) return SubscriptionTiers.Premium;
+            return SubscriptionTiers.Free;
+        }
+
+        // 🆕 THÊM PUBLIC HELPER METHODS
+        public bool HasRole(string userRoles, string targetRole)
+        {
+            if (string.IsNullOrEmpty(userRoles)) return false;
+            return userRoles.Split(',').Select(r => r.Trim()).Contains(targetRole);
+        }
+
+        public List<string> GetUserRoles(string userRoles)
+        {
+            if (string.IsNullOrEmpty(userRoles)) return new List<string> { "basic" };
+            return userRoles.Split(',').Select(r => r.Trim()).ToList();
         }
     }
 }

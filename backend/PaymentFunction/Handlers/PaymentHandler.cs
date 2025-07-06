@@ -193,11 +193,14 @@ namespace PaymentFunction.Handlers
                         context.Logger.LogInformation($"   - SubscriptionType: {transaction.SubscriptionType}");
                         context.Logger.LogInformation($"   - BillingCycle: {transaction.BillingCycle}");
 
-                        await _userService.RefreshUserSubscriptionAsync(
-                            transaction.UserId,
-                            transaction.SubscriptionType,
-                            transaction.BillingCycle
-                        );
+                        var updatedUser = await _userService.RefreshUserSubscriptionAsync(
+                         transaction.UserId,
+                        transaction.SubscriptionType,
+                         transaction.BillingCycle
+                         );
+
+                        context.Logger.LogInformation($"✅ User roles updated: {updatedUser.Role}");
+                        context.Logger.LogInformation($"✅ User tier updated: {updatedUser.SubscriptionTier}");
 
                         context.Logger.LogInformation($"✅ User subscription updated successfully for user: {transaction.UserId}");
                         context.Logger.LogInformation($"   - New tier: {transaction.SubscriptionType}");
