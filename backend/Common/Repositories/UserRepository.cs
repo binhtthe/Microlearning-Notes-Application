@@ -49,7 +49,11 @@ public class UserRepository : IUserRepository
             throw;
         }
     }
-
+    public async Task<bool> CheckUserExistsAsync(string userId)
+    {
+        var user = await GetByIdAsync(userId);
+        return user != null;
+    }
     public async Task<List<User>> GetAllAsync()
     {
         var request = new ScanRequest
@@ -78,7 +82,8 @@ public class UserRepository : IUserRepository
             ["LastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
             ["IsVerified"] = new AttributeValue { BOOL = user.IsVerified },
             ["SubscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
-            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") }
+            ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
+            ["role"] = new AttributeValue { S = user.Role },
         };
 
         var request = new PutItemRequest
@@ -90,6 +95,27 @@ public class UserRepository : IUserRepository
         await _dynamoDb.PutItemAsync(request);
         return user;
     }
+    // ? METHOD M?I cho payment integration
+    public async Task<User> UpdateUserSubscriptionAsync(string userId, string subscriptionTier, string role, int billingCycle)
+    {
+        var user = await GetByIdAsync(userId);
+        if (user == null)
+        {
+            throw new InvalidOperationException($"User not found: {userId}");
+        }
+
+        // C?p nh?t subscription info
+        user.SubscriptionTier = subscriptionTier;
+        user.Role = role;
+
+        // Tính toán ngày h?t h?n
+        user.SubscriptionExpiry = billingCycle == 1
+            ? DateTime.UtcNow.AddMonths(1)
+            : DateTime.UtcNow.AddYears(1);
+
+        return await UpdateAsync(user);
+    }
+
 
     public async Task<User> UpdateAsync(User user)
     {
@@ -109,7 +135,8 @@ public class UserRepository : IUserRepository
 
         var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
                               "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
-                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin";
+                              "#subscriptionExpiry = :subscriptionExpiry, #lastLogin = :lastLogin" +
+                          "#role = :role";
 
         var expressionAttributeNames = new Dictionary<string, string>
         {
@@ -119,7 +146,9 @@ public class UserRepository : IUserRepository
             ["#isVerified"] = "IsVerified",
             ["#subscriptionTier"] = "SubscriptionTier",
             ["#subscriptionExpiry"] = "SubscriptionExpiry",
-            ["#lastLogin"] = "LastLogin"
+            ["#lastLogin"] = "LastLogin",
+            ["#role"] = "role"
+
         };
 
         var expressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -130,7 +159,8 @@ public class UserRepository : IUserRepository
             [":isVerified"] = new AttributeValue { BOOL = user.IsVerified },
             [":subscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
             [":subscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
-            [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") }
+            [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
+            [":role"] = new AttributeValue { S = user.Role }
         };
 
         var request = new UpdateItemRequest
@@ -177,7 +207,8 @@ public class UserRepository : IUserRepository
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
             IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL.HasValue ? item["IsVerified"].BOOL.Value : false,
-            SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free"
+            SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free",
+            Role = item.ContainsKey("role") ? item["role"].S : "basic"
         };
 
         // Parse DateTime fields

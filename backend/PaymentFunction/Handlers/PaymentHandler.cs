@@ -20,11 +20,15 @@ namespace PaymentFunction.Handlers
     {
         private readonly IPaymentRepository _paymentRepository;
         private readonly VNPayService _vnPayService;
+        private readonly UserService _userService;
+        private readonly IUserRepository _userRepository;
 
         public PaymentHandler()
         {
             var dynamoDbClient = new AmazonDynamoDBClient();
             _paymentRepository = new PaymentRepository(dynamoDbClient);
+            _userRepository = new UserRepository(dynamoDbClient);
+            _userService = new UserService(_userRepository);
 
             // VNPay configuration với thông tin test thực tế của bạn
             var tmnCode = Environment.GetEnvironmentVariable("VNPAY_TMN_CODE") ?? "R1XED7O6";
@@ -182,6 +186,29 @@ namespace PaymentFunction.Handlers
                     transaction.PaymentStatus = PaymentStatus.Completed;
                     transaction.CompletedAt = DateTime.UtcNow;
                     context.Logger.LogInformation($"Payment completed successfully: {transaction.TransactionId}");
+                    // 🎯 CẬP NHẬT USER ROLE VÀ SUBSCRIPTION SAU KHI THANH TOÁN THÀNH CÔNG
+                    try
+                    {
+                        context.Logger.LogInformation($"🔄 Updating user subscription for user: {transaction.UserId}");
+                        context.Logger.LogInformation($"   - SubscriptionType: {transaction.SubscriptionType}");
+                        context.Logger.LogInformation($"   - BillingCycle: {transaction.BillingCycle}");
+
+                        await _userService.RefreshUserSubscriptionAsync(
+                            transaction.UserId,
+                            transaction.SubscriptionType,
+                            transaction.BillingCycle
+                        );
+
+                        context.Logger.LogInformation($"✅ User subscription updated successfully for user: {transaction.UserId}");
+                        context.Logger.LogInformation($"   - New tier: {transaction.SubscriptionType}");
+                        context.Logger.LogInformation($"   - Billing cycle: {transaction.BillingCycle} months");
+                    }
+                    catch (Exception userUpdateEx)
+                    {
+                        context.Logger.LogError($"❌ Failed to update user subscription: {userUpdateEx.Message}");
+                        context.Logger.LogError($"   Stack trace: {userUpdateEx.StackTrace}");
+                        // Note: Payment is still successful, just log the user update error
+                    }
                 }
                 else
                 {
@@ -669,6 +696,72 @@ namespace PaymentFunction.Handlers
                     { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
                 }
             };
+        }
+        /// <summary>
+        /// API: GET /payment/user/{userId}/profile
+        /// Lấy thông tin user profile bao gồm role và subscription info
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetUserProfileAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting user profile for: {userId}");
+
+                var userProfile = await _userService.GetUserProfileWithSubscriptionStatusAsync(userId);
+                if (userProfile == null)
+                {
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "User not found");
+                }
+
+                return CreateSuccessResponse(userProfile);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting user profile: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: POST /payment/user/{userId}/downgrade
+        /// Manually downgrade user to basic (for admin use)
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> DowngradeUserAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Downgrading user to basic: {userId}");
+
+                var user = await _userService.DowngradeUserToBasicAsync(userId);
+
+                var result = new
+                {
+                    UserId = user.UserId,
+                    NewRole = user.Role,
+                    NewSubscriptionTier = user.SubscriptionTier,
+                    UpdatedAt = DateTime.UtcNow,
+                    Message = "User successfully downgraded to basic"
+                };
+
+                return CreateSuccessResponse(result);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error downgrading user: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, ex.Message);
+            }
         }
 
         private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(HttpStatusCode statusCode, string message)

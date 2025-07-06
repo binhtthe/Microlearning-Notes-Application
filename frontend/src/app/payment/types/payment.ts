@@ -111,3 +111,41 @@ export interface VnPayCallbackParams {
   vnp_TxnRef?: string;
   vnp_SecureHash?: string;
 }
+// THÊM VÀO CUỐI FILE app/payment/types/payment.ts
+
+export interface UserProfile {
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: 'basic' | 'premium' | 'teams';
+  subscriptionTier: 'free' | 'premium' | 'teams';
+  subscriptionExpiry: string;
+  isActive: boolean;
+  daysUntilExpiry?: number;
+}
+
+export interface UserProfileResponse {
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  subscriptionTier: string;
+  subscriptionExpiry: string;
+  isActive: boolean;
+  daysUntilExpiry?: number;
+}
+
+export const UserRoles = {
+  Basic: 'basic',
+  Premium: 'premium',
+  Teams: 'teams',
+  Free: 'free'
+} as const;
+
+export const SubscriptionTiers = {
+  Free: 'free',
+  Premium: 'premium', 
+  Teams: 'teams'
+} as const;

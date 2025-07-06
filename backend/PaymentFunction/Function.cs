@@ -58,6 +58,10 @@ namespace PaymentFunction
                 response = await _paymentHandler.GetActiveSubscriptionsWithDetailsAsync(request, context);
             else if (path.StartsWith("/payment/stats/") && method == "GET")
                 response = await _paymentHandler.GetPaymentStatsAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/profile") && method == "GET")
+                response = await _paymentHandler.GetUserProfileAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/downgrade") && method == "POST")
+                response = await _paymentHandler.DowngradeUserAsync(request, context);
             else if (method == "OPTIONS")
             {
                 // Handle CORS preflight

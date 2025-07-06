@@ -11,4 +11,6 @@ public interface IUserRepository
     Task<User> CreateAsync(User user);
     Task<User> UpdateAsync(User user);
     Task<bool> DeleteAsync(string userId);
+    Task<User> UpdateUserSubscriptionAsync(string userId, string subscriptionTier, string role, int billingCycle);
+    Task<bool> CheckUserExistsAsync(string userId);
 }
