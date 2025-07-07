@@ -1,4 +1,4 @@
-// app/payment/history/page.tsx
+// app/payment/history/page.tsx - CẬP NHẬT FILE HIỆN TẠI
 'use client';
 
 import React, { useEffect, useState } from 'react';
@@ -19,6 +19,11 @@ export default function PaymentHistoryPage() {
   const [selectedTransaction, setSelectedTransaction] = useState<PaymentTransaction | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [filter, setFilter] = useState<'all' | 'completed' | 'failed' | 'pending'>('all');
+  
+  // ✨ THÊM STATE CHO DELETE TRANSACTION
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [transactionToDelete, setTransactionToDelete] = useState<PaymentTransaction | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Helper functions
   const formatCurrency = (amount: number, currency: string = 'USD'): string => {
@@ -76,6 +81,12 @@ export default function PaymentHistoryPage() {
     }
   };
 
+  // ✨ THÊM FUNCTION CHECK XEM TRANSACTION CÓ THỂ XÓA KHÔNG
+  const canDeleteTransaction = (transaction: PaymentTransaction): boolean => {
+    const deletableStatuses = ['Pending', 'Failed', 'Cancelled'];
+    return deletableStatuses.includes(transaction.status);
+  };
+
   useEffect(() => {
     const currentUser = getUserFromToken();
     if (!currentUser) {
@@ -100,6 +111,39 @@ export default function PaymentHistoryPage() {
       console.error('Error loading payment data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // ✨ THÊM FUNCTION XỬ LÝ XÓA TRANSACTION
+  const handleDeleteTransaction = (transaction: PaymentTransaction) => {
+    if (!canDeleteTransaction(transaction)) {
+      alert('Cannot delete this transaction. Only Pending, Failed, or Cancelled transactions can be deleted.');
+      return;
+    }
+    setTransactionToDelete(transaction);
+    setShowDeleteModal(true);
+  };
+
+  const confirmDeleteTransaction = async () => {
+    if (!transactionToDelete || !user) return;
+
+    setDeleting(true);
+    try {
+      await PaymentAPI.deleteTransaction(transactionToDelete.transactionId);
+      
+      // Refresh transaction list
+      await loadPaymentData(user);
+      
+      setShowDeleteModal(false);
+      setTransactionToDelete(null);
+      
+      // Show success message
+      alert('Transaction deleted successfully!');
+    } catch (error) {
+      console.error('Error deleting transaction:', error);
+      alert(error instanceof Error ? error.message : 'Failed to delete transaction');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -148,12 +192,20 @@ export default function PaymentHistoryPage() {
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-3xl font-bold text-gray-900">Payment History</h1>
-            <Button
-              onClick={() => router.push('/payment')}
-              variant="primary"
-            >
-              Make New Payment
-            </Button>
+            <div className="flex gap-3">
+              <Button
+                onClick={() => router.push('/payment/expired')}
+                variant="outline"
+              >
+                📅 View Expired Plans
+              </Button>
+              <Button
+                onClick={() => router.push('/payment')}
+                variant="primary"
+              >
+                Make New Payment
+              </Button>
+            </div>
           </div>
           
           {user && (
@@ -292,6 +344,18 @@ export default function PaymentHistoryPage() {
                             Retry
                           </Button>
                         )}
+                        
+                        {/* ✨ THÊM NÚT DELETE */}
+                        {canDeleteTransaction(transaction) && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => handleDeleteTransaction(transaction)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            🗑️ Delete
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -390,6 +454,70 @@ export default function PaymentHistoryPage() {
                     Retry Payment
                   </Button>
                 )}
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        {/* ✨ THÊM DELETE CONFIRMATION MODAL */}
+        <Modal
+          isOpen={showDeleteModal}
+          onClose={() => {
+            if (!deleting) {
+              setShowDeleteModal(false);
+              setTransactionToDelete(null);
+            }
+          }}
+          title="Delete Transaction"
+          size="md"
+        >
+          {transactionToDelete && (
+            <div className="space-y-4">
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <div className="flex items-start">
+                  <svg className="w-6 h-6 text-red-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
+                  <div>
+                    <h3 className="text-sm font-medium text-red-800">Confirm Deletion</h3>
+                    <p className="text-sm text-red-700 mt-1">
+                      Are you sure you want to delete this transaction? This action cannot be undone.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h4 className="font-medium text-gray-900 mb-2">Transaction Details:</h4>
+                <div className="text-sm space-y-1">
+                  <div><strong>ID:</strong> {transactionToDelete.transactionId}</div>
+                  <div><strong>Service:</strong> {transactionToDelete.subscriptionType}</div>
+                  <div><strong>Amount:</strong> {formatCurrency(transactionToDelete.amount)}</div>
+                  <div><strong>Status:</strong> {transactionToDelete.status}</div>
+                  <div><strong>Created:</strong> {formatDate(transactionToDelete.createdAt)}</div>
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3">
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setShowDeleteModal(false);
+                    setTransactionToDelete(null);
+                  }}
+                  disabled={deleting}
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  variant="danger"
+                  onClick={confirmDeleteTransaction}
+                  disabled={deleting}
+                  loading={deleting}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {deleting ? 'Deleting...' : 'Delete Transaction'}
+                </Button>
               </div>
             </div>
           )}

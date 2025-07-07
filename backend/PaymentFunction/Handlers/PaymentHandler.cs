@@ -47,6 +47,146 @@ namespace PaymentFunction.Handlers
         /// API: GET /payment/status/ref/{vnpTxnRef}
         /// Lấy trạng thái thanh toán theo VnpTxnRef
         /// </summary>
+        /// 
+        public async Task<APIGatewayHttpApiV2ProxyResponse> DeleteTransactionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var transactionId = request.PathParameters?["transactionId"];
+                if (string.IsNullOrEmpty(transactionId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
+                }
+
+                context.Logger.LogInformation($"Attempting to delete transaction: {transactionId}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
+                if (transaction == null)
+                {
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                // Chỉ cho phép xóa giao dịch Pending, Failed hoặc Cancelled
+                if (transaction.PaymentStatus == PaymentStatus.Completed)
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest,
+                        "Cannot delete completed transaction. Completed transactions cannot be deleted for audit purposes.");
+                }
+
+                if (transaction.PaymentStatus == PaymentStatus.Processing)
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest,
+                        "Cannot delete transaction that is currently being processed");
+                }
+
+                // Thực hiện xóa
+                var isDeleted = await _paymentRepository.DeletePaymentTransactionAsync(transactionId);
+
+                if (!isDeleted)
+                {
+                    return CreateErrorResponse(HttpStatusCode.InternalServerError, "Failed to delete transaction");
+                }
+
+                context.Logger.LogInformation($"Transaction deleted successfully: {transactionId}");
+
+                var response = new DeleteTransactionResponse
+                {
+                    TransactionId = transactionId,
+                    Success = true,
+                    Message = "Transaction deleted successfully",
+                    DeletedAt = DateTime.UtcNow
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error deleting transaction: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/user/{userId}/expired-plans
+        /// Lấy danh sách các gói đã hết hạn của user
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetUserExpiredPlansAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var userId = request.PathParameters?["userId"];
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "User ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting expired plans for user: {userId}");
+
+                // Lấy tất cả completed subscriptions
+                var completedSubscriptions = await _paymentRepository.GetUserPaymentHistoryAsync(userId);
+                var successfulSubscriptions = completedSubscriptions
+                    .Where(s => s.PaymentStatus == PaymentStatus.Completed && s.CompletedAt.HasValue)
+                    .ToList();
+
+                var expiredPlans = new List<object>();
+                var now = DateTime.UtcNow;
+
+                // Group by subscription type để check từng loại
+                var groupedByType = successfulSubscriptions.GroupBy(s => s.SubscriptionType);
+
+                foreach (var group in groupedByType)
+                {
+                    // Lấy tất cả subscriptions của type này, sắp xếp theo thời gian
+                    var subscriptionsOfType = group.OrderByDescending(s => s.CompletedAt).ToList();
+
+                    foreach (var subscription in subscriptionsOfType)
+                    {
+                        // Tính expiry date
+                        var expiryDate = subscription.BillingCycle == 1
+                            ? subscription.CompletedAt.Value.AddMonths(1)
+                            : subscription.CompletedAt.Value.AddYears(1);
+
+                        // Chỉ add vào expiredPlans nếu đã hết hạn
+                        if (now > expiryDate)
+                        {
+                            var daysExpired = (int)(now - expiryDate).TotalDays;
+
+                            expiredPlans.Add(new
+                            {
+                                TransactionId = subscription.TransactionId,
+                                SubscriptionType = subscription.SubscriptionType,
+                                BillingCycle = subscription.BillingCycle,
+                                Amount = subscription.Amount,
+                                CompletedAt = subscription.CompletedAt,
+                                ExpiryDate = expiryDate,
+                                DaysExpired = daysExpired,
+                                IsExpired = true,
+                                CanRenew = true
+                            });
+                        }
+                    }
+                }
+
+                // Sắp xếp theo thời gian hết hạn (gần nhất trước)
+                expiredPlans = expiredPlans.OrderByDescending(p => ((dynamic)p).ExpiryDate).ToList();
+
+                context.Logger.LogInformation($"Found {expiredPlans.Count} expired plans for user: {userId}");
+
+                var response = new ExpiredPlansResponse
+                {
+                    UserId = userId,
+                    TotalExpiredPlans = expiredPlans.Count,
+                    ExpiredPlans = expiredPlans
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting user expired plans: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
         public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusByRefAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try

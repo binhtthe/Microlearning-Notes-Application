@@ -1,11 +1,10 @@
-// app/payment/lib/payment-api.ts
+// app/payment/lib/payment-api.ts - CẬP NHẬT FILE HIỆN TẠI
 import {
   CreatePaymentRequest,
   CreatePaymentResponse,
   PaymentTransaction,
   SubscriptionInfo,
   PaymentStats,
-  //ActivePlan,
   UserActivePlansResponse
 } from '../types/payment';
 import { getAuthHeaders } from './auth';
@@ -33,6 +32,32 @@ interface PaymentCancellationResponse {
   timestamp?: string;
 }
 
+// ✨ THÊM RESPONSE TYPES MỚI
+interface DeleteTransactionResponse {
+  transactionId: string;
+  success: boolean;
+  message: string;
+  deletedAt: string;
+}
+
+interface ExpiredPlan {
+  transactionId: string;
+  subscriptionType: string;
+  billingCycle: number;
+  amount: number;
+  completedAt: string;
+  expiryDate: string;
+  daysExpired: number;
+  isExpired: boolean;
+  canRenew: boolean;
+}
+
+interface ExpiredPlansResponse {
+  userId: string;
+  totalExpiredPlans: number;
+  expiredPlans: ExpiredPlan[];
+}
+
 export class PaymentAPI {
   static async createPayment(request: CreatePaymentRequest): Promise<CreatePaymentResponse> {
     const response = await fetch(`${API_BASE_URL}/payment/create`, {
@@ -48,7 +73,8 @@ export class PaymentAPI {
 
     return response.json();
   }
-   static async getPaymentStatusByRef(vnpTxnRef: string): Promise<PaymentTransaction> {
+
+  static async getPaymentStatusByRef(vnpTxnRef: string): Promise<PaymentTransaction> {
     const response = await fetch(`${API_BASE_URL}/payment/status/ref/${vnpTxnRef}`, {
       method: 'GET',
       headers: getAuthHeaders()
@@ -145,18 +171,54 @@ export class PaymentAPI {
 
     return response.json();
   }
-static async getUserActivePlans(userId: string): Promise<UserActivePlansResponse> {
-  const response = await fetch(`${API_BASE_URL}/payment/user/${userId}/active-plans`, {
-    method: 'GET',
-    headers: getAuthHeaders()
-  });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.message || `Failed to get user active plans: ${response.statusText}`);
+  static async getUserActivePlans(userId: string): Promise<UserActivePlansResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/user/${userId}/active-plans`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to get user active plans: ${response.statusText}`);
+    }
+
+    return response.json();
   }
 
-  return response.json();
-}
+  // ✨ THÊM 2 API METHODS MỚI
 
+  /**
+   * Xóa giao dịch (chỉ cho phép xóa giao dịch Pending hoặc Failed)
+   */
+  static async deleteTransaction(transactionId: string): Promise<DeleteTransactionResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/transaction/${transactionId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `Failed to delete transaction: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  /**
+   * Lấy danh sách các gói đã hết hạn của user
+   */
+  static async getUserExpiredPlans(userId: string): Promise<ExpiredPlansResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/user/${userId}/expired-plans`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `Failed to get user expired plans: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
 }

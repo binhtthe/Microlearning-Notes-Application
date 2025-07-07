@@ -124,6 +124,30 @@ export interface UserProfile {
   isActive: boolean;
   daysUntilExpiry?: number;
 }
+export interface ExpiredPlan {
+  transactionId: string;
+  subscriptionType: string;
+  billingCycle: number;
+  amount: number;
+  completedAt: string;
+  expiryDate: string;
+  daysExpired: number;
+  isExpired: boolean;
+  canRenew: boolean;
+}
+
+export interface ExpiredPlansResponse {
+  userId: string;
+  totalExpiredPlans: number;
+  expiredPlans: ExpiredPlan[];
+}
+
+export interface DeleteTransactionResponse {
+  transactionId: string;
+  success: boolean;
+  message: string;
+  deletedAt: string;
+}
 
 export interface UserProfileResponse {
   userId: string;

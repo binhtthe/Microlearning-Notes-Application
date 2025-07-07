@@ -42,6 +42,19 @@ namespace Common.Repositories
 
             return results.FirstOrDefault();
         }
+        // Thêm implementation
+        public async Task<bool> DeletePaymentTransactionAsync(string transactionId)
+        {
+            try
+            {
+                await _context.DeleteAsync<PaymentTransaction>(transactionId);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
 
         public async Task<PaymentTransaction> UpdatePaymentTransactionAsync(PaymentTransaction transaction)
         {

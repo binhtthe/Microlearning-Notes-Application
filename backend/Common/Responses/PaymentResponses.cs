@@ -98,4 +98,22 @@ namespace Common.Responses
         public DateTime? CancelledAt { get; set; }
     }
 
+    public class DeleteTransactionResponse
+    {
+        public string TransactionId { get; set; }
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public DateTime DeletedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Response cho danh sách gói đã hết hạn
+    /// </summary>
+    public class ExpiredPlansResponse
+    {
+        public string UserId { get; set; }
+        public int TotalExpiredPlans { get; set; }
+        public List<object> ExpiredPlans { get; set; } = new List<object>();
+    }
+
 }

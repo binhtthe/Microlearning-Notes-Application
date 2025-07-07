@@ -62,6 +62,10 @@ namespace PaymentFunction
                 response = await _paymentHandler.GetUserProfileAsync(request, context);
             else if (path.StartsWith("/payment/user/") && path.EndsWith("/downgrade") && method == "POST")
                 response = await _paymentHandler.DowngradeUserAsync(request, context);
+            else if (path.StartsWith("/payment/transaction/") && method == "DELETE")
+                response = await _paymentHandler.DeleteTransactionAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/expired-plans") && method == "GET")
+                response = await _paymentHandler.GetUserExpiredPlansAsync(request, context);
             else if (method == "OPTIONS")
             {
                 // Handle CORS preflight

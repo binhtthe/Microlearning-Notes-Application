@@ -13,5 +13,6 @@ namespace Common.Repositories
         Task<PaymentTransaction> UpdatePaymentTransactionAsync(PaymentTransaction transaction);
         Task<List<PaymentTransaction>> GetUserPaymentHistoryAsync(string userId);
         Task<List<PaymentTransaction>> GetActiveSubscriptionsAsync(string userId);
+        Task<bool> DeletePaymentTransactionAsync(string transactionId);
     }
 }
