@@ -51,7 +51,7 @@ export default function MindmapTree({
     (state) => state.setTriggerZoomToFit
   );
 
-  const treeKey = useMemo(() => Date.now(), [treeData]);
+  const treeKey = useMemo(() => Date.now(), []);
   useEffect(() => {
     if (triggerZoomToFit && lastTreeInstance?.zoomToFit) {
       console.log("zooming...");
@@ -64,9 +64,9 @@ export default function MindmapTree({
     nodeDatum: CustomNodeDatum,
     event: React.MouseEvent<SVGGElement, MouseEvent>
   ) => {
-    const description = nodeDatum.nodeRef.description;
+    const contentText = nodeDatum?.nodeRef?.content || "";
     const content = `📌 ${nodeDatum.name}${
-      description ? "\n📝 " + description : ""
+      contentText ? "\n📝 " + contentText : ""
     }`;
     const position = { x: event.clientX, y: event.clientY };
     setTooltip(content, position);
@@ -123,7 +123,6 @@ export default function MindmapTree({
                 className="group flex flex-col items-center justify-center w-full h-full rounded-xl border border-gray-300 text-center px-2 py-1 transition transform hover:scale-105 hover:shadow-lg cursor-pointer"
                 style={{ backgroundColor: fillColor }}
               >
-                <div className="text-xl">{customNode.icon || "🧠"}</div>
                 <div className="text-xs font-semibold whitespace-normal break-words max-w-[160px]">
                   {customNode.name}
                 </div>

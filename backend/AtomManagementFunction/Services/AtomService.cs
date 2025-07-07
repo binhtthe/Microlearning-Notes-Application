@@ -195,6 +195,8 @@ namespace AtomManagementFunction.Services
                 Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
+                ParentAtomId = atom.ParentAtomId,
+                ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 CurrentInterval = atom.CurrentInterval,
@@ -233,6 +235,8 @@ namespace AtomManagementFunction.Services
                 Title = atom.Title, // Added missing Title field
                 Content = atom.Content,
                 Type = atom.Type,
+                ParentAtomId = atom.ParentAtomId,
+                ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 CurrentInterval = atom.CurrentInterval,
@@ -297,6 +301,8 @@ namespace AtomManagementFunction.Services
                 Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
+                ParentAtomId = atom.ParentAtomId,
+                ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 CurrentInterval = atom.CurrentInterval,
@@ -330,6 +336,8 @@ namespace AtomManagementFunction.Services
                 Title = atom.Title,
                 Content = atom.Content,
                 Type = atom.Type,
+                ParentAtomId = atom.ParentAtomId,
+                ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 CurrentInterval = atom.CurrentInterval,
@@ -368,7 +376,6 @@ namespace AtomManagementFunction.Services
                 UserId = request.UserId,
                 NoteId = request.NoteId,
                 ParentAtomId = request.ParentAtomId,
-                Icon = request.Icon,
                 Title = request.Title ?? string.Empty,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
@@ -377,7 +384,7 @@ namespace AtomManagementFunction.Services
                 CurrentInterval = 1,
                 EaseFactor = 2.5m,
                 ReviewCount = 0,
-                LastReviewDate = DateTime.UtcNow.ToString("o"),
+                LastReviewDate = null, // Should be null for newly created atoms - only set when actually reviewed
                 Priority = 0.5, // Default priority
                 Level = 1, // Default level
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
@@ -388,6 +395,22 @@ namespace AtomManagementFunction.Services
             Console.WriteLine($"AtomService.CreateAtomAsync: Created atom object - AtomId: {atom.AtomId}, NoteId: {atom.NoteId}");
 
             var createdAtom = await _atomRepository.CreateAsync(atom);
+            if (!string.IsNullOrEmpty(createdAtom.ParentAtomId))
+            {
+                var parentAtom = await _atomRepository.GetByIdAsync(createdAtom.ParentAtomId);
+                if (parentAtom != null)
+                {
+                    if (parentAtom.ChildAtomIds == null)
+                        parentAtom.ChildAtomIds = new List<string>();
+
+                    if (!parentAtom.ChildAtomIds.Contains(createdAtom.AtomId))
+                    {
+                        parentAtom.ChildAtomIds.Add(createdAtom.AtomId);
+                        parentAtom.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(parentAtom);
+                    }
+                }
+            }
 
             Console.WriteLine($"AtomService.CreateAtomAsync: Atom created in repository - AtomId: {createdAtom.AtomId}, NoteId: {createdAtom.NoteId}");
 
@@ -405,7 +428,6 @@ namespace AtomManagementFunction.Services
                 UserId = createdAtom.UserId,
                 NoteId = createdAtom.NoteId,
                 ParentAtomId = createdAtom.ParentAtomId,
-                Icon = createdAtom.Icon,
                 Title = createdAtom.Title,
                 Content = createdAtom.Content,
                 Type = createdAtom.Type,
@@ -433,7 +455,7 @@ namespace AtomManagementFunction.Services
         {
             // First, get the existing atom
             var existingAtom = await _atomRepository.GetByIdAsync(request.AtomId);
-            
+            var originalParentId = existingAtom.ParentAtomId;
             if (existingAtom == null)
                 return null;
 
@@ -455,12 +477,6 @@ namespace AtomManagementFunction.Services
             if (!string.IsNullOrEmpty(request.Type) && request.Type != existingAtom.Type)
             {
                 existingAtom.Type = request.Type;
-                hasChanges = true;
-            }
-
-            if (!string.IsNullOrEmpty(request.Icon) && request.Icon != existingAtom.Icon)
-            {
-                existingAtom.Icon = request.Icon;
                 hasChanges = true;
             }
 
@@ -508,6 +524,37 @@ namespace AtomManagementFunction.Services
 
             var updatedAtom = await _atomRepository.UpdateAsync(existingAtom);
 
+            if (originalParentId != updatedAtom.ParentAtomId)
+            {
+                // Gỡ khỏi node cha cũ
+                if (!string.IsNullOrEmpty(originalParentId))
+                {
+                    var oldParent = await _atomRepository.GetByIdAsync(originalParentId);
+                    if (oldParent?.ChildAtomIds?.Contains(updatedAtom.AtomId) == true)
+                    {
+                        oldParent.ChildAtomIds.Remove(updatedAtom.AtomId);
+                        oldParent.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(oldParent);
+                    }
+                }
+
+                // Thêm vào node cha mới
+                if (!string.IsNullOrEmpty(updatedAtom.ParentAtomId))
+                {
+                    var newParent = await _atomRepository.GetByIdAsync(updatedAtom.ParentAtomId);
+                    if (newParent != null)
+                    {
+                        newParent.ChildAtomIds ??= new List<string>();
+                        if (!newParent.ChildAtomIds.Contains(updatedAtom.AtomId))
+                        {
+                            newParent.ChildAtomIds.Add(updatedAtom.AtomId);
+                            newParent.UpdatedAt = DateTime.UtcNow;
+                            await _atomRepository.UpdateAsync(newParent);
+                        }
+                    }
+                }
+            }
+
             // Index vào Lucene
             try {
                 await _luceneSearchService.IndexAtomAsync(updatedAtom);
@@ -523,7 +570,6 @@ namespace AtomManagementFunction.Services
                 NoteId = updatedAtom.NoteId,
                 Title = updatedAtom.Title,
                 Description = updatedAtom.Description,
-                Icon = updatedAtom.Icon,
                 ParentAtomId = updatedAtom.ParentAtomId,
                 Content = updatedAtom.Content,
                 Type = updatedAtom.Type,
@@ -549,9 +595,8 @@ namespace AtomManagementFunction.Services
 
         public async Task<DeleteAtomResponse> DeleteAtomAsync(string atomId)
         {
-            // First, check if the atom exists
             var existingAtom = await _atomRepository.GetByIdAsync(atomId);
-            
+
             if (existingAtom == null)
             {
                 return new DeleteAtomResponse
@@ -561,7 +606,32 @@ namespace AtomManagementFunction.Services
                 };
             }
 
-            // Delete the atom
+            // 1. Đệ quy xoá toàn bộ node con nếu có
+            if (existingAtom.ChildAtomIds != null && existingAtom.ChildAtomIds.Count > 0)
+            {
+                foreach (var childId in existingAtom.ChildAtomIds.ToList())
+                {
+                    var childDeleteResult = await DeleteAtomAsync(childId);
+                    if (!childDeleteResult.Success)
+                    {
+                        Console.WriteLine($"Failed to delete child AtomId: {childId}");
+                    }
+                }
+            }
+
+            // 2. Cập nhật lại node cha nếu có
+            if (!string.IsNullOrEmpty(existingAtom.ParentAtomId))
+            {
+                var parentAtom = await _atomRepository.GetByIdAsync(existingAtom.ParentAtomId);
+                if (parentAtom != null && parentAtom.ChildAtomIds != null)
+                {
+                    parentAtom.ChildAtomIds.Remove(atomId);
+                    parentAtom.UpdatedAt = DateTime.UtcNow;
+                    await _atomRepository.UpdateAsync(parentAtom);
+                }
+            }
+
+            // 3. Xoá node hiện tại
             var deleteResult = await _atomRepository.DeleteAsync(atomId);
 
             return new DeleteAtomResponse
@@ -570,6 +640,7 @@ namespace AtomManagementFunction.Services
                 Message = deleteResult ? "Atom deleted successfully" : "Failed to delete atom"
             };
         }
+
 
         public async Task<BatchArchiveAtomsResponse> BatchArchiveAtomsAsync(List<string> atomIds, bool archive)
         {
@@ -930,7 +1001,7 @@ namespace AtomManagementFunction.Services
         // Get atoms in trash by user
         public async Task<List<AtomResponse>> GetTrashAtomsAsync(string userId)
         {
-            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+            var atoms = await _atomRepository.GetAllByUserIdAsync(userId); // Sử dụng hàm mới, không filter IsDeleted ở repo
             var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
             return trashAtoms.Select(atom => new AtomResponse
             {

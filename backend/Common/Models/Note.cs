@@ -29,7 +29,7 @@ namespace Common.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         [DynamoDBProperty]
-        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAt { get; set; } = null; // Should be null for newly created notes - only set when actually updated
 
         [DynamoDBProperty]
         public bool IsArchived { get; set; } = false;

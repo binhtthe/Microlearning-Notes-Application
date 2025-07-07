@@ -13,7 +13,7 @@ namespace Common.Responses
         public string Format { get; set; }
         public List<string> Tags { get; set; }
         public DateTime CreatedAt { get; set; }
-        public DateTime UpdatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; } // Nullable - null for newly created notes, set when actually updated
         public bool IsArchived { get; set; }
         public string SourceType { get; set; }
         public string SourceUrl { get; set; }

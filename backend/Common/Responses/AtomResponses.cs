@@ -20,7 +20,8 @@ public class AtomResponses
         public string NoteTitle { get; set; } // Added note title field
         public string Title { get; set; } // Added title field
         public string Content { get; set; }
-        public string ParentAtomId { get; set; }
+        public string? ParentAtomId { get; set; }
+        public List<string> ChildAtomIds { get; set; } = new List<string>();
         public string Icon { get; set; }
         public string Description { get; set; }
         public string Type { get; set; }

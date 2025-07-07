@@ -80,6 +80,7 @@ public class Function
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
     {
+        //test
         
         try
         {
@@ -163,6 +164,10 @@ public class Function
             {
                 response = await _updateAtomHandler.HandleAsync(request, context);
             }
+            else if (method == "DELETE" && path == "/atoms/permanent-delete")
+            {
+                response = await _permanentlyDeleteAtomHandler.HandleAsync(request);
+            }
             else if (method == "DELETE" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {
                 // This is for deleting a single atom by ID using path parameter: /atoms/{atomId}
@@ -197,10 +202,6 @@ public class Function
             else if (method == "DELETE" && path == "/atoms/trash")
             {
                 response = await _emptyTrashHandler.HandleAsync(request);
-            }
-            else if (method == "DELETE" && path == "/atoms/permanent-delete")
-            {
-                response = await _permanentlyDeleteAtomHandler.HandleAsync(request);
             }
             else
             {

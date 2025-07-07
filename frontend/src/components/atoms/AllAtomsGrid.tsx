@@ -18,15 +18,16 @@ interface AllAtomsGridProps {
     details: {
       estimatedStudyTime: string
     }
-  }>
+  }>,
+  onDelete?: (atomId: string) => void
 }
 
-export default function AllAtomsGrid({ atoms }: AllAtomsGridProps) {
+export default function AllAtomsGrid({ atoms, onDelete }: AllAtomsGridProps) {
   return (
     <div className="flex-1 overflow-hidden">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 h-full">
         {atoms.map((atom) => (
-          <AllAtomsCard key={atom.id} atom={atom} />
+          <AllAtomsCard key={atom.id} atom={atom} onDelete={onDelete ? () => onDelete(atom.id) : undefined} />
         ))}
       </div>
     </div>

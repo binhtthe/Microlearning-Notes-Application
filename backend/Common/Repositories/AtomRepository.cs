@@ -70,9 +70,12 @@ public class AtomRepository : IAtomRepository
             TableName = _tableName,
             IndexName = "UserId-CreatedAt-index",
             KeyConditionExpression = "UserId = :userId",
+            FilterExpression = "(attribute_not_exists(IsDeleted) OR IsDeleted = :isDeletedFalse) AND (attribute_not_exists(DeletedAt) OR DeletedAt = :emptyString)",
             ExpressionAttributeValues = new Dictionary<string, AttributeValue>
             {
-                [":userId"] = new AttributeValue { S = userId }
+                [":userId"] = new AttributeValue { S = userId },
+                [":isDeletedFalse"] = new AttributeValue { BOOL = false },
+                [":emptyString"] = new AttributeValue { S = string.Empty }
             },
             ScanIndexForward = false // Sort by CreatedAt descending
         };
@@ -157,6 +160,23 @@ public class AtomRepository : IAtomRepository
         return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
     }
 
+    public async Task<List<Atom>> GetAllByUserIdAsync(string userId)
+    {
+        var request = new QueryRequest
+        {
+            TableName = _tableName,
+            IndexName = "UserId-CreatedAt-index",
+            KeyConditionExpression = "UserId = :userId",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":userId"] = new AttributeValue { S = userId }
+            },
+            ScanIndexForward = false // Sort by CreatedAt descending
+        };
+        var response = await _dynamoDb.QueryAsync(request);
+        return response.Items.Select(MapFromDynamoDb).ToList();
+    }
+
     private static Atom MapFromDynamoDb(Dictionary<string, AttributeValue> item)
     {
         return new Atom
@@ -179,7 +199,6 @@ public class AtomRepository : IAtomRepository
             IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
             ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
             ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
-            Icon = item.GetValueOrDefault("Icon")?.S,
             Description = item.GetValueOrDefault("Description")?.S,
 
             // Level-specific fields
@@ -232,9 +251,6 @@ public class AtomRepository : IAtomRepository
 
         if (atom.ChildAtomIds != null && atom.ChildAtomIds.Count > 0)
             item["ChildAtomIds"] = new AttributeValue { SS = atom.ChildAtomIds };
-
-        if (!string.IsNullOrEmpty(atom.Icon))
-            item["Icon"] = new AttributeValue { S = atom.Icon };
 
         if (!string.IsNullOrEmpty(atom.Description))
             item["Description"] = new AttributeValue { S = atom.Description };

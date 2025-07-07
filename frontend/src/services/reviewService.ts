@@ -38,6 +38,7 @@ export interface ReviewAtom {
   createdAt?: string;
   updatedAt?: string;
   noteId?: string;
+  noteTitle?: string; // Add note title field from backend
   // Review level (1, 2, or 3) indicating which level this atom is due for
   reviewLevel?: number;
 }

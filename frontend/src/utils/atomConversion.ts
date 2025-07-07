@@ -39,7 +39,20 @@ export interface Atom {
 // Function to convert ReviewAtom to Atom interface
 export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): Atom => {
   const masteryLevel = Math.round((reviewAtom.easeFactor || 2.5) * 20); // Convert ease factor to percentage
-  const difficulty = Math.round((reviewAtom.difficultyScore || 0.5) * 5); // Convert to 1-5 scale
+  
+  // Handle difficulty: use difficultyScore directly (already in 1-5 scale) or default to 3
+  const difficulty = reviewAtom.difficultyScore || 3;
+  
+  // Handle importance: use importanceScore directly (already in 1-5 scale) or default to 3
+  const importance = reviewAtom.importanceScore || 3;
+  
+  // Debug logging for difficulty and importance
+  console.log(`🔍 Converting atom ${reviewAtom.atomId}:`, {
+    difficultyScore: reviewAtom.difficultyScore,
+    importanceScore: reviewAtom.importanceScore,
+    finalDifficulty: difficulty,
+    finalImportance: importance
+  });
 
   const content = reviewAtom.content || 'No content available';
 
@@ -105,9 +118,9 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     title: getTitle(),
     content: content,
     preview: content.length > 150 ? content.substring(0, 150) + '...' : content,
-    source: `Note ${reviewAtom.noteId || 'Unknown'}`,
+    source: reviewAtom.noteTitle || `Note ${reviewAtom.noteId || 'Unknown'}`,
     difficulty,
-    importance: Math.round((reviewAtom.importanceScore || 3) * 1), // Convert to 1-5 scale
+    importance,
     lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
     masteryLevel,
     category: reviewAtom.type || 'General',
@@ -119,7 +132,7 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
       fullContent: content,
       examples: [], // We don't have examples in ReviewAtom, so empty array
       relatedNote: {
-        title: `Note ${reviewAtom.noteId || 'Unknown'}`,
+        title: reviewAtom.noteTitle || `Note ${reviewAtom.noteId || 'Unknown'}`,
         createdAt: reviewAtom.createdAt ? new Date(reviewAtom.createdAt).toLocaleDateString() : 'Unknown',
         id: reviewAtom.noteId || `note-${index + 100}`
       },
