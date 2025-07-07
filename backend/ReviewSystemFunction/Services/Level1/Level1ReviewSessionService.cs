@@ -403,23 +403,21 @@ namespace ReviewSystemFunction.Services.Level1
         {
             try
             {
-                // Get all attempts for this atom in this session
+                // Get all attempts for this atom in this session (including the current attempt that was just saved)
                 var attempts = await GetAtomAttemptsInSessionAsync(sessionId, atomId, context);
                 var correctAttempts = attempts.Count(a => a.IsCorrect);
                 var totalAttempts = attempts.Count;
 
                 context.Logger.LogInformation($"[Level1] Atom {atomId} - Total attempts: {totalAttempts}, Correct: {correctAttempts}");
 
-                // Check if user got current attempt correct (this will be the latest attempt)
-                if (currentAttemptCorrect)
-                {
-                    correctAttempts++; // Include current attempt
-                }
-                totalAttempts++; // Include current attempt
-
-                // Level 1 completion logic: 1/3 correct = pass, OR 3 attempts used = complete
+                // Level 1 completion logic: 1/3 correct = pass Level 1
                 bool passedLevel1 = correctAttempts >= 1;
-                bool isAtomComplete = passedLevel1 || totalAttempts >= 3;
+
+                // atomComplete should only be true when:
+                // 1. User fails Level 1 (used all 3 attempts without getting 1 correct), OR
+                // 2. User completes all 3 levels (handled elsewhere)
+                // When user passes Level 1, they move to Level 2, so atomComplete = false
+                bool isAtomComplete = !passedLevel1 && totalAttempts >= 3;
 
                 var result = new Level1AtomResult
                 {

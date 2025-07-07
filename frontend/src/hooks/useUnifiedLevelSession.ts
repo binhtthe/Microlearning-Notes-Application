@@ -971,18 +971,43 @@ export function useUnifiedLevelSession() {
       updateState({ isLoading: true, error: null });
 
       const responseTimeMs = Date.now() - state.questionStartTime;
-      const submissionResponse = await submitResponse(
-        state.selectedAnswer,
+
+      // Use Level 1 specific API service for Level 1 responses
+      const submissionResponse = await unifiedReviewService.submitResponse(state.sessionId, {
+        atomId: state.atomId,
+        reviewLevel: 1,
+        userAnswer: state.selectedAnswer,
         responseTimeMs,
-        state.showHint
-      );
+        usedHint: state.showHint
+      });
 
       if (submissionResponse) {
         const isCorrect = submissionResponse.isCorrect;
 
+        // Map backend response to Level2FeedbackData structure for consistency
+        const feedback: Level2FeedbackData = {
+          isCorrect: isCorrect,
+          score: submissionResponse.score || (isCorrect ? 100 : 0),
+          feedback: submissionResponse.feedback || (isCorrect ? 'Correct! Well done!' : 'Incorrect answer.'),
+          detailedFeedback: submissionResponse.explanation || '',
+          evaluationLevel: isCorrect ? 'proficient' : 'developing',
+          semanticSimilarity: 0,
+          conceptCoverage: 0,
+          identifiedConcepts: [],
+          missingConcepts: [],
+          nextAction: submissionResponse.nextAction || '',
+          shouldUnlockLevel3: false,
+          performance: {
+            averageScore: 0,
+            averageResponseTime: 0,
+            conceptMasteryRate: 0,
+            improvementTrend: ''
+          }
+        };
+
         updateState({
           hasAnswered: true,
-          feedback: submissionResponse,
+          feedback: feedback,
           hasCorrectAnswer: isCorrect,
           isLoading: false
         });

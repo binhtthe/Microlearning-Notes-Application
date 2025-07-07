@@ -27,6 +27,18 @@ const getIconComponent = (iconName: string) => {
   return icons[iconName as keyof typeof icons] || CheckCircle;
 };
 
+// Helper function to get feedback message based on session type
+const getFeedbackMessage = (feedback: any, isUnifiedSession: boolean): string => {
+  if (!feedback) return '';
+  return isUnifiedSession ? feedback.feedback : feedback.message;
+};
+
+// Helper function to get feedback explanation based on session type
+const getFeedbackExplanation = (feedback: any, isUnifiedSession: boolean): string | undefined => {
+  if (!feedback) return undefined;
+  return isUnifiedSession ? feedback.detailedFeedback : feedback.explanation;
+};
+
 
 
 export function Level1SessionContent() {
@@ -634,12 +646,14 @@ export function Level1SessionContent() {
                             {state.feedback.isCorrect ? '✅ Correct!' : '❌ Incorrect'}
                           </p>
                           <p className="text-sm mt-1">
-                            {state.feedback.message}
+                            {getFeedbackMessage(state.feedback, isUnifiedSession)}
                           </p>
-                          {state.feedback.explanation && (
+                          {getFeedbackExplanation(state.feedback, isUnifiedSession) && (
                             <div className="mt-2 p-2 bg-white/50 rounded border">
                               <p className="text-xs font-medium mb-1">Explanation:</p>
-                              <p className="text-xs">{state.feedback.explanation}</p>
+                              <p className="text-xs">
+                                {getFeedbackExplanation(state.feedback, isUnifiedSession)}
+                              </p>
                             </div>
                           )}
                         </div>
