@@ -369,6 +369,18 @@ namespace ReviewSystemFunction.Services
                     questionData.Pairs = level1Question.Pairs;
                 }
 
+                // CRITICAL FIX: Store the question data for later evaluation to prevent question/answer mismatch
+                try
+                {
+                    await _level1Service.StoreCurrentQuestionAsync(sessionId, atomId, questionData, context);
+                    context.Logger.LogInformation($"[UnifiedOrchestration] Stored question data for atom {atomId} to prevent evaluation mismatch");
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[UnifiedOrchestration] Failed to store question data for atom {atomId}: {ex.Message}");
+                    // Continue anyway - this is not critical enough to fail the entire operation
+                }
+
                 return new UnifiedQuestionResponse
                 {
                     AtomId = atomId,

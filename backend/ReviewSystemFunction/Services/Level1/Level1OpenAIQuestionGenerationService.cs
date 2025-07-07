@@ -153,8 +153,11 @@ namespace ReviewSystemFunction.Services.Level1
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level1OpenAI] Error calling Python API: {ex.Message}");
+                context.Logger.LogError($"[Level1OpenAI] CRITICAL: Python Lambda API call failed: {ex.Message}");
+                context.Logger.LogError($"[Level1OpenAI] API URL: {_level1QuestionGenerationApiUrl}");
+                context.Logger.LogError($"[Level1OpenAI] Request details - AtomId: {atomId}, PreferredTypes: [{string.Join(", ", preferredQuestionTypes)}]");
                 context.Logger.LogError($"[Level1OpenAI] Full exception: {ex}");
+                context.Logger.LogError($"[Level1OpenAI] This will trigger C# fallback generation!");
                 throw;
             }
         }

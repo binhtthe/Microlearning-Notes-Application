@@ -211,24 +211,39 @@ namespace ReviewSystemFunction.Services.Level1
             var userPreferredQuestionType = await GetUserPreferredQuestionTypeAsync(sessionId, request.AtomId, context);
             context.Logger.LogInformation($"[Level1] User preferred question type for atom {request.AtomId}: {userPreferredQuestionType ?? "none"}");
 
-            // Generate question for evaluation (we need the correct answer)
-            var preferences = new Level1QuestionPreferences
+            // CRITICAL FIX: Retrieve the original question instead of generating a new one
+            // This prevents question/answer mismatch when Python Lambda fails during evaluation
+            var question = await GetCurrentQuestionForAtomAsync(sessionId, request.AtomId, context);
+
+            if (question == null)
             {
-                PreferredQuestionTypes = !string.IsNullOrEmpty(userPreferredQuestionType)
-                    ? new List<string> { userPreferredQuestionType }
-                    : new List<string>(),
-                ShowHints = session.Settings.ShowHints,
-                LastQuestionType = GetLastQuestionTypeFromHistory(sessionQuestionHistory),
-                PreviousQuestionTypes = sessionQuestionHistory
-            };
+                context.Logger.LogError($"[Level1] CRITICAL: No stored question found for atom {request.AtomId} in session {sessionId}");
+                context.Logger.LogError($"[Level1] This indicates the question was not properly stored during generation");
+                context.Logger.LogError($"[Level1] Falling back to regeneration - this may cause question/answer mismatch!");
 
-            context.Logger.LogInformation($"[Level1] Generating question with preferences: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
+                // Fallback: Generate question for evaluation (we need the correct answer)
+                var preferences = new Level1QuestionPreferences
+                {
+                    PreferredQuestionTypes = !string.IsNullOrEmpty(userPreferredQuestionType)
+                        ? new List<string> { userPreferredQuestionType }
+                        : new List<string>(),
+                    ShowHints = session.Settings.ShowHints,
+                    LastQuestionType = GetLastQuestionTypeFromHistory(sessionQuestionHistory),
+                    PreviousQuestionTypes = sessionQuestionHistory
+                };
 
-            var question = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
-                currentAtom.AtomId, currentAtom.Content, preferences, context);
+                context.Logger.LogInformation($"[Level1] Regenerating question with preferences: [{string.Join(", ", preferences.PreferredQuestionTypes)}]");
 
-            // Save question to history to prevent repetition in future attempts
-            await SaveQuestionHistoryAsync(request.AtomId, 1, question.QuestionType, question.Question, context);
+                question = await _level1QuestionGenerationService.GenerateLevel1QuestionAsync(
+                    currentAtom.AtomId, currentAtom.Content, preferences, context);
+
+                // Save question to history to prevent repetition in future attempts
+                await SaveQuestionHistoryAsync(request.AtomId, 1, question.QuestionType, question.Question, context);
+            }
+            else
+            {
+                context.Logger.LogInformation($"[Level1] Retrieved stored question for evaluation: {question.QuestionType} - {question.Question?.Substring(0, Math.Min(50, question.Question?.Length ?? 0))}...");
+            }
 
             // Evaluate response
             var evaluation = await _level1EvaluationService.EvaluateLevel1ResponseAsync(
@@ -467,6 +482,82 @@ namespace ReviewSystemFunction.Services.Level1
         private string GetLastQuestionTypeFromHistory(List<string> questionHistory)
         {
             return questionHistory.LastOrDefault();
+        }
+
+        /// <summary>
+        /// Store the current question data for later evaluation (CRITICAL FIX for question/answer mismatch)
+        /// </summary>
+        public async Task StoreCurrentQuestionAsync(string sessionId, string atomId, LevelQuestionData question, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1] Storing current question for atom {atomId} in session {sessionId}");
+
+                var questionKey = $"{sessionId}#{atomId}";
+                var questionData = JsonConvert.SerializeObject(question);
+
+                var item = new Dictionary<string, AttributeValue>
+                {
+                    ["QuestionKey"] = new AttributeValue { S = questionKey },
+                    ["SessionId"] = new AttributeValue { S = sessionId },
+                    ["AtomId"] = new AttributeValue { S = atomId },
+                    ["QuestionData"] = new AttributeValue { S = questionData },
+                    ["Timestamp"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                    ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddHours(24)).ToUnixTimeSeconds().ToString() } // Expire after 24 hours
+                };
+
+                await _dynamoDbClient.PutItemAsync(new PutItemRequest
+                {
+                    TableName = "CurrentQuestions", // New table for storing current questions
+                    Item = item
+                });
+
+                context.Logger.LogInformation($"[Level1] Successfully stored current question for atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error storing current question for atom {atomId}: {ex.Message}");
+                // Don't throw - this is not critical enough to fail the entire operation
+            }
+        }
+
+        /// <summary>
+        /// Retrieve the current question data for evaluation (CRITICAL FIX for question/answer mismatch)
+        /// </summary>
+        private async Task<LevelQuestionData> GetCurrentQuestionForAtomAsync(string sessionId, string atomId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[Level1] Retrieving current question for atom {atomId} in session {sessionId}");
+
+                var questionKey = $"{sessionId}#{atomId}";
+
+                var response = await _dynamoDbClient.GetItemAsync(new GetItemRequest
+                {
+                    TableName = "CurrentQuestions",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["QuestionKey"] = new AttributeValue { S = questionKey }
+                    }
+                });
+
+                if (response.Item == null || !response.Item.Any())
+                {
+                    context.Logger.LogWarning($"[Level1] No stored question found for atom {atomId} in session {sessionId}");
+                    return null;
+                }
+
+                var questionDataJson = response.Item["QuestionData"].S;
+                var question = JsonConvert.DeserializeObject<LevelQuestionData>(questionDataJson);
+
+                context.Logger.LogInformation($"[Level1] Successfully retrieved stored question for atom {atomId}");
+                return question;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[Level1] Error retrieving current question for atom {atomId}: {ex.Message}");
+                return null; // Return null to trigger fallback generation
+            }
         }
 
         /// <summary>

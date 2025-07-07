@@ -82,6 +82,15 @@ namespace ReviewSystemFunction.Services.Level1
             string atomId,
             string questionType,
             ILambdaContext context);
+
+        /// <summary>
+        /// Store current question data for later evaluation (prevents question/answer mismatch)
+        /// </summary>
+        Task StoreCurrentQuestionAsync(
+            string sessionId,
+            string atomId,
+            LevelQuestionData questionData,
+            ILambdaContext context);
     }
 
     /// <summary>

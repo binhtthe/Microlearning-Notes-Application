@@ -18,7 +18,15 @@ namespace ReviewSystemFunction.Services.Level1
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[Level1] Evaluating response for question type: {question.QuestionType}");
+            context.Logger.LogInformation($"[Level1] Question: '{question.Question}'");
             context.Logger.LogInformation($"[Level1] User answer: '{userAnswer}', Correct answer: '{question.CorrectAnswer}'");
+
+            // Additional debug logging for true/false questions
+            if (question.QuestionType == "true_false")
+            {
+                context.Logger.LogInformation($"[Level1] TRUE/FALSE DEBUG - Question: '{question.Question}'");
+                context.Logger.LogInformation($"[Level1] TRUE/FALSE DEBUG - Expected: '{question.CorrectAnswer}', User: '{userAnswer}'");
+            }
 
             var isCorrect = EvaluateAnswer(question, userAnswer, context);
             var score = CalculateLevel1Score(isCorrect);
@@ -187,6 +195,13 @@ namespace ReviewSystemFunction.Services.Level1
             // Handle various true/false representations
             var userBool = ParseBooleanAnswer(userAnswer);
             var correctBool = ParseBooleanAnswer(correctAnswer);
+
+            // Debug logging for true/false evaluation
+            Console.WriteLine($"[DEBUG] True/False Evaluation:");
+            Console.WriteLine($"[DEBUG]   User Answer: '{userAnswer}' -> {userBool}");
+            Console.WriteLine($"[DEBUG]   Correct Answer: '{correctAnswer}' -> {correctBool}");
+            Console.WriteLine($"[DEBUG]   Match: {userBool == correctBool}");
+
             return userBool == correctBool;
         }
 

@@ -71,11 +71,9 @@ namespace Common.Models
         public bool Level3Completed { get; set; }
         
         /// <summary>
-        /// Track attempts for each level
+        /// Track attempts for Level 1 only (Level 2 and 3 use different evaluation systems)
         /// </summary>
         public int Level1Attempts { get; set; }
-        public int Level2Attempts { get; set; }
-        public int Level3Attempts { get; set; }
         
         /// <summary>
         /// Last activity timestamp for this atom

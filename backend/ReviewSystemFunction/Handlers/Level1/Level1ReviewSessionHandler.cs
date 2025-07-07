@@ -838,10 +838,14 @@ namespace ReviewSystemFunction.Handlers.Level1
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[Level1Idea] Error calling QuestionGenerationService: {ex}");
+                context.Logger.LogError($"[Level1Idea] CRITICAL: Python Lambda QuestionGenerationService failed: {ex.Message}");
+                context.Logger.LogError($"[Level1Idea] Full exception: {ex}");
+                context.Logger.LogWarning($"[Level1Idea] This may cause question/answer mismatch! Python generates question, C# generates answer.");
 
                 // Fallback to local generation if service fails
                 context.Logger.LogInformation($"[Level1Idea] Falling back to local question generation for atom {atomId}");
+                context.Logger.LogInformation($"[Level1Idea] WARNING: Using C# fallback - question and answer will be consistent but different from Python Lambda");
+
                 return await GenerateLocalLevel1Question(atomId, atomContent, lastQuestionType, preferences, context);
             }
         }

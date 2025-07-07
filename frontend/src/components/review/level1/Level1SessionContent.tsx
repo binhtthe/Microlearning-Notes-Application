@@ -61,6 +61,16 @@ export function Level1SessionContent() {
   const regularLevel1Session = useLevel1Session();
   const unifiedLevelSession = useUnifiedLevelSession();
 
+  // Debug feedback state for unified sessions
+  if (isUnifiedSession && unifiedLevelSession.state.feedback) {
+    console.log('🔍 Unified session feedback debug:', {
+      feedbackType: typeof unifiedLevelSession.state.feedback,
+      feedbackContent: unifiedLevelSession.state.feedback,
+      hasCorrectAnswer: unifiedLevelSession.state.hasCorrectAnswer,
+      hasAnswered: unifiedLevelSession.state.hasAnswered
+    });
+  }
+
 
 
   // Choose which session to use based on context
@@ -146,7 +156,9 @@ export function Level1SessionContent() {
       showMaxAttemptsChoice: unifiedLevelSession.state.showMaxAttemptsChoice,
       remainingAttempts: unifiedLevelSession.state.remainingAttempts,
       feedback: unifiedLevelSession.state.feedback ? {
-        isCorrect: unifiedLevelSession.state.hasCorrectAnswer,
+        isCorrect: typeof unifiedLevelSession.state.feedback === 'object'
+          ? unifiedLevelSession.state.feedback.isCorrect
+          : unifiedLevelSession.state.hasCorrectAnswer,
         message: typeof unifiedLevelSession.state.feedback === 'string'
           ? unifiedLevelSession.state.feedback
           : unifiedLevelSession.state.feedback.feedback || '',
