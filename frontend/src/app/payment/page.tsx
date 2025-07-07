@@ -1,4 +1,4 @@
-// app/payment/page.tsx - Complete Updated version
+// app/payment/page.tsx - Updated version without Teams/Education plan
 "use client";
 
 import React, { useState, useEffect } from "react";
@@ -25,20 +25,6 @@ const PRICING_PLANS: PricingPlan[] = [
     description: "Premium Personal Package",
     features: ["Unlimited atoms", "Full AI assistant", "Advanced Analytics"],
     popular: true,
-  },
-  {
-    id: "teams",
-    name: "Teams/Education",
-    price: 3.99,
-    billingCycle: 1,
-    description: "Price per user/month",
-    features: [
-      "Unlimited atoms",
-      "Full AI assistant",
-      "Advanced Analytics",
-      "Team collaboration",
-      "Education discount",
-    ],
   },
 ];
 
@@ -141,13 +127,12 @@ export default function PaymentPage() {
         <div className="absolute inset-0 bg-gradient-to-r from-indigo-600/10 to-purple-600/10"></div>
         <div className="relative max-w-7xl mx-auto px-4 py-16">
           <div className="text-center">
-            <h1 className="text-5xl md:text-6xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent mb-6">
+            <h1 className="text-2xl md:text-5xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent mb-6">
               Upgrade Your Experience
             </h1>
-            <p className="text-xl text-gray-600 mb-12 max-w-3xl mx-auto leading-relaxed">
-              Choose the perfect plan to unlock powerful features and take your
-              productivity to the next level
-            </p>
+            <p className="text-lg md:text-xl text-gray-700 mb-8">
+              Choose the perfect plan for your needs and enjoy exclusive
+              features.</p>
 
             {/* Enhanced Billing Toggle */}
             <div className="inline-flex bg-white rounded-2xl p-2 shadow-lg border border-gray-200 backdrop-blur-sm">
@@ -181,7 +166,7 @@ export default function PaymentPage() {
 
       <div className="max-w-7xl mx-auto px-4 pb-16">
         {/* Pricing Cards */}
-        <div className="grid lg:grid-cols-3 md:grid-cols-2 gap-8 mb-16">
+        <div className="grid lg:grid-cols-2 md:grid-cols-2 gap-8 mb-16 max-w-4xl mx-auto">
           {PRICING_PLANS.map((plan) => {
             const isCurrentPlan =
               plan.id === "free"
@@ -255,11 +240,7 @@ export default function PaymentPage() {
                           </div>
                           {billingCycle === "yearly" && (
                             <div className="text-sm text-gray-600 mt-2">
-                              Per{" "}
-                              {plan.id === "teams"
-                                ? "teams/education"
-                                : "premium"}
-                              , billed annually
+                              Premium plan, billed annually
                             </div>
                           )}
                           {billingCycle === "yearly" && savingsAmount > 0 && (
