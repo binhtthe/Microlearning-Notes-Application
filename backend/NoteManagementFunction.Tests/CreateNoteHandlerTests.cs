@@ -36,7 +36,8 @@ namespace NoteManagementFunction.Tests
             var dynamoDb = new AmazonDynamoDBClient();
             var noteRepository = new NoteRepository(dynamoDb);
             var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            var noteService = new NoteService(noteRepository, luceneSearchService);
+            var atomRepository = new AtomRepository(dynamoDb);
+            var noteService = new NoteService(noteRepository, luceneSearchService, atomRepository);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
 
@@ -89,7 +90,8 @@ namespace NoteManagementFunction.Tests
             var dynamoDb = new AmazonDynamoDBClient();
             var noteRepository = new NoteRepository(dynamoDb);
             var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            var noteService = new NoteService(noteRepository, luceneSearchService);
+            var atomRepository = new AtomRepository(dynamoDb);
+            var noteService = new NoteService(noteRepository, luceneSearchService, atomRepository);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
 
@@ -146,7 +148,8 @@ namespace NoteManagementFunction.Tests
             var dynamoDb = new AmazonDynamoDBClient();
             var noteRepository = new NoteRepository(dynamoDb);
             var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            var noteService = new NoteService(noteRepository, luceneSearchService);
+            var atomRepository = new AtomRepository(dynamoDb);
+            var noteService = new NoteService(noteRepository, luceneSearchService, atomRepository);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
 
@@ -189,7 +192,8 @@ namespace NoteManagementFunction.Tests
             var dynamoDb = new AmazonDynamoDBClient();
             var noteRepository = new NoteRepository(dynamoDb);
             var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            var noteService = new NoteService(noteRepository, luceneSearchService);
+            var atomRepository = new AtomRepository(dynamoDb);
+            var noteService = new NoteService(noteRepository, luceneSearchService, atomRepository);
             var textExtractionService = new TextExtractionService();
             var handler = new CreateNoteHandler(noteService, textExtractionService, context);
 

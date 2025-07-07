@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, Plus } from 'lucide-react'
+import { uniq } from 'lodash'
+import { API_URL } from '@/API/URIB'
 
 import Sidebar from '@/components/Sidebar'
 import { atomService } from '@/services/atomService'
@@ -34,7 +36,7 @@ function AllAtomsHeader({
 }) {
   return (
     <header className="bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10">
-      <div className="px-6 py-4">
+      <div className="px-6 py-2">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">All Atoms</h1>
@@ -112,6 +114,8 @@ export default function AllAtomsPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
+  const [allTags, setAllTags] = useState<string[]>([])
+  const [selectedTag, setSelectedTag] = useState<string>('All')
 
   const atomsPerPage = 4
   const totalAtoms = searchMode ? totalSearchResults : filteredAtoms.length
@@ -222,10 +226,9 @@ export default function AllAtomsPage() {
       setSearchMode(true);
       setFilteredAtoms(searchResult.atoms.map(convertUIAtomToAtom));
       setTotalSearchResults(searchResult.totalCount);
-    } catch (error) {
-      console.error('Search error:', error);
-      setSearchMode(false);
+    } catch {
       setFilteredAtoms([]);
+      setSearchMode(true);
       setTotalSearchResults(0);
     } finally {
       setIsSearching(false);
@@ -281,6 +284,48 @@ export default function AllAtomsPage() {
   // For non-search mode, slice the local array
   const currentAtoms = searchMode ? filteredAtoms : filteredAtoms.slice(startIndex, endIndex)
 
+  // Lấy danh sách tag từ allAtoms mỗi khi allAtoms thay đổi
+  useEffect(() => {
+    const tags = uniq(
+      allAtoms.flatMap(atom => atom.tags || [])
+    );
+    setAllTags(tags);
+  }, [allAtoms]);
+
+  // Hàm filter theo tag
+  const handleTagFilter = async (tag: string) => {
+    setSelectedTag(tag);
+    setCurrentPage(1);
+    if (tag === 'All') {
+      setFilteredAtoms(allAtoms);
+      setSearchMode(false);
+      setTotalSearchResults(0);
+      return;
+    }
+    try {
+      setLoading(true);
+      setIsSearching(true);
+      const userId = getCurrentUserId();
+      const token = localStorage.getItem('token');
+      // Gọi API backend filter theo tag
+      const response = await fetch(`${API_URL}/atoms?userId=${encodeURIComponent(userId)}&tag=${encodeURIComponent(tag)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const data = await response.json();
+      const atoms = (data.atoms || data.data?.atoms || []).map(convertUIAtomToAtom);
+      setFilteredAtoms(atoms);
+      setSearchMode(true);
+      setTotalSearchResults(atoms.length);
+    } catch {
+      setFilteredAtoms([]);
+      setSearchMode(true);
+      setTotalSearchResults(0);
+    } finally {
+      setLoading(false);
+      setIsSearching(false);
+    }
+  };
+
   // Hàm gọi khi bấm nút delete trên atom card
   const handleDeleteRequest = (atomId: string) => {
     setPendingDeleteId(atomId);
@@ -335,9 +380,24 @@ export default function AllAtomsPage() {
           isSearching={isSearching}
           searchMode={searchMode}
         />
+        {/* Tag Filter (dropdown) */}
+        <div className="mt-0.5 px-6 flex flex-row items-center gap-2">
+          <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
+          <select
+            id="tag-filter"
+            className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+            value={selectedTag}
+            onChange={e => handleTagFilter(e.target.value)}
+          >
+            <option value="All">All</option>
+            {allTags.map(tag => (
+              <option key={tag} value={tag}>{tag}</option>
+            ))}
+          </select>
+        </div>
 
         {/* Main Content Area */}
-        <div className="flex-1 overflow-hidden p-6">
+        <div className="flex-1 overflow-hidden p-3">
           <div className="max-w-7xl mx-auto h-full flex flex-col">
             {/* Loading State */}
             {loading && <LoadingState message="Loading your atoms..." />}

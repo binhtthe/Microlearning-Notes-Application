@@ -15,11 +15,13 @@ namespace NoteManagementFunction.Services
     {
         private readonly INoteRepository _noteRepository;
         private readonly LuceneSearchService _luceneSearchService;
+        private readonly IAtomRepository _atomRepository;
 
-        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService)
+        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService, IAtomRepository atomRepository)
         {
             _noteRepository = noteRepository;
             _luceneSearchService = luceneSearchService;
+            _atomRepository = atomRepository;
         }
 
         public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request, string userId)
@@ -445,22 +447,33 @@ namespace NoteManagementFunction.Services
         }
 
         // Soft delete - move to trash
-        public async Task<bool> SoftDeleteNoteAsync(string noteId, string userId)
+        public async Task<bool> SoftDeleteNoteAsync(string noteId, string userId, bool deleteAtoms = false)
         {
             var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null) return false;
 
             note.IsDeleted = true;
             note.DeletedAt = DateTime.UtcNow;
-            
             var updatedNote = await _noteRepository.UpdateAsync(note);
             await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
-            
+
+            if (deleteAtoms)
+            {
+                var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+                foreach (var atom in atoms)
+                {
+                    atom.IsDeleted = true;
+                    atom.DeletedAt = DateTime.UtcNow;
+                    atom.UpdatedAt = DateTime.UtcNow;
+                    await _atomRepository.UpdateAsync(atom);
+                }
+            }
+
             return updatedNote != null;
         }
 
         // Restore note from trash
-        public async Task<bool> RestoreNoteAsync(string noteId, string userId)
+        public async Task<bool> RestoreNoteAsync(string noteId, string userId, bool restoreAtoms = false)
         {
             var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null || !note.IsDeleted) return false;
@@ -470,6 +483,21 @@ namespace NoteManagementFunction.Services
             
             var updatedNote = await _noteRepository.UpdateAsync(note);
             await _luceneSearchService.IndexNoteAsync(updatedNote);
+
+            if (restoreAtoms)
+            {
+                var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+                foreach (var atom in atoms)
+                {
+                    if (atom.IsDeleted)
+                    {
+                        atom.IsDeleted = false;
+                        atom.DeletedAt = null;
+                        atom.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(atom);
+                    }
+                }
+            }
             
             return updatedNote != null;
         }

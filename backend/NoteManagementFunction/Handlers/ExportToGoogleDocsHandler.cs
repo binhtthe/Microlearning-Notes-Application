@@ -27,7 +27,12 @@ namespace NoteManagementFunction.Handlers
         private readonly NoteService _noteService;
         public ExportToGoogleDocsHandler()
         {
-            _noteService = new NoteService(new NoteRepository(new Amazon.DynamoDBv2.AmazonDynamoDBClient()), new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index"));
+            var dynamoDb = new Amazon.DynamoDBv2.AmazonDynamoDBClient();
+            _noteService = new NoteService(
+                new NoteRepository(dynamoDb),
+                new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index"),
+                new AtomRepository(dynamoDb)
+            );
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> Handle(ExportToGoogleDocsRequest request, ILambdaContext context)

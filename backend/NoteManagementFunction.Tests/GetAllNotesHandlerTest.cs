@@ -41,7 +41,8 @@ namespace NoteManagementFunction.Tests
             _output.WriteLine("Initializing repositories and services...");
             var noteRepository = new NoteRepository(dynamoDb);
             var luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            var noteService = new NoteService(noteRepository, luceneSearchService);
+            var atomRepository = new AtomRepository(dynamoDb);
+            var noteService = new NoteService(noteRepository, luceneSearchService, atomRepository);
 
             // Create the handler
             _output.WriteLine("Creating GetAllNotesHandler...");

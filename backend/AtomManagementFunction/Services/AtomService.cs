@@ -252,9 +252,13 @@ namespace AtomManagementFunction.Services
             };
         }
 
-        public async Task<GetAllAtomsResponse> GetAtomsByUserIdAsync(string userId)
+        public async Task<GetAllAtomsResponse> GetAtomsByUserIdAsync(string userId, string tag = null)
         {
             var atoms = await _atomRepository.GetByUserIdAsync(userId);
+            if (!string.IsNullOrEmpty(tag))
+            {
+                atoms = atoms.Where(a => a.Tags != null && a.Tags.Contains(tag)).ToList();
+            }
 
             // Create a dictionary to cache note titles
             var noteTitleCache = new Dictionary<string, string>();
