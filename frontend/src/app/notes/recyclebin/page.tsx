@@ -37,8 +37,8 @@ export default function RecycleBinPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadingNote, setLoadingNote] = useState(false);
   const [notificationNote, setNotificationNote] = useState<NotificationData | null>(null);
-  const [showRestoreModalNote, setShowRestoreModalNote] = useState(false);
-  const [pendingRestoreIdNote, setPendingRestoreIdNote] = useState<string | null>(null);
+  const [showRestoreAtomsModal, setShowRestoreAtomsModal] = useState(false);
+  const [pendingRestoreNoteId, setPendingRestoreNoteId] = useState<string | null>(null);
   // Atom states
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [loadingAtom, setLoadingAtom] = useState(false);
@@ -143,7 +143,14 @@ export default function RecycleBinPage() {
   }, [activeTab, fetchTrashNotes, fetchTrashAtoms]);
 
   // Restore note
-  const handleRestoreNote = async (noteId: string) => {
+  const handleRestoreNoteClick = (noteId: string) => {
+    setPendingRestoreNoteId(noteId);
+    setShowRestoreAtomsModal(true);
+  };
+
+  // Hàm gọi API restore note với lựa chọn restoreAtoms
+  const handleRestoreNoteWithAtomsChoice = async (restoreAtoms: boolean) => {
+    if (!pendingRestoreNoteId) return;
     try {
       const token = localStorage.getItem("token");
       if (!token) return;
@@ -154,15 +161,18 @@ export default function RecycleBinPage() {
       } catch {
         userId = token;
       }
-      await axios.post(`${API_URL}/notes/restore-from-trash`, { NoteId: noteId, UserId: userId }, {
+      await axios.post(`${API_URL}/notes/restore-from-trash`, { NoteId: pendingRestoreNoteId, UserId: userId, RestoreAtoms: restoreAtoms }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setNotificationNote({ title: "Restored", message: "Note restored successfully!", type: "success" });
-      setNotes(prev => prev.filter(n => n.id !== noteId));
+      setNotes(prev => prev.filter(n => n.id !== pendingRestoreNoteId));
+      setPendingRestoreNoteId(null);
+      setShowRestoreAtomsModal(false);
     } catch {
       setNotificationNote({ title: "Error", message: "Failed to restore note.", type: "error" });
     }
   };
+
   // Restore atom
   const handleRestoreAtom = async (atomId: string) => {
     try {
@@ -307,7 +317,7 @@ export default function RecycleBinPage() {
                         <NoteCard
                           note={note}
                           onDelete={() => { setPendingDeleteIdNote(note.id); setShowDeleteModalNote(true); }}
-                          onArchiveToggle={() => { setPendingRestoreIdNote(note.id); setShowRestoreModalNote(true); }}
+                          onArchiveToggle={() => handleRestoreNoteClick(note.id)}
                           onlyRecycleBin
                           onlyRecycleBinLargeAction
                         />
@@ -388,20 +398,50 @@ export default function RecycleBinPage() {
               onClose={() => setNotificationAtom(null)}
             />
           )}
-          {activeTab === 'note' && showRestoreModalNote && pendingRestoreIdNote && (
-            <DeleteConfirmationModal
-              noteId={pendingRestoreIdNote}
-              onCancel={() => { setShowRestoreModalNote(false); setPendingRestoreIdNote(null); }}
-              onConfirm={async () => {
-                await handleRestoreNote(pendingRestoreIdNote);
-                setShowRestoreModalNote(false);
-                setPendingRestoreIdNote(null);
-              }}
-              customTitle="Restore Note"
-              customMessage="Are you sure you want to restore this note from the recycle bin?"
-              confirmText="Restore"
-              confirmColor="green"
-            />
+          {activeTab === 'note' && showRestoreAtomsModal && pendingRestoreNoteId && (
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              <div className="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-[90vw] flex flex-col items-center animate-fadeIn">
+                <h3 className="text-lg font-semibold mb-4 text-yellow-700 flex items-center gap-2">
+                  <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="text-yellow-500"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2 2"/></svg>
+                  Restore Note
+                </h3>
+                <p className="text-sm text-gray-700 mb-6 text-center">
+                  Do you want to restore all atoms belonging to this note?
+                </p>
+                <div className="flex flex-col gap-2 w-full">
+                  <button
+                    onClick={() => handleRestoreNoteWithAtomsChoice(true)}
+                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-green-600 hover:bg-green-700"
+                  >
+                    Yes, restore all atoms
+                  </button>
+                  <button
+                    onClick={() => handleRestoreNoteWithAtomsChoice(false)}
+                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-yellow-500 hover:bg-yellow-600"
+                  >
+                    No, only restore the note
+                  </button>
+                  <button
+                    onClick={() => { setShowRestoreAtomsModal(false); setPendingRestoreNoteId(null); }}
+                    className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors mt-2"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <style jsx global>{`
+                @keyframes fadeIn {
+                  from { opacity: 0; transform: translateY(20px); }
+                  to { opacity: 1; transform: none; }
+                }
+                .animate-fadeIn { animation: fadeIn 0.25s ease; }
+                @keyframes fadeInOverlay {
+                  from { opacity: 0; }
+                  to { opacity: 1; }
+                }
+                .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
+              `}</style>
+            </div>
           )}
           {activeTab === 'atom' && showRestoreModalAtom && pendingRestoreIdAtom && (
             <DeleteConfirmationModal

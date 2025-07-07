@@ -9,11 +9,11 @@ import { FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
 import TagBadge from '@/components/notes/TagBadge';
 import Notification from '@/components/common/Notification';
-import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
 import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
+import React from 'react';
 
 
 interface ApiNote {
@@ -45,11 +45,12 @@ export default function NotesListPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
-  const [selectedNoteIdToDelete, setSelectedNoteIdToDelete] = useState<string | null>(null);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
   const [notification, setNotification] = useState<NotificationData | null>(null);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [showDeleteAtomsModal, setShowDeleteAtomsModal] = useState(false);
+  const [pendingDeleteNoteId, setPendingDeleteNoteId] = useState<string | null>(null);
   const fetchNotes = useCallback(async () => {
     setLoading(true);
     try {
@@ -153,12 +154,13 @@ export default function NotesListPage() {
 
 
   const confirmDeleteNote = (noteId: string) => {
-    setSelectedNoteIdToDelete(noteId);
+    setPendingDeleteNoteId(noteId);
+    setShowDeleteAtomsModal(true);
   };
 
 
-  const handleDelete = async () => {
-    if (!selectedNoteIdToDelete) return;
+  const handleDeleteWithAtomsChoice = async (deleteAtoms: boolean) => {
+    if (!pendingDeleteNoteId) return;
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -173,8 +175,9 @@ export default function NotesListPage() {
         userId = token;
       }
       await axios.post(`${API_URL}/notes/soft-delete`, {
-        NoteId: selectedNoteIdToDelete,
-        UserId: userId
+        NoteId: pendingDeleteNoteId,
+        UserId: userId,
+        DeleteAtoms: deleteAtoms
       }, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -186,12 +189,13 @@ export default function NotesListPage() {
         type: 'success'
       });
       setNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
       );
       setFilteredNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== selectedNoteIdToDelete)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
       );
-      setSelectedNoteIdToDelete(null);
+      setPendingDeleteNoteId(null);
+      setShowDeleteAtomsModal(false);
     } catch (error) {
       console.error('Error moving note to recycle bin', error);
       toast.error('Failed to move note to recycle bin');
@@ -421,14 +425,6 @@ export default function NotesListPage() {
           </div>
 
           {/* Modals */}
-          {selectedNoteIdToDelete && (
-            <DeleteConfirmationModal
-              noteId={selectedNoteIdToDelete}
-              onCancel={() => setSelectedNoteIdToDelete(null)}
-              onConfirm={handleDelete}
-            />
-          )}
-
           {selectedNoteIdToArchive && (
             <ArchiveNoteModal
               noteId={selectedNoteIdToArchive}
@@ -436,6 +432,53 @@ export default function NotesListPage() {
               onConfirm={handleArchiveConfirm}
               setNotification={setNotification}
             />
+          )}
+
+          {/* Modal xác nhận xóa atom */}
+          {showDeleteAtomsModal && (
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              <div className="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-[90vw] flex flex-col items-center animate-fadeIn">
+                <h3 className="text-lg font-semibold mb-4 text-yellow-700 flex items-center gap-2">
+                  <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="text-yellow-500"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2 2"/></svg>
+                  Delete Note
+                </h3>
+                <p className="text-sm text-gray-700 mb-6 text-center">
+                  Do you want to move all atoms belonging to this note to the recycle bin?
+                </p>
+                <div className="flex flex-col gap-2 w-full">
+                  <button
+                    onClick={() => handleDeleteWithAtomsChoice(true)}
+                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-red-600 hover:bg-red-700"
+                  >
+                    Yes, move all atoms to recycle bin
+                  </button>
+                  <button
+                    onClick={() => handleDeleteWithAtomsChoice(false)}
+                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-yellow-500 hover:bg-yellow-600"
+                  >
+                    No, only move the note
+                  </button>
+                  <button
+                    onClick={() => { setShowDeleteAtomsModal(false); setPendingDeleteNoteId(null); }}
+                    className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors mt-2"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <style jsx global>{`
+                @keyframes fadeIn {
+                  from { opacity: 0; transform: translateY(20px); }
+                  to { opacity: 1; transform: none; }
+                }
+                .animate-fadeIn { animation: fadeIn 0.25s ease; }
+                @keyframes fadeInOverlay {
+                  from { opacity: 0; }
+                  to { opacity: 1; }
+                }
+                .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
+              `}</style>
+            </div>
           )}
 
           {/* Notification */}

@@ -13,6 +13,7 @@ namespace NoteManagementFunction.Handlers
     {
         public string NoteId { get; set; }
         public string UserId { get; set; }
+        public bool DeleteAtoms { get; set; }
     }
 
     public class SoftDeleteNoteHandler
@@ -61,7 +62,7 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                var result = await _noteService.SoftDeleteNoteAsync(softDeleteRequest.NoteId, softDeleteRequest.UserId);
+                var result = await _noteService.SoftDeleteNoteAsync(softDeleteRequest.NoteId, softDeleteRequest.UserId, softDeleteRequest.DeleteAtoms);
 
                 if (result)
                 {

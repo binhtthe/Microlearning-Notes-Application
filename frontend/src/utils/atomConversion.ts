@@ -19,6 +19,7 @@ export interface Atom {
   // nextReview removed - using priority-based algorithm
   reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
   reviewedToday: boolean // Whether this atom has been reviewed today
+  tags?: string[]
   details: {
     fullContent: string
     examples: string[]
@@ -128,6 +129,7 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     // nextReview removed - using priority-based algorithm
     reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
     reviewedToday, // Whether this atom has been reviewed today
+    tags: reviewAtom.tags || [],
     details: {
       fullContent: content,
       examples: [], // We don't have examples in ReviewAtom, so empty array
@@ -214,6 +216,7 @@ export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
     reviewCount: uiAtom.reviewCount || 0, // Use actual review count from database
     reviewLevel: uiAtom.reviewLevel || 1, // Use actual review level from database
     reviewedToday,
+    tags: uiAtom.tags || [],
     details: {
       fullContent: content,
       examples: [], // UIAtom doesn't have examples

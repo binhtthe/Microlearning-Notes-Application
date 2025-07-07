@@ -13,6 +13,7 @@ namespace NoteManagementFunction.Handlers
     {
         public string NoteId { get; set; }
         public string UserId { get; set; }
+        public bool RestoreAtoms { get; set; }
     }
 
     public class RestoreNoteFromTrashHandler
@@ -61,7 +62,7 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId);
+                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId, restoreRequest.RestoreAtoms);
 
                 if (result)
                 {

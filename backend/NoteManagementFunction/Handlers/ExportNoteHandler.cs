@@ -40,7 +40,12 @@ namespace NoteManagementFunction.Handlers
         private readonly ExportService _exportService;
         public ExportNoteHandler()
         {
-            _noteService = new NoteService(new NoteRepository(new Amazon.DynamoDBv2.AmazonDynamoDBClient()), new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index"));
+            var dynamoDb = new Amazon.DynamoDBv2.AmazonDynamoDBClient();
+            _noteService = new NoteService(
+                new NoteRepository(dynamoDb),
+                new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index"),
+                new AtomRepository(dynamoDb)
+            );
             _exportService = new ExportService();
         }
 

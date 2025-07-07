@@ -26,6 +26,12 @@ namespace AtomManagementFunction.Handlers
                     userId = request.QueryStringParameters["userId"];
                 }
 
+                string tag = null;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("tag"))
+                {
+                    tag = request.QueryStringParameters["tag"];
+                }
+
                 if (string.IsNullOrEmpty(userId))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -38,7 +44,7 @@ namespace AtomManagementFunction.Handlers
 
                 context.Logger.LogInformation($"Getting atoms for user: {userId}");
 
-                var response = await _atomService.GetAtomsByUserIdAsync(userId);
+                var response = await _atomService.GetAtomsByUserIdAsync(userId, tag);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {

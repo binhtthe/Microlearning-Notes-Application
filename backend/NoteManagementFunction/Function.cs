@@ -38,7 +38,7 @@ namespace NoteManagementFunction
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            _noteService = new NoteService(_noteRepository, _luceneSearchService);
+            _noteService = new NoteService(_noteRepository, _luceneSearchService, _atomRepository);
             _textExtractionService = new TextExtractionService();
         }
 
