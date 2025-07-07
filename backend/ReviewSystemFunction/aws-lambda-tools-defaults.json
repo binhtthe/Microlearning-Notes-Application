@@ -1,5 +1,4 @@
 {
-  {
     "profile" : "default",
     "region"  : "ap-southeast-1",
     "configuration" : "Release",
@@ -13,5 +12,4 @@
     "package-type"          : "Zip",
     "function-architecture" : "x86_64",
     "image-tag"             : ""
-}
 }
