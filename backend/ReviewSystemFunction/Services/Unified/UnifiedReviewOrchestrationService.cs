@@ -75,7 +75,7 @@ namespace ReviewSystemFunction.Services.Unified
             try
             {
                 // Step 1: Get atoms for review using embedded priority algorithm
-                var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 20, context);
+                var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 5, context);
 
                 // Step 2: Initialize atoms for session (set appropriate starting levels)
                 var initializedAtoms = await InitializeAtomsForSessionAsync(atomsForReview, context);
@@ -848,8 +848,8 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Load atoms from database using the session data service
-                var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 2, context);
+                // Load atoms from database using the session data service  
+                var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 4, context);
 
                 if (!allAtoms.Any())
                 {
@@ -1021,13 +1021,13 @@ namespace ReviewSystemFunction.Services.Unified
                 var performanceFactor = CalculatePerformanceFactor(atom);
 
                 // Calculate difficulty factor using actual atom difficulty score
-                // Normalize DifficultyScore from 1-5 scale to 0-1 scale
-                var normalizedDifficulty = NormalizeScore(atom.DifficultyScore);
+                // Normalize DifficultyScore from 1.0-5.0 scale to 0-1 scale
+                var normalizedDifficulty = NormalizeScore(atom.DifficultyScore, 1.0, 5.0);
                 var difficultyFactor = CalculateDifficultyFactor(normalizedDifficulty);
 
                 // Calculate importance factor using actual atom importance score
-                // Normalize ImportanceScore from 1-5 scale to 0-1 scale
-                var normalizedImportance = NormalizeScore(atom.ImportanceScore);
+                // Normalize ImportanceScore from 1.0-5.0 scale to 0-1 scale
+                var normalizedImportance = NormalizeScore(atom.ImportanceScore, 1.0, 5.0);
                 var importanceFactor = CalculateImportanceFactor(normalizedImportance);
 
                 // Calculate base priority with all factors
@@ -1172,7 +1172,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Normalize score from 1-5 scale to 0-1 scale with validation
+        /// Normalize score from 1.0-5.0 scale to 0-1 scale with validation
         /// </summary>
         private double NormalizeScore(double rawScore, double minRaw = 1.0, double maxRaw = 5.0)
         {

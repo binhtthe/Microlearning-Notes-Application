@@ -13,12 +13,12 @@ namespace ReviewSystemFunction.Services
     {
         /// <summary>
         /// Calculate dynamic quotas for each level based on atom distribution
-        /// Level 1: 4-8 atoms (min 4, max 8)
-        /// Level 2: 3-6 atoms (min 3, max 6)  
-        /// Level 3: 2-4 atoms (min 2, max 4)
-        /// Total must equal totalLimit (default 15)
+        /// Level 1: 1-3 atoms (min 1, max 3)
+        /// Level 2: 1-2 atoms (min 1, max 2)  
+        /// Level 3: 1-2 atoms (min 1, max 2)
+        /// Total must equal totalLimit (default 5)
         /// </summary>
-        public ReviewQuotaDistribution CalculateQuotas(List<ReviewAtom> atoms, int totalLimit = 15)
+        public ReviewQuotaDistribution CalculateQuotas(List<ReviewAtom> atoms, int totalLimit = 5)
         {
             // Count atoms by level
             var nLevel1 = atoms.Count(a => a.Level == 1);
@@ -32,16 +32,16 @@ namespace ReviewSystemFunction.Services
             if (total > 0)
             {
                 // Proportional distribution with min/max constraints
-                quotaLevel1 = Math.Min(8, Math.Max(4, (int)Math.Round((double)totalLimit * nLevel1 / total)));
-                quotaLevel2 = Math.Min(6, Math.Max(3, (int)Math.Round((double)totalLimit * nLevel2 / total)));
-                quotaLevel3 = Math.Min(4, Math.Max(2, (int)Math.Round((double)totalLimit * nLevel3 / total)));
+                quotaLevel1 = Math.Min(3, Math.Max(1, (int)Math.Round((double)totalLimit * nLevel1 / total)));
+                quotaLevel2 = Math.Min(2, Math.Max(1, (int)Math.Round((double)totalLimit * nLevel2 / total)));
+                quotaLevel3 = Math.Min(2, Math.Max(1, (int)Math.Round((double)totalLimit * nLevel3 / total)));
             }
             else
             {
                 // Default quotas when no atoms available
-                quotaLevel1 = 4;
-                quotaLevel2 = 3;
-                quotaLevel3 = 2;
+                quotaLevel1 = 2;
+                quotaLevel2 = 2;
+                quotaLevel3 = 1;
             }
 
             // Adjust quotas to ensure total equals totalLimit
@@ -77,15 +77,15 @@ namespace ReviewSystemFunction.Services
                 if (currentTotal > targetLimit)
                 {
                     // Reduce quotas - prioritize reducing higher quotas first
-                    if (quotaLevel1 > 4)
+                    if (quotaLevel1 > 1)
                     {
                         quotaLevel1--;
                     }
-                    else if (quotaLevel2 > 3)
+                    else if (quotaLevel2 > 1)
                     {
                         quotaLevel2--;
                     }
-                    else if (quotaLevel3 > 2)
+                    else if (quotaLevel3 > 1)
                     {
                         quotaLevel3--;
                     }
@@ -98,15 +98,15 @@ namespace ReviewSystemFunction.Services
                 else
                 {
                     // Increase quotas - prioritize increasing lower quotas first
-                    if (quotaLevel1 < 8)
+                    if (quotaLevel1 < 3)
                     {
                         quotaLevel1++;
                     }
-                    else if (quotaLevel2 < 6)
+                    else if (quotaLevel2 < 2)
                     {
                         quotaLevel2++;
                     }
-                    else if (quotaLevel3 < 4)
+                    else if (quotaLevel3 < 2)
                     {
                         quotaLevel3++;
                     }

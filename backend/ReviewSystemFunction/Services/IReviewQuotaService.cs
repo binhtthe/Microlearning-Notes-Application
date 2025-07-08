@@ -12,9 +12,9 @@ namespace ReviewSystemFunction.Services
         /// Calculate dynamic quotas for each level based on atom distribution
         /// </summary>
         /// <param name="atoms">All atoms to be considered for review</param>
-        /// <param name="totalLimit">Total limit of atoms for review session (default: 15)</param>
+        /// <param name="totalLimit">Total limit of atoms for review session (default: 5)</param>
         /// <returns>Quota distribution for each level</returns>
-        ReviewQuotaDistribution CalculateQuotas(List<ReviewAtom> atoms, int totalLimit = 15);
+        ReviewQuotaDistribution CalculateQuotas(List<ReviewAtom> atoms, int totalLimit = 5);
     }
 
     /// <summary>
