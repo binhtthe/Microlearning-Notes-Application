@@ -23,7 +23,7 @@ export default function ReviewHeader({
             <div>
               <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today&apos;s Learning</h1>
               <p className="text-sm text-[var(--foreground-secondary)]">
-                {totalAtoms - learnedToday} atoms remaining • {estimatedTime} min total
+                Your unified session will contain {Math.min(5, totalAtoms - learnedToday)} priority atoms • ~{Math.ceil(estimatedTime / (totalAtoms || 1) * Math.min(5, totalAtoms - learnedToday))} min session
               </p>
             </div>
           </div>
@@ -41,7 +41,7 @@ export default function ReviewHeader({
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" />
-                <span>Start Review</span>
+                <span>Start Unified Session</span>
               </>
             )}
           </button>

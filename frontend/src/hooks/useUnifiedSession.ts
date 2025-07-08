@@ -131,6 +131,7 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string;
   messages: string[];
+  allAtoms: UnifiedAtomProgress[]; // All atoms in the session for preview
 }
 
 // Unified API service - embedded from individual level services

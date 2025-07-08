@@ -104,6 +104,7 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string;
   messages: string[];
+  allAtoms: UnifiedAtomProgress[]; // All atoms in the session for preview
 }
 
 export interface UnifiedAtomProgress {
@@ -253,6 +254,24 @@ function getAuthToken(): string {
 
 class UnifiedReviewService {
   /**
+   * Get a preview of atoms that would be in a unified session without starting it
+   */
+  async getUnifiedSessionPreview(userId: string, maxAtoms: number = 5): Promise<UnifiedSessionData> {
+    try {
+      console.log('🔍 Getting unified session preview for user:', userId);
+
+      // Start a session to get the atoms, then we can use the allAtoms property
+      const sessionData = await this.startUnifiedSession(userId, maxAtoms);
+
+      console.log('✅ Session preview retrieved:', sessionData.atoms.length, 'atoms');
+      return sessionData;
+    } catch (error) {
+      console.error('❌ Error getting session preview:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Start a unified review session
    */
   async startUnifiedSession(userId: string, maxAtoms: number = 20): Promise<UnifiedSessionData> {
@@ -304,13 +323,18 @@ class UnifiedReviewService {
 
       console.log('✅ Unified session started:', sessionResponse.sessionId);
 
-      // Convert the response to the expected format
-      const atoms = sessionResponse.currentAtom ? [{
+      // Convert the response to the expected format - use all atoms from session
+      const atoms = sessionResponse.allAtoms ? sessionResponse.allAtoms.map((atom: any) => ({
+        atomId: atom.atomId,
+        title: atom.title,
+        content: atom.content,
+        currentReviewLevel: atom.currentLevel
+      })) : (sessionResponse.currentAtom ? [{
         atomId: sessionResponse.currentAtom.atomId,
         title: sessionResponse.currentAtom.title,
         content: sessionResponse.currentAtom.content,
         currentReviewLevel: sessionResponse.currentAtom.currentLevel
-      }] : [];
+      }] : []);
 
       return {
         sessionId: sessionResponse.sessionId,

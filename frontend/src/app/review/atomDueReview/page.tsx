@@ -232,8 +232,8 @@ export default function TodaysAtomReviewPage() {
 
       console.log('🎯 Creating new unified session with Today\'s priority-ordered atoms');
 
-      // Create a fresh unified session using the unified service
-      const sessionResponse = await reviewService.startUnifiedSession(userId, 20);
+      // Create a fresh unified session using the unified service (5 atoms for daily session)
+      const sessionResponse = await reviewService.startUnifiedSession(userId, 5);
 
       console.log('✅ Today\'s priority-based session created:', sessionResponse.sessionId);
       console.log('📊 Session contains atoms:', sessionResponse.atoms.length);
@@ -306,6 +306,27 @@ export default function TodaysAtomReviewPage() {
         {/* Main Content Area */}
         <div className="flex-1 overflow-hidden p-6">
           <div className="max-w-7xl mx-auto h-full flex flex-col">
+            {/* Session Preview */}
+            {!loading && !error && reviewAtoms.length > 0 && (
+              <div className="mb-6 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-xl p-4">
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">Your Unified Session Preview</h3>
+                <p className="text-sm text-gray-600 mb-3">
+                  Your daily session will contain the top {Math.min(5, reviewAtoms.length)} priority atoms shown below:
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {reviewAtoms.slice(0, 5).map((atom, index) => (
+                    <div key={atom.id} className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
+                      <div className="flex items-center space-x-2 mb-1">
+                        <span className="text-xs font-medium text-indigo-600 bg-indigo-100 px-2 py-1 rounded">#{index + 1}</span>
+                        <span className="text-xs text-gray-500">Level {atom.difficulty}</span>
+                      </div>
+                      <h4 className="text-sm font-medium text-gray-900 line-clamp-2">{atom.title}</h4>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Loading State */}
             {loading && <LoadingState />}
 
