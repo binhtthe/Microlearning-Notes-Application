@@ -236,17 +236,21 @@ export function useUnifiedSession(sessionId?: string) {
     try {
       let sessionResponse: UnifiedSessionResponse;
 
+      // Get authenticated user ID
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const userId = getCurrentUserId();
+
       if (sessionId) {
         // Try to get existing session
         try {
           sessionResponse = await unifiedApiService.getSessionState(sessionId);
         } catch {
           // If session not found, start new one
-          sessionResponse = await unifiedApiService.startSession('test-user');
+          sessionResponse = await unifiedApiService.startSession(userId);
         }
       } else {
         // Start new session
-        sessionResponse = await unifiedApiService.startSession('test-user');
+        sessionResponse = await unifiedApiService.startSession(userId);
       }
 
       setState(prev => ({

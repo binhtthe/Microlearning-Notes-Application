@@ -865,11 +865,14 @@ class UnifiedReviewService {
    */
   async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
     try {
+      // Get authenticated user ID
+      const userId = getCurrentUserId();
+
       const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': 'test-user', // For testing
+          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
         }
       });
@@ -892,11 +895,14 @@ class UnifiedReviewService {
    */
   async submitAnswer(sessionId: string, request: SubmitAnswerRequest): Promise<UnifiedSessionResponse> {
     try {
+      // Get authenticated user ID
+      const userId = getCurrentUserId();
+
       const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}/answers`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': 'test-user', // For testing
+          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
         },
         body: JSON.stringify(request)
@@ -920,11 +926,14 @@ class UnifiedReviewService {
    */
   async endSession(sessionId: string): Promise<UnifiedSessionResponse> {
     try {
+      // Get authenticated user ID
+      const userId = getCurrentUserId();
+
       const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}/end`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': 'test-user', // For testing
+          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
         }
       });

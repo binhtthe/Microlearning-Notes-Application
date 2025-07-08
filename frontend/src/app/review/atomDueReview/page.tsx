@@ -117,53 +117,27 @@ export default function TodaysAtomReviewPage() {
           console.log('✅ Successfully got user ID for Today\'s review atoms:', userId);
         } catch (authError) {
           console.warn('❌ Authentication required:', authError);
-          setError('Please log in to view your review atoms');
+          setError('Authentication required. Please log in to view your review atoms.');
           setReviewAtoms([]);
           setLoading(false);
+          // Redirect to login page after a short delay
+          setTimeout(() => {
+            window.location.href = '/auth/login';
+          }, 2000);
           return;
         }
 
-        console.log('📡 Creating unified session to get Today\'s priority-based atoms...');
+        console.log('📡 Getting Today\'s due review atoms (GET request)...');
 
-        // Use the unified session system to get priority-based atoms for today
-        const sessionResponse = await reviewService.startUnifiedSession(userId, 20);
+        // Use GET method to retrieve due atoms without starting a session
+        const metadata = await reviewService.getDueReviewsWithMetadata(userId, 20);
 
-        console.log('📦 Received session response:', sessionResponse);
+        console.log('📦 Received due atoms metadata:', metadata);
 
-        if (sessionResponse && sessionResponse.atoms && sessionResponse.atoms.length > 0) {
-          console.log('✅ Session response received successfully');
+        if (metadata && metadata.dueAtoms && metadata.dueAtoms.length > 0) {
+          console.log('✅ Due atoms retrieved successfully');
 
-          // Create metadata structure from session response for compatibility
-          interface SessionAtom {
-            atomId: string;
-            title: string;
-            content: string;
-            currentReviewLevel: number;
-          }
-
-          const metadata: GetDueReviewsResponse = {
-            dueAtoms: sessionResponse.atoms.map((atom: SessionAtom) => ({
-              atomId: atom.atomId,
-              userId: userId,
-              title: atom.title,
-              content: atom.content,
-              reviewLevel: atom.currentReviewLevel,
-              noteId: '', // Will be fetched if needed
-              noteTitle: '', // Will be fetched if needed
-              importanceScore: 3, // Default value
-              difficultyScore: 3, // Default value
-              lastReviewDate: '',
-              reviewCount: 0
-            })),
-            totalCount: sessionResponse.atoms.length,
-            reviewLimitReached: false,
-            estimatedReviewTimeMinutes: sessionResponse.estimatedTimeMinutes || 15,
-            level1Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 1).length,
-            level2Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 2).length,
-            level3Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 3).length,
-            serverTimeUtc: new Date().toISOString(),
-            userTimezone: 'UTC'
-          };
+          // Use the metadata directly from the GET request
 
           setReviewMetadata(metadata);
 
@@ -204,8 +178,8 @@ export default function TodaysAtomReviewPage() {
             setReviewAtoms([]);
           }
         } else {
-          // No data available from unified session
-          console.warn('❌ No Today\'s review atoms data received from unified session');
+          // No data available from due atoms API
+          console.warn('❌ No Today\'s review atoms data received from due atoms API');
           setReviewAtoms([]);
           setError('No atoms available for Today\'s review. This could be due to all atoms being reviewed today or no atoms being due for review.');
         }
