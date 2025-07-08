@@ -1,13 +1,13 @@
 using Amazon.Lambda.Core;
+using Common.Models;
 using Common.Responses;
+using Common.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using System.Net.Http;
 using System.Text;
-using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level2
 {
@@ -78,7 +78,7 @@ namespace ReviewSystemFunction.Services.Level2
                 var openAIResult = await EvaluateWithOpenAIAsync(question.NoteParagraph, userAnswer, question.KeyConcepts, embeddingScore, context);
 
                 // Step 4: Combine scores intelligently
-                var finalScore = CombineScores(embeddingScore, openAIResult.OverallScore);
+                var finalScore = CombineScores(embeddingScore, (int)Math.Round(openAIResult.OverallScore));
                 var evaluationLevel = DetermineEvaluationLevel(finalScore);
 
                 context.Logger.LogInformation($"[Level2OpenAI] Final evaluation - Score: {finalScore}%, Level: {evaluationLevel}");
@@ -165,7 +165,7 @@ namespace ReviewSystemFunction.Services.Level2
                     dimensions = 1536
                 };
 
-                var jsonContent = JsonConvert.SerializeObject(requestBody);
+                var jsonContent = JsonHelper.Serialize(requestBody);
                 var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
                 _httpClient.DefaultRequestHeaders.Clear();
@@ -180,8 +180,8 @@ namespace ReviewSystemFunction.Services.Level2
                     return null;
                 }
 
-                var embeddingResponse = JsonConvert.DeserializeObject<OpenAIEmbeddingResponse>(responseContent);
-                return embeddingResponse?.data?[0]?.embedding;
+                var embeddingResponse = JsonHelper.Deserialize<OpenAIEmbeddingResponse>(responseContent);
+                return embeddingResponse?.Data?[0]?.Embedding?.Select(d => (float)d).ToArray();
             }
             catch (Exception ex)
             {
@@ -236,7 +236,7 @@ namespace ReviewSystemFunction.Services.Level2
                     max_tokens = 1000
                 };
 
-                var jsonContent = JsonConvert.SerializeObject(requestBody);
+                var jsonContent = JsonHelper.Serialize(requestBody);
                 var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
                 _httpClient.DefaultRequestHeaders.Clear();
@@ -253,8 +253,8 @@ namespace ReviewSystemFunction.Services.Level2
 
                 context.Logger.LogInformation($"[Level2OpenAI] OpenAI response received, parsing JSON");
 
-                var chatResponse = JsonConvert.DeserializeObject<OpenAIChatResponse>(responseContent);
-                var evaluationText = chatResponse?.choices?[0]?.message?.content;
+                var chatResponse = JsonHelper.Deserialize<OpenAIChatResponse>(responseContent);
+                var evaluationText = chatResponse?.Choices?[0]?.Message?.Content;
 
                 if (string.IsNullOrEmpty(evaluationText))
                 {
@@ -262,16 +262,16 @@ namespace ReviewSystemFunction.Services.Level2
                 }
 
                 // Parse the JSON response from the AI
-                var evaluationData = JsonConvert.DeserializeObject<OpenAIEvaluationResponse>(evaluationText);
+                var evaluationData = JsonHelper.Deserialize<OpenAIEvaluationResponse>(evaluationText);
 
                 return new OpenAIEvaluationResult
                 {
-                    OverallScore = (int)Math.Round(evaluationData.overall_score),
-                    Feedback = evaluationData.feedback,
-                    DetailedFeedback = evaluationData.detailed_feedback ?? evaluationData.feedback,
-                    ConceptCoverage = evaluationData.completeness / 100.0,
-                    IdentifiedConcepts = evaluationData.identified_concepts ?? new List<string>(),
-                    MissingConcepts = evaluationData.missing_concepts ?? new List<string>()
+                    OverallScore = (int)Math.Round(evaluationData.Score),
+                    Feedback = evaluationData.Feedback,
+                    DetailedFeedback = evaluationData.DetailedFeedback ?? evaluationData.Feedback,
+                    ConceptCoverage = evaluationData.Score / 100.0,
+                    IdentifiedConcepts = new List<string>(),
+                    MissingConcepts = new List<string>()
                 };
             }
             catch (Exception ex)
@@ -408,53 +408,4 @@ Provide your response in this JSON format:
         }
     }
 
-    // Helper classes for OpenAI response parsing
-    internal class OpenAIEvaluationResult
-    {
-        public int OverallScore { get; set; }
-        public string Feedback { get; set; } = string.Empty;
-        public string DetailedFeedback { get; set; } = string.Empty;
-        public double ConceptCoverage { get; set; }
-        public List<string> IdentifiedConcepts { get; set; } = new();
-        public List<string> MissingConcepts { get; set; } = new();
-    }
-
-    // OpenAI API Response Models
-    internal class OpenAIEmbeddingResponse
-    {
-        public List<EmbeddingData> data { get; set; }
-    }
-
-    internal class EmbeddingData
-    {
-        public float[] embedding { get; set; }
-    }
-
-    internal class OpenAIChatResponse
-    {
-        public List<ChatChoice> choices { get; set; }
-    }
-
-    internal class ChatChoice
-    {
-        public ChatMessage message { get; set; }
-    }
-
-    internal class ChatMessage
-    {
-        public string content { get; set; }
-    }
-
-    internal class OpenAIEvaluationResponse
-    {
-        public double factual_accuracy { get; set; }
-        public double completeness { get; set; }
-        public double clarity { get; set; }
-        public double technical_precision { get; set; }
-        public double overall_score { get; set; }
-        public string feedback { get; set; } = string.Empty;
-        public string? detailed_feedback { get; set; }
-        public List<string>? identified_concepts { get; set; }
-        public List<string>? missing_concepts { get; set; }
-    }
 }

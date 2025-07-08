@@ -232,29 +232,4 @@ namespace ReviewSystemFunction.Services.Level3
         }
     }
 
-    /// <summary>
-    /// Result of content analysis with optimal parameters
-    /// </summary>
-    public class ContentAnalysisResult
-    {
-        // Content characteristics
-        public int ContentLength { get; set; }
-        public int WordCount { get; set; }
-        public int ParagraphCount { get; set; }
-        public int SentenceCount { get; set; }
-        public double ComplexityScore { get; set; }
-        public string StructureType { get; set; }
-        public bool HasCodeBlocks { get; set; }
-        public bool HasLists { get; set; }
-        public bool HasHeaders { get; set; }
-
-        // Optimal parameters
-        public int OptimalChunkSize { get; set; }
-        public int OptimalOverlap { get; set; }
-        public int MaxChunks { get; set; }
-        public int MaxQueries { get; set; }
-        public int ProcessingTimeoutSeconds { get; set; }
-        public bool UseParallelProcessing { get; set; }
-        public double EarlyTerminationThreshold { get; set; }
-    }
 }

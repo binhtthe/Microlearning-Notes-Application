@@ -1,6 +1,6 @@
 using Amazon.Lambda.Core;
 using Common.Responses;
-using Newtonsoft.Json;
+using Common.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -83,7 +83,7 @@ namespace ReviewSystemFunction.Services.Level1
                     preferredQuestionTypes = preferredQuestionTypes ?? new List<string>()
                 };
 
-                var jsonPayload = JsonConvert.SerializeObject(requestPayload);
+                var jsonPayload = JsonHelper.Serialize(requestPayload);
                 var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
                 context.Logger.LogInformation($"[Level1OpenAI] Request payload: {jsonPayload}");
@@ -102,7 +102,7 @@ namespace ReviewSystemFunction.Services.Level1
                 }
 
                 // Parse response from Python Lambda
-                var pythonResult = JsonConvert.DeserializeObject<dynamic>(responseContent);
+                var pythonResult = JsonHelper.Deserialize<dynamic>(responseContent);
 
                 // Convert Python response to C# LevelQuestionData format
                 var questionData = new LevelQuestionData

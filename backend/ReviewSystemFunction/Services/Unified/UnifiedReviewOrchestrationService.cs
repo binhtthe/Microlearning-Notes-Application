@@ -1,0 +1,1168 @@
+using Amazon.DynamoDBv2;
+using Amazon.Lambda.Core;
+using Common.Models;
+using Common.Requests;
+using Common.Responses;
+using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Amazon.DynamoDBv2.Model;
+using System.Net.Http;
+using System.Text;
+
+namespace ReviewSystemFunction.Services.Unified
+{
+    /// <summary>
+    /// Unified review orchestration service that handles all 3 levels in one cohesive flow
+    /// Embeds and consolidates logic from Level1/2/3 services using copy-and-embed approach
+    /// </summary>
+    public class UnifiedReviewOrchestrationService : IUnifiedReviewOrchestrationService
+    {
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly IUnifiedSessionDataService _sessionDataService;
+        private readonly IUnifiedQuestionGenerationService _questionGenerationService;
+        private readonly IUnifiedEvaluationService _evaluationService;
+        private readonly HttpClient _httpClient;
+        
+        // Table names
+        private readonly string _atomsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
+        private readonly string _unifiedAttemptsTableName;
+        
+        // API URLs for external services (copied from individual level services)
+        private readonly string _level1QuestionGenerationApiUrl;
+        private readonly string _level2EvaluationApiUrl;
+        private readonly string _level3QuestionGenerationApiUrl;
+        private readonly string _level3EvaluationApiUrl;
+
+        public UnifiedReviewOrchestrationService(
+            IAmazonDynamoDB dynamoDbClient,
+            IUnifiedSessionDataService sessionDataService,
+            IUnifiedQuestionGenerationService questionGenerationService,
+            IUnifiedEvaluationService evaluationService,
+            HttpClient httpClient)
+        {
+            _dynamoDbClient = dynamoDbClient;
+            _sessionDataService = sessionDataService;
+            _questionGenerationService = questionGenerationService;
+            _evaluationService = evaluationService;
+            _httpClient = httpClient;
+            
+            // Initialize table names from environment variables
+            _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
+            _unifiedAttemptsTableName = Environment.GetEnvironmentVariable("UNIFIED_ATTEMPTS_TABLE_NAME") ?? "UnifiedAttempts";
+            
+            // Initialize API URLs (copied from individual level services)
+            _level1QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_GENERATION_API_URL");
+            _level2EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL2_EVALUATION_API_URL");
+            _level3QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_QUESTION_GENERATION_API_URL");
+            _level3EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL");
+        }
+
+        /// <summary>
+        /// Start a new unified review session with 15 atoms selected by priority algorithm
+        /// Embeds priority calculation logic from GetDueReviewsHandler
+        /// </summary>
+        public async Task<UnifiedSessionResponse> StartUnifiedSessionAsync(
+            StartUnifiedSessionRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Starting unified session for user: {request.UserId}");
+
+            try
+            {
+                // Step 1: Get atoms for review using embedded priority algorithm
+                var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 20, context);
+
+                // Step 2: Initialize atoms for session (set appropriate starting levels)
+                var initializedAtoms = await InitializeAtomsForSessionAsync(atomsForReview, context);
+
+                if (!initializedAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found for review for user: {request.UserId}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "no_atoms",
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { "No atoms available for review at this time." }
+                    };
+                }
+
+                // Step 2: Create unified session
+                var sessionId = Guid.NewGuid().ToString();
+                var session = new UnifiedReviewSession
+                {
+                    SessionId = sessionId,
+                    UserId = request.UserId,
+                    StartTime = DateTime.UtcNow,
+                    Status = "active",
+                    CurrentAtomIndex = 0,
+                    Settings = request.Settings,
+                    LastActivityTime = DateTime.UtcNow,
+                    TTL = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds() // 7 day TTL
+                };
+
+                // Step 3: Initialize atom progresses with starting levels
+                foreach (var atom in initializedAtoms)
+                {
+                    var startingLevel = DetermineStartingLevel(atom, context);
+                    var atomProgress = new UnifiedAtomProgress
+                    {
+                        AtomId = atom.AtomId,
+                        Title = atom.Title,
+                        Content = atom.Content,
+                        NoteId = atom.NoteId,
+                        StartingLevel = startingLevel,
+                        CurrentLevel = startingLevel,
+                        MaxLevelReached = 0,
+                        IsCompleted = false,
+                        CompletionStatus = "not_started"
+                    };
+                    session.AtomProgresses.Add(atomProgress);
+                }
+
+                // Step 4: Initialize session metrics
+                session.Metrics = new UnifiedSessionMetrics
+                {
+                    TotalAtoms = atomsForReview.Count,
+                    SessionStartTime = DateTime.UtcNow
+                };
+
+                // Step 5: Generate first question
+                var firstAtom = session.AtomProgresses.First();
+                var firstQuestion = await GenerateUnifiedQuestionAsync(
+                    firstAtom.AtomId,
+                    firstAtom.Content,
+                    firstAtom.CurrentLevel,
+                    firstAtom.NoteId,
+                    null, // No previous question type
+                    session.Settings,
+                    context);
+
+                firstAtom.CurrentQuestion = firstQuestion;
+
+                // Step 6: Save session to database
+                await _sessionDataService.SaveUnifiedSessionAsync(session, context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Created unified session {sessionId} with {atomsForReview.Count} atoms");
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = sessionId,
+                    Status = "active",
+                    CurrentAtom = firstAtom,
+                    CurrentQuestion = firstQuestion,
+                    Metrics = session.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = "next_question",
+                    Messages = new List<string> { $"Session started with {atomsForReview.Count} atoms" }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error starting unified session: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Full exception: {ex}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Get the current state of a unified session and the next question to present
+        /// </summary>
+        public async Task<UnifiedSessionResponse> GetUnifiedSessionStateAsync(
+            string sessionId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Getting session state for: {sessionId}");
+
+            try
+            {
+                var session = await _sessionDataService.LoadUnifiedSessionAsync(sessionId, context);
+                if (session == null)
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] Session not found: {sessionId}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "not_found",
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { "Session not found" }
+                    };
+                }
+
+                // Check if session is complete
+                if (session.Status == "completed" || session.CurrentAtomIndex >= session.AtomProgresses.Count)
+                {
+                    return new UnifiedSessionResponse
+                    {
+                        SessionId = sessionId,
+                        Status = "completed",
+                        Metrics = session.Metrics,
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { "Session completed" }
+                    };
+                }
+
+                // Get current atom and question
+                var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                
+                // If no current question, generate one
+                if (currentAtom.CurrentQuestion == null)
+                {
+                    var question = await GenerateUnifiedQuestionAsync(
+                        currentAtom.AtomId,
+                        currentAtom.Content,
+                        currentAtom.CurrentLevel,
+                        currentAtom.NoteId,
+                        GetLastQuestionType(currentAtom, currentAtom.CurrentLevel),
+                        session.Settings,
+                        context);
+                    
+                    currentAtom.CurrentQuestion = question;
+                    await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+                }
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = sessionId,
+                    Status = session.Status,
+                    CurrentAtom = currentAtom,
+                    CurrentQuestion = currentAtom.CurrentQuestion,
+                    Metrics = session.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = "next_question",
+                    Messages = new List<string>()
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error getting session state: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Submit an answer for the current question and handle progression logic
+        /// Embeds all level-specific evaluation and progression logic
+        /// </summary>
+        public async Task<UnifiedSessionResponse> SubmitUnifiedAnswerAsync(
+            SubmitUnifiedAnswerRequest request,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Submitting answer for session: {request.SessionId}, atom: {request.AtomId}, level: {request.Level}");
+
+            try
+            {
+                // Step 1: Load session
+                var session = await _sessionDataService.LoadUnifiedSessionAsync(request.SessionId, context);
+                if (session == null)
+                {
+                    throw new InvalidOperationException($"Session not found: {request.SessionId}");
+                }
+
+                // Step 2: Find current atom
+                var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                if (currentAtom.AtomId != request.AtomId)
+                {
+                    throw new InvalidOperationException($"Atom mismatch. Expected: {currentAtom.AtomId}, Got: {request.AtomId}");
+                }
+
+                // Step 3: Evaluate the answer
+                var evaluation = await EvaluateUnifiedAnswerAsync(
+                    currentAtom.CurrentQuestion,
+                    request.UserAnswer,
+                    GetCurrentAttemptNumber(currentAtom, request.Level),
+                    context);
+
+                // Step 4: Create and save attempt record
+                var attempt = new UnifiedAttempt
+                {
+                    AttemptId = Guid.NewGuid().ToString(),
+                    AttemptNumber = GetCurrentAttemptNumber(currentAtom, request.Level),
+                    Level = request.Level,
+                    Timestamp = DateTime.UtcNow,
+                    QuestionType = currentAtom.CurrentQuestion.QuestionType,
+                    UserAnswer = request.UserAnswer,
+                    IsCorrect = evaluation.IsCorrect,
+                    Score = evaluation.Score,
+                    ResponseTimeMs = request.ResponseTimeMs,
+                    EvaluationResult = evaluation
+                };
+
+                // Add attempt to appropriate level list
+                switch (request.Level)
+                {
+                    case 1:
+                        currentAtom.Level1Attempts.Add(attempt);
+                        break;
+                    case 2:
+                        currentAtom.Level2Attempts.Add(attempt);
+                        break;
+                    case 3:
+                        currentAtom.Level3Attempts.Add(attempt);
+                        break;
+                }
+
+                // Step 5: Save attempt to database
+                await _sessionDataService.SaveAtomAttemptAsync(request.SessionId, currentAtom.AtomId, attempt, context);
+
+                // Step 6: Determine progression action
+                var progressionAction = await DetermineProgressionActionAsync(currentAtom, evaluation, context);
+
+                // Step 7: Handle progression logic
+                var response = await HandleProgressionLogicAsync(session, currentAtom, evaluation, progressionAction, context);
+
+                // Step 8: Update session metrics
+                UpdateSessionMetrics(session, attempt, evaluation);
+
+                // Step 9: Save updated session
+                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Answer processed. Action: {progressionAction}, Score: {evaluation.Score}");
+
+                return response;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error submitting answer: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Handle progression logic after evaluation - core of the unified system
+        /// Implements Level 1→2→3 progression flow with attempt limits
+        /// </summary>
+        private async Task<UnifiedSessionResponse> HandleProgressionLogicAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            string progressionAction,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Handling progression: {progressionAction} for atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
+
+            switch (progressionAction)
+            {
+                case "progress_to_next_level":
+                    return await ProgressToNextLevelAsync(session, currentAtom, evaluation, context);
+
+                case "retry_current_level":
+                    return await RetryCurrentLevelAsync(session, currentAtom, evaluation, context);
+
+                case "complete_atom":
+                    return await CompleteAtomAsync(session, currentAtom, evaluation, context);
+
+                case "fail_atom":
+                    return await FailAtomAsync(session, currentAtom, evaluation, context);
+
+                case "next_atom":
+                    return await MoveToNextAtomAsync(session, context);
+
+                default:
+                    throw new InvalidOperationException($"Unknown progression action: {progressionAction}");
+            }
+        }
+
+        /// <summary>
+        /// Progress atom to next level (1→2 or 2→3)
+        /// </summary>
+        private async Task<UnifiedSessionResponse> ProgressToNextLevelAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            // Mark current level as passed
+            switch (currentAtom.CurrentLevel)
+            {
+                case 1:
+                    currentAtom.Level1Passed = true;
+                    currentAtom.CurrentLevel = 2;
+                    break;
+                case 2:
+                    currentAtom.Level2Passed = true;
+                    currentAtom.CurrentLevel = 3;
+                    break;
+                case 3:
+                    currentAtom.Level3Passed = true;
+                    return await CompleteAtomAsync(session, currentAtom, evaluation, context);
+            }
+
+            currentAtom.MaxLevelReached = Math.Max(currentAtom.MaxLevelReached, currentAtom.CurrentLevel - 1);
+
+            // Generate question for next level
+            var nextQuestion = await GenerateUnifiedQuestionAsync(
+                currentAtom.AtomId,
+                currentAtom.Content,
+                currentAtom.CurrentLevel,
+                currentAtom.NoteId,
+                null, // No previous question type for new level
+                session.Settings,
+                context);
+
+            currentAtom.CurrentQuestion = nextQuestion;
+
+            context.Logger.LogInformation($"[UnifiedReview] Progressed atom {currentAtom.AtomId} to level {currentAtom.CurrentLevel}");
+
+            return new UnifiedSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = "active",
+                CurrentAtom = currentAtom,
+                CurrentQuestion = nextQuestion,
+                Metrics = session.Metrics,
+                IsSessionComplete = false,
+                NextAction = "next_question",
+                Messages = new List<string> { $"Great! Moving to Level {currentAtom.CurrentLevel}" }
+            };
+        }
+
+        /// <summary>
+        /// Retry current level (only for Level 1 with attempt limits)
+        /// </summary>
+        private async Task<UnifiedSessionResponse> RetryCurrentLevelAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            // Generate new question for retry
+            var retryQuestion = await GenerateUnifiedQuestionAsync(
+                currentAtom.AtomId,
+                currentAtom.Content,
+                currentAtom.CurrentLevel,
+                currentAtom.NoteId,
+                GetLastQuestionType(currentAtom, currentAtom.CurrentLevel),
+                session.Settings,
+                context);
+
+            currentAtom.CurrentQuestion = retryQuestion;
+
+            var attemptsUsed = GetCurrentAttemptNumber(currentAtom, currentAtom.CurrentLevel) - 1;
+            var maxAttempts = currentAtom.CurrentLevel == 1 ? 3 : 1;
+
+            context.Logger.LogInformation($"[UnifiedReview] Retrying level {currentAtom.CurrentLevel} for atom {currentAtom.AtomId} (attempt {attemptsUsed}/{maxAttempts})");
+
+            return new UnifiedSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = "active",
+                CurrentAtom = currentAtom,
+                CurrentQuestion = retryQuestion,
+                Metrics = session.Metrics,
+                IsSessionComplete = false,
+                NextAction = "next_question",
+                Messages = new List<string> { $"Try again! Attempt {attemptsUsed}/{maxAttempts}" }
+            };
+        }
+
+        /// <summary>
+        /// Complete atom successfully (passed all required levels)
+        /// </summary>
+        private async Task<UnifiedSessionResponse> CompleteAtomAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            currentAtom.IsCompleted = true;
+            currentAtom.CompletionStatus = "completed";
+            currentAtom.MaxLevelReached = Math.Max(currentAtom.MaxLevelReached, currentAtom.CurrentLevel);
+            currentAtom.FinalScore = evaluation.Score;
+
+            // Update session metrics
+            session.Metrics.CompletedAtoms++;
+
+            switch (currentAtom.CurrentLevel)
+            {
+                case 1:
+                    session.Metrics.AtomsPassedLevel1++;
+                    break;
+                case 2:
+                    session.Metrics.AtomsPassedLevel2++;
+                    break;
+                case 3:
+                    session.Metrics.AtomsPassedLevel3++;
+                    if (evaluation.HasAchievedMastery)
+                    {
+                        session.Metrics.AtomsAchievingMastery++;
+                    }
+                    break;
+            }
+
+            // Update atom progression in main table
+            await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
+
+            context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
+
+            return await MoveToNextAtomAsync(session, context);
+        }
+
+        /// <summary>
+        /// Fail atom (exceeded attempt limits or failed single-attempt levels)
+        /// </summary>
+        private async Task<UnifiedSessionResponse> FailAtomAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            currentAtom.IsCompleted = true;
+            currentAtom.CompletionStatus = "failed";
+            currentAtom.FinalScore = evaluation.Score;
+
+            // Update atom progression in main table (with failure status)
+            await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
+
+            context.Logger.LogInformation($"[UnifiedReview] Failed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
+
+            return await MoveToNextAtomAsync(session, context);
+        }
+
+        private string GetLastQuestionType(UnifiedAtomProgress atom, int level)
+        {
+            switch (level)
+            {
+                case 1:
+                    return atom.Level1Attempts.LastOrDefault()?.QuestionType;
+                case 2:
+                    return atom.Level2Attempts.LastOrDefault()?.QuestionType;
+                case 3:
+                    return atom.Level3Attempts.LastOrDefault()?.QuestionType;
+                default:
+                    return null;
+            }
+        }
+
+        private int GetCurrentAttemptNumber(UnifiedAtomProgress atom, int level)
+        {
+            switch (level)
+            {
+                case 1:
+                    return atom.Level1Attempts.Count + 1;
+                case 2:
+                    return atom.Level2Attempts.Count + 1;
+                case 3:
+                    return atom.Level3Attempts.Count + 1;
+                default:
+                    return 1;
+            }
+        }
+
+        private void UpdateSessionMetrics(UnifiedReviewSession session, UnifiedAttempt attempt, UnifiedEvaluationResult evaluation)
+        {
+            session.Metrics.TotalAttempts++;
+            if (evaluation.IsCorrect)
+            {
+                session.Metrics.TotalCorrectAttempts++;
+            }
+
+            // Update score tracking
+            if (evaluation.Score >= 90)
+                session.Metrics.HighScoreCount++;
+            else if (evaluation.Score >= 70)
+                session.Metrics.MediumScoreCount++;
+            else
+                session.Metrics.LowScoreCount++;
+
+            // Update averages
+            session.Metrics.TotalResponseTimeMs += attempt.ResponseTimeMs;
+            session.Metrics.AverageResponseTimeMs = session.Metrics.TotalResponseTimeMs / (double)session.Metrics.TotalAttempts;
+
+            // Calculate average score
+            var totalScore = session.AtomProgresses
+                .SelectMany(a => a.Level1Attempts.Concat(a.Level2Attempts).Concat(a.Level3Attempts))
+                .Sum(att => att.Score);
+            session.Metrics.AverageScore = totalScore / (double)session.Metrics.TotalAttempts;
+        }
+
+        /// <summary>
+        /// Move to next atom in the session
+        /// </summary>
+        private async Task<UnifiedSessionResponse> MoveToNextAtomAsync(
+            UnifiedReviewSession session,
+            ILambdaContext context)
+        {
+            session.CurrentAtomIndex++;
+
+            // Check if session is complete
+            if (session.CurrentAtomIndex >= session.AtomProgresses.Count)
+            {
+                return await EndUnifiedSessionAsync(session.SessionId, context);
+            }
+
+            // Get next atom and generate question
+            var nextAtom = session.AtomProgresses[session.CurrentAtomIndex];
+            var nextQuestion = await GenerateUnifiedQuestionAsync(
+                nextAtom.AtomId,
+                nextAtom.Content,
+                nextAtom.CurrentLevel,
+                nextAtom.NoteId,
+                null, // No previous question type for new atom
+                session.Settings,
+                context);
+
+            nextAtom.CurrentQuestion = nextQuestion;
+
+            context.Logger.LogInformation($"[UnifiedReview] Moved to next atom: {nextAtom.AtomId} at level {nextAtom.CurrentLevel}");
+
+            return new UnifiedSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = "active",
+                CurrentAtom = nextAtom,
+                CurrentQuestion = nextQuestion,
+                Metrics = session.Metrics,
+                IsSessionComplete = false,
+                NextAction = "next_question",
+                Messages = new List<string> { $"Next atom: {nextAtom.Title}" }
+            };
+        }
+
+        /// <summary>
+        /// End a unified session and calculate final metrics
+        /// </summary>
+        public async Task<UnifiedSessionResponse> EndUnifiedSessionAsync(
+            string sessionId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Ending unified session: {sessionId}");
+
+            try
+            {
+                var session = await _sessionDataService.LoadUnifiedSessionAsync(sessionId, context);
+                if (session == null)
+                {
+                    throw new InvalidOperationException($"Session not found: {sessionId}");
+                }
+
+                // Update session status and end time
+                session.Status = "completed";
+                session.EndTime = DateTime.UtcNow;
+                session.Metrics.SessionEndTime = DateTime.UtcNow;
+                session.Metrics.SessionDurationMinutes = (int)(session.EndTime.Value - session.StartTime).TotalMinutes;
+
+                // Generate session summary
+                var sessionSummary = await GenerateSessionSummaryAsync(session, context);
+
+                // Save final session state
+                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Session {sessionId} completed. Duration: {session.Metrics.SessionDurationMinutes} minutes");
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = sessionId,
+                    Status = "completed",
+                    Metrics = session.Metrics,
+                    IsSessionComplete = true,
+                    NextAction = "session_complete",
+                    Messages = new List<string> { "Session completed successfully!" }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error ending session: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Determine progression action after evaluation
+        /// Implements attempt limits: Level 1 (3 attempts), Level 2&3 (1 attempt)
+        /// </summary>
+        public async Task<string> DetermineProgressionActionAsync(
+            UnifiedAtomProgress atomProgress,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            var currentLevel = atomProgress.CurrentLevel;
+            var attemptsUsed = GetCurrentAttemptNumber(atomProgress, currentLevel) - 1;
+
+            context.Logger.LogInformation($"[UnifiedReview] Determining progression for level {currentLevel}, attempts used: {attemptsUsed}, correct: {evaluation.IsCorrect}");
+
+            // If correct, progress to next level or complete
+            if (evaluation.IsCorrect)
+            {
+                if (currentLevel < 3)
+                {
+                    return "progress_to_next_level";
+                }
+                else
+                {
+                    return "complete_atom";
+                }
+            }
+
+            // If incorrect, check attempt limits
+            switch (currentLevel)
+            {
+                case 1:
+                    // Level 1: Allow up to 3 attempts
+                    if (attemptsUsed < 3)
+                    {
+                        return "retry_current_level";
+                    }
+                    else
+                    {
+                        return "fail_atom";
+                    }
+
+                case 2:
+                case 3:
+                    // Level 2 & 3: Single attempt only
+                    return "fail_atom";
+
+                default:
+                    return "fail_atom";
+            }
+        }
+
+        /// <summary>
+        /// Determine starting level for an atom based on progression history
+        /// Embeds logic from individual level services
+        /// </summary>
+        public int DetermineStartingLevel(UnifiedAtomForReview atom, ILambdaContext context)
+        {
+            // Start at Level 1 if never attempted or failed Level 1
+            if (atom.Level1Status == "not_started" || atom.Level1Status == "failed")
+            {
+                return 1;
+            }
+
+            // Start at Level 2 if passed Level 1 but not Level 2
+            if (atom.Level1Status == "completed" &&
+                (atom.Level2Status == "not_started" || atom.Level2Status == "failed"))
+            {
+                return 2;
+            }
+
+            // Start at Level 3 if passed Level 2 but not Level 3
+            if (atom.Level2Status == "completed" &&
+                (atom.Level3Status == "not_started" || atom.Level3Status == "failed"))
+            {
+                return 3;
+            }
+
+            // If all levels completed, start review cycle based on mastery
+            if (atom.Level3Status == "completed")
+            {
+                // If mastery is low, restart from appropriate level
+                if (atom.Level3Mastery < 0.7)
+                {
+                    return 3; // Review Level 3
+                }
+                else if (atom.Level2Mastery < 0.8)
+                {
+                    return 2; // Review Level 2
+                }
+                else if (atom.Level1Mastery < 0.9)
+                {
+                    return 1; // Review Level 1
+                }
+                else
+                {
+                    return 3; // Maintain mastery at highest level
+                }
+            }
+
+            // Default to Level 1
+            return 1;
+        }
+
+        /// <summary>
+        /// Check if atom has achieved mastery across all levels
+        /// </summary>
+        public bool HasAtomAchievedMastery(UnifiedAtomProgress atomProgress, ILambdaContext context)
+        {
+            return atomProgress.Level1Passed &&
+                   atomProgress.Level2Passed &&
+                   atomProgress.Level3Passed &&
+                   atomProgress.FinalScore >= 80;
+        }
+
+        /// <summary>
+        /// Generate session summary and achievements
+        /// </summary>
+        public async Task<Dictionary<string, object>> GenerateSessionSummaryAsync(
+            UnifiedReviewSession session,
+            ILambdaContext context)
+        {
+            var summary = new Dictionary<string, object>
+            {
+                ["sessionId"] = session.SessionId,
+                ["totalAtoms"] = session.Metrics.TotalAtoms,
+                ["completedAtoms"] = session.Metrics.CompletedAtoms,
+                ["atomsPassedLevel1"] = session.Metrics.AtomsPassedLevel1,
+                ["atomsPassedLevel2"] = session.Metrics.AtomsPassedLevel2,
+                ["atomsPassedLevel3"] = session.Metrics.AtomsPassedLevel3,
+                ["totalAttempts"] = session.Metrics.TotalAttempts,
+                ["averageScore"] = session.Metrics.AverageScore,
+                ["sessionDurationMinutes"] = session.Metrics.SessionDurationMinutes,
+                ["atomsAchievingMastery"] = session.Metrics.AtomsAchievingMastery
+            };
+
+            // Generate achievements
+            var achievements = new List<string>();
+            if (session.Metrics.AtomsPassedLevel3 > 0)
+                achievements.Add($"Mastered {session.Metrics.AtomsPassedLevel3} concepts at application level!");
+            if (session.Metrics.AverageScore >= 90)
+                achievements.Add("Excellent performance - average score above 90%!");
+            if (session.Metrics.CompletedAtoms == session.Metrics.TotalAtoms)
+                achievements.Add("Perfect completion - finished all atoms!");
+
+            summary["achievements"] = achievements;
+
+            return summary;
+        }
+
+        /// <summary>
+        /// Initialize atoms for unified review session
+        /// Takes pre-prioritized atoms and sets their appropriate starting levels (1, 2, or 3)
+        /// Priority calculation is handled by IUnifiedAtomPriorityService
+        /// </summary>
+        public async Task<List<UnifiedAtomForReview>> InitializeAtomsForSessionAsync(
+            List<UnifiedAtomForReview> prioritizedAtoms,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Initializing {prioritizedAtoms.Count} atoms for session");
+
+            // For now, just return the atoms as-is since they already have their starting levels set
+            // In the future, this could include additional initialization logic
+            return await Task.FromResult(prioritizedAtoms);
+        }
+
+        /// <summary>
+        /// Get atoms for unified review using embedded priority algorithm
+        /// Copied and embedded from GetDueReviewsHandler and ThreeLevelReviewService
+        /// </summary>
+        public async Task<List<UnifiedAtomForReview>> GetAtomsForUnifiedReviewAsync(string userId, int maxAtoms, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Getting atoms for unified review for user: {userId}, limit: {maxAtoms}");
+
+            try
+            {
+                // Load atoms from database using the session data service
+                var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 2, context);
+
+                if (!allAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found for user: {userId}");
+                    return new List<UnifiedAtomForReview>();
+                }
+
+                // Filter out atoms that have been reviewed today (embedded logic from ThreeLevelReviewService)
+                var currentDate = DateTime.UtcNow;
+                var todayDateString = currentDate.ToString("yyyy-MM-dd");
+
+                var unreviewedAtoms = allAtoms.Where(atom =>
+                    string.IsNullOrEmpty(atom.LastReviewDate) ||
+                    !atom.LastReviewDate.StartsWith(todayDateString)
+                ).ToList();
+
+                context.Logger.LogInformation($"[UnifiedReview] Filtered to {unreviewedAtoms.Count} atoms not reviewed today");
+
+                // Calculate priorities for unreviewed atoms (embedded from PriorityCalculationService)
+                foreach (var atom in unreviewedAtoms)
+                {
+                    atom.Priority = CalculateAtomPriority(atom, context);
+                }
+
+                // Sort by priority (highest first) and take the requested number
+                var sortedAtoms = unreviewedAtoms
+                    .OrderByDescending(a => a.Priority)
+                    .Take(maxAtoms)
+                    .ToList();
+
+                context.Logger.LogInformation($"[UnifiedReview] Selected {sortedAtoms.Count} atoms for unified review");
+                return sortedAtoms;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error getting atoms for review: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Generate unified question for any level - delegates to appropriate service
+        /// </summary>
+        public async Task<UnifiedQuestionData> GenerateUnifiedQuestionAsync(
+            string atomId,
+            string atomContent,
+            int level,
+            string noteId,
+            string lastQuestionType,
+            UnifiedSessionSettings settings,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Generating Level {level} question for atom: {atomId}");
+
+            try
+            {
+                switch (level)
+                {
+                    case 1:
+                        return await _questionGenerationService.GenerateLevel1QuestionAsync(
+                            atomId, atomContent, lastQuestionType,
+                            settings.PreferredQuestionTypes, settings.DisabledQuestionTypes, context);
+
+                    case 2:
+                        return await _questionGenerationService.GenerateLevel2QuestionAsync(
+                            atomId, atomContent, lastQuestionType, context);
+
+                    case 3:
+                        return await _questionGenerationService.GenerateLevel3QuestionAsync(
+                            atomId, atomContent, noteId, lastQuestionType,
+                            settings.PreferredDifficultyLevel, settings.UseRAGContext, context);
+
+                    default:
+                        throw new ArgumentException($"Invalid level: {level}");
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error generating Level {level} question: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Evaluate unified answer for any level - delegates to appropriate service
+        /// </summary>
+        public async Task<UnifiedEvaluationResult> EvaluateUnifiedAnswerAsync(
+            UnifiedQuestionData question,
+            string userAnswer,
+            int attemptNumber,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Evaluating Level {question.Level} answer for atom: {question.AtomId}");
+
+            try
+            {
+                switch (question.Level)
+                {
+                    case 1:
+                        return await _evaluationService.EvaluateLevel1AnswerAsync(question, userAnswer, context);
+
+                    case 2:
+                        return await _evaluationService.EvaluateLevel2AnswerAsync(question, userAnswer, context);
+
+                    case 3:
+                        return await _evaluationService.EvaluateLevel3AnswerAsync(question, userAnswer, context);
+
+                    default:
+                        throw new ArgumentException($"Invalid level: {question.Level}");
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error evaluating Level {question.Level} answer: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Update atom progression in main table - embedded from individual level services
+        /// </summary>
+        public async Task UpdateAtomProgressionAsync(
+            string atomId,
+            string userId,
+            UnifiedAtomProgress atomProgress,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Updating atom progression for: {atomId}");
+
+            try
+            {
+                // Delegate to session data service which has the embedded logic
+                await _sessionDataService.UpdateAtomProgressionInMainTableAsync(atomId, userId, atomProgress, context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Successfully updated atom progression: {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error updating atom progression: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Calculate atom priority - embedded from PriorityCalculationService
+        /// Priority = elapsed_time * level_priority * performance_factor * difficulty_factor * importance_factor
+        /// </summary>
+        public double CalculateAtomPriority(UnifiedAtomForReview atom, ILambdaContext context)
+        {
+            try
+            {
+                var currentDate = DateTime.UtcNow;
+                const int maxInterval = 14; // Maximum interval in days before applying boost
+
+                // Parse last review date (embedded from PriorityCalculationService)
+                DateTime lastReviewDate;
+                if (string.IsNullOrEmpty(atom.LastReviewDate) || !DateTime.TryParse(atom.LastReviewDate, out lastReviewDate))
+                {
+                    lastReviewDate = DateTime.MinValue; // Never reviewed
+                }
+
+                // Calculate elapsed time factor
+                var elapsedTime = CalculateElapsedTimeFactor(lastReviewDate, currentDate);
+
+                // Get level priority (embedded from PriorityCalculationService)
+                var levelPriority = GetLevelPriority(atom.CurrentLevel);
+
+                // Calculate performance factor (embedded from PriorityCalculationService)
+                var performanceFactor = CalculatePerformanceFactor(atom);
+
+                // Calculate difficulty factor (higher difficulty = higher priority)
+                var difficultyFactor = CalculateDifficultyFactor(1.0); // Default difficulty
+
+                // Calculate importance factor (higher importance = higher priority)
+                var importanceFactor = CalculateImportanceFactor(1.0); // Default importance
+
+                // Calculate base priority with all factors
+                var priority = elapsedTime * levelPriority * performanceFactor * difficultyFactor * importanceFactor;
+
+                // Apply boost for atoms delayed beyond maxInterval (embedded logic)
+                var daysSinceLastReview = (currentDate - lastReviewDate).TotalDays;
+                if (daysSinceLastReview > maxInterval)
+                {
+                    var boostFactor = 1.0 + (daysSinceLastReview - maxInterval) * 0.1; // 10% boost per day beyond maxInterval
+                    priority *= boostFactor;
+                }
+
+                // Ensure priority is non-negative
+                priority = Math.Max(0, priority);
+
+                context.Logger.LogInformation($"[UnifiedReview] Calculated priority for atom {atom.AtomId}: {priority:F3} " +
+                    $"(elapsed: {elapsedTime:F2}, level: {levelPriority:F2}, performance: {performanceFactor:F2})");
+
+                return priority;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error calculating priority for atom {atom.AtomId}: {ex.Message}");
+                return 0.5; // Default priority
+            }
+        }
+
+        // Private helper methods for priority calculation - embedded from PriorityCalculationService
+
+        /// <summary>
+        /// Calculate elapsed time factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateElapsedTimeFactor(DateTime lastReviewDate, DateTime currentDate)
+        {
+            if (lastReviewDate == DateTime.MinValue)
+            {
+                return 10.0; // High priority for never-reviewed atoms
+            }
+
+            var daysSinceLastReview = (currentDate - lastReviewDate).TotalDays;
+
+            // Exponential growth with base 1.2 (embedded logic)
+            return Math.Pow(1.2, daysSinceLastReview);
+        }
+
+        /// <summary>
+        /// Get level priority - embedded from PriorityCalculationService
+        /// </summary>
+        private double GetLevelPriority(int level)
+        {
+            return level switch
+            {
+                1 => 1.0,  // Level 1: Base priority
+                2 => 1.2,  // Level 2: 20% higher priority
+                3 => 1.5,  // Level 3: 50% higher priority
+                _ => 1.0   // Default
+            };
+        }
+
+        /// <summary>
+        /// Calculate performance factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculatePerformanceFactor(UnifiedAtomForReview atom)
+        {
+            switch (atom.CurrentLevel)
+            {
+                case 1:
+                    return CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
+                case 2:
+                    return atom.Level2Mastery > 0
+                        ? CalculateLevel2PerformanceFactor(atom.Level2Mastery)
+                        : CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
+                case 3:
+                    return atom.Level3Mastery > 0
+                        ? CalculateLevel3PerformanceFactor(atom.Level3Mastery)
+                        : atom.Level2Mastery > 0
+                            ? CalculateLevel2PerformanceFactor(atom.Level2Mastery)
+                            : CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
+                default:
+                    return 1.0;
+            }
+        }
+
+        /// <summary>
+        /// Calculate Level 1 performance factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateLevel1PerformanceFactor(int attemptsUsed)
+        {
+            return attemptsUsed switch
+            {
+                0 => 1.0,  // No attempts yet
+                1 => 0.8,  // Passed on first attempt (lower priority)
+                2 => 1.2,  // Needed 2 attempts (higher priority)
+                3 => 1.5,  // Needed all 3 attempts (highest priority)
+                _ => 1.5   // More than 3 attempts (highest priority)
+            };
+        }
+
+        /// <summary>
+        /// Calculate Level 2 performance factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateLevel2PerformanceFactor(double mastery)
+        {
+            if (mastery >= 0.9) return 0.7;  // Excellent mastery (lower priority)
+            if (mastery >= 0.8) return 0.9;  // Good mastery
+            if (mastery >= 0.7) return 1.1;  // Fair mastery
+            if (mastery >= 0.6) return 1.3;  // Poor mastery (higher priority)
+            return 1.5; // Very poor mastery (highest priority)
+        }
+
+        /// <summary>
+        /// Calculate Level 3 performance factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateLevel3PerformanceFactor(double mastery)
+        {
+            if (mastery >= 0.9) return 0.6;  // Excellent mastery (lowest priority)
+            if (mastery >= 0.8) return 0.8;  // Good mastery
+            if (mastery >= 0.7) return 1.0;  // Fair mastery
+            if (mastery >= 0.6) return 1.2;  // Poor mastery (higher priority)
+            return 1.4; // Very poor mastery (highest priority)
+        }
+
+        /// <summary>
+        /// Calculate difficulty factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateDifficultyFactor(double difficultyScore)
+        {
+            // Higher difficulty = higher priority for review
+            return 0.8 + (difficultyScore * 0.4); // Range: 0.8 to 1.2
+        }
+
+        /// <summary>
+        /// Calculate importance factor - embedded from PriorityCalculationService
+        /// </summary>
+        private double CalculateImportanceFactor(double importanceScore)
+        {
+            // Higher importance = higher priority for review
+            return 0.9 + (importanceScore * 0.2); // Range: 0.9 to 1.1
+        }
+    }
+}

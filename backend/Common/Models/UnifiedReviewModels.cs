@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using Common.Enums;
+
+namespace Common.Models
+{
+    /// <summary>
+    /// Unified review session that handles all 3 levels in one cohesive flow
+    /// Replaces individual Level1/2/3 session models
+    /// </summary>
+    public class UnifiedReviewSession
+    {
+        public string SessionId { get; set; }
+        public string UserId { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime? EndTime { get; set; }
+        public string Status { get; set; } = "active"; // active, completed, abandoned
+        public int CurrentAtomIndex { get; set; } = 0;
+        public List<UnifiedAtomProgress> AtomProgresses { get; set; } = new List<UnifiedAtomProgress>();
+        public UnifiedSessionSettings Settings { get; set; } = new UnifiedSessionSettings();
+        public UnifiedSessionMetrics Metrics { get; set; } = new UnifiedSessionMetrics();
+        public DateTime LastActivityTime { get; set; }
+        public long TTL { get; set; } // DynamoDB TTL
+    }
+
+    /// <summary>
+    /// Tracks progress for a single atom through all 3 levels within a unified session
+    /// Consolidates Level1/2/3 specific progress tracking
+    /// </summary>
+    public class UnifiedAtomProgress
+    {
+        public string AtomId { get; set; }
+        public string Title { get; set; }
+        public string Content { get; set; }
+        public string NoteId { get; set; } // For Level 3 RAG context
+        public int StartingLevel { get; set; } // 1, 2, or 3 based on atom history
+        public int CurrentLevel { get; set; } // Current level being attempted
+        public int MaxLevelReached { get; set; } = 0; // Highest level completed in this session
+        public bool IsCompleted { get; set; } = false; // True when atom completes all levels or fails
+        
+        // Level-specific attempt tracking
+        public List<UnifiedAttempt> Level1Attempts { get; set; } = new List<UnifiedAttempt>();
+        public List<UnifiedAttempt> Level2Attempts { get; set; } = new List<UnifiedAttempt>();
+        public List<UnifiedAttempt> Level3Attempts { get; set; } = new List<UnifiedAttempt>();
+        
+        // Current question data (stored for evaluation)
+        public UnifiedQuestionData CurrentQuestion { get; set; }
+        
+        // Final results for this atom in this session
+        public bool Level1Passed { get; set; } = false;
+        public bool Level2Passed { get; set; } = false;
+        public bool Level3Passed { get; set; } = false;
+        public int FinalScore { get; set; } = 0; // Highest score achieved
+        public string CompletionStatus { get; set; } = "not_started"; // not_started, in_progress, completed, failed
+    }
+
+    /// <summary>
+    /// Unified attempt data that works for all 3 levels
+    /// Consolidates Level1/2/3 specific attempt models
+    /// </summary>
+    public class UnifiedAttempt
+    {
+        public string AttemptId { get; set; }
+        public int AttemptNumber { get; set; } // 1, 2, 3 for Level 1; always 1 for Level 2&3
+        public int Level { get; set; } // 1, 2, or 3
+        public DateTime Timestamp { get; set; }
+        public string QuestionType { get; set; }
+        public string UserAnswer { get; set; }
+        public bool IsCorrect { get; set; }
+        public int Score { get; set; } // 0-100
+        public int ResponseTimeMs { get; set; }
+        public UnifiedEvaluationResult EvaluationResult { get; set; }
+    }
+
+    /// <summary>
+    /// Unified question data that works for all 3 levels
+    /// Consolidates LevelQuestionData, Level2QuestionResponse, Level3QuestionData
+    /// </summary>
+    public class UnifiedQuestionData
+    {
+        public string QuestionId { get; set; }
+        public string AtomId { get; set; }
+        public int Level { get; set; } // 1, 2, or 3
+        public string QuestionType { get; set; }
+        
+        // Level 1 fields (multiple choice, true/false, etc.)
+        public string Question { get; set; }
+        public List<string> Options { get; set; } = new List<string>();
+        public string CorrectAnswer { get; set; }
+        public List<string> Hints { get; set; } = new List<string>();
+        
+        // Level 2 fields (essay questions)
+        public string NoteParagraph { get; set; }
+        public List<string> KeyConcepts { get; set; } = new List<string>();
+        public string QuestionStyle { get; set; }
+        
+        // Level 3 fields (application questions)
+        public string Scenario { get; set; }
+        public string Task { get; set; }
+        public List<string> Constraints { get; set; } = new List<string>();
+        public string ExpectedOutput { get; set; }
+        public List<EvaluationCriterion> EvaluationCriteria { get; set; } = new List<EvaluationCriterion>();
+        public string DifficultyLevel { get; set; }
+        public int EstimatedTimeMinutes { get; set; }
+        public string SampleAnswerOutline { get; set; }
+        public RAGContextResult UsedContext { get; set; }
+        
+        // Common metadata
+        public DateTime GeneratedAt { get; set; }
+        public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+    }
+
+    /// <summary>
+    /// Unified evaluation result that works for all 3 levels
+    /// Consolidates Level1EvaluationResult, Level2EvaluationResult, Level3EvaluationResult
+    /// </summary>
+    public class UnifiedEvaluationResult
+    {
+        public bool IsCorrect { get; set; }
+        public int Score { get; set; } // 0-100 scale
+        public int Level { get; set; } // 1, 2, or 3
+        public string EvaluationLevel { get; set; } // "Excellent", "Good", "NeedsImprovement", "Inadequate"
+        public string Feedback { get; set; }
+        public string DetailedFeedback { get; set; }
+        public string Explanation { get; set; }
+        public string CorrectAnswer { get; set; }
+        
+        // Level 1 specific
+        public bool ShouldRetry { get; set; }
+        public bool ShouldProgress { get; set; }
+        
+        // Level 2 specific
+        public bool ShouldUnlockLevel3 { get; set; }
+        public double SemanticSimilarity { get; set; }
+        public double ConceptCoverage { get; set; }
+        public List<string> IdentifiedConcepts { get; set; } = new List<string>();
+        public List<string> MissingConcepts { get; set; } = new List<string>();
+        
+        // Level 3 specific
+        public List<CriterionScore> CriterionScores { get; set; } = new List<CriterionScore>();
+        public List<string> Strengths { get; set; } = new List<string>();
+        public List<string> AreasForImprovement { get; set; } = new List<string>();
+        public List<string> NextSteps { get; set; } = new List<string>();
+        public bool HasAchievedMastery { get; set; }
+        public double ConceptualUnderstanding { get; set; }
+        public double ApplicationSkill { get; set; }
+        public double PracticalRelevance { get; set; }
+        public double ConfidenceScore { get; set; }
+        
+        // Common progression logic
+        public string NextAction { get; set; } // continue, retry, complete, progress_to_next_level
+        public int ReviewIntervalDays { get; set; }
+        public string ReviewIntervalDescription { get; set; }
+        public Dictionary<string, object> DetailedAnalysis { get; set; } = new Dictionary<string, object>();
+    }
+
+    /// <summary>
+    /// Unified session settings that work for all 3 levels
+    /// Consolidates Level1/2/3 specific settings
+    /// </summary>
+    public class UnifiedSessionSettings
+    {
+        // Level 1 settings
+        public bool ShowHints { get; set; } = true;
+        public List<string> PreferredQuestionTypes { get; set; } = new List<string>();
+        public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+        public int MaxAttemptsPerAtom { get; set; } = 3; // Only applies to Level 1
+        public bool AutoProgressOnCorrect { get; set; } = true;
+        
+        // Level 2 settings
+        public bool UseAIEvaluation { get; set; } = true;
+        public int MinWordCount { get; set; } = 50;
+        public int MaxCharacters { get; set; } = 2000;
+        
+        // Level 3 settings
+        public bool UseRAGContext { get; set; } = true;
+        public string PreferredDifficultyLevel { get; set; } = "medium";
+        public List<string> DisabledLevel3QuestionTypes { get; set; } = new List<string>();
+        
+        // Common settings
+        public bool EnableDetailedFeedback { get; set; } = true;
+        public bool TrackResponseTime { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Unified session metrics that track performance across all levels
+    /// </summary>
+    public class UnifiedSessionMetrics
+    {
+        public int TotalAtoms { get; set; }
+        public int CompletedAtoms { get; set; }
+        public int AtomsPassedLevel1 { get; set; }
+        public int AtomsPassedLevel2 { get; set; }
+        public int AtomsPassedLevel3 { get; set; }
+        public int TotalAttempts { get; set; }
+        public int TotalCorrectAttempts { get; set; }
+        public double AverageScore { get; set; }
+        public int TotalResponseTimeMs { get; set; }
+        public double AverageResponseTimeMs { get; set; }
+        public int HighScoreCount { get; set; } // Scores >= 90
+        public int MediumScoreCount { get; set; } // Scores 70-89
+        public int LowScoreCount { get; set; } // Scores < 70
+        public int AtomsAchievingMastery { get; set; }
+        public DateTime SessionStartTime { get; set; }
+        public DateTime? SessionEndTime { get; set; }
+        public int SessionDurationMinutes { get; set; }
+    }
+
+    /// <summary>
+    /// Unified atom data for review selection
+    /// Consolidates AtomForLevel1Review, AtomForLevel2Review, AtomForLevel3Review
+    /// </summary>
+    public class UnifiedAtomForReview
+    {
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
+        public string Title { get; set; }
+        public string Content { get; set; }
+        public string NoteId { get; set; }
+        public string Type { get; set; } = "concept";
+        
+        // Current progression state
+        public int CurrentLevel { get; set; } = 1; // 1, 2, or 3
+        public int MaxLevel { get; set; } = 3;
+        public double Priority { get; set; } = 0.5;
+        public string LastReviewDate { get; set; }
+        
+        // Level-specific status tracking
+        public string Level1Status { get; set; } = "not_started"; // not_started, in_progress, completed, failed
+        public string Level2Status { get; set; } = "locked"; // locked, not_started, in_progress, completed, failed
+        public string Level3Status { get; set; } = "locked"; // locked, not_started, in_progress, completed, failed
+        
+        // Level-specific attempt and score tracking
+        public int Level1AttemptCount { get; set; } = 0;
+        public int Level1CorrectCount { get; set; } = 0;
+        public string LastLevel1QuestionType { get; set; }
+        public string LastLevel1Date { get; set; }
+        public int BestLevel1Score { get; set; } = 0;
+        
+        public string LastLevel2QuestionType { get; set; }
+        public string LastLevel2Date { get; set; }
+        public int BestLevel2Score { get; set; } = 0;
+        public bool Level3Unlocked { get; set; } = false;
+        
+        public string LastLevel3QuestionType { get; set; }
+        public string LastLevel3Date { get; set; }
+        public int LastLevel3Score { get; set; } = 0;
+        public bool Level3Mastered { get; set; } = false;
+        
+        // Mastery tracking
+        public double Level1Mastery { get; set; } = 0.0; // 0.0 to 1.0
+        public double Level2Mastery { get; set; } = 0.0; // 0.0 to 1.0
+        public double Level3Mastery { get; set; } = 0.0; // 0.0 to 1.0
+        public bool HasAchievedFullMastery { get; set; } = false;
+    }
+
+}

@@ -1,383 +1,393 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { getCurrentUserId } from '@/utils/auth';
-import {
-  UnifiedSessionState,
-  AtomLevelProgression,
-  determineStartingLevel,
-  determineNextLevel,
-  createAtomProgression
-} from '@/types/unifiedSession';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
-// Import unified review service
-import { unifiedReviewService } from '@/services/unifiedReviewService';
-// Import level-specific services for question handling
-import { level1ApiService } from '@/services/level1ApiService';
-import { level2ApiService, Level2QuestionResponse } from '@/services/level2ApiService';
-// import { level3ApiService } from '@/services/level3ApiService'; // Will be created later
+// Unified types - embedded from individual level types
+export interface UnifiedSessionState {
+  sessionId: string | null;
+  status: 'loading' | 'active' | 'completed' | 'error';
+  currentAtomIndex: number;
+  currentAtom: UnifiedAtomProgress | null;
+  currentQuestion: UnifiedQuestionData | null;
+  userAnswer: string;
+  hasAnswered: boolean;
+  isSubmitting: boolean;
+  feedback: UnifiedEvaluationResult | null;
+  sessionMetrics: UnifiedSessionMetrics | null;
+  error: string | null;
+  responseStartTime: number | null;
+  // Level 1 specific state
+  selectedAnswer: string;
+  showFlashcardBack: boolean;
+}
 
-export function useUnifiedSession() {
+export interface UnifiedAtomProgress {
+  atomId: string;
+  title: string;
+  content: string;
+  noteId: string;
+  startingLevel: number;
+  currentLevel: number;
+  maxLevelReached: number;
+  isCompleted: boolean;
+  level1Attempts: UnifiedAttempt[];
+  level2Attempts: UnifiedAttempt[];
+  level3Attempts: UnifiedAttempt[];
+  currentQuestion: UnifiedQuestionData | null;
+  level1Passed: boolean;
+  level2Passed: boolean;
+  level3Passed: boolean;
+  finalScore: number;
+  completionStatus: string;
+}
+
+export interface UnifiedQuestionData {
+  questionId: string;
+  atomId: string;
+  level: number;
+  questionType: string;
+  // Level 1 fields
+  question?: string;
+  options?: string[];
+  correctAnswer?: string;
+  hints?: string[];
+  // Level 2 fields
+  noteParagraph?: string;
+  keyConcepts?: string[];
+  questionStyle?: string;
+  // Level 3 fields
+  scenario?: string;
+  task?: string;
+  constraints?: string[];
+  expectedOutput?: string;
+  evaluationCriteria?: EvaluationCriterion[];
+  difficultyLevel?: string;
+  estimatedTimeMinutes?: number;
+  sampleAnswerOutline?: string;
+  // Common metadata
+  generatedAt: string;
+  metadata: Record<string, any>;
+}
+
+export interface UnifiedAttempt {
+  attemptId: string;
+  attemptNumber: number;
+  level: number;
+  timestamp: string;
+  questionType: string;
+  userAnswer: string;
+  isCorrect: boolean;
+  score: number;
+  responseTimeMs: number;
+  evaluationResult: UnifiedEvaluationResult;
+}
+
+export interface UnifiedEvaluationResult {
+  isCorrect: boolean;
+  score: number;
+  level: number;
+  evaluationLevel: string;
+  feedback: string;
+  detailedFeedback?: string;
+  explanation?: string;
+  correctAnswer?: string;
+  nextAction: string;
+  reviewIntervalDays: number;
+  // Level-specific fields
+  shouldRetry?: boolean;
+  shouldProgress?: boolean;
+  hasAchievedMastery?: boolean;
+  strengths?: string[];
+  areasForImprovement?: string[];
+  nextSteps?: string[];
+}
+
+export interface UnifiedSessionMetrics {
+  totalAtoms: number;
+  completedAtoms: number;
+  atomsPassedLevel1: number;
+  atomsPassedLevel2: number;
+  atomsPassedLevel3: number;
+  totalAttempts: number;
+  totalCorrectAttempts: number;
+  averageScore: number;
+  sessionDurationMinutes: number;
+  atomsAchievingMastery: number;
+}
+
+export interface EvaluationCriterion {
+  criterion: string;
+  description: string;
+  maxPoints: number;
+  weight: number;
+}
+
+export interface UnifiedSessionResponse {
+  sessionId: string;
+  status: string;
+  currentAtom: UnifiedAtomProgress;
+  currentQuestion: UnifiedQuestionData;
+  metrics: UnifiedSessionMetrics;
+  isSessionComplete: boolean;
+  nextAction: string;
+  messages: string[];
+}
+
+// Unified API service - embedded from individual level services
+class UnifiedReviewApiService {
+  private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://pznin3bm69.execute-api.ap-southeast-1.amazonaws.com/dev';
+
+  async startSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Id': userId, // For testing - would use JWT in production
+      },
+      body: JSON.stringify({
+        maxAtoms,
+        settings: {
+          showHints: true,
+          useAIEvaluation: true,
+          useRAGContext: true,
+          enableDetailedFeedback: true,
+          trackResponseTime: true
+        }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to start session: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.data;
+  }
+
+  async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/sessions/${sessionId}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Id': 'test-user', // For testing
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to get session state: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.data;
+  }
+
+  async submitAnswer(sessionId: string, atomId: string, level: number, userAnswer: string, responseTimeMs: number): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/sessions/${sessionId}/answer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Id': 'test-user', // For testing
+      },
+      body: JSON.stringify({
+        atomId,
+        level,
+        userAnswer,
+        responseTimeMs
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to submit answer: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.data;
+  }
+}
+
+const unifiedApiService = new UnifiedReviewApiService();
+
+// Unified session hook - native state management without bridging
+export function useUnifiedSession(sessionId?: string) {
+  const initRef = useRef(false);
+
   const [state, setState] = useState<UnifiedSessionState>({
-    sessionId: '',
-    userId: '',
-    sessionType: 'mixed_levels',
-    status: 'active',
-    atoms: [],
+    sessionId: null,
+    status: 'loading',
     currentAtomIndex: 0,
     currentAtom: null,
-    currentLevel: 1,
-    totalAtoms: 0,
-    completedAtoms: 0,
-    totalLevelsRequired: 0,
-    completedLevels: 0,
     currentQuestion: null,
     userAnswer: '',
     hasAnswered: false,
-    feedback: null,
-    isLoading: false,
-    error: null,
-    showFeedback: false,
-    showNextButton: false,
     isSubmitting: false,
-    level1State: null,
-    level2State: null,
-    level3State: null,
-    questionStartTime: 0,
-    sessionStartTime: Date.now(),
-    estimatedTimeMinutes: 0
+    feedback: null,
+    sessionMetrics: null,
+    error: null,
+    responseStartTime: null,
+    selectedAnswer: '',
+    showFlashcardBack: false
   });
 
-  const router = useRouter();
-
-  // Initialize unified session
-  const initializeSession = useCallback(async (sessionId?: string) => {
-    setState(prev => ({ ...prev, isLoading: true, error: null }));
+  // Initialize session
+  const initializeSession = useCallback(async () => {
+    if (initRef.current) return;
+    initRef.current = true;
 
     try {
-      const userId = getCurrentUserId();
-      if (!userId) {
-        throw new Error('User not authenticated');
-      }
+      let sessionResponse: UnifiedSessionResponse;
 
-      let sessionData;
       if (sessionId) {
-        // Load existing session
-        console.log('🔄 Loading existing unified session:', sessionId);
-        sessionData = await loadExistingSession(sessionId);
+        // Try to get existing session
+        try {
+          sessionResponse = await unifiedApiService.getSessionState(sessionId);
+        } catch {
+          // If session not found, start new one
+          sessionResponse = await unifiedApiService.startSession('test-user');
+        }
       } else {
-        // Create new session
-        console.log('🚀 Creating new unified session for user:', userId);
-        sessionData = await createNewSession(userId);
-      }
-
-      // Process atoms to determine level progression
-      const atoms = sessionData.atoms.map(createAtomProgression);
-      
-      // Find first atom and its starting level
-      const firstAtom = atoms[0];
-      const startingLevel = firstAtom ? determineStartingLevel(firstAtom) : 1;
-
-      setState(prev => ({
-        ...prev,
-        sessionId: sessionData.sessionId,
-        userId,
-        atoms,
-        currentAtomIndex: 0,
-        currentAtom: firstAtom || null,
-        currentLevel: startingLevel,
-        totalAtoms: atoms.length,
-        estimatedTimeMinutes: calculateEstimatedTime(atoms),
-        isLoading: false
-      }));
-
-      console.log('✅ Unified session initialized:', {
-        sessionId: sessionData.sessionId,
-        totalAtoms: atoms.length,
-        firstAtom: firstAtom?.title,
-        startingLevel
-      });
-
-    } catch (error) {
-      console.error('❌ Failed to initialize unified session:', error);
-      setState(prev => ({
-        ...prev,
-        isLoading: false,
-        error: error instanceof Error ? error.message : 'Failed to initialize session'
-      }));
-    }
-  }, []);
-
-  // Load question for current atom and level
-  const loadQuestion = useCallback(async () => {
-    if (!state.currentAtom || !state.sessionId) return;
-
-    setState(prev => ({ ...prev, isLoading: true }));
-
-    try {
-      const { currentAtom, currentLevel, sessionId } = state;
-      
-      console.log(`🔍 Loading Level ${currentLevel} question for atom:`, currentAtom.title);
-
-      let question;
-      switch (currentLevel) {
-        case 1:
-          question = await level1ApiService.generateQuestion(
-            sessionId,
-            currentAtom.atomId
-          );
-          break;
-        case 2:
-          question = await level2ApiService.getNextQuestion(sessionId, {
-            sessionId,
-            currentAtomId: currentAtom.atomId,
-            skipCurrent: false
-          });
-          break;
-        case 3:
-          // question = await level3ApiService.getNextQuestion(sessionId, {
-          //   sessionId,
-          //   currentAtomId: currentAtom.atomId,
-          //   skipCurrent: false
-          // });
-          throw new Error('Level 3 not implemented yet');
-        default:
-          throw new Error(`Invalid level: ${currentLevel}`);
+        // Start new session
+        sessionResponse = await unifiedApiService.startSession('test-user');
       }
 
       setState(prev => ({
         ...prev,
-        currentQuestion: question,
-        questionStartTime: Date.now(),
-        isLoading: false,
-        userAnswer: '',
-        hasAnswered: false,
-        feedback: null,
-        showFeedback: false
+        sessionId: sessionResponse.sessionId,
+        status: 'active',
+        currentAtom: sessionResponse.currentAtom,
+        currentQuestion: sessionResponse.currentQuestion,
+        sessionMetrics: sessionResponse.metrics,
+        responseStartTime: Date.now()
       }));
 
     } catch (error) {
-      console.error(`❌ Failed to load Level ${state.currentLevel} question:`, error);
+      console.error('Failed to initialize session:', error);
       setState(prev => ({
         ...prev,
-        isLoading: false,
-        error: error instanceof Error ? error.message : 'Failed to load question'
+        status: 'error',
+        error: 'Failed to initialize session'
       }));
     }
-  }, [state]);
+  }, [sessionId]);
 
-  // Submit response for current level
-  const submitResponse = useCallback(async () => {
+  // Submit answer - unified for all levels
+  const submitAnswer = useCallback(async () => {
     if (!state.currentAtom || !state.currentQuestion || !state.sessionId) return;
 
-    setState(prev => ({ ...prev, isSubmitting: true, error: null }));
+    setState(prev => ({ ...prev, isSubmitting: true }));
 
     try {
-      const { currentAtom, currentLevel, sessionId, userAnswer, questionStartTime } = state;
-      const responseTime = Date.now() - questionStartTime;
+      const responseTime = state.responseStartTime ? Date.now() - state.responseStartTime : 0;
+      const answer = state.currentQuestion.level === 1 ? state.selectedAnswer : state.userAnswer;
 
-      console.log(`📤 Submitting Level ${currentLevel} response for atom:`, currentAtom.title);
+      const response = await unifiedApiService.submitAnswer(
+        state.sessionId,
+        state.currentAtom.atomId,
+        state.currentQuestion.level,
+        answer,
+        responseTime
+      );
 
-      let response;
-      switch (currentLevel) {
-        case 1:
-          response = await level1ApiService.submitResponse(sessionId, {
-            sessionId,
-            atomId: currentAtom.atomId,
-            questionId: currentAtom.atomId, // Level 1 uses atomId as questionId
-            userAnswer,
-            responseTimeMs: responseTime,
-            requestedHint: false
-          });
-          break;
-        case 2:
-          response = await level2ApiService.submitResponse(sessionId, {
-            sessionId,
-            atomId: currentAtom.atomId,
-            questionId: (state.currentQuestion as Level2QuestionResponse).questionId,
-            userAnswer,
-            responseTimeMs: responseTime,
-            requestedHint: false
-          });
-          break;
-        case 3:
-          // response = await level3ApiService.submitResponse(sessionId, {
-          //   sessionId,
-          //   atomId: currentAtom.atomId,
-          //   questionId: state.currentQuestion.questionId,
-          //   userAnswer,
-          //   responseTimeMs: responseTime,
-          //   requestedHint: false
-          // });
-          throw new Error('Level 3 not implemented yet');
-        default:
-          throw new Error(`Invalid level: ${currentLevel}`);
-      }
+      // Extract feedback from the latest attempt
+      const feedback = response.currentAtom?.level1Attempts?.[response.currentAtom.level1Attempts.length - 1]?.evaluationResult ||
+                     response.currentAtom?.level2Attempts?.[response.currentAtom.level2Attempts.length - 1]?.evaluationResult ||
+                     response.currentAtom?.level3Attempts?.[response.currentAtom.level3Attempts.length - 1]?.evaluationResult ||
+                     null;
 
       setState(prev => ({
         ...prev,
         hasAnswered: true,
-        feedback: response,
-        showFeedback: true,
-        isSubmitting: false
+        isSubmitting: false,
+        feedback,
+        currentAtom: response.currentAtom,
+        currentQuestion: response.currentQuestion,
+        sessionMetrics: response.metrics
       }));
 
-      console.log(`✅ Level ${currentLevel} response submitted:`, response);
+      // Auto-progress after showing feedback
+      setTimeout(() => {
+        if (response.nextAction === 'next_question' || response.nextAction === 'next_atom') {
+          setState(prev => ({
+            ...prev,
+            hasAnswered: false,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false,
+            feedback: null,
+            responseStartTime: Date.now(),
+            currentAtom: response.currentAtom,
+            currentQuestion: response.currentQuestion
+          }));
+        } else if (response.nextAction === 'session_complete') {
+          setState(prev => ({ ...prev, status: 'completed' }));
+        }
+      }, 3000);
 
     } catch (error) {
-      console.error(`❌ Failed to submit Level ${state.currentLevel} response:`, error);
+      console.error('Failed to submit answer:', error);
       setState(prev => ({
         ...prev,
         isSubmitting: false,
-        error: error instanceof Error ? error.message : 'Failed to submit response'
+        error: 'Failed to submit answer'
       }));
     }
-  }, [state]);
+  }, [state.sessionId, state.currentAtom, state.currentQuestion, state.userAnswer, state.selectedAnswer, state.responseStartTime]);
 
-  // Handle progression to next level or atom
-  const handleNext = useCallback(() => {
-    if (!state.currentAtom || !state.feedback) return;
+  // Handle flashcard answer (Level 1 specific)
+  const handleFlashcardAnswer = useCallback((remembered: boolean) => {
+    setState(prev => ({ ...prev, selectedAnswer: remembered ? 'correct' : 'incorrect' }));
+    submitAnswer();
+  }, [submitAnswer]);
 
-    const isCorrect = state.feedback.isCorrect || state.feedback.score >= 70;
-    
-    if (!isCorrect) {
-      // Handle incorrect answer - retry same level
-      setState(prev => ({
-        ...prev,
-        userAnswer: '',
-        hasAnswered: false,
-        feedback: null,
-        showFeedback: false,
-        currentQuestion: null
-      }));
-      loadQuestion();
-      return;
-    }
-
-    // Update atom completion status
-    const updatedAtom = { ...state.currentAtom };
-    if (!updatedAtom.completedLevels.includes(state.currentLevel)) {
-      updatedAtom.completedLevels.push(state.currentLevel);
-    }
-
-    // Determine next action
-    const transitionResult = determineNextLevel(updatedAtom, state.currentLevel);
-    
-    console.log('🔄 Level transition result:', transitionResult);
-
-    switch (transitionResult.action) {
-      case 'next_level':
-        // Move to next level for same atom
-        setState(prev => ({
-          ...prev,
-          currentLevel: transitionResult.nextLevel!,
-          userAnswer: '',
-          hasAnswered: false,
-          feedback: null,
-          showFeedback: false,
-          currentQuestion: null,
-          atoms: prev.atoms.map(atom => 
-            atom.atomId === updatedAtom.atomId ? updatedAtom : atom
-          )
-        }));
-        loadQuestion();
-        break;
-
-      case 'next_atom':
-        // Move to next atom
-        const nextAtomIndex = state.currentAtomIndex + 1;
-        if (nextAtomIndex < state.atoms.length) {
-          const nextAtom = state.atoms[nextAtomIndex];
-          const nextStartingLevel = determineStartingLevel(nextAtom);
-          
-          setState(prev => ({
-            ...prev,
-            currentAtomIndex: nextAtomIndex,
-            currentAtom: nextAtom,
-            currentLevel: nextStartingLevel,
-            userAnswer: '',
-            hasAnswered: false,
-            feedback: null,
-            showFeedback: false,
-            currentQuestion: null,
-            completedAtoms: prev.completedAtoms + 1,
-            atoms: prev.atoms.map(atom => 
-              atom.atomId === updatedAtom.atomId ? { ...updatedAtom, isCompleted: true } : atom
-            )
-          }));
-          loadQuestion();
-        } else {
-          // Session complete
-          handleSessionComplete();
-        }
-        break;
-
-      case 'session_complete':
-        handleSessionComplete();
-        break;
-    }
-  }, [state, loadQuestion]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Handle answer change
-  const handleAnswerChange = useCallback((answer: string) => {
+  // Update user answer
+  const setUserAnswer = useCallback((answer: string) => {
     setState(prev => ({ ...prev, userAnswer: answer }));
   }, []);
 
-  // Helper functions
-  const loadExistingSession = async (sessionId: string) => {
-    // Use the unified review service to load existing sessions
-    try {
-      return await unifiedReviewService.getUnifiedSession(sessionId);
-    } catch (error) {
-      console.error('Failed to load unified session:', error);
-      throw new Error(`Session ${sessionId} not found`);
-    }
-  };
+  // Update selected answer (Level 1)
+  const setSelectedAnswer = useCallback((answer: string) => {
+    setState(prev => ({ ...prev, selectedAnswer: answer }));
+  }, []);
 
-  const createNewSession = async (userId: string) => {
-    // Create new session using unified review service
-    return await unifiedReviewService.startUnifiedSession(userId, 20);
-  };
+  // Update flashcard state (Level 1)
+  const setShowFlashcardBack = useCallback((show: boolean) => {
+    setState(prev => ({ ...prev, showFlashcardBack: show }));
+  }, []);
 
-  const calculateEstimatedTime = (atoms: AtomLevelProgression[]): number => {
-    return atoms.reduce((total, atom) => {
-      let timePerAtom = 0;
-      if (atom.requiresLevel1) timePerAtom += 3; // 3 minutes for Level 1
-      if (atom.requiresLevel2) timePerAtom += 5; // 5 minutes for Level 2
-      if (atom.requiresLevel3) timePerAtom += 7; // 7 minutes for Level 3
-      return total + timePerAtom;
-    }, 0);
-  };
-
-  // Initialize session on mount
+  // Initialize on mount
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const sessionId = urlParams.get('sessionId');
-    
-    if (sessionId) {
-      initializeSession(sessionId);
-    } else {
-      initializeSession();
-    }
+    initializeSession();
   }, [initializeSession]);
 
-  // Handle session completion
-  const handleSessionComplete = useCallback(() => {
-    setState(prev => ({ ...prev, status: 'completed' }));
-    console.log('🎉 Unified session completed!');
-    router.push('/review');
-  }, [router]);
-
   return {
-    state,
-    actions: {
-      initializeSession,
-      loadQuestion,
-      submitResponse,
-      handleNext,
-      handleAnswerChange,
-      handleSessionComplete
+    // State
+    ...state,
+
+    // Actions
+    submitAnswer,
+    handleFlashcardAnswer,
+    setUserAnswer,
+    setSelectedAnswer,
+    setShowFlashcardBack,
+
+    // Utilities
+    getCurrentAttemptNumber: () => {
+      if (!state.currentAtom || !state.currentQuestion) return 1;
+
+      switch (state.currentQuestion.level) {
+        case 1:
+          return state.currentAtom.level1Attempts.length + 1;
+        case 2:
+          return state.currentAtom.level2Attempts.length + 1;
+        case 3:
+          return state.currentAtom.level3Attempts.length + 1;
+        default:
+          return 1;
+      }
+    },
+
+    getMaxAttempts: () => {
+      if (!state.currentQuestion) return 1;
+      return state.currentQuestion.level === 1 ? 3 : 1;
     }
   };
 }

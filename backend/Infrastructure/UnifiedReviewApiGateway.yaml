@@ -1,0 +1,244 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Unified Review System API Gateway Configuration'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Environment name
+  
+  StartUnifiedSessionLambdaArn:
+    Type: String
+    Description: ARN of the Start Unified Session Lambda function
+  
+  GetUnifiedSessionLambdaArn:
+    Type: String
+    Description: ARN of the Get Unified Session Lambda function
+  
+  SubmitUnifiedAnswerLambdaArn:
+    Type: String
+    Description: ARN of the Submit Unified Answer Lambda function
+
+Resources:
+  # HTTP API Gateway for unified review system
+  UnifiedReviewApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub 'unified-review-api-${Environment}'
+      Description: 'Unified Review System API - Replaces individual Level 1/2/3 endpoints'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowCredentials: true
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-User-Id
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowOrigins:
+          - '*'
+        MaxAge: 86400
+      Tags:
+        Environment: !Ref Environment
+        Service: UnifiedReviewSystem
+
+  # Default stage
+  UnifiedReviewApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      StageName: !Ref Environment
+      Description: !Sub 'Unified Review API ${Environment} stage'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      AccessLogSettings:
+        DestinationArn: !GetAtt UnifiedReviewApiLogGroup.Arn
+        Format: >
+          {
+            "requestId": "$context.requestId",
+            "requestTime": "$context.requestTime",
+            "httpMethod": "$context.httpMethod",
+            "path": "$context.path",
+            "status": "$context.status",
+            "responseLength": "$context.responseLength",
+            "responseTime": "$context.responseTime",
+            "userAgent": "$context.identity.userAgent",
+            "sourceIp": "$context.identity.sourceIp"
+          }
+
+  # CloudWatch Log Group for API Gateway logs
+  UnifiedReviewApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apigateway/unified-review-api-${Environment}'
+      RetentionInDays: 14
+
+  # Routes and Integrations
+
+  # POST /reviews/sessions - Start new unified session
+  StartSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      RouteKey: 'POST /reviews/sessions'
+      Target: !Sub 'integrations/${StartSessionIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+
+  StartSessionIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${StartUnifiedSessionLambdaArn}/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+
+  # GET /reviews/sessions/{sessionId} - Get session state
+  GetSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      RouteKey: 'GET /reviews/sessions/{sessionId}'
+      Target: !Sub 'integrations/${GetSessionIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+
+  GetSessionIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetUnifiedSessionLambdaArn}/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+
+  # POST /reviews/sessions/{sessionId}/answer - Submit answer
+  SubmitAnswerRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      RouteKey: 'POST /reviews/sessions/{sessionId}/answer'
+      Target: !Sub 'integrations/${SubmitAnswerIntegration}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+
+  SubmitAnswerIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SubmitUnifiedAnswerLambdaArn}/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+
+  # JWT Authorizer (assuming Cognito User Pool)
+  JwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      AuthorizerType: JWT
+      Name: !Sub 'unified-review-jwt-authorizer-${Environment}'
+      IdentitySource:
+        - '$request.header.Authorization'
+      JwtConfiguration:
+        Audience:
+          - 'your-cognito-app-client-id' # Replace with actual Cognito App Client ID
+        Issuer: 'https://cognito-idp.us-east-1.amazonaws.com/your-user-pool-id' # Replace with actual Cognito User Pool
+
+  # Lambda Permissions for API Gateway to invoke functions
+
+  StartSessionLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref StartUnifiedSessionLambdaArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub '${UnifiedReviewApi}/*/*'
+
+  GetSessionLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetUnifiedSessionLambdaArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub '${UnifiedReviewApi}/*/*'
+
+  SubmitAnswerLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SubmitUnifiedAnswerLambdaArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub '${UnifiedReviewApi}/*/*'
+
+  # Optional: Custom domain name
+  UnifiedReviewApiDomainName:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasCustomDomain
+    Properties:
+      DomainName: !Sub 'unified-review-api-${Environment}.yourdomain.com' # Replace with actual domain
+      DomainNameConfigurations:
+        - CertificateArn: 'arn:aws:acm:us-east-1:123456789012:certificate/your-cert-id' # Replace with actual certificate ARN
+          EndpointType: REGIONAL
+          SecurityPolicy: TLS_1_2
+
+  UnifiedReviewApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasCustomDomain
+    Properties:
+      ApiId: !Ref UnifiedReviewApi
+      DomainName: !Ref UnifiedReviewApiDomainName
+      Stage: !Ref UnifiedReviewApiStage
+
+Conditions:
+  HasCustomDomain: !Not [!Equals [!Ref Environment, 'dev']]
+
+Outputs:
+  UnifiedReviewApiId:
+    Description: 'ID of the Unified Review API'
+    Value: !Ref UnifiedReviewApi
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedReviewApiId'
+
+  UnifiedReviewApiEndpoint:
+    Description: 'Endpoint URL of the Unified Review API'
+    Value: !Sub 'https://${UnifiedReviewApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedReviewApiEndpoint'
+
+  UnifiedReviewApiDomainEndpoint:
+    Description: 'Custom domain endpoint of the Unified Review API'
+    Condition: HasCustomDomain
+    Value: !Sub 'https://${UnifiedReviewApiDomainName}'
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedReviewApiDomainEndpoint'
+
+  ApiDocumentation:
+    Description: 'API Documentation'
+    Value: |
+      Unified Review System API Endpoints:
+      
+      POST /reviews/sessions
+      - Start a new unified review session
+      - Body: { "maxAtoms": 15, "settings": { ... } }
+      - Returns: { "sessionId": "...", "currentQuestion": { ... }, "metrics": { ... } }
+      
+      GET /reviews/sessions/{sessionId}
+      - Get current session state and next question
+      - Returns: { "sessionId": "...", "currentQuestion": { ... }, "metrics": { ... } }
+      
+      POST /reviews/sessions/{sessionId}/answer
+      - Submit answer for current question
+      - Body: { "atomId": "...", "level": 1, "userAnswer": "...", "responseTimeMs": 5000 }
+      - Returns: { "sessionId": "...", "nextAction": "...", "evaluation": { ... } }
+      
+      Authentication: JWT Bearer token required
+      Content-Type: application/json

@@ -1,6 +1,6 @@
 using Amazon.Lambda.Core;
 using Common.Responses;
-using Newtonsoft.Json;
+using Common.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -86,7 +86,7 @@ namespace ReviewSystemFunction.Services.Level2
                     key_concepts = keyConcepts
                 };
 
-                var jsonPayload = JsonConvert.SerializeObject(requestPayload);
+                var jsonPayload = JsonHelper.Serialize(requestPayload);
                 var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
                 // Call Python Lambda function
@@ -100,7 +100,7 @@ namespace ReviewSystemFunction.Services.Level2
                 }
 
                 // Parse response
-                var pythonResult = JsonConvert.DeserializeObject<dynamic>(responseContent);
+                var pythonResult = JsonHelper.Deserialize<dynamic>(responseContent);
 
                 return new Level2EvaluationResult
                 {

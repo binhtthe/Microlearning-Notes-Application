@@ -1,6 +1,7 @@
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Repositories;
+using Common.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,7 +11,6 @@ using System.Text.RegularExpressions;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
-using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Level3
 {
@@ -1090,7 +1090,7 @@ namespace ReviewSystemFunction.Services.Level3
                     dimensions = _embeddingConfig.Dimensions
                 };
 
-                var jsonContent = JsonConvert.SerializeObject(requestBody);
+                var jsonContent = JsonHelper.Serialize(requestBody);
                 var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
                 _httpClient.DefaultRequestHeaders.Clear();
@@ -1107,7 +1107,7 @@ namespace ReviewSystemFunction.Services.Level3
                     return null;
                 }
 
-                var embeddingResponse = JsonConvert.DeserializeObject<OpenAIEmbeddingResponse>(responseContent);
+                var embeddingResponse = JsonHelper.Deserialize<OpenAIEmbeddingResponse>(responseContent);
                 return embeddingResponse?.data?[0]?.embedding;
             }
             catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || ex.CancellationToken.IsCancellationRequested)

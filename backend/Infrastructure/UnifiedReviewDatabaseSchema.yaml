@@ -1,0 +1,211 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Unified Review System Database Schema - Replaces individual Level 1/2/3 session tables'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Environment name
+
+Resources:
+  # Main unified review sessions table - replaces Level1Sessions, Level2Sessions, Level3Sessions
+  UnifiedReviewSessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'UnifiedReviewSessions-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: SessionId
+          AttributeType: S
+        - AttributeName: UserId
+          AttributeType: S
+        - AttributeName: StartTime
+          AttributeType: S
+      KeySchema:
+        - AttributeName: SessionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: UserIdIndex
+          KeySchema:
+            - AttributeName: UserId
+              KeyType: HASH
+            - AttributeName: StartTime
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: TTL
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: UnifiedReviewSystem
+        - Key: Purpose
+          Value: SessionManagement
+
+  # Unified attempts table - replaces Level1Responses, Level2Responses, Level3Responses
+  UnifiedAttemptsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'UnifiedAttempts-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: AttemptId
+          AttributeType: S
+        - AttributeName: SessionId
+          AttributeType: S
+        - AttributeName: AtomId
+          AttributeType: S
+        - AttributeName: Timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: AttemptId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: SessionIdIndex
+          KeySchema:
+            - AttributeName: SessionId
+              KeyType: HASH
+            - AttributeName: Timestamp
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: AtomIdIndex
+          KeySchema:
+            - AttributeName: AtomId
+              KeyType: HASH
+            - AttributeName: Timestamp
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: TTL
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: UnifiedReviewSystem
+        - Key: Purpose
+          Value: AttemptTracking
+
+  # Enhanced Atoms table - updated to support unified progression tracking
+  # Note: This extends the existing Atoms table with new attributes
+  AtomsTableEnhancements:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'Atoms-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: AtomId
+          AttributeType: S
+        - AttributeName: UserId
+          AttributeType: S
+        - AttributeName: Priority
+          AttributeType: N
+        - AttributeName: LastReviewDate
+          AttributeType: S
+      KeySchema:
+        - AttributeName: AtomId
+          KeyType: HASH
+        - AttributeName: UserId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: UserIdPriorityIndex
+          KeySchema:
+            - AttributeName: UserId
+              KeyType: HASH
+            - AttributeName: Priority
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: UserIdLastReviewIndex
+          KeySchema:
+            - AttributeName: UserId
+              KeyType: HASH
+            - AttributeName: LastReviewDate
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: UnifiedReviewSystem
+        - Key: Purpose
+          Value: AtomManagement
+
+  # Session analytics table for performance tracking
+  UnifiedSessionAnalyticsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'UnifiedSessionAnalytics-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: AnalyticsId
+          AttributeType: S
+        - AttributeName: UserId
+          AttributeType: S
+        - AttributeName: Date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: AnalyticsId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: UserIdDateIndex
+          KeySchema:
+            - AttributeName: UserId
+              KeyType: HASH
+            - AttributeName: Date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: TTL
+        Enabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: UnifiedReviewSystem
+        - Key: Purpose
+          Value: Analytics
+
+Outputs:
+  UnifiedReviewSessionsTableName:
+    Description: 'Name of the Unified Review Sessions table'
+    Value: !Ref UnifiedReviewSessionsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedReviewSessionsTable'
+
+  UnifiedAttemptsTableName:
+    Description: 'Name of the Unified Attempts table'
+    Value: !Ref UnifiedAttemptsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedAttemptsTable'
+
+  AtomsTableName:
+    Description: 'Name of the enhanced Atoms table'
+    Value: !Ref AtomsTableEnhancements
+    Export:
+      Name: !Sub '${AWS::StackName}-AtomsTable'
+
+  UnifiedSessionAnalyticsTableName:
+    Description: 'Name of the Unified Session Analytics table'
+    Value: !Ref UnifiedSessionAnalyticsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-UnifiedSessionAnalyticsTable'
