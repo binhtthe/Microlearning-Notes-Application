@@ -1,17 +1,87 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { 
-  Clock, 
-  Loader2, 
-  AlertCircle, 
-  Brain, 
-  Zap, 
-  ChevronRight, 
-  Target, 
-  BarChart3 
+import {
+  Clock,
+  Loader2,
+  AlertCircle,
+  Brain,
+  Zap,
+  ChevronRight,
+  BarChart3,
+  Star
 } from 'lucide-react'
-import { UIReviewAtom, getTagColor } from '@/utils/reviewUtils'
+import { UIReviewAtom, getTagColor, getReviewLevelColor } from '@/utils/reviewUtils'
 import { GetDueReviewsResponse } from '@/services/unifiedReviewService'
+
+// Difficulty indicator component with single brain icon divided into 5 parts
+function DifficultyIndicator({ level }: { level: number }) {
+  // Ensure level is within 1-5 range
+  const clampedLevel = Math.max(1, Math.min(5, level));
+  const fillPercentage = (clampedLevel / 5) * 100;
+
+  return (
+    <div className="flex items-center space-x-1">
+      <div className="relative">
+        {/* Background brain (unfilled) */}
+        <Brain
+          size={14}
+          className="text-gray-300"
+          fill="none"
+          stroke="currentColor"
+        />
+        {/* Filled portion */}
+        <div
+          className="absolute top-0 left-0 overflow-hidden"
+          style={{ width: `${fillPercentage}%` }}
+        >
+          <Brain
+            size={14}
+            className="text-purple-600"
+            fill="currentColor"
+          />
+        </div>
+      </div>
+      <span className="text-xs text-gray-500">
+        {clampedLevel}/5
+      </span>
+    </div>
+  )
+}
+
+// Importance indicator component with single star icon divided into 5 parts
+function ImportanceIndicator({ level }: { level: number }) {
+  // Ensure level is within 1-5 range
+  const clampedLevel = Math.max(1, Math.min(5, level));
+  const fillPercentage = (clampedLevel / 5) * 100;
+
+  return (
+    <div className="flex items-center space-x-1">
+      <div className="relative">
+        {/* Background star (unfilled) */}
+        <Star
+          size={14}
+          className="text-gray-300"
+          fill="none"
+          stroke="currentColor"
+        />
+        {/* Filled portion */}
+        <div
+          className="absolute top-0 left-0 overflow-hidden"
+          style={{ width: `${fillPercentage}%` }}
+        >
+          <Star
+            size={14}
+            className="text-yellow-500"
+            fill="currentColor"
+          />
+        </div>
+      </div>
+      <span className="text-xs text-gray-500">
+        {clampedLevel}/5
+      </span>
+    </div>
+  )
+}
 
 interface TodayReviewSectionProps {
   isLoadingReviews: boolean
@@ -148,9 +218,22 @@ export default function TodayReviewSection({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex-1 pr-4">
-                          <h3 className="text-base font-semibold text-gray-900 leading-relaxed mb-2">
-                            {atom.title}
-                          </h3>
+                          <div className="flex items-center space-x-2 mb-2">
+                            {atom.nextReview === 'Overdue' && (
+                              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
+                                <div className="w-1.5 h-1.5 bg-red-500 rounded-full mr-1.5"></div>
+                                Overdue
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center mb-2">
+                            <h3 className="text-base font-semibold text-gray-900 leading-relaxed">
+                              {atom.title}
+                            </h3>
+                            <span className={`ml-4 px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(atom.reviewLevel)}`}>
+                              Level {atom.reviewLevel}
+                            </span>
+                          </div>
                           <div className="flex items-center flex-wrap gap-2">
                             {/* Tags - Display max 2 tags with "More" if there are more */}
                             {atom.tags && atom.tags.length > 0 ? (
@@ -164,7 +247,7 @@ export default function TodayReviewSection({
                                     #{tag}
                                   </span>
                                 ))}
-                                
+
                                 {/* "More" indicator if there are more than 2 tags */}
                                 {atom.tags.length > 2 && (
                                   <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer"
@@ -179,14 +262,6 @@ export default function TodayReviewSection({
                                 No tags
                               </span>
                             )}
-
-                            {/* Overdue Badge */}
-                            {atom.nextReview === 'Overdue' && (
-                              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
-                                <div className="w-1.5 h-1.5 bg-red-500 rounded-full mr-1.5"></div>
-                                Overdue
-                              </span>
-                            )}
                           </div>
                         </div>
                         <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-indigo-500 transition-colors flex-shrink-0" />
@@ -197,10 +272,10 @@ export default function TodayReviewSection({
                           <Clock className="w-4 h-4" />
                           <span>{atom.lastReview}</span>
                         </div>
-                        <div className="flex items-center space-x-1">
-                          <Target className="w-4 h-4" />
-                          <span>Level {atom.difficulty}/5</span>
-                        </div>
+                        {/* Difficulty Indicator */}
+                        <DifficultyIndicator level={atom.difficulty} />
+                        {/* Importance Indicator */}
+                        <ImportanceIndicator level={atom.importance} />
                         <div className="flex items-center space-x-1">
                           <BarChart3 className="w-4 h-4" />
                           <span>{atom.reviewCount} reviews</span>

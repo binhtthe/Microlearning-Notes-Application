@@ -47,8 +47,8 @@ export default function Dashboard() {
         // Get the current user ID
         const userId = getCurrentUserId()
 
-        // Get due review atoms with metadata, limited to 5 atoms for daily session
-        const metadata = await reviewService.getDueReviewsWithMetadata(userId, 5)
+        // Get today's review atoms (read-only, no session creation), limited to 5 atoms for daily session
+        const metadata = await reviewService.getTodayReviewAtoms(userId, 5)
 
         if (metadata) {
           setReviewMetadata(metadata)

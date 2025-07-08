@@ -6,12 +6,14 @@ export interface UIReviewAtom {
   title: string
   content: string
   difficulty: number
+  importance: number
   lastReview: string
   masteryLevel: number
   category: string
   tags: string[]
   reviewCount: number
   nextReview: string
+  reviewLevel: number
 }
 
 // Helper function to format relative time
@@ -68,13 +70,15 @@ export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
     id: atom.atomId,
     title: atom.title || atom.content?.substring(0, 60) + '...' || 'Untitled Atom',
     content: atom.content || 'No content available',
-    difficulty: Math.round((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
+    difficulty: atom.difficultyScore >= 1 ? Math.round(atom.difficultyScore) : Math.round((atom.difficultyScore || 0.5) * 5), // Use direct value if >= 1, otherwise convert 0-1 to 1-5
+    importance: atom.importanceScore >= 1 ? Math.round(atom.importanceScore) : Math.round((atom.importanceScore || 0.5) * 5), // Use direct value if >= 1, otherwise convert 0-1 to 1-5
     lastReview,
     masteryLevel: Math.max(0, masteryLevel),
     category,
     tags: tags,
     reviewCount: atom.reviewCount || 0,
-    nextReview: isOverdue ? 'Overdue' : 'Today'
+    nextReview: isOverdue ? 'Overdue' : 'Today',
+    reviewLevel: atom.reviewLevel || 1 // Default to Level 1 if not specified
   }
 }
 

@@ -67,9 +67,9 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Start a new unified review session with 15 atoms selected by priority algorithm
-        /// Embeds priority calculation logic from GetDueReviewsHandler
+        /// Start a new unified review session with atoms selected by priority algorithm
         /// Enforces "1 session per day per user" rule
+        /// Focuses on session creation and management, delegates atom retrieval to GetAtomsForUnifiedReviewAsync
         /// </summary>
         public async Task<UnifiedSessionResponse> StartUnifiedSessionAsync(
             StartUnifiedSessionRequest request,
@@ -79,7 +79,10 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Step 0: Check for existing active session for today
+                // This method focuses on session creation and management only
+                // Atom retrieval is delegated to GetAtomsForUnifiedReviewAsync (shared with GetTodayReviewAtomsHandler)
+
+                // Step 1: Check for existing active session for today (enforce 1 session per day rule)
                 var existingSession = await FindTodaysActiveSessionAsync(request.UserId, context);
                 if (existingSession != null)
                 {
@@ -100,10 +103,10 @@ namespace ReviewSystemFunction.Services.Unified
                         AllAtoms = existingSession.AtomProgresses
                     };
                 }
-                // Step 1: Get atoms for review using embedded priority algorithm
+                // Step 2: Get atoms for review using shared priority algorithm
                 var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 5, context);
 
-                // Step 2: Initialize atoms for session (set appropriate starting levels)
+                // Step 3: Initialize atoms for session (set appropriate starting levels)
                 var initializedAtoms = await InitializeAtomsForSessionAsync(atomsForReview, context);
 
                 if (!initializedAtoms.Any())
@@ -119,7 +122,7 @@ namespace ReviewSystemFunction.Services.Unified
                     };
                 }
 
-                // Step 2: Create unified session
+                // Step 4: Create unified session
                 var sessionId = Guid.NewGuid().ToString();
                 var session = new UnifiedReviewSession
                 {
@@ -133,7 +136,7 @@ namespace ReviewSystemFunction.Services.Unified
                     TTL = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds() // 7 day TTL
                 };
 
-                // Step 3: Initialize atom progresses with starting levels
+                // Step 5: Initialize atom progresses with starting levels
                 foreach (var atom in initializedAtoms)
                 {
                     var startingLevel = DetermineStartingLevel(atom, context);
@@ -158,14 +161,14 @@ namespace ReviewSystemFunction.Services.Unified
                 // Step 3.5: Populate note titles for all atoms
                 await PopulateNoteTitlesAsync(session.AtomProgresses, context);
 
-                // Step 4: Initialize session metrics
+                // Step 6: Initialize session metrics
                 session.Metrics = new UnifiedSessionMetrics
                 {
                     TotalAtoms = atomsForReview.Count,
                     SessionStartTime = DateTime.UtcNow
                 };
 
-                // Step 5: Generate first question
+                // Step 7: Generate first question
                 var firstAtom = session.AtomProgresses.First();
                 var firstQuestion = await GenerateUnifiedQuestionAsync(
                     firstAtom.AtomId,
@@ -178,7 +181,7 @@ namespace ReviewSystemFunction.Services.Unified
 
                 firstAtom.CurrentQuestion = firstQuestion;
 
-                // Step 6: Save session to database
+                // Step 8: Save session to database
                 await _sessionDataService.SaveUnifiedSessionAsync(session, context);
 
                 context.Logger.LogInformation($"[UnifiedReview] Created unified session {sessionId} with {atomsForReview.Count} atoms");
@@ -936,8 +939,9 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Get atoms for unified review using embedded priority algorithm
-        /// Copied and embedded from GetDueReviewsHandler and ThreeLevelReviewService
+        /// Get atoms for unified review using priority algorithm
+        /// Shared method used by both GetTodayReviewAtomsHandler (read-only) and StartUnifiedSessionAsync (session creation)
+        /// Implements the core priority calculation logic from GetDueReviewsHandler and ThreeLevelReviewService
         /// </summary>
         public async Task<List<UnifiedAtomForReview>> GetAtomsForUnifiedReviewAsync(string userId, int maxAtoms, ILambdaContext context)
         {

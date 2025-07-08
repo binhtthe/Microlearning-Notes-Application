@@ -295,6 +295,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Content = item.ContainsKey("Content") ? item["Content"].S : "",
                         NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
                         Type = item.ContainsKey("Type") ? item["Type"].S : "concept",
+                        Tags = item.ContainsKey("Tags") ? item["Tags"].SS?.ToList() ?? new List<string>() : new List<string>(),
                         CurrentLevel = item.ContainsKey("CurrentLevel") ? int.Parse(item["CurrentLevel"].N) : 1,
                         MaxLevel = item.ContainsKey("MaxLevel") ? int.Parse(item["MaxLevel"].N) : 3,
                         Priority = item.ContainsKey("Priority") ? double.Parse(item["Priority"].N) : 0.5,

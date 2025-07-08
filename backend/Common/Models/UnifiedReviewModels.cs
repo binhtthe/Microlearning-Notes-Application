@@ -223,7 +223,8 @@ namespace Common.Models
         public string Content { get; set; }
         public string NoteId { get; set; }
         public string Type { get; set; } = "concept";
-        
+        public List<string> Tags { get; set; } = new List<string>();
+
         // Current progression state
         public int CurrentLevel { get; set; } = 1; // 1, 2, or 3
         public int MaxLevel { get; set; } = 3;

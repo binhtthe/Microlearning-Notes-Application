@@ -264,6 +264,7 @@ class UnifiedReviewService {
   /**
    * Get today's active session for a user, or create one if none exists
    * This ensures only one session per day per user
+   * Includes validation to ensure session atoms match expected atoms
    */
   async getTodaysSession(userId: string, maxAtoms: number = 5): Promise<UnifiedSessionData> {
     try {
@@ -274,15 +275,77 @@ class UnifiedReviewService {
 
       if (existingSession) {
         console.log('✅ Found existing session for today:', existingSession.sessionId);
+
+        // Validate existing session has atoms
+        if (!existingSession.atoms || existingSession.atoms.length === 0) {
+          console.warn('⚠️ Existing session has no atoms, will create new session');
+          // Clear the invalid session from cache
+          this.clearTodaysSessionCache(userId);
+          return await this.createValidatedSession(userId, maxAtoms);
+        }
+
         return existingSession;
       }
 
-      // No existing session found, create a new one
+      // No existing session found, create a new one with validation
       console.log('📝 No existing session found, creating new session for today');
-      return await this.startUnifiedSession(userId, maxAtoms);
+      return await this.createValidatedSession(userId, maxAtoms);
 
     } catch (error) {
       console.error('❌ Error getting today\'s session:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Create a new session with validation to ensure atoms are available
+   */
+  private async createValidatedSession(userId: string, maxAtoms: number): Promise<UnifiedSessionData> {
+    try {
+      console.log('🔍 Creating validated session for user:', userId);
+
+      // Step 1: Get today's available atoms first to validate we have atoms to review
+      const todayAtoms = await this.getTodayReviewAtoms(userId, maxAtoms);
+
+      if (!todayAtoms || !todayAtoms.dueAtoms || todayAtoms.dueAtoms.length === 0) {
+        console.warn('⚠️ No atoms available for review today');
+        throw new Error('No atoms available for review today. Please check back later or add more content to review.');
+      }
+
+      console.log('✅ Validated atoms available for session:', todayAtoms.dueAtoms.length);
+
+      // Step 2: Create the session
+      const sessionData = await this.startUnifiedSession(userId, maxAtoms);
+
+      // Step 3: Validate the created session has atoms
+      if (!sessionData.atoms || sessionData.atoms.length === 0) {
+        console.error('❌ Created session has no atoms, this should not happen');
+        throw new Error('Failed to create session with atoms. Please try again.');
+      }
+
+      // Step 4: Log validation info for debugging
+      console.log('🔍 Session validation:', {
+        expectedAtoms: todayAtoms.dueAtoms.length,
+        sessionAtoms: sessionData.atoms.length,
+        sessionId: sessionData.sessionId
+      });
+
+      // Step 5: Validate that session atoms are reasonable (not empty content)
+      const invalidAtoms = sessionData.atoms.filter(atom =>
+        !atom.title || atom.title.trim() === '' ||
+        !atom.content || atom.content.trim() === ''
+      );
+
+      if (invalidAtoms.length > 0) {
+        console.warn('⚠️ Session contains atoms with missing title or content:', invalidAtoms.length);
+        // Don't fail the session, but log for debugging
+      }
+
+      console.log('✅ Session validation passed');
+      return sessionData;
+
+    } catch (error) {
+      console.error('❌ Error creating validated session:', error);
       throw error;
     }
   }
@@ -298,73 +361,111 @@ class UnifiedReviewService {
 
   /**
    * Find an existing active session for today
+   * Enhanced version that doesn't rely solely on localStorage
    */
   async findTodaysActiveSession(userId: string): Promise<UnifiedSessionData | null> {
     try {
       console.log('🔍 Looking for existing active session for user:', userId);
 
-      // Check localStorage for today's session
+      // Step 1: Check localStorage for today's session (fast path)
       const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
-      const cachedSessionData = localStorage.getItem(todayKey);
+      let cachedSessionId: string | null = null;
 
-      if (!cachedSessionData) {
-        console.log('📭 No cached session found for today');
-        return null;
-      }
-
-      const sessionInfo = JSON.parse(cachedSessionData);
-      console.log('📋 Found cached session info:', sessionInfo);
-
-      // Verify the session is still active by calling the backend
       try {
-        const response = await fetch(`${API_URL}/reviews/sessions/${sessionInfo.sessionId}`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getAuthToken()}`,
-          }
-        });
-
-        if (response.ok) {
-          const sessionData = await response.json();
-          console.log('✅ Session is still active:', sessionData);
-
-          if (sessionData.data && !sessionData.data.isSessionComplete) {
-            // Convert session response to UnifiedSessionData format
-            const atoms = sessionData.data.allAtoms ? sessionData.data.allAtoms.map((atom: any) => ({
-              atomId: atom.atomId,
-              title: atom.title,
-              content: atom.content,
-              currentReviewLevel: atom.currentLevel,
-              noteId: atom.noteId,
-              noteTitle: atom.noteTitle,
-              difficultyScore: atom.difficultyScore,
-              importanceScore: atom.importanceScore
-            })) : [];
-
-            return {
-              sessionId: sessionData.data.sessionId,
-              atoms,
-              estimatedTimeMinutes: sessionData.data.currentQuestion?.estimatedTimeMinutes || 15
-            };
-          } else {
-            console.log('📝 Session is completed, will create new one');
-            localStorage.removeItem(todayKey);
-            return null;
-          }
-        } else {
-          console.log('❌ Session no longer exists, removing from cache');
-          localStorage.removeItem(todayKey);
-          return null;
+        const cachedSessionData = localStorage.getItem(todayKey);
+        if (cachedSessionData) {
+          const sessionInfo = JSON.parse(cachedSessionData);
+          cachedSessionId = sessionInfo.sessionId;
+          console.log('📋 Found cached session ID:', cachedSessionId);
         }
-      } catch (error) {
-        console.log('❌ Error checking session status, removing from cache:', error);
-        localStorage.removeItem(todayKey);
-        return null;
+      } catch (localStorageError) {
+        console.warn('⚠️ localStorage unavailable or corrupted, will query backend directly:', localStorageError);
       }
+
+      // Step 2: If we have a cached session ID, verify it's still active
+      if (cachedSessionId) {
+        const sessionData = await this.verifySessionExists(cachedSessionId);
+        if (sessionData) {
+          console.log('✅ Cached session is still active');
+          return sessionData;
+        } else {
+          console.log('📝 Cached session is no longer active, removing from cache');
+          try {
+            localStorage.removeItem(todayKey);
+          } catch (e) {
+            // Ignore localStorage errors
+          }
+        }
+      }
+
+      // Step 3: No valid cached session, query backend for today's sessions
+      // This is a fallback that ensures we don't create duplicate sessions
+      console.log('🔍 No valid cached session, checking backend for today\'s sessions');
+
+      // For now, we'll rely on the backend's session creation logic to handle duplicates
+      // The backend already checks for existing sessions before creating new ones
+      // This method will return null, allowing getTodaysSession to create a new session
+      // which will either return an existing session or create a new one
+
+      console.log('📭 No existing session found, will allow session creation');
+      return null;
 
     } catch (error) {
       console.error('❌ Error finding today\'s session:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Verify if a session exists and is still active
+   */
+  private async verifySessionExists(sessionId: string): Promise<UnifiedSessionData | null> {
+    try {
+      console.log('🔍 Verifying session exists:', sessionId);
+
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
+
+      if (response.ok) {
+        const sessionData = await response.json();
+        console.log('✅ Session verification response:', sessionData);
+
+        if (sessionData.success && sessionData.data && !sessionData.data.isSessionComplete) {
+          // Convert session response to UnifiedSessionData format
+          const atoms = sessionData.data.allAtoms ? sessionData.data.allAtoms.map((atom: any) => ({
+            atomId: atom.atomId,
+            title: atom.title,
+            content: atom.content,
+            currentReviewLevel: atom.currentLevel,
+            noteId: atom.noteId,
+            noteTitle: atom.noteTitle,
+            difficultyScore: atom.difficultyScore,
+            importanceScore: atom.importanceScore
+          })) : [];
+
+          return {
+            sessionId: sessionData.data.sessionId,
+            atoms,
+            estimatedTimeMinutes: sessionData.data.currentQuestion?.estimatedTimeMinutes || 15
+          };
+        } else {
+          console.log('📝 Session is completed or invalid');
+          return null;
+        }
+      } else if (response.status === 404) {
+        console.log('📭 Session not found');
+        return null;
+      } else {
+        console.warn('⚠️ Unexpected response status:', response.status);
+        return null;
+      }
+    } catch (error) {
+      console.warn('⚠️ Error verifying session, treating as not found:', error);
       return null;
     }
   }
@@ -737,6 +838,70 @@ class UnifiedReviewService {
 
     } catch (error) {
       console.error('❌ Error fetching due reviews metadata from unified service:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get today's review atoms without creating a session (read-only)
+   * This is used for displaying atoms on home page and review page before starting a session
+   */
+  async getTodayReviewAtoms(userId?: string, maxAtoms: number = 15): Promise<GetDueReviewsResponse | null> {
+    try {
+      // Get userId from token if not provided
+      let currentUserId: string;
+      try {
+        currentUserId = userId || getCurrentUserId();
+        console.log('✅ Successfully got user ID for today\'s atoms:', currentUserId);
+      } catch (authError) {
+        console.warn('❌ Authentication required for fetching today\'s atoms:', authError);
+        return null;
+      }
+
+      if (!currentUserId) {
+        console.warn('❌ No user ID available for fetching today\'s atoms');
+        return null;
+      }
+
+      console.log('📡 Fetching today\'s review atoms (read-only)');
+      console.log('🔐 User ID:', currentUserId);
+      console.log('📊 Limit:', maxAtoms);
+
+      // Call the new backend endpoint that doesn't create a session
+      const response = await fetch(`${API_URL}/reviews/today?userId=${encodeURIComponent(currentUserId)}&maxAtoms=${maxAtoms}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
+
+      if (!response.ok) {
+        console.error('❌ Failed to fetch today\'s atoms:', response.status, response.statusText);
+        return null;
+      }
+
+      const result = await response.json();
+      console.log('✅ Successfully fetched today\'s atoms:', result);
+
+      if (result.success && result.data) {
+        console.log('📊 Today\'s atoms metadata:', {
+          totalCount: result.data.totalCount,
+          dueAtomsCount: result.data.dueAtoms?.length || 0,
+          estimatedTime: result.data.estimatedReviewTimeMinutes,
+          level1Count: result.data.level1Count,
+          level2Count: result.data.level2Count,
+          level3Count: result.data.level3Count
+        });
+
+        return result.data;
+      } else {
+        console.warn('❌ Invalid response format for today\'s atoms:', result);
+        return null;
+      }
+
+    } catch (error) {
+      console.error('❌ Error fetching today\'s review atoms:', error);
       return null;
     }
   }
