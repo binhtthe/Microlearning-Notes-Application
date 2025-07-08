@@ -38,21 +38,20 @@ namespace ReviewSystemFunction.Handlers.Unified
 
             try
             {
-                // Extract user ID from request context (assuming JWT authentication)
-                var userId = ExtractUserIdFromRequest(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return CreateErrorResponse(400, "User ID not found in request", context);
-                }
-
-                // Parse request body
-                var startRequest = ParseStartSessionRequest(request.Body, userId, context);
+                // Parse request body first to get userId
+                var startRequest = ParseStartSessionRequest(request.Body, context);
                 if (startRequest == null)
                 {
-                    return CreateErrorResponse(400, "Invalid request body", context);
+                    return CreateErrorResponse(400, "Invalid request body or missing userId", context);
                 }
 
-                context.Logger.LogInformation($"[StartUnifiedSession] Starting session for user: {userId} with {startRequest.MaxAtoms} atoms");
+                // Validate userId is provided
+                if (string.IsNullOrEmpty(startRequest.UserId))
+                {
+                    return CreateErrorResponse(400, "UserId is required in request body", context);
+                }
+
+                context.Logger.LogInformation($"[StartUnifiedSession] Starting session for user: {startRequest.UserId} with {startRequest.MaxAtoms} atoms");
 
                 // Start the unified session
                 var sessionResponse = await _unifiedReviewService.StartUnifiedSessionAsync(startRequest, context);
@@ -87,60 +86,38 @@ namespace ReviewSystemFunction.Handlers.Unified
             }
         }
 
-        /// <summary>
-        /// Extract user ID from request context
-        /// </summary>
-        private string ExtractUserIdFromRequest(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                // Use the existing AuthHelper which has proven JWT extraction logic
-                var userId = AuthHelper.GetUserIdFromRequest(request);
 
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogInformation($"[StartUnifiedSession] User ID extracted: {userId}");
-                    return userId;
-                }
-
-                // Try to get from headers (for testing)
-                if (request.Headers != null && request.Headers.ContainsKey("X-User-Id"))
-                {
-                    context.Logger.LogInformation("[StartUnifiedSession] Using X-User-Id header for testing");
-                    return request.Headers["X-User-Id"];
-                }
-
-                context.Logger.LogWarning("[StartUnifiedSession] User ID not found in request context");
-                return null;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[StartUnifiedSession] Error extracting user ID: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Parse the start session request from JSON body
         /// </summary>
-        private StartUnifiedSessionRequest ParseStartSessionRequest(string requestBody, string userId, ILambdaContext context)
+        private StartUnifiedSessionRequest ParseStartSessionRequest(string requestBody, ILambdaContext context)
         {
             try
             {
                 if (string.IsNullOrEmpty(requestBody))
                 {
-                    // Use default settings if no body provided
-                    return new StartUnifiedSessionRequest
-                    {
-                        UserId = userId,
-                        MaxAtoms = 15,
-                        Settings = new UnifiedSessionSettings()
-                    };
+                    context.Logger.LogError("[StartUnifiedSession] Request body is empty - userId is required");
+                    return null;
                 }
 
                 // Parse as JsonDocument to properly handle System.Text.Json
                 using var document = JsonDocument.Parse(requestBody);
                 var root = document.RootElement;
+
+                // Extract userId from request body
+                if (!root.TryGetProperty("userId", out var userIdElement) || userIdElement.ValueKind != JsonValueKind.String)
+                {
+                    context.Logger.LogError("[StartUnifiedSession] userId not found in request body");
+                    return null;
+                }
+
+                var userId = userIdElement.GetString();
+                if (string.IsNullOrEmpty(userId))
+                {
+                    context.Logger.LogError("[StartUnifiedSession] userId is empty in request body");
+                    return null;
+                }
 
                 var startRequest = new StartUnifiedSessionRequest
                 {
@@ -187,7 +164,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     };
                 }
 
-                context.Logger.LogInformation($"[StartUnifiedSession] Parsed request: MaxAtoms={startRequest.MaxAtoms}");
+                context.Logger.LogInformation($"[StartUnifiedSession] Parsed request: UserId={startRequest.UserId}, MaxAtoms={startRequest.MaxAtoms}");
                 return startRequest;
             }
             catch (Exception ex)

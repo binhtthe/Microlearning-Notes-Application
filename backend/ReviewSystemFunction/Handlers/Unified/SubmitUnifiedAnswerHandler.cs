@@ -44,18 +44,17 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(400, "Session ID not found in request path", context);
                 }
 
-                // Extract user ID for authorization
-                var userId = ExtractUserIdFromRequest(request, context);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return CreateErrorResponse(401, "User ID not found in request", context);
-                }
-
-                // Parse request body
+                // Parse request body to get userId and answer data
                 var submitRequest = ParseSubmitAnswerRequest(request.Body, sessionId, context);
                 if (submitRequest == null)
                 {
-                    return CreateErrorResponse(400, "Invalid request body", context);
+                    return CreateErrorResponse(400, "Invalid request body or missing userId", context);
+                }
+
+                // Validate userId is provided
+                if (string.IsNullOrEmpty(submitRequest.UserId))
+                {
+                    return CreateErrorResponse(400, "UserId is required in request body", context);
                 }
 
                 context.Logger.LogInformation($"[SubmitUnifiedAnswer] Submitting answer for session: {sessionId}, atom: {submitRequest.AtomId}, level: {submitRequest.Level}");
@@ -126,38 +125,7 @@ namespace ReviewSystemFunction.Handlers.Unified
             }
         }
 
-        /// <summary>
-        /// Extract user ID from request context
-        /// </summary>
-        private string ExtractUserIdFromRequest(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                // Use the existing AuthHelper which has proven JWT extraction logic
-                var userId = AuthHelper.GetUserIdFromRequest(request);
 
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogInformation($"[SubmitUnifiedAnswer] User ID extracted: {userId}");
-                    return userId;
-                }
-
-                // Try to get from headers (for testing)
-                if (request.Headers != null && request.Headers.ContainsKey("X-User-Id"))
-                {
-                    context.Logger.LogInformation("[SubmitUnifiedAnswer] Using X-User-Id header for testing");
-                    return request.Headers["X-User-Id"];
-                }
-
-                context.Logger.LogWarning("[SubmitUnifiedAnswer] User ID not found in request context");
-                return null;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[SubmitUnifiedAnswer] Error extracting user ID: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Parse the submit answer request from JSON body
@@ -181,14 +149,15 @@ namespace ReviewSystemFunction.Handlers.Unified
                 }
 
                 // Validate required fields
-                if (requestData.atomId == null || requestData.level == null || requestData.userAnswer == null)
+                if (requestData.userId == null || requestData.atomId == null || requestData.level == null || requestData.userAnswer == null)
                 {
-                    context.Logger.LogError("[SubmitUnifiedAnswer] Missing required fields: atomId, level, or userAnswer");
+                    context.Logger.LogError("[SubmitUnifiedAnswer] Missing required fields: userId, atomId, level, or userAnswer");
                     return null;
                 }
 
                 var submitRequest = new SubmitUnifiedAnswerRequest
                 {
+                    UserId = requestData.userId.ToString(),
                     SessionId = sessionId,
                     AtomId = requestData.atomId.ToString(),
                     Level = (int)requestData.level,

@@ -43,11 +43,11 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(400, "Session ID not found in request path", context);
                 }
 
-                // Extract user ID for authorization
-                var userId = ExtractUserIdFromRequest(request, context);
+                // Extract user ID from query parameters
+                var userId = ExtractUserIdFromQueryParameters(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
-                    return CreateErrorResponse(401, "User ID not found in request", context);
+                    return CreateErrorResponse(400, "UserId is required as query parameter", context);
                 }
 
                 context.Logger.LogInformation($"[GetUnifiedSession] Getting session state for: {sessionId}");
@@ -125,34 +125,29 @@ namespace ReviewSystemFunction.Handlers.Unified
         }
 
         /// <summary>
-        /// Extract user ID from request context
+        /// Extract user ID from query parameters
         /// </summary>
-        private string ExtractUserIdFromRequest(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        private string ExtractUserIdFromQueryParameters(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
             {
-                // Use the existing AuthHelper which has proven JWT extraction logic
-                var userId = AuthHelper.GetUserIdFromRequest(request);
-
-                if (!string.IsNullOrEmpty(userId))
+                // Try to get from query parameters
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("userId"))
                 {
-                    context.Logger.LogInformation($"[GetUnifiedSession] User ID extracted: {userId}");
-                    return userId;
+                    var userId = request.QueryStringParameters["userId"];
+                    if (!string.IsNullOrEmpty(userId))
+                    {
+                        context.Logger.LogInformation($"[GetUnifiedSession] User ID extracted from query: {userId}");
+                        return userId;
+                    }
                 }
 
-                // Try to get from headers (for testing)
-                if (request.Headers != null && request.Headers.ContainsKey("X-User-Id"))
-                {
-                    context.Logger.LogInformation("[GetUnifiedSession] Using X-User-Id header for testing");
-                    return request.Headers["X-User-Id"];
-                }
-
-                context.Logger.LogWarning("[GetUnifiedSession] User ID not found in request context");
+                context.Logger.LogWarning("[GetUnifiedSession] User ID not found in query parameters");
                 return null;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[GetUnifiedSession] Error extracting user ID: {ex.Message}");
+                context.Logger.LogError($"[GetUnifiedSession] Error extracting user ID from query: {ex.Message}");
                 return null;
             }
         }

@@ -78,6 +78,7 @@ namespace Common.Requests
     /// </summary>
     public class SubmitUnifiedAnswerRequest
     {
+        public string UserId { get; set; }
         public string SessionId { get; set; }
         public string AtomId { get; set; }
         public int Level { get; set; }
