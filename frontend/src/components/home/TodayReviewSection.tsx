@@ -19,6 +19,9 @@ function DifficultyIndicator({ level }: { level: number }) {
   const clampedLevel = Math.max(1, Math.min(5, level));
   const fillPercentage = (clampedLevel / 5) * 100;
 
+  // Format the display value to show decimals when needed
+  const displayValue = clampedLevel % 1 === 0 ? clampedLevel.toString() : clampedLevel.toFixed(1);
+
   return (
     <div className="flex items-center space-x-1">
       <div className="relative">
@@ -42,7 +45,7 @@ function DifficultyIndicator({ level }: { level: number }) {
         </div>
       </div>
       <span className="text-xs text-gray-500">
-        {clampedLevel}/5
+        {displayValue}/5
       </span>
     </div>
   )
@@ -53,6 +56,9 @@ function ImportanceIndicator({ level }: { level: number }) {
   // Ensure level is within 1-5 range
   const clampedLevel = Math.max(1, Math.min(5, level));
   const fillPercentage = (clampedLevel / 5) * 100;
+
+  // Format the display value to show decimals when needed
+  const displayValue = clampedLevel % 1 === 0 ? clampedLevel.toString() : clampedLevel.toFixed(1);
 
   return (
     <div className="flex items-center space-x-1">
@@ -77,7 +83,7 @@ function ImportanceIndicator({ level }: { level: number }) {
         </div>
       </div>
       <span className="text-xs text-gray-500">
-        {clampedLevel}/5
+        {displayValue}/5
       </span>
     </div>
   )

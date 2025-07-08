@@ -70,8 +70,8 @@ export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
     id: atom.atomId,
     title: atom.title || atom.content?.substring(0, 60) + '...' || 'Untitled Atom',
     content: atom.content || 'No content available',
-    difficulty: atom.difficultyScore >= 1 ? Math.round(atom.difficultyScore) : Math.round((atom.difficultyScore || 0.5) * 5), // Use direct value if >= 1, otherwise convert 0-1 to 1-5
-    importance: atom.importanceScore >= 1 ? Math.round(atom.importanceScore) : Math.round((atom.importanceScore || 0.5) * 5), // Use direct value if >= 1, otherwise convert 0-1 to 1-5
+    difficulty: (atom.difficultyScore && atom.difficultyScore >= 1) ? atom.difficultyScore : (atom.difficultyScore || 0.5) * 5, // Preserve decimal values
+    importance: (atom.importanceScore && atom.importanceScore >= 1) ? atom.importanceScore : (atom.importanceScore || 0.5) * 5, // Preserve decimal values
     lastReview,
     masteryLevel: Math.max(0, masteryLevel),
     category,
