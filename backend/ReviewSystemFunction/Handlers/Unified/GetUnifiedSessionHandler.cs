@@ -6,6 +6,7 @@ using Common.Helpers;
 using ReviewSystemFunction.Services.Unified;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Handlers.Unified
@@ -130,7 +131,7 @@ namespace ReviewSystemFunction.Handlers.Unified
         {
             try
             {
-                // Try to get from JWT claims first
+                // Try to get from JWT claims first (if API Gateway JWT authorizer is configured)
                 if (request.RequestContext?.Authorizer?.Jwt?.Claims != null &&
                     request.RequestContext.Authorizer.Jwt.Claims.ContainsKey("sub"))
                 {
@@ -144,9 +145,26 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return request.RequestContext.Authorizer.Lambda["userId"]?.ToString();
                 }
 
+                // Try to extract from Authorization header (Bearer token)
+                if (request.Headers != null && request.Headers.ContainsKey("Authorization"))
+                {
+                    var authHeader = request.Headers["Authorization"];
+                    if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer "))
+                    {
+                        var token = authHeader.Substring("Bearer ".Length).Trim();
+                        var userId = ExtractUserIdFromJwtToken(token, context);
+                        if (!string.IsNullOrEmpty(userId))
+                        {
+                            context.Logger.LogInformation($"[GetUnifiedSession] User ID extracted from JWT token: {userId}");
+                            return userId;
+                        }
+                    }
+                }
+
                 // Try to get from headers (for testing)
                 if (request.Headers != null && request.Headers.ContainsKey("X-User-Id"))
                 {
+                    context.Logger.LogInformation("[GetUnifiedSession] Using X-User-Id header for testing");
                     return request.Headers["X-User-Id"];
                 }
 
@@ -156,6 +174,39 @@ namespace ReviewSystemFunction.Handlers.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[GetUnifiedSession] Error extracting user ID: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Extract user ID from JWT token
+        /// </summary>
+        private string ExtractUserIdFromJwtToken(string token, ILambdaContext context)
+        {
+            try
+            {
+                // Use the JWT secret from environment variable
+                var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "mySuperSecretJwtKey1234567890!@#";
+
+                var principal = JwtHelper.ValidateToken(token, jwtSecret, validateLifetime: false);
+                if (principal != null)
+                {
+                    // Try to get user ID from different claim types
+                    var userIdClaim = principal.Claims.FirstOrDefault(c =>
+                        c.Type == "userid" || c.Type == "sub" || c.Type == "user_id");
+
+                    if (userIdClaim != null && !string.IsNullOrEmpty(userIdClaim.Value))
+                    {
+                        return userIdClaim.Value;
+                    }
+                }
+
+                context.Logger.LogWarning("[GetUnifiedSession] Could not extract user ID from JWT token");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[GetUnifiedSession] Error validating JWT token: {ex.Message}");
                 return null;
             }
         }
