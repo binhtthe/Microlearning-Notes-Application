@@ -130,6 +130,7 @@ export default function TodaysAtomReviewPage() {
         console.log('📡 Getting Today\'s due review atoms (GET request)...');
 
         // Use GET method to retrieve due atoms without starting a session
+        // Get more atoms for the full list view, but session will use top 5
         const metadata = await reviewService.getDueReviewsWithMetadata(userId, 20);
 
         console.log('📦 Received due atoms metadata:', metadata);

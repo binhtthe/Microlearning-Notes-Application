@@ -253,23 +253,7 @@ function getAuthToken(): string {
 }
 
 class UnifiedReviewService {
-  /**
-   * Get a preview of atoms that would be in a unified session without starting it
-   */
-  async getUnifiedSessionPreview(userId: string, maxAtoms: number = 5): Promise<UnifiedSessionData> {
-    try {
-      console.log('🔍 Getting unified session preview for user:', userId);
 
-      // Start a session to get the atoms, then we can use the allAtoms property
-      const sessionData = await this.startUnifiedSession(userId, maxAtoms);
-
-      console.log('✅ Session preview retrieved:', sessionData.atoms.length, 'atoms');
-      return sessionData;
-    } catch (error) {
-      console.error('❌ Error getting session preview:', error);
-      throw error;
-    }
-  }
 
   /**
    * Start a unified review session
@@ -419,10 +403,23 @@ class UnifiedReviewService {
       const sessionData = await sessionResponse.json();
       console.log('✅ Session started successfully:', sessionData);
 
-      // Extract atoms from the session response
+      // Extract atoms from the session response - use allAtoms instead of just currentAtom
       const atomsWithLevels: AtomWithLevels[] = [];
 
-      if (sessionData.data && sessionData.data.currentAtom) {
+      if (sessionData.data && sessionData.data.allAtoms && sessionData.data.allAtoms.length > 0) {
+        // Use all atoms from the session
+        sessionData.data.allAtoms.forEach((atom: any) => {
+          atomsWithLevels.push({
+            atomId: atom.atomId,
+            title: atom.title || 'Untitled Atom',
+            content: atom.content || '',
+            currentReviewLevel: atom.currentLevel || 1,
+            progressionStatus: 'ReadyForReview',
+            canProgress: true
+          });
+        });
+      } else if (sessionData.data && sessionData.data.currentAtom) {
+        // Fallback to currentAtom if allAtoms is not available
         const atom = sessionData.data.currentAtom;
         atomsWithLevels.push({
           atomId: atom.atomId,

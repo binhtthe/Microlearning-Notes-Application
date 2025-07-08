@@ -44,7 +44,11 @@ export default function Dashboard() {
         setIsLoadingReviews(true)
         setReviewError(null)
 
-        const metadata = await reviewService.getDueReviewsWithMetadata()
+        // Get the current user ID
+        const userId = getCurrentUserId()
+
+        // Get due review atoms with metadata, limited to 5 atoms for daily session
+        const metadata = await reviewService.getDueReviewsWithMetadata(userId, 5)
 
         if (metadata) {
           setReviewMetadata(metadata)
