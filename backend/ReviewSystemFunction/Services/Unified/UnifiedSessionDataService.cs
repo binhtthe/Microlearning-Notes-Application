@@ -425,5 +425,110 @@ namespace ReviewSystemFunction.Services.Unified
                 throw;
             }
         }
+
+        /// <summary>
+        /// Find active sessions for a user within a date range
+        /// Used to enforce "1 session per day" rule
+        /// </summary>
+        public async Task<List<UnifiedReviewSession>> FindUserSessionsByDateRangeAsync(
+            string userId,
+            DateTime startDate,
+            DateTime endDate,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedSessionData] Finding sessions for user {userId} between {startDate:yyyy-MM-dd} and {endDate:yyyy-MM-dd}");
+
+            try
+            {
+                var sessions = new List<UnifiedReviewSession>();
+
+                // Query using the UserIdIndex GSI
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    IndexName = "UserIdIndex",
+                    KeyConditionExpression = "UserId = :userId AND StartTime BETWEEN :startDate AND :endDate",
+                    // Only get active sessions (not completed or abandoned)
+                    FilterExpression = "#status = :activeStatus",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#status"] = "Status"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":startDate"] = new AttributeValue { S = startDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                        [":endDate"] = new AttributeValue { S = endDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                        [":activeStatus"] = new AttributeValue { S = "active" }
+                    }
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+
+                foreach (var item in response.Items)
+                {
+                    var session = ConvertDynamoItemToUnifiedSession(item, context);
+                    if (session != null)
+                    {
+                        sessions.Add(session);
+                    }
+                }
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessions.Count} active sessions for user {userId}");
+                return sessions;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error finding user sessions: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Convert DynamoDB item to UnifiedReviewSession object
+        /// </summary>
+        private UnifiedReviewSession ConvertDynamoItemToUnifiedSession(Dictionary<string, AttributeValue> item, ILambdaContext context)
+        {
+            try
+            {
+                var session = new UnifiedReviewSession
+                {
+                    SessionId = item["SessionId"].S,
+                    UserId = item["UserId"].S,
+                    StartTime = DateTime.Parse(item["StartTime"].S),
+                    Status = item["Status"].S,
+                    CurrentAtomIndex = int.Parse(item["CurrentAtomIndex"].N),
+                    LastActivityTime = DateTime.Parse(item["LastActivityTime"].S),
+                    TTL = long.Parse(item["TTL"].N)
+                };
+
+                if (item.ContainsKey("EndTime") && !string.IsNullOrEmpty(item["EndTime"].S))
+                {
+                    session.EndTime = DateTime.Parse(item["EndTime"].S);
+                }
+
+                if (item.ContainsKey("AtomProgresses") && !string.IsNullOrEmpty(item["AtomProgresses"].S))
+                {
+                    session.AtomProgresses = JsonConvert.DeserializeObject<List<UnifiedAtomProgress>>(item["AtomProgresses"].S) ?? new List<UnifiedAtomProgress>();
+                }
+
+                if (item.ContainsKey("Settings") && !string.IsNullOrEmpty(item["Settings"].S))
+                {
+                    session.Settings = JsonConvert.DeserializeObject<UnifiedSessionSettings>(item["Settings"].S) ?? new UnifiedSessionSettings();
+                }
+
+                if (item.ContainsKey("Metrics") && !string.IsNullOrEmpty(item["Metrics"].S))
+                {
+                    session.Metrics = JsonConvert.DeserializeObject<UnifiedSessionMetrics>(item["Metrics"].S) ?? new UnifiedSessionMetrics();
+                }
+
+                return session;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error converting DynamoDB item to session: {ex.Message}");
+                return null;
+            }
+        }
     }
 }

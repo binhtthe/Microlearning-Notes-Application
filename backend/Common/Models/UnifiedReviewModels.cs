@@ -33,10 +33,15 @@ namespace Common.Models
         public string Title { get; set; }
         public string Content { get; set; }
         public string NoteId { get; set; } // For Level 3 RAG context
+        public string NoteTitle { get; set; } // Title of the source note
         public int StartingLevel { get; set; } // 1, 2, or 3 based on atom history
         public int CurrentLevel { get; set; } // Current level being attempted
         public int MaxLevelReached { get; set; } = 0; // Highest level completed in this session
         public bool IsCompleted { get; set; } = false; // True when atom completes all levels or fails
+
+        // Scoring fields for frontend display
+        public double DifficultyScore { get; set; } = 0.5; // 0.0 to 1.0, higher = more difficult
+        public double ImportanceScore { get; set; } = 0.5; // 0.0 to 1.0, higher = more important
         
         // Level-specific attempt tracking
         public List<UnifiedAttempt> Level1Attempts { get; set; } = new List<UnifiedAttempt>();

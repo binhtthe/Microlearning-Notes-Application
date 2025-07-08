@@ -3,6 +3,7 @@ using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Requests;
 using Common.Responses;
+using Common.Repositories;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,7 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly IUnifiedSessionDataService _sessionDataService;
         private readonly IUnifiedQuestionGenerationService _questionGenerationService;
         private readonly IUnifiedEvaluationService _evaluationService;
+        private readonly INoteRepository _noteRepository;
         private readonly HttpClient _httpClient;
         
         // Table names
@@ -42,12 +44,14 @@ namespace ReviewSystemFunction.Services.Unified
             IUnifiedSessionDataService sessionDataService,
             IUnifiedQuestionGenerationService questionGenerationService,
             IUnifiedEvaluationService evaluationService,
+            INoteRepository noteRepository,
             HttpClient httpClient)
         {
             _dynamoDbClient = dynamoDbClient;
             _sessionDataService = sessionDataService;
             _questionGenerationService = questionGenerationService;
             _evaluationService = evaluationService;
+            _noteRepository = noteRepository;
             _httpClient = httpClient;
             
             // Initialize table names from environment variables
@@ -65,6 +69,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Start a new unified review session with 15 atoms selected by priority algorithm
         /// Embeds priority calculation logic from GetDueReviewsHandler
+        /// Enforces "1 session per day per user" rule
         /// </summary>
         public async Task<UnifiedSessionResponse> StartUnifiedSessionAsync(
             StartUnifiedSessionRequest request,
@@ -74,6 +79,27 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
+                // Step 0: Check for existing active session for today
+                var existingSession = await FindTodaysActiveSessionAsync(request.UserId, context);
+                if (existingSession != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Found existing session for today: {existingSession.SessionId}");
+
+                    // Return the existing session instead of creating a new one
+                    var existingFirstAtom = existingSession.AtomProgresses?.FirstOrDefault();
+                    return new UnifiedSessionResponse
+                    {
+                        SessionId = existingSession.SessionId,
+                        Status = existingSession.Status,
+                        CurrentAtom = existingFirstAtom,
+                        CurrentQuestion = existingFirstAtom?.CurrentQuestion,
+                        Metrics = existingSession.Metrics,
+                        IsSessionComplete = existingSession.Status == "completed",
+                        NextAction = existingSession.Status == "completed" ? "session_complete" : "next_question",
+                        Messages = new List<string> { "Continuing existing session for today" },
+                        AllAtoms = existingSession.AtomProgresses
+                    };
+                }
                 // Step 1: Get atoms for review using embedded priority algorithm
                 var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 5, context);
 
@@ -117,14 +143,20 @@ namespace ReviewSystemFunction.Services.Unified
                         Title = atom.Title,
                         Content = atom.Content,
                         NoteId = atom.NoteId,
+                        NoteTitle = "Unknown", // Will be populated later
                         StartingLevel = startingLevel,
                         CurrentLevel = startingLevel,
                         MaxLevelReached = 0,
                         IsCompleted = false,
-                        CompletionStatus = "not_started"
+                        CompletionStatus = "not_started",
+                        DifficultyScore = atom.DifficultyScore,
+                        ImportanceScore = atom.ImportanceScore
                     };
                     session.AtomProgresses.Add(atomProgress);
                 }
+
+                // Step 3.5: Populate note titles for all atoms
+                await PopulateNoteTitlesAsync(session.AtomProgresses, context);
 
                 // Step 4: Initialize session metrics
                 session.Metrics = new UnifiedSessionMetrics
@@ -169,6 +201,62 @@ namespace ReviewSystemFunction.Services.Unified
                 context.Logger.LogError($"[UnifiedReview] Error starting unified session: {ex.Message}");
                 context.Logger.LogError($"[UnifiedReview] Full exception: {ex}");
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Find existing active session for today for a user
+        /// Enforces "1 session per day per user" rule
+        /// </summary>
+        private async Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(string userId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Looking for existing session for user: {userId}");
+
+                // Get today's date in UTC for consistent comparison
+                var today = DateTime.UtcNow.Date;
+                var todayStart = today;
+                var todayEnd = today.AddDays(1);
+
+                context.Logger.LogInformation($"[UnifiedReview] Searching for sessions between {todayStart:yyyy-MM-dd HH:mm:ss} and {todayEnd:yyyy-MM-dd HH:mm:ss}");
+
+                // Query sessions for this user created today using the UserIdIndex GSI
+                var todaySessions = await _sessionDataService.FindUserSessionsByDateRangeAsync(
+                    userId,
+                    todayStart,
+                    todayEnd,
+                    context);
+
+                if (todaySessions.Any())
+                {
+                    // Return the first active session found for today
+                    var activeSession = todaySessions.FirstOrDefault(s => s.Status == "active");
+                    if (activeSession != null)
+                    {
+                        context.Logger.LogInformation($"[UnifiedReview] Found existing active session for today: {activeSession.SessionId}");
+                        return activeSession;
+                    }
+                    else
+                    {
+                        context.Logger.LogInformation($"[UnifiedReview] Found {todaySessions.Count} sessions for today, but none are active");
+                    }
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] No sessions found for today");
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error finding today's session: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Exception details: {ex}");
+
+                // If we can't check for existing sessions, allow new session creation
+                // This ensures the system remains functional even if the query fails
+                return null;
             }
         }
 
@@ -1188,9 +1276,76 @@ namespace ReviewSystemFunction.Services.Unified
             // Handle edge cases
             if (rawScore < minRaw) rawScore = minRaw;
             if (rawScore > maxRaw) rawScore = maxRaw;
-            
+
             // Normalize to 0-1 scale
             return (rawScore - minRaw) / (maxRaw - minRaw);
+        }
+
+        /// <summary>
+        /// Populate note titles for all atom progresses
+        /// </summary>
+        private async Task PopulateNoteTitlesAsync(List<UnifiedAtomProgress> atomProgresses, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Populating note titles for {atomProgresses.Count} atoms");
+
+            // Get unique note IDs
+            var uniqueNoteIds = atomProgresses
+                .Where(a => !string.IsNullOrEmpty(a.NoteId))
+                .Select(a => a.NoteId)
+                .Distinct()
+                .ToList();
+
+            context.Logger.LogInformation($"[UnifiedReview] Found {uniqueNoteIds.Count} unique note IDs to fetch");
+
+            // Create a dictionary to cache note titles
+            var noteTitleCache = new Dictionary<string, string>();
+
+            // Fetch note titles
+            foreach (var noteId in uniqueNoteIds)
+            {
+                try
+                {
+                    if (_noteRepository != null)
+                    {
+                        var note = await _noteRepository.GetByIdAsync(noteId);
+                        if (note != null)
+                        {
+                            noteTitleCache[noteId] = note.Title;
+                            context.Logger.LogInformation($"[UnifiedReview] Fetched note title for {noteId}: {note.Title}");
+                        }
+                        else
+                        {
+                            noteTitleCache[noteId] = "Unknown Note";
+                            context.Logger.LogWarning($"[UnifiedReview] Note not found for {noteId}");
+                        }
+                    }
+                    else
+                    {
+                        noteTitleCache[noteId] = "Unknown Note";
+                        context.Logger.LogWarning($"[UnifiedReview] Note repository not available");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Error fetching note title for {noteId}: {ex.Message}");
+                    noteTitleCache[noteId] = "Unknown Note";
+                }
+            }
+
+            // Update atom progresses with note titles
+            foreach (var atomProgress in atomProgresses)
+            {
+                if (!string.IsNullOrEmpty(atomProgress.NoteId) && noteTitleCache.ContainsKey(atomProgress.NoteId))
+                {
+                    atomProgress.NoteTitle = noteTitleCache[atomProgress.NoteId];
+                }
+                else
+                {
+                    atomProgress.NoteTitle = "Unknown Note";
+                }
+            }
+
+            context.Logger.LogInformation($"[UnifiedReview] Successfully populated note titles for all atoms");
         }
     }
 }

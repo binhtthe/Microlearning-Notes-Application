@@ -8,6 +8,7 @@ using Amazon.DynamoDBv2;
 using ReviewSystemFunction.Handlers.Unified;
 using ReviewSystemFunction.Services.Unified;
 using Common.Helpers;
+using Common.Repositories;
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
@@ -38,13 +39,15 @@ namespace ReviewSystemFunction
             var unifiedSessionDataService = new UnifiedSessionDataService(_dynamoDbClient);
             var unifiedQuestionGenerationService = new UnifiedQuestionGenerationService(httpClient);
             var unifiedEvaluationService = new UnifiedEvaluationService(httpClient);
-            
+            var noteRepository = new NoteRepository(_dynamoDbClient);
+
             // Initialize the main unified orchestration service
             _unifiedReviewOrchestrationService = new UnifiedReviewOrchestrationService(
                 _dynamoDbClient,
                 unifiedSessionDataService,
                 unifiedQuestionGenerationService,
                 unifiedEvaluationService,
+                noteRepository,
                 httpClient);
 
             // Initialize unified handlers

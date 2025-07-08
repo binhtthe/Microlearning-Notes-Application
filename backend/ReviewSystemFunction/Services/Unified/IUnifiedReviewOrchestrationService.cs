@@ -221,6 +221,16 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Find active sessions for a user within a date range
+        /// Used to enforce "1 session per day" rule
+        /// </summary>
+        Task<List<UnifiedReviewSession>> FindUserSessionsByDateRangeAsync(
+            string userId,
+            DateTime startDate,
+            DateTime endDate,
+            ILambdaContext context);
+
+        /// <summary>
         /// Save atom attempt to database
         /// </summary>
         Task SaveAtomAttemptAsync(
