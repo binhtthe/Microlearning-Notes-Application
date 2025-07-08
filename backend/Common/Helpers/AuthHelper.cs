@@ -53,8 +53,8 @@ namespace Common.Helpers
                     }
                 }
 
-                // For development/testing: return a fallback user ID
-                if (IsDevEnvironment())
+                // For development/testing: return a fallback user ID only if no JWT was provided
+                if (IsDevEnvironment() && (request.Headers == null || !request.Headers.ContainsKey("Authorization")))
                 {
                     return "user-123"; // Consistent test user ID
                 }
@@ -63,8 +63,8 @@ namespace Common.Helpers
             }
             catch (Exception)
             {
-                // For development/testing: return a fallback user ID on error
-                if (IsDevEnvironment())
+                // For development/testing: return a fallback user ID on error only if no JWT was provided
+                if (IsDevEnvironment() && (request.Headers == null || !request.Headers.ContainsKey("Authorization")))
                 {
                     return "user-123";
                 }
