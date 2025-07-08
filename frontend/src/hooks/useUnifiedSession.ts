@@ -26,10 +26,13 @@ export interface UnifiedAtomProgress {
   title: string;
   content: string;
   noteId: string;
+  noteTitle?: string;
   startingLevel: number;
   currentLevel: number;
   maxLevelReached: number;
   isCompleted: boolean;
+  difficultyScore?: number;
+  importanceScore?: number;
   level1Attempts: UnifiedAttempt[];
   level2Attempts: UnifiedAttempt[];
   level3Attempts: UnifiedAttempt[];

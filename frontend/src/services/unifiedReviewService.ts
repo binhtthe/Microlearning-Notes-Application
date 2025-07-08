@@ -13,6 +13,10 @@ export interface UnifiedSessionData {
     title: string;
     content: string;
     currentReviewLevel: number;
+    noteId?: string;
+    noteTitle?: string;
+    difficultyScore?: number;
+    importanceScore?: number;
   }>;
   estimatedTimeMinutes: number;
 }
@@ -24,6 +28,10 @@ export interface AtomWithLevels {
   currentReviewLevel: number;
   progressionStatus: string;
   canProgress: boolean;
+  noteId?: string;
+  noteTitle?: string;
+  difficultyScore?: number;
+  importanceScore?: number;
 }
 
 export interface AtomProgression {
@@ -327,7 +335,11 @@ class UnifiedReviewService {
               atomId: atom.atomId,
               title: atom.title,
               content: atom.content,
-              currentReviewLevel: atom.currentLevel
+              currentReviewLevel: atom.currentLevel,
+              noteId: atom.noteId,
+              noteTitle: atom.noteTitle,
+              difficultyScore: atom.difficultyScore,
+              importanceScore: atom.importanceScore
             })) : [];
 
             return {
@@ -414,12 +426,20 @@ class UnifiedReviewService {
         atomId: atom.atomId,
         title: atom.title,
         content: atom.content,
-        currentReviewLevel: atom.currentLevel
+        currentReviewLevel: atom.currentLevel,
+        noteId: atom.noteId,
+        noteTitle: atom.noteTitle,
+        difficultyScore: atom.difficultyScore,
+        importanceScore: atom.importanceScore
       })) : (sessionResponse.currentAtom ? [{
         atomId: sessionResponse.currentAtom.atomId,
         title: sessionResponse.currentAtom.title,
         content: sessionResponse.currentAtom.content,
-        currentReviewLevel: sessionResponse.currentAtom.currentLevel
+        currentReviewLevel: sessionResponse.currentAtom.currentLevel,
+        noteId: sessionResponse.currentAtom.noteId,
+        noteTitle: sessionResponse.currentAtom.noteTitle,
+        difficultyScore: sessionResponse.currentAtom.difficultyScore,
+        importanceScore: sessionResponse.currentAtom.importanceScore
       }] : []);
 
       const sessionData = {
@@ -453,7 +473,11 @@ class UnifiedReviewService {
             atomId: atom.atomId,
             title: atom.title,
             content: atom.content,
-            currentReviewLevel: atom.currentReviewLevel
+            currentReviewLevel: atom.currentReviewLevel,
+            noteId: undefined,
+            noteTitle: 'Unknown',
+            difficultyScore: 0.5,
+            importanceScore: 0.5
           })),
           estimatedTimeMinutes: Math.max(fallbackAtoms.length * 2, 5)
         };
@@ -495,7 +519,11 @@ class UnifiedReviewService {
             content: atom.content || '',
             currentReviewLevel: atom.currentReviewLevel || 1,
             progressionStatus: 'ReadyForReview',
-            canProgress: true
+            canProgress: true,
+            noteId: atom.noteId,
+            noteTitle: atom.noteTitle,
+            difficultyScore: atom.difficultyScore,
+            importanceScore: atom.importanceScore
           });
         });
       }
@@ -613,8 +641,8 @@ class UnifiedReviewService {
         title: atom.title,
         content: atom.content,
         type: 'concept',
-        importanceScore: 0.5,
-        difficultyScore: 0.5,
+        importanceScore: atom.importanceScore || 0.5,
+        difficultyScore: atom.difficultyScore || 0.5,
         currentInterval: 1,
         easeFactor: 2.5,
         reviewCount: 0,
@@ -622,7 +650,7 @@ class UnifiedReviewService {
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        noteId: undefined,
+        noteId: atom.noteId,
         reviewLevel: atom.currentReviewLevel
       }));
 
@@ -668,8 +696,8 @@ class UnifiedReviewService {
         title: atom.title,
         content: atom.content,
         type: 'concept',
-        importanceScore: 0.5,
-        difficultyScore: 0.5,
+        importanceScore: atom.importanceScore || 0.5,
+        difficultyScore: atom.difficultyScore || 0.5,
         currentInterval: 1,
         easeFactor: 2.5,
         reviewCount: 0,
@@ -677,7 +705,8 @@ class UnifiedReviewService {
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        noteId: undefined,
+        noteId: atom.noteId,
+        noteTitle: atom.noteTitle,
         reviewLevel: atom.currentReviewLevel
       }));
 
@@ -751,8 +780,8 @@ class UnifiedReviewService {
         title: atom.title,
         content: atom.content,
         type: 'concept',
-        importanceScore: 0.5,
-        difficultyScore: 0.5,
+        importanceScore: atom.importanceScore || 0.5,
+        difficultyScore: atom.difficultyScore || 0.5,
         currentInterval: 1,
         easeFactor: 2.5,
         reviewCount: 0,
@@ -760,7 +789,7 @@ class UnifiedReviewService {
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        noteId: undefined,
+        noteId: atom.noteId,
         reviewLevel: atom.currentReviewLevel
       }));
 
