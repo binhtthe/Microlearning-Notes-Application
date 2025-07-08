@@ -10,6 +10,7 @@ using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
 using System.Text.Json;
+using Common.Requests;
 
   using Amazon.Lambda.Core;
   [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]

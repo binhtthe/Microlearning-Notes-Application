@@ -9,19 +9,10 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Common.Repositories;
 using NoteManagementFunction.Services;
+using Common.Requests;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class ExportToGoogleDocsRequest
-    {
-        [JsonPropertyName("noteId")]
-        public string NoteId { get; set; }
-        [JsonPropertyName("userId")]
-        public string UserId { get; set; }
-        [JsonPropertyName("accessToken")]
-        public string AccessToken { get; set; }
-    }
-
     public class ExportToGoogleDocsHandler
     {
         private readonly NoteService _noteService;

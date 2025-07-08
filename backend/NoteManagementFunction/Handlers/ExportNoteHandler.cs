@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Common.Requests;
+using Common.Responses;
 using Microsoft.Extensions.DependencyInjection;
 using NoteManagementFunction.Services;
 using DocumentFormat.OpenXml.Packaging;
@@ -17,23 +18,6 @@ using System.Text.Json.Serialization;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class ExportNoteRequest
-    {
-        [JsonPropertyName("noteId")]
-        public string NoteId { get; set; }
-        [JsonPropertyName("userId")]
-        public string UserId { get; set; } // optional, nếu cần xác thực
-        [JsonPropertyName("format")]
-        public string Format { get; set; } // "docx" hoặc "pdf"
-    }
-
-    public class ExportNoteResponse
-    {
-        public string FileName { get; set; }
-        public string FileBase64 { get; set; }
-        public string ContentType { get; set; }
-    }
-
     public class ExportNoteHandler
     {
         private readonly NoteService _noteService;

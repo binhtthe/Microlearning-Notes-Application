@@ -155,4 +155,32 @@ public class AtomRequests
     {
         public List<string> AtomIds { get; set; }
     }
+
+    public class SoftDeleteAtomRequest
+    {
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
+    }
+
+    public class RestoreAtomFromTrashRequest
+    {
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
+    }
+
+    public class PermanentlyDeleteAtomRequest
+    {
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
+    }
+
+    public class GetTrashAtomsRequest
+    {
+        public string UserId { get; set; }
+    }
+
+    public class EmptyTrashRequest
+    {
+        public string UserId { get; set; }
+    }
 }

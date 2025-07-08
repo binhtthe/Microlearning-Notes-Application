@@ -6,15 +6,10 @@ using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using Common.Requests;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class PermanentlyDeleteNoteRequest
-    {
-        public string NoteId { get; set; }
-        public string UserId { get; set; }
-    }
-
     public class PermanentlyDeleteNoteHandler
     {
         private readonly NoteService _noteService;

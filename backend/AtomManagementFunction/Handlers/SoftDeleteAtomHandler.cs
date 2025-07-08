@@ -17,7 +17,7 @@ namespace AtomManagementFunction.Handlers
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
-            var body = JsonHelper.Deserialize<SoftDeleteAtomRequest>(request.Body);
+            var body = JsonHelper.Deserialize<AtomRequests.SoftDeleteAtomRequest>(request.Body);
             string atomId = body?.AtomId;
             string userId = body?.UserId;
             if (string.IsNullOrEmpty(atomId) || string.IsNullOrEmpty(userId))
@@ -44,11 +44,5 @@ namespace AtomManagementFunction.Handlers
                 Body = JsonHelper.Serialize(new { success = result })
             };
         }
-    }
-
-    public class SoftDeleteAtomRequest
-    {
-        public string AtomId { get; set; }
-        public string UserId { get; set; }
     }
 } 
