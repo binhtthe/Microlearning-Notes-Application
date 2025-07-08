@@ -90,4 +90,48 @@ namespace Common.Requests
     {
         public string NoteId { get; set; }
     }
+
+    public class SoftDeleteNoteRequest
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+        public bool DeleteAtoms { get; set; }
+    }
+
+    public class RestoreNoteFromTrashRequest
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+        public bool RestoreAtoms { get; set; }
+    }
+
+    public class PermanentlyDeleteNoteRequest
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+    }
+
+    public class GetTrashNotesRequest
+    {
+        public string UserId { get; set; }
+    }
+
+    public class ExportNoteRequest
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+        public string Format { get; set; }
+    }
+
+    public class ExportToGoogleDocsRequest
+    {
+        public string NoteId { get; set; }
+        public string UserId { get; set; }
+        public string AccessToken { get; set; }
+    }
+
+    public class EmptyTrashRequest
+    {
+        public string UserId { get; set; }
+    }
 }

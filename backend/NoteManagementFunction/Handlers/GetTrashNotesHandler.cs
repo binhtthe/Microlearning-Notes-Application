@@ -6,14 +6,10 @@ using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using Common.Requests;
 
 namespace NoteManagementFunction.Handlers
 {
-    public class GetTrashNotesRequest
-    {
-        public string UserId { get; set; }
-    }
-
     public class GetTrashNotesHandler
     {
         private readonly NoteService _noteService;

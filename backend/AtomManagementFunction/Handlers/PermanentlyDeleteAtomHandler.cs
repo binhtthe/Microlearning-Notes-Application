@@ -20,7 +20,7 @@ namespace AtomManagementFunction.Handlers
         {
             Console.WriteLine("=== ATOM LAMBDA VERSION TEST ===");
             Console.WriteLine($"[DEBUG] Raw request.Body: {request.Body}");
-            var body = JsonSerializer.Deserialize<PermanentlyDeleteAtomRequest>(request.Body, new JsonSerializerOptions
+            var body = JsonSerializer.Deserialize<AtomRequests.PermanentlyDeleteAtomRequest>(request.Body, new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
             });
@@ -64,11 +64,5 @@ namespace AtomManagementFunction.Handlers
                 Body = JsonHelper.Serialize(new { success = result })
             };
         }
-    }
-
-    public class PermanentlyDeleteAtomRequest
-    {
-        public string AtomId { get; set; }
-        public string UserId { get; set; }
     }
 } 

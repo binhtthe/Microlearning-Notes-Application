@@ -72,4 +72,11 @@ namespace Common.Responses
         public List<TrashNoteResponse> Notes { get; set; } = new List<TrashNoteResponse>();
         public int TotalCount { get; set; }
     }
+
+    public class ExportNoteResponse
+    {
+        public string FileName { get; set; }
+        public string FileBase64 { get; set; }
+        public string ContentType { get; set; }
+    }
 } 
