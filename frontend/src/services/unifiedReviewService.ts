@@ -268,13 +268,13 @@ class UnifiedReviewService {
 
       const headers = {
         'Content-Type': 'application/json',
-        'X-User-Id': userId.trim(),
         'Authorization': `Bearer ${getAuthToken()}`,
       };
 
       console.log('📋 Request headers:', headers);
 
       const requestBody = {
+        userId: userId.trim(),
         maxAtoms: maxAtoms || 15,
         settings: {
           showHints: true,
@@ -361,13 +361,13 @@ class UnifiedReviewService {
 
       const headers = {
         'Content-Type': 'application/json',
-        'X-User-Id': userId.trim(),
         'Authorization': `Bearer ${getAuthToken()}`,
       };
 
       console.log('📋 Headers for atoms request:', headers);
 
       const requestBody = {
+        userId: userId.trim(),
         maxAtoms,
         settings: {
           showHints: true,
@@ -868,11 +868,10 @@ class UnifiedReviewService {
       // Get authenticated user ID
       const userId = getCurrentUserId();
 
-      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}`, {
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
         }
       });
@@ -902,10 +901,12 @@ class UnifiedReviewService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
         },
-        body: JSON.stringify(request)
+        body: JSON.stringify({
+          userId: userId,
+          ...request
+        })
       });
 
       if (!response.ok) {
@@ -933,9 +934,11 @@ class UnifiedReviewService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Id': userId,
           'Authorization': `Bearer ${getAuthToken()}`,
-        }
+        },
+        body: JSON.stringify({
+          userId: userId
+        })
       });
 
       if (!response.ok) {

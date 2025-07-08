@@ -138,13 +138,13 @@ class UnifiedReviewApiService {
   private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://pznin3bm69.execute-api.ap-southeast-1.amazonaws.com/dev';
 
   async startSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/sessions`, {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-User-Id': userId, // For testing - would use JWT in production
       },
       body: JSON.stringify({
+        userId: userId,
         maxAtoms,
         settings: {
           showHints: true,
@@ -164,12 +164,11 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
-  async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/sessions/${sessionId}`, {
+  async getSessionState(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'X-User-Id': 'test-user', // For testing
       }
     });
 
@@ -181,14 +180,14 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
-  async submitAnswer(sessionId: string, atomId: string, level: number, userAnswer: string, responseTimeMs: number): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/sessions/${sessionId}/answer`, {
+  async submitAnswer(sessionId: string, atomId: string, level: number, userAnswer: string, responseTimeMs: number, userId: string): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/answers`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-User-Id': 'test-user', // For testing
       },
       body: JSON.stringify({
+        userId: userId,
         atomId,
         level,
         userAnswer,
@@ -243,7 +242,7 @@ export function useUnifiedSession(sessionId?: string) {
       if (sessionId) {
         // Try to get existing session
         try {
-          sessionResponse = await unifiedApiService.getSessionState(sessionId);
+          sessionResponse = await unifiedApiService.getSessionState(sessionId, userId);
         } catch {
           // If session not found, start new one
           sessionResponse = await unifiedApiService.startSession(userId);
@@ -283,12 +282,17 @@ export function useUnifiedSession(sessionId?: string) {
       const responseTime = state.responseStartTime ? Date.now() - state.responseStartTime : 0;
       const answer = state.currentQuestion.level === 1 ? state.selectedAnswer : state.userAnswer;
 
+      // Get authenticated user ID
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const userId = getCurrentUserId();
+
       const response = await unifiedApiService.submitAnswer(
         state.sessionId,
         state.currentAtom.atomId,
         state.currentQuestion.level,
         answer,
-        responseTime
+        responseTime,
+        userId
       );
 
       // Extract feedback from the latest attempt
