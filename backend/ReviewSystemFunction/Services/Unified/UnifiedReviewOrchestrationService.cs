@@ -1020,11 +1020,15 @@ namespace ReviewSystemFunction.Services.Unified
                 // Calculate performance factor (embedded from PriorityCalculationService)
                 var performanceFactor = CalculatePerformanceFactor(atom);
 
-                // Calculate difficulty factor (higher difficulty = higher priority)
-                var difficultyFactor = CalculateDifficultyFactor(1.0); // Default difficulty
+                // Calculate difficulty factor using actual atom difficulty score
+                // Normalize DifficultyScore from 1-5 scale to 0-1 scale
+                var normalizedDifficulty = NormalizeScore(atom.DifficultyScore);
+                var difficultyFactor = CalculateDifficultyFactor(normalizedDifficulty);
 
-                // Calculate importance factor (higher importance = higher priority)
-                var importanceFactor = CalculateImportanceFactor(1.0); // Default importance
+                // Calculate importance factor using actual atom importance score
+                // Normalize ImportanceScore from 1-5 scale to 0-1 scale
+                var normalizedImportance = NormalizeScore(atom.ImportanceScore);
+                var importanceFactor = CalculateImportanceFactor(normalizedImportance);
 
                 // Calculate base priority with all factors
                 var priority = elapsedTime * levelPriority * performanceFactor * difficultyFactor * importanceFactor;
@@ -1041,7 +1045,9 @@ namespace ReviewSystemFunction.Services.Unified
                 priority = Math.Max(0, priority);
 
                 context.Logger.LogInformation($"[UnifiedReview] Calculated priority for atom {atom.AtomId}: {priority:F3} " +
-                    $"(elapsed: {elapsedTime:F2}, level: {levelPriority:F2}, performance: {performanceFactor:F2})");
+                    $"(elapsed: {elapsedTime:F2}, level: {levelPriority:F2}, performance: {performanceFactor:F2}, " +
+                    $"difficulty: {difficultyFactor:F2} [raw:{atom.DifficultyScore}→{normalizedDifficulty:F2}], " +
+                    $"importance: {importanceFactor:F2} [raw:{atom.ImportanceScore}→{normalizedImportance:F2}])");
 
                 return priority;
             }
@@ -1163,6 +1169,19 @@ namespace ReviewSystemFunction.Services.Unified
         {
             // Higher importance = higher priority for review
             return 0.9 + (importanceScore * 0.2); // Range: 0.9 to 1.1
+        }
+
+        /// <summary>
+        /// Normalize score from 1-5 scale to 0-1 scale with validation
+        /// </summary>
+        private double NormalizeScore(double rawScore, double minRaw = 1.0, double maxRaw = 5.0)
+        {
+            // Handle edge cases
+            if (rawScore < minRaw) rawScore = minRaw;
+            if (rawScore > maxRaw) rawScore = maxRaw;
+            
+            // Normalize to 0-1 scale
+            return (rawScore - minRaw) / (maxRaw - minRaw);
         }
     }
 }

@@ -3,11 +3,10 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 
 import Sidebar from '@/components/Sidebar'
-import { reviewService, GetDueReviewsResponse } from '@/services/reviewService'
+import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/services/unifiedReviewService'
 import { getCurrentUserId } from '@/utils/auth'
 // import { debugTimezone } from '@/utils/timezone' // Removed - using priority-based algorithm
 import { Atom, convertReviewAtomToAtom } from '@/utils/atomConversion'
-import { ReviewAtom } from '@/services/reviewService'
 
 // Import review components
 import ReviewHeader from '@/components/review/ReviewHeader'
@@ -16,7 +15,7 @@ import AtomGrid from '@/components/review/AtomGrid'
 import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState, ErrorState, EmptyState } from '@/components/review/ReviewStates'
 
-export default function ReviewPage() {
+export default function TodaysAtomReviewPage() {
   const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
   const [reviewAtoms, setReviewAtoms] = useState<Atom[]>([])
@@ -104,18 +103,18 @@ export default function ReviewPage() {
     };
   }, []);
 
-  // Fetch review atoms on component mount
+  // Fetch review atoms on component mount using Today's atom review priority system
   useEffect(() => {
     const fetchReviewAtoms = async () => {
       try {
-        console.log('🚀 Starting to fetch review atoms...');
+        console.log('🚀 Starting to fetch Today\'s priority-based review atoms...');
         setLoading(true);
         setError(null);
 
         let userId: string;
         try {
           userId = getCurrentUserId();
-          console.log('✅ Successfully got user ID for review atoms:', userId);
+          console.log('✅ Successfully got user ID for Today\'s review atoms:', userId);
         } catch (authError) {
           console.warn('❌ Authentication required:', authError);
           setError('Please log in to view your review atoms');
@@ -124,63 +123,91 @@ export default function ReviewPage() {
           return;
         }
 
-        console.log('📡 Calling reviewService.getDueReviewsWithMetadata...');
+        console.log('📡 Creating unified session to get Today\'s priority-based atoms...');
 
-        // Get both the atoms and metadata
-        const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+        // Use the unified session system to get priority-based atoms for today
+        const sessionResponse = await reviewService.startUnifiedSession(userId, 20);
 
-        console.log('📦 Received metadata from service:', metadata);
+        console.log('📦 Received session response:', sessionResponse);
 
-        if (metadata) {
-          console.log('✅ Metadata received successfully');
+        if (sessionResponse && sessionResponse.atoms && sessionResponse.atoms.length > 0) {
+          console.log('✅ Session response received successfully');
+
+          // Create metadata structure from session response for compatibility
+          interface SessionAtom {
+            atomId: string;
+            title: string;
+            content: string;
+            currentReviewLevel: number;
+          }
+
+          const metadata: GetDueReviewsResponse = {
+            dueAtoms: sessionResponse.atoms.map((atom: SessionAtom) => ({
+              atomId: atom.atomId,
+              userId: userId,
+              title: atom.title,
+              content: atom.content,
+              reviewLevel: atom.currentReviewLevel,
+              noteId: '', // Will be fetched if needed
+              noteTitle: '', // Will be fetched if needed
+              importanceScore: 3, // Default value
+              difficultyScore: 3, // Default value
+              lastReviewDate: '',
+              reviewCount: 0
+            })),
+            totalCount: sessionResponse.atoms.length,
+            reviewLimitReached: false,
+            estimatedReviewTimeMinutes: sessionResponse.estimatedTimeMinutes || 15,
+            level1Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 1).length,
+            level2Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 2).length,
+            level3Count: sessionResponse.atoms.filter((a: SessionAtom) => a.currentReviewLevel === 3).length,
+            serverTimeUtc: new Date().toISOString(),
+            userTimezone: 'UTC'
+          };
+
           setReviewMetadata(metadata);
 
-          // Debug timezone information
-          console.log('🕐 Server Time (UTC):', metadata.serverTimeUtc);
-          console.log('🌍 User Timezone:', metadata.userTimezone);
-          console.log('📊 Total Count:', metadata.totalCount);
-          console.log('📊 Due Atoms Count:', metadata.dueAtoms?.length || 0);
+          // Debug session information
+          console.log('🕐 Session Time:', new Date().toISOString());
+          console.log('📊 Total Atoms:', metadata.totalCount);
+          console.log('📊 Priority-based Atoms:', metadata.dueAtoms?.length || 0);
           console.log('📊 Estimated Time:', metadata.estimatedReviewTimeMinutes);
           console.log('📊 Level 1 Count:', metadata.level1Count);
           console.log('📊 Level 2 Count:', metadata.level2Count);
           console.log('📊 Level 3 Count:', metadata.level3Count);
 
           if (metadata.dueAtoms && metadata.dueAtoms.length > 0) {
-            // Debug: Check if title field is present in the API response
-            console.log('🔍 Sample ReviewAtom from API:', metadata.dueAtoms[0]);
+            // Debug: Check atom structure
+            console.log('🔍 Sample Priority-based Atom:', metadata.dueAtoms[0]);
             console.log('🔍 title field present:', !!metadata.dueAtoms[0].title);
             console.log('🔍 title value:', metadata.dueAtoms[0].title);
             console.log('🔍 content preview:', metadata.dueAtoms[0].content?.substring(0, 100));
             console.log('🔍 reviewLevel field present:', !!metadata.dueAtoms[0].reviewLevel);
             console.log('🔍 reviewLevel value:', metadata.dueAtoms[0].reviewLevel);
-            console.log('🔍 importanceScore field present:', !!metadata.dueAtoms[0].importanceScore);
-            console.log('🔍 importanceScore value:', metadata.dueAtoms[0].importanceScore);
-            console.log('🔍 difficultyScore field present:', !!metadata.dueAtoms[0].difficultyScore);
-            console.log('🔍 difficultyScore value:', metadata.dueAtoms[0].difficultyScore);
 
             // Fetch note titles for atoms that don't have noteTitle
             console.log('📡 Fetching missing note titles...');
             const atomsWithTitles = await fetchNoteTitlesForAtoms(metadata.dueAtoms);
 
             // Convert ReviewAtom[] to Atom[]
-            console.log('🔄 Converting ReviewAtoms to UI Atoms...');
+            console.log('🔄 Converting Priority-based Atoms to UI Atoms...');
             const convertedAtoms = atomsWithTitles.map(convertReviewAtomToAtom);
             setReviewAtoms(convertedAtoms);
 
-            console.log('✅ Successfully loaded review atoms:', convertedAtoms.length);
+            console.log('✅ Successfully loaded Today\'s priority-based review atoms:', convertedAtoms.length);
             if (convertedAtoms.length > 0) {
               console.log('🔍 Sample converted atom title:', convertedAtoms[0]?.title);
               console.log('🔍 Sample converted atom content preview:', convertedAtoms[0]?.content?.substring(0, 100));
             }
           } else {
-            console.log('📭 No due atoms found in metadata');
+            console.log('📭 No priority-based atoms found in session');
             setReviewAtoms([]);
           }
         } else {
-          // No data available from API
-          console.warn('❌ No review atoms data received from API');
+          // No data available from unified session
+          console.warn('❌ No Today\'s review atoms data received from unified session');
           setReviewAtoms([]);
-          setError('No review data available. This could be due to authentication issues or no atoms being due for review.');
+          setError('No atoms available for Today\'s review. This could be due to all atoms being reviewed today or no atoms being due for review.');
         }
       } catch (err) {
         console.error('❌ Error fetching review atoms:', err);
@@ -212,7 +239,7 @@ export default function ReviewPage() {
     fetchReviewAtoms();
   }, []);
 
-  // Handle starting a review session - directly route to first atom's level
+  // Handle starting a unified review session with Today's priority-based atoms
   const handleStartReview = async () => {
     setStartingSession(true);
     try {
@@ -221,83 +248,43 @@ export default function ReviewPage() {
         throw new Error('User not authenticated');
       }
 
-      console.log('🚀 Starting unified review session with direct level routing...');
+      console.log('🚀 Starting Today\'s priority-based review session...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
       // Check if we have atoms available for review
       if (reviewAtoms.length === 0) {
-        throw new Error('No atoms available for review');
+        throw new Error('No atoms available for Today\'s review');
       }
 
-      console.log('🎯 Creating daily unified session with due atoms');
+      console.log('🎯 Creating new unified session with Today\'s priority-ordered atoms');
 
-      // Create the unified session using the new unified service
-      const { unifiedReviewService } = await import('@/services/unifiedReviewService');
-      const sessionResponse = await unifiedReviewService.startUnifiedSession(userId, 20);
+      // Create a fresh unified session using the unified service
+      const sessionResponse = await reviewService.startUnifiedSession(userId, 20);
 
-      console.log('✅ Daily unified session created:', sessionResponse.sessionId);
+      console.log('✅ Today\'s priority-based session created:', sessionResponse.sessionId);
       console.log('📊 Session contains atoms:', sessionResponse.atoms.length);
 
-      // Get the first atom and determine its review level
+      // Validate session has atoms
       if (sessionResponse.atoms.length === 0) {
-        throw new Error('No atoms found in the created session');
+        throw new Error('No atoms found in the Today\'s review session');
       }
 
-      const firstAtom = sessionResponse.atoms[0];
-      console.log('🎯 First atom for review:', {
-        atomId: firstAtom.atomId,
-        title: firstAtom.title,
-        currentReviewLevel: firstAtom.currentReviewLevel
+      console.log('🎯 First priority atom for review:', {
+        atomId: sessionResponse.atoms[0].atomId,
+        title: sessionResponse.atoms[0].title,
+        currentReviewLevel: sessionResponse.atoms[0].currentReviewLevel
       });
 
-      // Get detailed progression for the first atom to ensure we have the correct level
-      let atomProgression;
-      try {
-        atomProgression = await unifiedReviewService.getAtomProgression(firstAtom.atomId);
-        console.log('📊 First atom progression:', atomProgression);
-      } catch (progressionError) {
-        console.warn('⚠️ Could not get atom progression, using session data:', progressionError);
-        atomProgression = {
-          currentReviewLevel: firstAtom.currentReviewLevel,
-          progressionStatus: firstAtom.progressionStatus,
-          canProgress: true
-        };
-      }
+      // Route to the unified session interface (not individual level pages)
+      const unifiedSessionUrl = `/review/session/unified?sessionId=${sessionResponse.sessionId}`;
 
-      // Check if the atom can be reviewed
-      if (!atomProgression.canProgress) {
-        if (atomProgression.progressionStatus === 'WaitingForRetry') {
-          throw new Error(`First atom is waiting for retry at Level ${atomProgression.currentReviewLevel}. Please try again later.`);
-        } else if (atomProgression.progressionStatus === 'AllLevelsCompleted') {
-          throw new Error('First atom has been mastered at all levels. Please check for other atoms.');
-        }
-      }
+      console.log('🔗 Routing to Today\'s priority-based session interface:', unifiedSessionUrl);
+      router.push(unifiedSessionUrl);
 
-      // Route directly to the appropriate level interface
-      const level = atomProgression.currentReviewLevel;
-      let levelUrl: string;
-
-      switch (level) {
-        case 1:
-          levelUrl = `/review/session/level1?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
-          break;
-        case 2:
-          levelUrl = `/review/session/level2?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
-          break;
-        case 3:
-          levelUrl = `/review/session/level3?sessionId=${sessionResponse.sessionId}&atomId=${firstAtom.atomId}&unified=true`;
-          break;
-        default:
-          throw new Error(`Invalid review level: ${level}`);
-      }
-
-      console.log(`🔗 Routing directly to Level ${level} interface:`, levelUrl);
-      router.push(levelUrl);
-
-      console.log('✅ Direct level navigation initiated');
+      console.log('✅ Today\'s priority-based session navigation initiated');
     } catch (error) {
-      console.error('❌ Error starting review session:', error);
-      setError(`Failed to start review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error('❌ Error starting Today\'s priority-based review session:', error);
+      setError(`Failed to start Today's review session: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setStartingSession(false);
     }
@@ -352,7 +339,12 @@ export default function ReviewPage() {
             {error && !loading && <ErrorState error={error} />}
 
             {/* Empty State */}
-            {!loading && !error && reviewAtoms.length === 0 && <EmptyState />}
+            {!loading && !error && reviewAtoms.length === 0 && (
+              <EmptyState
+                message="No Today's Review Atoms Available"
+                description="All your atoms have been reviewed today or no atoms are due for review. Check back tomorrow for new priority-based reviews!"
+              />
+            )}
 
             {/* Atoms Grid */}
             {!loading && !error && reviewAtoms.length > 0 && (

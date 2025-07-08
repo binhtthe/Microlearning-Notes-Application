@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, Target, BarChart3, BookOpen, Tag, Star } from 'lucide-react'
 
 import { atomService } from '@/services/atomService'
-import { reviewService, ReviewAtom } from '@/services/reviewService'
+import { reviewService, ReviewAtom } from '@/services/unifiedReviewService'
 import { noteService, Note } from '@/services/noteService'
 import { getCurrentUserId } from '@/utils/auth'
 import { formatRelativeTime, isOverdue } from '@/utils/timezone'

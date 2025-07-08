@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { Play, ArrowLeft, Lightbulb, ArrowRight, ChevronRight } from 'lucide-react'
 
-import { reviewService } from '@/services/reviewService'
+import { reviewService } from '@/services/unifiedReviewService'
 import { getCurrentUserId } from '@/utils/auth'
 
 // Import slide components

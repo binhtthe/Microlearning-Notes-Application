@@ -224,6 +224,10 @@ namespace Common.Models
         public int MaxLevel { get; set; } = 3;
         public double Priority { get; set; } = 0.5;
         public string LastReviewDate { get; set; }
+
+        // Priority calculation factors
+        public double DifficultyScore { get; set; } = 0.5; // 0.0 to 1.0, higher = more difficult
+        public double ImportanceScore { get; set; } = 0.5; // 0.0 to 1.0, higher = more important
         
         // Level-specific status tracking
         public string Level1Status { get; set; } = "not_started"; // not_started, in_progress, completed, failed

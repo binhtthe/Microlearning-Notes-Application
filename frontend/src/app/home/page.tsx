@@ -2,7 +2,7 @@
 import { jwtDecode } from 'jwt-decode'
 import { useEffect, useState } from 'react'
 import Sidebar from '@/components/Sidebar'
-import { reviewService, type GetDueReviewsResponse } from '@/services/reviewService'
+import { reviewService, type GetDueReviewsResponse } from '@/services/unifiedReviewService'
 import { UIReviewAtom, convertToUIAtom } from '@/utils/reviewUtils'
 import { noteService, type Note } from '@/services/noteService'
 import { formatRelativeTime } from '@/utils/timezone'

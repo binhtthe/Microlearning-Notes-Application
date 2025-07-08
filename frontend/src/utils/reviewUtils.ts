@@ -1,4 +1,4 @@
-import { ReviewAtom } from '@/services/reviewService'
+import { ReviewAtom } from '@/services/unifiedReviewService'
 
 // UI-friendly atom interface for the dashboard
 export interface UIReviewAtom {

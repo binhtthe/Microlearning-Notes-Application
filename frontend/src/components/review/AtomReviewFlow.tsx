@@ -9,7 +9,7 @@ import {
   SelfEvaluationData,
   AtomReviewResult
 } from '@/types/reviewSession'
-import { reviewService } from '@/services/reviewService'
+import { reviewService } from '@/services/unifiedReviewService'
 import { SingleAtomLevel1Session } from './explanation/StartSession'
 import Level2ExpressionSession from './level2/Level2ExpressionSession'
 import Level3ApplicationSession from './level3/Level3ApplicationSession'

@@ -299,6 +299,10 @@ namespace ReviewSystemFunction.Services.Unified
                         MaxLevel = item.ContainsKey("MaxLevel") ? int.Parse(item["MaxLevel"].N) : 3,
                         Priority = item.ContainsKey("Priority") ? double.Parse(item["Priority"].N) : 0.5,
                         LastReviewDate = item.ContainsKey("LastReviewDate") ? item["LastReviewDate"].S : null,
+
+                        // Priority calculation factors
+                        DifficultyScore = item.ContainsKey("DifficultyScore") ? double.Parse(item["DifficultyScore"].N) : 0.5,
+                        ImportanceScore = item.ContainsKey("ImportanceScore") ? double.Parse(item["ImportanceScore"].N) : 0.5,
                         
                         // Level-specific status
                         Level1Status = item.ContainsKey("Level1Status") ? item["Level1Status"].S : "not_started",

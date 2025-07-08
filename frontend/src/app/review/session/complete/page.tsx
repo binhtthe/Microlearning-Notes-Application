@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useReviewSession, ReviewSessionProvider } from '../../../../contexts/ReviewSessionContext';
-import { reviewService } from '../../../../services/reviewService';
+import { reviewService } from '../../../../services/unifiedReviewService';
 import {
   RefreshCw,
   Award,

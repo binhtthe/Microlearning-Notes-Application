@@ -11,7 +11,7 @@ import {
   BarChart3 
 } from 'lucide-react'
 import { UIReviewAtom, getTagColor } from '@/utils/reviewUtils'
-import { GetDueReviewsResponse } from '@/services/reviewService'
+import { GetDueReviewsResponse } from '@/services/unifiedReviewService'
 
 interface TodayReviewSectionProps {
   isLoadingReviews: boolean

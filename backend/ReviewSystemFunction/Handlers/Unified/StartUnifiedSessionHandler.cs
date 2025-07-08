@@ -7,6 +7,7 @@ using Common.Helpers;
 using ReviewSystemFunction.Services.Unified;
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Handlers.Unified
@@ -140,42 +141,52 @@ namespace ReviewSystemFunction.Handlers.Unified
                     };
                 }
 
-                var requestData = JsonHelper.Deserialize<dynamic>(requestBody);
-                
+                // Parse as JsonDocument to properly handle System.Text.Json
+                using var document = JsonDocument.Parse(requestBody);
+                var root = document.RootElement;
+
                 var startRequest = new StartUnifiedSessionRequest
                 {
                     UserId = userId,
-                    MaxAtoms = requestData?.maxAtoms ?? 15,
+                    MaxAtoms = root.TryGetProperty("maxAtoms", out var maxAtomsElement) && maxAtomsElement.ValueKind == JsonValueKind.Number
+                        ? maxAtomsElement.GetInt32()
+                        : 15,
                     Settings = new UnifiedSessionSettings()
                 };
 
                 // Parse settings if provided
-                if (requestData?.settings != null)
+                if (root.TryGetProperty("settings", out var settingsElement) && settingsElement.ValueKind == JsonValueKind.Object)
                 {
-                    var settings = requestData.settings;
-                    
                     startRequest.Settings = new UnifiedSessionSettings
                     {
                         // Level 1 settings
-                        ShowHints = settings?.showHints ?? true,
-                        PreferredQuestionTypes = settings?.preferredQuestionTypes?.ToObject<List<string>>() ?? new List<string>(),
-                        DisabledQuestionTypes = settings?.disabledQuestionTypes?.ToObject<List<string>>() ?? new List<string>(),
-                        MaxAttemptsPerAtom = settings?.maxAttemptsPerAtom ?? 3,
-                        AutoProgressOnCorrect = settings?.autoProgressOnCorrect ?? true,
-                        
+                        ShowHints = settingsElement.TryGetProperty("showHints", out var showHintsElement) ? showHintsElement.GetBoolean() : true,
+                        PreferredQuestionTypes = new List<string>(), // TODO: Parse array if needed
+                        DisabledQuestionTypes = new List<string>(), // TODO: Parse array if needed
+                        MaxAttemptsPerAtom = settingsElement.TryGetProperty("maxAttemptsPerAtom", out var maxAttemptsElement) && maxAttemptsElement.ValueKind == JsonValueKind.Number
+                            ? maxAttemptsElement.GetInt32()
+                            : 3,
+                        AutoProgressOnCorrect = settingsElement.TryGetProperty("autoProgressOnCorrect", out var autoProgressElement) ? autoProgressElement.GetBoolean() : true,
+
                         // Level 2 settings
-                        UseAIEvaluation = settings?.useAIEvaluation ?? true,
-                        MinWordCount = settings?.minWordCount ?? 50,
-                        MaxCharacters = settings?.maxCharacters ?? 2000,
-                        
+                        UseAIEvaluation = settingsElement.TryGetProperty("useAIEvaluation", out var useAIElement) ? useAIElement.GetBoolean() : true,
+                        MinWordCount = settingsElement.TryGetProperty("minWordCount", out var minWordElement) && minWordElement.ValueKind == JsonValueKind.Number
+                            ? minWordElement.GetInt32()
+                            : 50,
+                        MaxCharacters = settingsElement.TryGetProperty("maxCharacters", out var maxCharsElement) && maxCharsElement.ValueKind == JsonValueKind.Number
+                            ? maxCharsElement.GetInt32()
+                            : 2000,
+
                         // Level 3 settings
-                        UseRAGContext = settings?.useRAGContext ?? true,
-                        PreferredDifficultyLevel = settings?.preferredDifficultyLevel?.ToString() ?? "medium",
-                        DisabledLevel3QuestionTypes = settings?.disabledLevel3QuestionTypes?.ToObject<List<string>>() ?? new List<string>(),
-                        
+                        UseRAGContext = settingsElement.TryGetProperty("useRAGContext", out var useRAGElement) ? useRAGElement.GetBoolean() : true,
+                        PreferredDifficultyLevel = settingsElement.TryGetProperty("preferredDifficultyLevel", out var difficultyElement) && difficultyElement.ValueKind == JsonValueKind.String
+                            ? difficultyElement.GetString() ?? "medium"
+                            : "medium",
+                        DisabledLevel3QuestionTypes = new List<string>(), // TODO: Parse array if needed
+
                         // Common settings
-                        EnableDetailedFeedback = settings?.enableDetailedFeedback ?? true,
-                        TrackResponseTime = settings?.trackResponseTime ?? true
+                        EnableDetailedFeedback = settingsElement.TryGetProperty("enableDetailedFeedback", out var feedbackElement) ? feedbackElement.GetBoolean() : true,
+                        TrackResponseTime = settingsElement.TryGetProperty("trackResponseTime", out var trackTimeElement) ? trackTimeElement.GetBoolean() : true
                     };
                 }
 
