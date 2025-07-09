@@ -502,6 +502,125 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Generate and store a question for any level in the session
+        /// Used by the GenerateQuestionHandler to ensure questions are persisted
+        /// </summary>
+        public async Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
+            string sessionId,
+            string atomId,
+            int level,
+            string questionType,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Generating and storing Level {level} question for session: {sessionId}, atom: {atomId}");
+
+            try
+            {
+                // Step 1: Load session
+                var session = await _sessionDataService.LoadUnifiedSessionAsync(sessionId, context);
+                if (session == null)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Session not found: {sessionId}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "error",
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { "Session not found" }
+                    };
+                }
+
+                // Step 2: Find the atom in the session
+                var currentAtom = session.AtomProgresses.FirstOrDefault(a => a.AtomId == atomId);
+                if (currentAtom == null)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Atom not found in session: {atomId}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "error",
+                        IsSessionComplete = false,
+                        NextAction = "session_error",
+                        Messages = new List<string> { "Atom not found in session" }
+                    };
+                }
+
+                // Step 3: Validate level matches current atom level
+                if (currentAtom.CurrentLevel != level)
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] Level mismatch. Atom level: {currentAtom.CurrentLevel}, Requested level: {level}");
+                }
+
+                // Step 4: Check if question already exists
+                if (currentAtom.CurrentQuestion != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Question already exists for atom {atomId}, returning existing question");
+                    return new UnifiedSessionResponse
+                    {
+                        SessionId = sessionId,
+                        Status = "active",
+                        CurrentAtom = currentAtom,
+                        CurrentQuestion = currentAtom.CurrentQuestion,
+                        Metrics = session.Metrics,
+                        IsSessionComplete = false,
+                        NextAction = "next_question",
+                        Messages = new List<string> { "Question already exists" },
+                        AllAtoms = session.AtomProgresses
+                    };
+                }
+
+                // Step 5: Update session settings if question type is specified
+                if (!string.IsNullOrEmpty(questionType))
+                {
+                    session.Settings.PreferredQuestionTypes = new List<string> { questionType };
+                }
+
+                // Step 6: Generate question
+                var question = await GenerateUnifiedQuestionAsync(
+                    currentAtom.AtomId,
+                    currentAtom.Content,
+                    level,
+                    currentAtom.NoteId,
+                    GetLastQuestionType(currentAtom, level),
+                    session.Settings,
+                    context);
+
+                // Step 7: Store question in atom
+                currentAtom.CurrentQuestion = question;
+
+                // Step 8: Update session
+                session.LastActivityTime = DateTime.UtcNow;
+                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Successfully generated and stored Level {level} {question.QuestionType} question for atom {atomId}");
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = sessionId,
+                    Status = "active",
+                    CurrentAtom = currentAtom,
+                    CurrentQuestion = question,
+                    Metrics = session.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = "next_question",
+                    Messages = new List<string> { $"Generated {question.QuestionType} question" },
+                    AllAtoms = session.AtomProgresses
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error generating and storing question: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Stack trace: {ex.StackTrace}");
+                return new UnifiedSessionResponse
+                {
+                    Status = "error",
+                    IsSessionComplete = false,
+                    NextAction = "session_error",
+                    Messages = new List<string> { "Error generating question" }
+                };
+            }
+        }
+
+        /// <summary>
         /// Submit an answer for the current question and handle progression logic
         /// Embeds all level-specific evaluation and progression logic
         /// </summary>
@@ -525,6 +644,20 @@ namespace ReviewSystemFunction.Services.Unified
                 if (currentAtom.AtomId != request.AtomId)
                 {
                     throw new InvalidOperationException($"Atom mismatch. Expected: {currentAtom.AtomId}, Got: {request.AtomId}");
+                }
+
+                // Step 2.5: Validate current question exists
+                if (currentAtom.CurrentQuestion == null)
+                {
+                    context.Logger.LogError($"[UnifiedReview] No current question found for atom {request.AtomId} in session {request.SessionId}. Question must be generated before submitting answer.");
+                    throw new InvalidOperationException($"No question found for atom {request.AtomId}. Please generate a question first before submitting an answer.");
+                }
+
+                // Step 2.6: Validate level matches
+                if (currentAtom.CurrentQuestion.Level != request.Level)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Level mismatch. Question level: {currentAtom.CurrentQuestion.Level}, Request level: {request.Level}");
+                    throw new InvalidOperationException($"Level mismatch. Expected level {currentAtom.CurrentQuestion.Level}, got {request.Level}");
                 }
 
                 // Step 3: Evaluate the answer

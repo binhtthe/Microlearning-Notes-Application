@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { unifiedReviewService } from '@/services/unifiedReviewService';
 
 // Unified types - embedded from individual level types
 export interface UnifiedSessionState {
@@ -230,30 +231,7 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
-  async generateLevel1Question(atomId: string, atomContent: string, questionType: string): Promise<any> {
-    // Use the existing Level 1 question generation API endpoint
-    const response = await fetch(`${this.baseUrl}/level1/generate-question`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        atomId: atomId,
-        content: atomContent,
-        level: 1,
-        preferredQuestionTypes: [questionType],
-        lastQuestionType: null,
-        avoidRepetition: true
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to generate Level 1 question: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return data; // Return the question data directly from Level 1 service
-  }
+  // generateLevel1Question method removed - now using unifiedReviewService.generateQuestion
 }
 
 const unifiedApiService = new UnifiedReviewApiService();
@@ -459,44 +437,22 @@ export function useUnifiedSession(sessionId?: string) {
 
   // Generate Level 1 question based on selected question type
   const generateLevel1Question = useCallback(async (questionType: string) => {
-    if (!state.currentAtom) return;
+    if (!state.currentAtom || !state.sessionId) return;
 
     setState(prev => ({ ...prev, isSubmitting: true }));
 
     try {
-      // Call the existing Level 1 question generation API
-      const questionData = await unifiedApiService.generateLevel1Question(
-        state.currentAtom.atomId,
-        state.currentAtom.content,
-        questionType
-      );
-
-      // Convert the Level 1 API response to unified question format
-      const unifiedQuestion = {
-        questionId: `${state.currentAtom.atomId}-${Date.now()}`,
+      // Call the new backend question generation endpoint
+      const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
         atomId: state.currentAtom.atomId,
         level: 1,
-        questionType: questionData.questionType || questionData.question_type,
-        question: questionData.questionText || questionData.question,
-        text: questionData.text || questionData.questionText || questionData.question,
-        options: questionData.options || [],
-        correctAnswer: questionData.correctAnswer || questionData.correct_answer,
-        hints: questionData.hints ? [questionData.hints] : [],
-        hint: questionData.hints,
-        guidance: questionData.guidance,
-        front: questionData.front,
-        back: questionData.back,
-        pairs: questionData.pairs,
-        generatedAt: new Date().toISOString(),
-        metadata: {
-          questionType: questionData.questionType || questionData.question_type,
-          source: 'level1_api'
-        }
-      };
+        questionType: questionType
+      });
 
+      // Update state with the generated question from the session response
       setState(prev => ({
         ...prev,
-        currentQuestion: unifiedQuestion,
+        currentQuestion: sessionResponse.currentQuestion,
         isWaitingForQuestionTypeSelection: false,
         isSubmitting: false,
         responseStartTime: Date.now()
@@ -510,7 +466,7 @@ export function useUnifiedSession(sessionId?: string) {
         error: 'Failed to generate question'
       }));
     }
-  }, [state.currentAtom]);
+  }, [state.currentAtom, state.sessionId]);
 
   // Initialize on mount
   useEffect(() => {

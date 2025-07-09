@@ -39,6 +39,17 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Generate and store a question for any level in the session
+        /// Used by the GenerateQuestionHandler to ensure questions are persisted
+        /// </summary>
+        Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
+            string sessionId,
+            string atomId,
+            int level,
+            string questionType,
+            ILambdaContext context);
+
+        /// <summary>
         /// Submit an answer for the current question and handle progression logic
         /// Automatically handles Level 1→2→3 progression and attempt limits
         /// </summary>

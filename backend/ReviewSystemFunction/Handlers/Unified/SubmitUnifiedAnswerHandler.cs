@@ -85,9 +85,31 @@ namespace ReviewSystemFunction.Handlers.Unified
                     }
                 };
             }
+            catch (InvalidOperationException ex)
+            {
+                context.Logger.LogError($"[SubmitUnifiedAnswer] Invalid operation: {ex.Message}");
+
+                // Check for specific error conditions and provide appropriate status codes
+                if (ex.Message.Contains("Session not found"))
+                {
+                    return CreateErrorResponse(404, "Session not found", context);
+                }
+                else if (ex.Message.Contains("No question found") || ex.Message.Contains("Question must be generated"))
+                {
+                    return CreateErrorResponse(400, "No question available. Please generate a question first before submitting an answer.", context);
+                }
+                else if (ex.Message.Contains("Atom mismatch") || ex.Message.Contains("Level mismatch"))
+                {
+                    return CreateErrorResponse(400, ex.Message, context);
+                }
+                else
+                {
+                    return CreateErrorResponse(400, ex.Message, context);
+                }
+            }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[SubmitUnifiedAnswer] Error submitting answer: {ex.Message}");
+                context.Logger.LogError($"[SubmitUnifiedAnswer] Unexpected error submitting answer: {ex.Message}");
                 context.Logger.LogError($"[SubmitUnifiedAnswer] Stack trace: {ex.StackTrace}");
                 return CreateErrorResponse(500, "Internal server error", context);
             }

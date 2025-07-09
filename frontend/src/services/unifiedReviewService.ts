@@ -233,6 +233,12 @@ export interface SubmitAnswerRequest {
   additionalData?: Record<string, any>;
 }
 
+export interface GenerateQuestionRequest {
+  atomId: string;
+  level: number;
+  questionType?: string;
+}
+
 // Helper function to convert ReviewAtom to ExtractedAtom
 function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom {
   return {
@@ -1202,6 +1208,39 @@ class UnifiedReviewService {
       return data.data;
     } catch (error) {
       console.error('Error submitting answer:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate a question for the current atom in the session
+   */
+  async generateQuestion(sessionId: string, request: GenerateQuestionRequest): Promise<UnifiedSessionResponse> {
+    try {
+      // Get authenticated user ID
+      const userId = getCurrentUserId();
+
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}/questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        },
+        body: JSON.stringify({
+          userId: userId,
+          ...request
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to generate question: ${response.statusText} - ${errorData.message || ''}`);
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      console.error('Error generating question:', error);
       throw error;
     }
   }
