@@ -7,6 +7,7 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
 using ReviewSystemFunction.Handlers.Unified;
 using ReviewSystemFunction.Services.Unified;
+using ReviewSystemFunction.Services;
 using Common.Helpers;
 using Common.Repositories;
 
@@ -42,6 +43,8 @@ namespace ReviewSystemFunction
             var unifiedQuestionGenerationService = new UnifiedQuestionGenerationService(httpClient);
             var unifiedEvaluationService = new UnifiedEvaluationService(httpClient);
             var noteRepository = new NoteRepository(_dynamoDbClient);
+            var pythonLambdaQuestionService = new PythonLambdaQuestionService(httpClient);
+            var unifiedSessionQuestionService = new UnifiedSessionQuestionService(_dynamoDbClient);
 
             // Initialize the main unified orchestration service
             _unifiedReviewOrchestrationService = new UnifiedReviewOrchestrationService(
@@ -50,7 +53,9 @@ namespace ReviewSystemFunction
                 unifiedQuestionGenerationService,
                 unifiedEvaluationService,
                 noteRepository,
-                httpClient);
+                httpClient,
+                pythonLambdaQuestionService,
+                unifiedSessionQuestionService);
 
             // Initialize unified handlers
             _startUnifiedSessionHandler = new StartUnifiedSessionHandler(_unifiedReviewOrchestrationService);

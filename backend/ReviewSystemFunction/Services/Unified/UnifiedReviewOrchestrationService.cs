@@ -4,6 +4,7 @@ using Common.Models;
 using Common.Requests;
 using Common.Responses;
 using Common.Repositories;
+using Common.Helpers;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -12,6 +13,8 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2.Model;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
+using ReviewSystemFunction.Services;
 
 namespace ReviewSystemFunction.Services.Unified
 {
@@ -38,6 +41,8 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly string _level2EvaluationApiUrl;
         private readonly string _level3QuestionGenerationApiUrl;
         private readonly string _level3EvaluationApiUrl;
+        private readonly IPythonLambdaQuestionService _pythonLambdaQuestionService;
+        private readonly IUnifiedSessionQuestionService _questionService;
 
         public UnifiedReviewOrchestrationService(
             IAmazonDynamoDB dynamoDbClient,
@@ -45,7 +50,9 @@ namespace ReviewSystemFunction.Services.Unified
             IUnifiedQuestionGenerationService questionGenerationService,
             IUnifiedEvaluationService evaluationService,
             INoteRepository noteRepository,
-            HttpClient httpClient)
+            HttpClient httpClient,
+            IPythonLambdaQuestionService pythonLambdaQuestionService,
+            IUnifiedSessionQuestionService questionService)
         {
             _dynamoDbClient = dynamoDbClient;
             _sessionDataService = sessionDataService;
@@ -53,6 +60,8 @@ namespace ReviewSystemFunction.Services.Unified
             _evaluationService = evaluationService;
             _noteRepository = noteRepository;
             _httpClient = httpClient;
+            _pythonLambdaQuestionService = pythonLambdaQuestionService;
+            _questionService = questionService;
             
             // Initialize table names from environment variables
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
@@ -168,50 +177,25 @@ namespace ReviewSystemFunction.Services.Unified
                     SessionStartTime = DateTime.UtcNow
                 };
 
-                // Step 7: Generate first question (only for Level 2 and 3, Level 1 waits for user selection)
-                var firstAtom = session.AtomProgresses.First();
-
-                // For Level 1, don't auto-generate question - wait for user question type selection
-                if (firstAtom.CurrentLevel != 1)
-                {
-                    var firstQuestion = await GenerateUnifiedQuestionAsync(
-                        firstAtom.AtomId,
-                        firstAtom.Content,
-                        firstAtom.CurrentLevel,
-                        firstAtom.NoteId,
-                        null, // No previous question type
-                        session.Settings,
-                        context);
-
-                    firstAtom.CurrentQuestion = firstQuestion;
-                }
+                // Step 7: No automatic question generation - all questions must be generated via GenerateQuestionHandler
+                // This ensures consistent flow through the new question generation endpoint
 
                 // Step 8: Save session to database
                 await _sessionDataService.SaveUnifiedSessionAsync(session, context);
 
                 context.Logger.LogInformation($"[UnifiedReview] Created unified session {sessionId} with {atomsForReview.Count} atoms");
 
-                // Determine next action based on whether first question was generated
-                string nextAction;
-                string statusMessage;
-
-                if (firstAtom.CurrentLevel == 1)
-                {
-                    nextAction = "select_question_type";
-                    statusMessage = $"Session started with {atomsForReview.Count} atoms. Please select a question type for Level 1.";
-                }
-                else
-                {
-                    nextAction = "next_question";
-                    statusMessage = $"Session started with {atomsForReview.Count} atoms";
-                }
+                // All questions must be generated via GenerateQuestionHandler - no automatic generation
+                var firstAtom = session.AtomProgresses.First();
+                string nextAction = "generate_question";
+                string statusMessage = $"Session started with {atomsForReview.Count} atoms. Please generate a question to begin.";
 
                 return new UnifiedSessionResponse
                 {
                     SessionId = sessionId,
                     Status = "active",
                     CurrentAtom = firstAtom,
-                    CurrentQuestion = firstAtom.CurrentQuestion, // Will be null for Level 1
+                    CurrentQuestion = null, // No automatic question generation
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = nextAction,
@@ -325,42 +309,12 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Get current atom and question
                 var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
-                
-                // If no current question, generate one (except for Level 1 which waits for user selection)
-                if (currentAtom.CurrentQuestion == null)
-                {
-                    if (currentAtom.CurrentLevel == 1)
-                    {
-                        // Level 1 requires user question type selection first
-                        return new UnifiedSessionResponse
-                        {
-                            SessionId = sessionId,
-                            Status = "active",
-                            CurrentAtom = currentAtom,
-                            CurrentQuestion = null,
-                            Metrics = session.Metrics,
-                            IsSessionComplete = false,
-                            NextAction = "select_question_type",
-                            Messages = new List<string> { "Please select a question type for Level 1" },
-                            AllAtoms = session.AtomProgresses
-                        };
-                    }
-                    else
-                    {
-                        // Level 2 and 3 auto-generate questions
-                        var question = await GenerateUnifiedQuestionAsync(
-                            currentAtom.AtomId,
-                            currentAtom.Content,
-                            currentAtom.CurrentLevel,
-                            currentAtom.NoteId,
-                            GetLastQuestionType(currentAtom, currentAtom.CurrentLevel),
-                            session.Settings,
-                            context);
 
-                        currentAtom.CurrentQuestion = question;
-                        await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
-                    }
-                }
+                // No automatic question generation - all questions must be generated via GenerateQuestionHandler
+                string nextAction = currentAtom.CurrentQuestion == null ? "generate_question" : "next_question";
+                string message = currentAtom.CurrentQuestion == null
+                    ? $"Please generate a Level {currentAtom.CurrentLevel} question to continue"
+                    : "Question ready for answer";
 
                 return new UnifiedSessionResponse
                 {
@@ -370,8 +324,8 @@ namespace ReviewSystemFunction.Services.Unified
                     CurrentQuestion = currentAtom.CurrentQuestion,
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
-                    NextAction = "next_question",
-                    Messages = new List<string>(),
+                    NextAction = nextAction,
+                    Messages = new List<string> { message },
                     AllAtoms = session.AtomProgresses // Include all atoms in the session
                 };
             }
@@ -384,126 +338,11 @@ namespace ReviewSystemFunction.Services.Unified
 
 
 
-        /// <summary>
-        /// Generate Level 1 question with user-selected question type
-        /// This method updates the session to generate a Level 1 question with the specified type
-        /// </summary>
-        public async Task<UnifiedSessionResponse> GenerateLevel1QuestionWithTypeAsync(
-            string sessionId,
-            string userId,
-            string questionType,
-            ILambdaContext context)
-        {
-            context.Logger.LogInformation($"[UnifiedReview] Generating Level 1 {questionType} question for session: {sessionId}");
-
-            try
-            {
-                // Get session
-                var session = await _sessionDataService.LoadUnifiedSessionAsync(sessionId, context);
-                if (session == null)
-                {
-                    return new UnifiedSessionResponse
-                    {
-                        Status = "not_found",
-                        IsSessionComplete = true,
-                        NextAction = "session_complete",
-                        Messages = new List<string> { "Session not found" }
-                    };
-                }
-
-                // Verify user owns session
-                if (session.UserId != userId)
-                {
-                    return new UnifiedSessionResponse
-                    {
-                        Status = "unauthorized",
-                        IsSessionComplete = true,
-                        NextAction = "session_complete",
-                        Messages = new List<string> { "Unauthorized access to session" }
-                    };
-                }
-
-                // Get current atom
-                var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
-
-                // Verify this is a Level 1 atom without a question
-                if (currentAtom.CurrentLevel != 1)
-                {
-                    return new UnifiedSessionResponse
-                    {
-                        Status = "invalid_level",
-                        IsSessionComplete = false,
-                        NextAction = "next_question",
-                        Messages = new List<string> { "Question type selection is only available for Level 1" },
-                        CurrentAtom = currentAtom,
-                        CurrentQuestion = currentAtom.CurrentQuestion
-                    };
-                }
-
-                if (currentAtom.CurrentQuestion != null)
-                {
-                    return new UnifiedSessionResponse
-                    {
-                        Status = "question_exists",
-                        IsSessionComplete = false,
-                        NextAction = "next_question",
-                        Messages = new List<string> { "Question already exists for this atom" },
-                        CurrentAtom = currentAtom,
-                        CurrentQuestion = currentAtom.CurrentQuestion
-                    };
-                }
-
-                // Update session settings to prefer the selected question type
-                session.Settings.PreferredQuestionTypes = new List<string> { questionType };
-
-                // Generate question with selected type
-                var question = await GenerateUnifiedQuestionAsync(
-                    currentAtom.AtomId,
-                    currentAtom.Content,
-                    currentAtom.CurrentLevel,
-                    currentAtom.NoteId,
-                    null, // No previous question type for first question
-                    session.Settings,
-                    context);
-
-                // Update atom with generated question
-                currentAtom.CurrentQuestion = question;
-
-                // Update session
-                session.LastActivityTime = DateTime.UtcNow;
-                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
-
-                context.Logger.LogInformation($"[UnifiedReview] Generated Level 1 {questionType} question for atom {currentAtom.AtomId}");
-
-                return new UnifiedSessionResponse
-                {
-                    SessionId = sessionId,
-                    Status = "active",
-                    CurrentAtom = currentAtom,
-                    CurrentQuestion = question,
-                    Metrics = session.Metrics,
-                    IsSessionComplete = false,
-                    NextAction = "next_question",
-                    Messages = new List<string> { $"Generated {questionType} question" },
-                    AllAtoms = session.AtomProgresses
-                };
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[UnifiedReview] Error generating Level 1 question: {ex.Message}");
-                return new UnifiedSessionResponse
-                {
-                    Status = "error",
-                    IsSessionComplete = true,
-                    NextAction = "session_complete",
-                    Messages = new List<string> { "Error generating question" }
-                };
-            }
-        }
+        // GenerateLevel1QuestionWithTypeAsync method removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
         /// Generate and store a question for any level in the session
-        /// Used by the GenerateQuestionHandler to ensure questions are persisted
+        /// Calls appropriate Python Lambda function and stores results in both session data and DynamoDB
         /// </summary>
         public async Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
             string sessionId,
@@ -550,16 +389,22 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogWarning($"[UnifiedReview] Level mismatch. Atom level: {currentAtom.CurrentLevel}, Requested level: {level}");
                 }
 
-                // Step 4: Check if question already exists
-                if (currentAtom.CurrentQuestion != null)
+                // Step 4: Check if question already exists in DynamoDB
+                var existingQuestion = await _questionService.GetQuestionAsync(sessionId, atomId, level, context);
+                if (existingQuestion.Found)
                 {
-                    context.Logger.LogInformation($"[UnifiedReview] Question already exists for atom {atomId}, returning existing question");
+                    context.Logger.LogInformation($"[UnifiedReview] Question already exists in DynamoDB for atom {atomId}, returning existing question");
+
+                    // Convert DynamoDB question to UnifiedQuestionData
+                    var existingUnifiedQuestion = ConvertToUnifiedQuestionData(existingQuestion.Question);
+                    currentAtom.CurrentQuestion = existingUnifiedQuestion;
+
                     return new UnifiedSessionResponse
                     {
                         SessionId = sessionId,
                         Status = "active",
                         CurrentAtom = currentAtom,
-                        CurrentQuestion = currentAtom.CurrentQuestion,
+                        CurrentQuestion = existingUnifiedQuestion,
                         Metrics = session.Metrics,
                         IsSessionComplete = false,
                         NextAction = "next_question",
@@ -568,41 +413,160 @@ namespace ReviewSystemFunction.Services.Unified
                     };
                 }
 
-                // Step 5: Update session settings if question type is specified
-                if (!string.IsNullOrEmpty(questionType))
+                // Step 5: Call appropriate Python Lambda function based on level
+                PythonLambdaQuestionResponse pythonResponse;
+                string actualQuestionType = questionType;
+
+                switch (level)
                 {
-                    session.Settings.PreferredQuestionTypes = new List<string> { questionType };
+                    case 1:
+                        // Level 1: Use user-selected question type or default to multiple_choice
+                        actualQuestionType = !string.IsNullOrEmpty(questionType) ? questionType : "multiple_choice";
+                        var level1Request = new Level1QuestionRequest
+                        {
+                            AtomId = atomId,
+                            Content = currentAtom.Content,
+                            Level = 1,
+                            PreferredQuestionTypes = new[] { actualQuestionType },
+                            LastQuestionType = GetLastQuestionType(currentAtom, level),
+                            AvoidRepetition = true
+                        };
+                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel1QuestionAsync(level1Request, context);
+                        break;
+
+                    case 2:
+                        // Level 2: Always expression type
+                        actualQuestionType = "expression";
+                        var level2Request = new Level2QuestionRequest
+                        {
+                            AtomId = atomId,
+                            NoteParagraph = currentAtom.Content,
+                            LastQuestionStyle = GetLastQuestionType(currentAtom, level)
+                        };
+                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel2QuestionAsync(level2Request, context);
+                        break;
+
+                    case 3:
+                        // Level 3: Always application type
+                        actualQuestionType = "application";
+                        var level3Request = new Level3QuestionRequest
+                        {
+                            AtomContent = currentAtom.Content,
+                            Context = currentAtom.Content,
+                            QuestionType = "application",
+                            DifficultyLevel = "intermediate",
+                            IndustryFocus = "general",
+                            IncludeRealWorld = true,
+                            MultiStep = false
+                        };
+                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel3QuestionAsync(level3Request, context);
+                        break;
+
+                    default:
+                        throw new ArgumentException($"Unsupported level: {level}");
                 }
 
-                // Step 6: Generate question
-                var question = await GenerateUnifiedQuestionAsync(
-                    currentAtom.AtomId,
-                    currentAtom.Content,
-                    level,
-                    currentAtom.NoteId,
-                    GetLastQuestionType(currentAtom, level),
-                    session.Settings,
-                    context);
+                // Step 6: Check if Python Lambda call was successful
+                if (!pythonResponse.Success)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Python Lambda call failed: {pythonResponse.ErrorMessage}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "error",
+                        IsSessionComplete = false,
+                        NextAction = "session_error",
+                        Messages = new List<string> { $"Failed to generate Level {level} question: {pythonResponse.ErrorMessage}" }
+                    };
+                }
 
-                // Step 7: Store question in atom
-                currentAtom.CurrentQuestion = question;
+                // Step 7: Create UnifiedQuestionData from Python response
+                var unifiedQuestion = new UnifiedQuestionData
+                {
+                    QuestionId = pythonResponse.QuestionId,
+                    AtomId = atomId,
+                    Level = level,
+                    QuestionType = actualQuestionType,
+                    Question = pythonResponse.QuestionText,
+                    CorrectAnswer = pythonResponse.CorrectAnswer,
+                    GeneratedAt = DateTime.UtcNow,
+                    Metadata = new Dictionary<string, object>
+                    {
+                        { "source", $"Level{level}QuestionGenerationFunction" },
+                        { "pythonLambdaResponse", pythonResponse.QuestionData }
+                    }
+                };
 
-                // Step 8: Update session
+                // Parse additional fields based on level
+                if (level == 1 && pythonResponse.QuestionData != null)
+                {
+                    var questionElement = (JsonElement)pythonResponse.QuestionData;
+                    if (questionElement.TryGetProperty("options", out var optionsElement))
+                    {
+                        unifiedQuestion.Options = JsonHelper.Deserialize<List<string>>(optionsElement.GetRawText());
+                    }
+                    if (questionElement.TryGetProperty("hint", out var hintElement))
+                    {
+                        unifiedQuestion.Hints = new List<string> { hintElement.GetString() };
+                    }
+                    if (questionElement.TryGetProperty("front", out var frontElement))
+                    {
+                        unifiedQuestion.Question = frontElement.GetString();
+                    }
+                    if (questionElement.TryGetProperty("back", out var backElement))
+                    {
+                        unifiedQuestion.CorrectAnswer = backElement.GetString();
+                    }
+                }
+
+                // Step 8: Store question in DynamoDB
+                var dbQuestion = new UnifiedSessionQuestion
+                {
+                    SessionId = sessionId,
+                    AtomId = atomId,
+                    Level = level,
+                    QuestionId = unifiedQuestion.QuestionId,
+                    QuestionType = actualQuestionType,
+                    QuestionContent = unifiedQuestion.Question,
+                    CorrectAnswer = unifiedQuestion.CorrectAnswer,
+                    QuestionData = JsonHelper.Serialize(pythonResponse.QuestionData),
+                    GeneratedAt = DateTime.UtcNow,
+                    UserId = session.UserId,
+                    GeneratedBy = $"Level{level}QuestionGenerationFunction",
+                    IsAnswered = false
+                };
+
+                var storeSuccess = await _questionService.StoreQuestionAsync(dbQuestion, context);
+                if (!storeSuccess)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Failed to store question in DynamoDB");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "error",
+                        IsSessionComplete = false,
+                        NextAction = "session_error",
+                        Messages = new List<string> { "Failed to store question" }
+                    };
+                }
+
+                // Step 9: Store question in session data
+                currentAtom.CurrentQuestion = unifiedQuestion;
+
+                // Step 10: Update session
                 session.LastActivityTime = DateTime.UtcNow;
                 await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
 
-                context.Logger.LogInformation($"[UnifiedReview] Successfully generated and stored Level {level} {question.QuestionType} question for atom {atomId}");
+                context.Logger.LogInformation($"[UnifiedReview] Successfully generated and stored Level {level} {actualQuestionType} question for atom {atomId}");
 
                 return new UnifiedSessionResponse
                 {
                     SessionId = sessionId,
                     Status = "active",
                     CurrentAtom = currentAtom,
-                    CurrentQuestion = question,
+                    CurrentQuestion = unifiedQuestion,
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = "next_question",
-                    Messages = new List<string> { $"Generated {question.QuestionType} question" },
+                    Messages = new List<string> { $"Generated {actualQuestionType} question" },
                     AllAtoms = session.AtomProgresses
                 };
             }
@@ -618,6 +582,58 @@ namespace ReviewSystemFunction.Services.Unified
                     Messages = new List<string> { "Error generating question" }
                 };
             }
+        }
+
+        /// <summary>
+        /// Convert DynamoDB question to UnifiedQuestionData
+        /// </summary>
+        private UnifiedQuestionData ConvertToUnifiedQuestionData(UnifiedSessionQuestion dbQuestion)
+        {
+            var unifiedQuestion = new UnifiedQuestionData
+            {
+                QuestionId = dbQuestion.QuestionId,
+                AtomId = dbQuestion.AtomId,
+                Level = dbQuestion.Level,
+                QuestionType = dbQuestion.QuestionType,
+                Question = dbQuestion.QuestionContent,
+                CorrectAnswer = dbQuestion.CorrectAnswer,
+                GeneratedAt = dbQuestion.GeneratedAt,
+                Metadata = new Dictionary<string, object>
+                {
+                    { "source", dbQuestion.GeneratedBy },
+                    { "storedInDynamoDB", true }
+                }
+            };
+
+            // Parse additional question data if available
+            if (!string.IsNullOrEmpty(dbQuestion.QuestionData))
+            {
+                try
+                {
+                    var questionElement = JsonHelper.Deserialize<JsonElement>(dbQuestion.QuestionData);
+
+                    // Parse level-specific fields
+                    if (dbQuestion.Level == 1)
+                    {
+                        if (questionElement.TryGetProperty("options", out var optionsElement))
+                        {
+                            unifiedQuestion.Options = JsonHelper.Deserialize<List<string>>(optionsElement.GetRawText());
+                        }
+                        if (questionElement.TryGetProperty("hint", out var hintElement))
+                        {
+                            unifiedQuestion.Hints = new List<string> { hintElement.GetString() };
+                        }
+                    }
+
+                    unifiedQuestion.Metadata["originalQuestionData"] = questionElement;
+                }
+                catch (Exception)
+                {
+                    // If parsing fails, just use the basic question data
+                }
+            }
+
+            return unifiedQuestion;
         }
 
         /// <summary>
@@ -646,11 +662,22 @@ namespace ReviewSystemFunction.Services.Unified
                     throw new InvalidOperationException($"Atom mismatch. Expected: {currentAtom.AtomId}, Got: {request.AtomId}");
                 }
 
-                // Step 2.5: Validate current question exists
+                // Step 2.5: Validate current question exists (check session data first, then DynamoDB)
                 if (currentAtom.CurrentQuestion == null)
                 {
-                    context.Logger.LogError($"[UnifiedReview] No current question found for atom {request.AtomId} in session {request.SessionId}. Question must be generated before submitting answer.");
-                    throw new InvalidOperationException($"No question found for atom {request.AtomId}. Please generate a question first before submitting an answer.");
+                    context.Logger.LogInformation($"[UnifiedReview] No current question in session data, checking DynamoDB for atom {request.AtomId}");
+
+                    // Try to retrieve question from DynamoDB
+                    var questionResult = await _questionService.GetQuestionAsync(request.SessionId, request.AtomId, request.Level, context);
+                    if (!questionResult.Found)
+                    {
+                        context.Logger.LogError($"[UnifiedReview] No question found in DynamoDB for atom {request.AtomId} in session {request.SessionId}. Question must be generated before submitting answer.");
+                        throw new InvalidOperationException($"No question found for atom {request.AtomId}. Please generate a question first before submitting an answer.");
+                    }
+
+                    // Convert DynamoDB question to session data
+                    currentAtom.CurrentQuestion = ConvertToUnifiedQuestionData(questionResult.Question);
+                    context.Logger.LogInformation($"[UnifiedReview] Retrieved question from DynamoDB for atom {request.AtomId}");
                 }
 
                 // Step 2.6: Validate level matches
@@ -698,6 +725,25 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Step 5: Save attempt to database
                 await _sessionDataService.SaveAtomAttemptAsync(request.SessionId, currentAtom.AtomId, attempt, context);
+
+                // Step 5.5: Store answer in DynamoDB question table
+                var storeAnswerRequest = new StoreQuestionAnswerRequest
+                {
+                    SessionId = request.SessionId,
+                    AtomId = request.AtomId,
+                    Level = request.Level,
+                    UserAnswer = request.UserAnswer,
+                    WasCorrect = evaluation.IsCorrect,
+                    Score = evaluation.Score,
+                    ResponseTimeMs = request.ResponseTimeMs
+                };
+
+                var answerStored = await _questionService.StoreAnswerAsync(storeAnswerRequest, context);
+                if (!answerStored)
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] Failed to store answer in DynamoDB for atom {request.AtomId}");
+                    // Don't fail the entire operation, just log the warning
+                }
 
                 // Step 6: Determine progression action
                 var progressionAction = await DetermineProgressionActionAsync(currentAtom, evaluation, context);
@@ -784,17 +830,8 @@ namespace ReviewSystemFunction.Services.Unified
 
             currentAtom.MaxLevelReached = Math.Max(currentAtom.MaxLevelReached, currentAtom.CurrentLevel - 1);
 
-            // Generate question for next level
-            var nextQuestion = await GenerateUnifiedQuestionAsync(
-                currentAtom.AtomId,
-                currentAtom.Content,
-                currentAtom.CurrentLevel,
-                currentAtom.NoteId,
-                null, // No previous question type for new level
-                session.Settings,
-                context);
-
-            currentAtom.CurrentQuestion = nextQuestion;
+            // No automatic question generation - user must generate question for next level
+            currentAtom.CurrentQuestion = null;
 
             context.Logger.LogInformation($"[UnifiedReview] Progressed atom {currentAtom.AtomId} to level {currentAtom.CurrentLevel}");
 
@@ -803,11 +840,11 @@ namespace ReviewSystemFunction.Services.Unified
                 SessionId = session.SessionId,
                 Status = "active",
                 CurrentAtom = currentAtom,
-                CurrentQuestion = nextQuestion,
+                CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "next_question",
-                Messages = new List<string> { $"Great! Moving to Level {currentAtom.CurrentLevel}" },
+                NextAction = "generate_question",
+                Messages = new List<string> { $"Great! Moving to Level {currentAtom.CurrentLevel}. Please generate a question to continue." },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }
@@ -821,17 +858,8 @@ namespace ReviewSystemFunction.Services.Unified
             UnifiedEvaluationResult evaluation,
             ILambdaContext context)
         {
-            // Generate new question for retry
-            var retryQuestion = await GenerateUnifiedQuestionAsync(
-                currentAtom.AtomId,
-                currentAtom.Content,
-                currentAtom.CurrentLevel,
-                currentAtom.NoteId,
-                GetLastQuestionType(currentAtom, currentAtom.CurrentLevel),
-                session.Settings,
-                context);
-
-            currentAtom.CurrentQuestion = retryQuestion;
+            // No automatic question generation for retry - user must generate new question
+            currentAtom.CurrentQuestion = null;
 
             var attemptsUsed = GetCurrentAttemptNumber(currentAtom, currentAtom.CurrentLevel) - 1;
             var maxAttempts = currentAtom.CurrentLevel == 1 ? 3 : 1;
@@ -843,11 +871,11 @@ namespace ReviewSystemFunction.Services.Unified
                 SessionId = session.SessionId,
                 Status = "active",
                 CurrentAtom = currentAtom,
-                CurrentQuestion = retryQuestion,
+                CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "next_question",
-                Messages = new List<string> { $"Try again! Attempt {attemptsUsed}/{maxAttempts}" },
+                NextAction = "generate_question",
+                Messages = new List<string> { $"Try again! Attempt {attemptsUsed}/{maxAttempts}. Please generate a new question." },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }
@@ -987,18 +1015,9 @@ namespace ReviewSystemFunction.Services.Unified
                 return await EndUnifiedSessionAsync(session.SessionId, context);
             }
 
-            // Get next atom and generate question
+            // Get next atom - no automatic question generation
             var nextAtom = session.AtomProgresses[session.CurrentAtomIndex];
-            var nextQuestion = await GenerateUnifiedQuestionAsync(
-                nextAtom.AtomId,
-                nextAtom.Content,
-                nextAtom.CurrentLevel,
-                nextAtom.NoteId,
-                null, // No previous question type for new atom
-                session.Settings,
-                context);
-
-            nextAtom.CurrentQuestion = nextQuestion;
+            nextAtom.CurrentQuestion = null; // Ensure no question is set
 
             context.Logger.LogInformation($"[UnifiedReview] Moved to next atom: {nextAtom.AtomId} at level {nextAtom.CurrentLevel}");
 
@@ -1007,11 +1026,11 @@ namespace ReviewSystemFunction.Services.Unified
                 SessionId = session.SessionId,
                 Status = "active",
                 CurrentAtom = nextAtom,
-                CurrentQuestion = nextQuestion,
+                CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "next_question",
-                Messages = new List<string> { $"Next atom: {nextAtom.Title}" },
+                NextAction = "generate_question",
+                Messages = new List<string> { $"Next atom: {nextAtom.Title}. Please generate a Level {nextAtom.CurrentLevel} question." },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }

@@ -29,14 +29,7 @@ namespace ReviewSystemFunction.Services.Unified
             string sessionId,
             ILambdaContext context);
 
-        /// <summary>
-        /// Generate Level 1 question with user-selected question type
-        /// </summary>
-        Task<UnifiedSessionResponse> GenerateLevel1QuestionWithTypeAsync(
-            string sessionId,
-            string userId,
-            string questionType,
-            ILambdaContext context);
+        // GenerateLevel1QuestionWithTypeAsync removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
         /// Generate and store a question for any level in the session
