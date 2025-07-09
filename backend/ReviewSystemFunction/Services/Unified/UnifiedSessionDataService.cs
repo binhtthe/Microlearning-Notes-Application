@@ -444,16 +444,15 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 var sessions = new List<UnifiedReviewSession>();
 
-                // Use Query on UserIdIndex GSI with proper syntax
-                // DynamoDB GSI queries only support exact matches on partition key
-                // We'll filter by date range and status in the FilterExpression
+                // Use Query on UserIdIndex GSI - simple and efficient
+                // This GSI has only UserId as partition key, so we get all sessions for the user
                 var queryRequest = new QueryRequest
                 {
                     TableName = _unifiedReviewSessionsTableName,
                     IndexName = "UserIdIndex",
                     KeyConditionExpression = "UserId = :userId",
-                    // Filter by date range and active status
-                    FilterExpression = "StartTime >= :startDate AND StartTime < :endDate AND #status = :activeStatus",
+                    // Filter by active status only - date filtering will be done in application code
+                    FilterExpression = "#status = :activeStatus",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -461,14 +460,13 @@ namespace ReviewSystemFunction.Services.Unified
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":userId"] = new AttributeValue { S = userId },
-                        [":startDate"] = new AttributeValue { S = startDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                        [":endDate"] = new AttributeValue { S = endDate.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                         [":activeStatus"] = new AttributeValue { S = "active" }
                     }
                 };
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Executing query with UserId: {userId}");
-                context.Logger.LogInformation($"[UnifiedSessionData] Date range filter: {startDate:yyyy-MM-ddTHH:mm:ss.fffZ} to {endDate:yyyy-MM-ddTHH:mm:ss.fffZ}");
+                context.Logger.LogInformation($"[UnifiedSessionData] Date range filter (app-level): {startDate:yyyy-MM-ddTHH:mm:ss.fffZ} to {endDate:yyyy-MM-ddTHH:mm:ss.fffZ}");
+                context.Logger.LogInformation($"[UnifiedSessionData] Using UserIdIndex GSI for efficient lookup");
 
                 var response = await _dynamoDbClient.QueryAsync(queryRequest);
 
@@ -479,15 +477,16 @@ namespace ReviewSystemFunction.Services.Unified
                     var session = ConvertDynamoItemToUnifiedSession(item, context);
                     if (session != null)
                     {
-                        // Additional validation to ensure session is within date range and active
+                        // Session is already filtered by GSI (UserId) and FilterExpression (date range + Status = active)
+                        // But let's add extra validation to be absolutely sure
                         if (session.StartTime >= startDate && session.StartTime < endDate && session.Status == "active")
                         {
-                            context.Logger.LogInformation($"[UnifiedSessionData] Found valid session: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}");
+                            context.Logger.LogInformation($"[UnifiedSessionData] Found valid active session: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}");
                             sessions.Add(session);
                         }
                         else
                         {
-                            context.Logger.LogInformation($"[UnifiedSessionData] Filtered out session: {session.SessionId} (StartTime: {session.StartTime:yyyy-MM-dd HH:mm:ss}, Status: {session.Status})");
+                            context.Logger.LogWarning($"[UnifiedSessionData] Session failed validation: {session.SessionId} (StartTime: {session.StartTime:yyyy-MM-dd HH:mm:ss}, Status: {session.Status})");
                         }
                     }
                 }
