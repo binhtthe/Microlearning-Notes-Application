@@ -1,15 +1,22 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
+import { Editor } from '@tiptap/core';
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import LinkExtension from "@tiptap/extension-link";
 import UnderlineExtension from "@tiptap/extension-underline";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from '@tiptap/extension-image';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
 import "@/styles/tiptap.css";
 import MarkdownIt from "markdown-it";
 import { useSearchParams } from 'next/navigation';
+import { useRef } from "react";
+import { MoreVertical, Plus, Minus } from 'lucide-react';
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -57,6 +64,315 @@ function sanitizeHtmlForTiptap(html: string): string {
   return html;
 }
 
+function TableFloatingMenu({ editor }: { editor: Editor | null }) {
+  const [hoveredCell, setHoveredCell] = useState<HTMLElement | null>(null);
+  // const [rowIndex, setRowIndex] = useState<number | null>(null);
+  // const [colIndex, setColIndex] = useState<number | null>(null);
+  const [rowIconPos, setRowIconPos] = useState<{top: number, left: number} | null>(null);
+  const [colIconPos, setColIconPos] = useState<{top: number, left: number} | null>(null);
+  const [showRowMenu, setShowRowMenu] = useState(false);
+  const [showColMenu, setShowColMenu] = useState(false);
+  const [rowMenuCoords, setRowMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
+  const [colMenuCoords, setColMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
+  const rowIconRef = useRef<HTMLDivElement>(null);
+  const colIconRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [isHoveringRowIcon, setIsHoveringRowIcon] = useState(false);
+  const [isHoveringColIcon, setIsHoveringColIcon] = useState(false);
+  const [isHoveringMenu, setIsHoveringMenu] = useState(false);
+
+  // Theo dõi hover vào ô bảng, lấy rowIndex, colIndex
+  useEffect(() => {
+    if (!editor) return;
+    const handleMouseMove = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Nếu hover vào icon control hoặc menu thì không reset hoveredCell
+      if (
+        (rowIconRef.current && rowIconRef.current.contains(target)) ||
+        (colIconRef.current && colIconRef.current.contains(target)) ||
+        (menuRef.current && menuRef.current.contains(target))
+      ) {
+        return;
+      }
+      const cell = target.closest('td,th');
+      if (cell && editor && editor.view.dom.contains(cell)) {
+        setHoveredCell(cell as HTMLElement);
+        // Tìm vị trí cell trong bảng
+        const table = cell.closest('table');
+        if (table) {
+          // Lấy cell đầu hàng và cell đầu cột
+          const rowCell = table.rows[0]?.cells[0]; // Assuming row 0 is the header row or first row
+          const colCell = table.rows[0]?.cells[0]; // Assuming col 0 is the first column
+          // Tính vị trí icon hàng (bên trái cell đầu hàng)
+          if (rowCell) {
+            const rect = rowCell.getBoundingClientRect();
+            setRowIconPos({
+              top: rect.top + window.scrollY + rect.height / 2 - 90,
+              left: rect.left + window.scrollX - 35, // icon sát lề trái ngoài
+            });
+          } else {
+            setRowIconPos(null);
+          }
+          // Tính vị trí icon cột (bên trên cell đầu cột)
+          if (colCell) {
+            const rect = colCell.getBoundingClientRect();
+            setColIconPos({
+              top: rect.top + window.scrollY - 100, // icon sát lề trên ngoài
+              left: rect.left + window.scrollX + rect.width / 2 - 14,
+            });
+          } else {
+            setColIconPos(null);
+          }
+        }
+      } else {
+        setHoveredCell(null);
+        setRowIconPos(null);
+        setColIconPos(null);
+      }
+    };
+    document.addEventListener('mousemove', handleMouseMove);
+    return () => document.removeEventListener('mousemove', handleMouseMove);
+  }, [editor]);
+
+  // Đóng menu khi hover sang ô khác
+  useEffect(() => {
+    setShowRowMenu(false);
+    setShowColMenu(false);
+  }, [hoveredCell]);
+
+  // Hiện menu thao tác hàng
+  const handleRowIconClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (rowIconRef.current) {
+      const rect = rowIconRef.current.getBoundingClientRect();
+      setRowMenuCoords({
+        top: rect.top - 30,
+        left: rect.left + window.scrollX + rect.width / 2 - 20,
+      });
+      setShowRowMenu(true);
+    }
+  };
+  // Hiện menu thao tác cột
+  const handleColIconClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (colIconRef.current) {
+      const rect = colIconRef.current.getBoundingClientRect();
+      setColMenuCoords({
+        top: rect.top -30,
+        left: rect.left + window.scrollX + rect.width / 2 - 60,
+      });
+      setShowColMenu(true);
+    }
+  };
+
+  // Xử lý hover icon để giữ icon không biến mất khi di chuột qua lại
+  const handleRowIconMouseEnter = () => setIsHoveringRowIcon(true);
+  const handleRowIconMouseLeave = () => setIsHoveringRowIcon(false);
+  const handleColIconMouseEnter = () => setIsHoveringColIcon(true);
+  const handleColIconMouseLeave = () => setIsHoveringColIcon(false);
+
+  // Khi chuột rời khỏi ô và không hover icon, ẩn icon ngay lập tức
+  useEffect(() => {
+    if (!hoveredCell && !isHoveringRowIcon && !isHoveringColIcon && !isHoveringMenu) {
+      setHoveredCell(null);
+      setRowIconPos(null);
+      setColIconPos(null);
+      setShowRowMenu(false);
+      setShowColMenu(false);
+    }
+  }, [hoveredCell, isHoveringRowIcon, isHoveringColIcon, isHoveringMenu]);
+
+  // Hide menu when click ngoài
+  useEffect(() => {
+    if (!showRowMenu && !showColMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (
+        menuRef.current && !menuRef.current.contains(e.target as Node) &&
+        (!rowIconRef.current || !rowIconRef.current.contains(e.target as Node)) &&
+        (!colIconRef.current || !colIconRef.current.contains(e.target as Node))
+      ) {
+        setShowRowMenu(false);
+        setShowColMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [showRowMenu, showColMenu]);
+
+  return (
+    <>
+      {/* Log vị trí icon hàng và icon cột */}
+      {console.log('rowIconPos', rowIconPos, 'colIconPos', colIconPos)}
+      {/* Icon control hàng */}
+      {rowIconPos && (
+        <div
+          ref={rowIconRef}
+          style={{
+            position: 'absolute',
+            top: rowIconPos.top,
+            left: rowIconPos.left,
+            zIndex: 200,
+            background: 'transparent',
+            borderRadius: '50%',
+            width: 50,
+            height: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            marginLeft: -8,
+          }}
+          onClick={handleRowIconClick}
+          onMouseEnter={handleRowIconMouseEnter}
+          onMouseLeave={handleRowIconMouseLeave}
+        >
+          <MoreVertical size={18} color="#6366f1" />
+        </div>
+      )}
+      {/* Icon control cột */}
+      {colIconPos && (
+        <div
+          ref={colIconRef}
+          style={{
+            position: 'absolute',
+            top: colIconPos.top,
+            left: colIconPos.left,
+            zIndex: 200,
+            background: 'transparent',
+            borderRadius: '50%',
+            width: 50,
+            height: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            marginTop: -8,
+          }}
+          onClick={handleColIconClick}
+          onMouseEnter={handleColIconMouseEnter}
+          onMouseLeave={handleColIconMouseLeave}
+        >
+          <MoreVertical size={18} color="#6366f1" />
+        </div>
+      )}
+      {/* Menu thao tác hàng */}
+      {showRowMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'absolute',
+            top: rowMenuCoords.top,
+            left: rowMenuCoords.left,
+            zIndex: 210,
+            background: '#fff',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+            padding: '0 0 8px 0',
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 140,
+            marginTop: 0,
+          }}
+          onMouseEnter={() => setIsHoveringMenu(true)}
+          onMouseLeave={() => setIsHoveringMenu(false)}
+        >
+          {[
+            { onClick: () => { editor?.chain().focus().addRowBefore().run(); setShowRowMenu(false); }, title: 'Add row above', content: (<><Plus size={16}/> Add row above</>) },
+            { onClick: () => { editor?.chain().focus().addRowAfter().run(); setShowRowMenu(false); }, title: 'Add row below', content: (<><Plus size={16}/> Add row below</>) },
+            { onClick: () => { editor?.chain().focus().deleteRow().run(); setShowRowMenu(false); }, title: 'Delete row', content: (<><Minus size={16}/> Delete row</>) },
+          ].map((item, i, arr) => (
+            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+              {item.content}
+            </TableMenuButton>
+          ))}
+        </div>
+      )}
+      {/* Menu thao tác cột */}
+      {showColMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'absolute',
+            top: colMenuCoords.top,
+            left: colMenuCoords.left,
+            zIndex: 210,
+            background: '#fff',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+            padding: '0 0 8px 0',
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 140,
+            marginTop: 0,
+          }}
+          onMouseEnter={() => setIsHoveringMenu(true)}
+          onMouseLeave={() => setIsHoveringMenu(false)}
+        >
+          {[
+            { onClick: () => { editor?.chain().focus().addColumnBefore().run(); setShowColMenu(false); }, title: 'Add column left', content: (<><Plus size={16}/> Add column left</>) },
+            { onClick: () => { editor?.chain().focus().addColumnAfter().run(); setShowColMenu(false); }, title: 'Add column right', content: (<><Plus size={16}/> Add column right</>) },
+            { onClick: () => { editor?.chain().focus().deleteColumn().run(); setShowColMenu(false); }, title: 'Delete column', content: (<><Minus size={16}/> Delete column</>) },
+          ].map((item, i, arr) => (
+            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+              {item.content}
+            </TableMenuButton>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface TableMenuButtonProps {
+  onClick: () => void;
+  title: string;
+  children: React.ReactNode;
+  isLast: boolean;
+}
+function TableMenuButton({ onClick, title, children, isLast }: TableMenuButtonProps) {
+  return (
+    <>
+      <button
+        onClick={onClick}
+        title={title}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          background: 'transparent',
+          border: 'none',
+          borderRadius: 6,
+          padding: '10px 18px',
+          fontSize: 15,
+          fontWeight: 400,
+          color: '#222',
+          cursor: 'pointer',
+          transition: 'background 0.15s, color 0.15s',
+          justifyContent: 'flex-start',
+          width: '100%',
+        }}
+        onMouseOver={e => {
+          e.currentTarget.style.background = '#f3f4f6';
+          e.currentTarget.style.color = '#1e293b';
+        }}
+        onMouseOut={e => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#222';
+        }}
+      >
+        {children}
+      </button>
+      {!isLast && (
+        <div style={{
+          height: 1,
+          background: '#eee',
+          margin: '0 10px',
+        }} />
+      )}
+    </>
+  );
+}
+
 function CreateNotePage() {
   // State management hooks
   const {
@@ -72,6 +388,8 @@ function CreateNotePage() {
     handleTitleKeyDown,
     updateContentState,
     markContentSaved,
+    setContentChanged,
+    setWordCount, // thêm dòng này
   } = useCreateNote();
 
   const {
@@ -145,6 +463,13 @@ function CreateNotePage() {
           "Type or paste (Ctrl+V) your text here or upload a document.",
       }),
       Image,
+      Table.configure({
+        resizable: true,
+        HTMLAttributes: { class: 'tiptap-table' },
+      }),
+      TableRow,
+      TableCell,
+      TableHeader, // Bắt buộc phải có
     ],
     content: '', // We'll set content below
     editorProps: {
@@ -161,9 +486,11 @@ function CreateNotePage() {
     },
     onUpdate: ({ editor }) => {
       const text = editor.getText();
-      setEditorContent(text);
+      const html = editor.getHTML();
+      setEditorContent(html);
+      setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
       updateContentState(text, false, isAllSaved, hasExtractedCurrentContent);
-
+      setContentChanged(true); // Đảm bảo auto-save luôn kích hoạt khi thay đổi HTML
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {
         resetExtractionState();
@@ -409,13 +736,15 @@ function CreateNotePage() {
   // Hàm xử lý khi import thành công
   const handleImportSuccess = (content: string, format: string) => {
     if (!editor) return;
+    let htmlToSet = content;
     if (format === "html") {
       let bodyContent = extractBodyInnerHTML(content);
       bodyContent = sanitizeHtmlForTiptap(bodyContent);
-      editor.commands.setContent(bodyContent);
-    } else {
-      editor.commands.setContent(content);
+      htmlToSet = bodyContent;
     }
+    editor.commands.setContent(htmlToSet);
+    setEditorContent(htmlToSet);
+    setContentChanged(true);
   };
 
   return (
@@ -451,6 +780,10 @@ function CreateNotePage() {
           onClose={() => setIsMenuOpen(false)}
           onImportClick={() => setShowImportModal(true)}
           onExportClick={() => setShowExportModal(true)}
+          onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
+          onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
+          canUndo={!!editor?.can().undo()}
+          canRedo={!!editor?.can().redo()}
         />
 
         {/* Main Content Area */}
@@ -461,6 +794,7 @@ function CreateNotePage() {
               {/* Note Content Area */}
               <div className="relative">
                 <EditorContent editor={editor} className="tiptap-editor" />
+                {editor && <TableFloatingMenu editor={editor} />}
               </div>
 
               {/* Bottom Toolbar */}

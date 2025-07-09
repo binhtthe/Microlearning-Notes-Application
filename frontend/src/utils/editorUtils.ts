@@ -28,7 +28,7 @@ export const handlePasteAsync = async (
   event: ClipboardEvent,
   editorInstance: Editor | null,
   isMarkdown: (text: string) => boolean,
-  md: MarkdownIt
+  md: MarkdownIt,
 ) => {
   const clipboardData = event.clipboardData;
   if (!clipboardData) return;
@@ -40,12 +40,20 @@ export const handlePasteAsync = async (
     if (item.type.indexOf("image") !== -1) {
       const file = item.getAsFile();
       if (file) {
-        // Upload image to backend
         const url = await noteService.uploadImageMultipart(file);
         if (url && editorInstance) {
           editorInstance.commands.insertContent(`<img src='${url}' />`);
-          return;
+          // Xóa mọi ảnh local (file:// hoặc base64) khỏi editor
+          setTimeout(() => {
+            const html = editorInstance.getHTML();
+            const cleaned = html.replace(/<img[^>]+src=['\"](file:|data:)[^'\"]+['\"][^>]*>/g, '');
+            if (cleaned !== html) {
+              editorInstance.commands.setContent(cleaned, false);
+            }
+          }, 0);
+        } else {
         }
+        return;
       }
     }
   }
@@ -108,6 +116,9 @@ export const handleFormatting = (format: string, editor: Editor | null) => {
       break;
     case "textStyle":
       // Font style options could be implemented here
+      break;
+    case "insertTable":
+      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run();
       break;
     default:
       break;

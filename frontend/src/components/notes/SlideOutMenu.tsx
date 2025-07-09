@@ -22,9 +22,13 @@ interface SlideOutMenuProps {
   onClose: () => void;
   onImportClick?: () => void;
   onExportClick?: () => void;
+  onUndoClick?: () => void;
+  onRedoClick?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
-export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: SlideOutMenuProps) {
+export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, onUndoClick, onRedoClick, canUndo, canRedo }: SlideOutMenuProps) {
   if (!isOpen) return null;
 
   return (
@@ -122,7 +126,10 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: 
               Edit
             </div>
             <div className="space-y-0.5">
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onUndoClick}
+                disabled={canUndo === false}
+              >
                 <div className="flex items-center space-x-2">
                   <Undo className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -134,7 +141,11 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: 
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onRedoClick}
+                disabled={canRedo === false}
+                style={canRedo === false ? { opacity: 0.5 } : {}}
+              >
                 <div className="flex items-center space-x-2">
                   <Redo className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">

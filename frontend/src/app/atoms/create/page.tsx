@@ -17,6 +17,7 @@ import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 import { AutoSaveStatusIndicator } from "@/components/notes/AutoSaveStatusIndicator";
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { AtomConfigSidebar } from "@/components/atoms/AtomConfigSidebar";
+import ImportModal from "@/components/notes/ImportModal";
 
 // Hooks
 import { useAtomAutoSave } from "@/hooks/useAtomAutoSave";
@@ -113,6 +114,20 @@ function CreateAtomHeader({
   );
 }
 
+// Helper to sanitize HTML for Tiptap (remove class/style, unwrap span)
+function sanitizeHtmlForTiptap(html: string): string {
+  // Remove all class and style attributes
+  html = html.replace(/<(\w+)([^>]*)>/g, (match, tag) => `<${tag}>`);
+  // Unwrap <span> tags but keep their content
+  html = html.replace(/<span[^>]*>([\s\S]*?)<\/span>/gi, '$1');
+  // Remove outer <div> if it wraps everything
+  html = html.trim();
+  if (html.startsWith('<div>') && html.endsWith('</div>')) {
+    html = html.slice(5, -6);
+  }
+  return html;
+}
+
 function CreateAtomPage() {
   // Notification system
   const {
@@ -141,6 +156,7 @@ function CreateAtomPage() {
   const [googleAccessToken, setGoogleAccessToken] = useState("");
   const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
   const SCOPES = "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -293,6 +309,18 @@ function CreateAtomPage() {
     setContentChanged(true);
   };
 
+  // Hàm xử lý khi import thành công
+  const handleImportSuccess = (content: string, format: string) => {
+    if (!editor) return;
+    if (format === "html") {
+      let bodyContent = content;
+      bodyContent = sanitizeHtmlForTiptap(bodyContent);
+      editor.commands.setContent(bodyContent);
+    } else {
+      editor.commands.setContent(content);
+    }
+  };
+
   // Google login
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -439,6 +467,8 @@ function CreateAtomPage() {
         <SlideOutMenu
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
+          onImportClick={() => setShowImportModal(true)}
+          onExportClick={() => setShowExportModal(true)}
         />
 
         {/* Main Content Area */}
@@ -479,6 +509,9 @@ function CreateAtomPage() {
 
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}
+      {showImportModal && (
+        <ImportModal open={showImportModal} onClose={() => setShowImportModal(false)} onImportSuccess={handleImportSuccess} />
+      )}
     </div>
   );
 }
