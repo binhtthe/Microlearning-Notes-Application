@@ -1,9 +1,10 @@
+// MindmapToolbar.tsx
 "use client";
 
 import { useMindmapStore } from "@/hooks/useMindmapStore";
 import React from "react";
 
-export default function MindmapToolbar() {
+export default function MindmapToolbar({ className = "" }: { className?: string }) {
   const orientation = useMindmapStore((state) => state.orientation);
   const setOrientation = useMindmapStore((state) => state.setOrientation);
 
@@ -37,7 +38,7 @@ export default function MindmapToolbar() {
     <div className="relative group">
       <button
         onClick={onClick}
-        className={`w-10 h-10 flex items-center justify-center ${bgColor} text-white rounded-full hover:brightness-110 transition`}
+        className={`w-10 h-10 flex items-center justify-center ${bgColor} text-white rounded-full hover:scale-105 transition-transform`}
       >
         <span className="text-lg">{icon}</span>
       </button>
@@ -48,18 +49,18 @@ export default function MindmapToolbar() {
   );
 
   return (
-    <div className="absolute top-4 left-4 z-50 flex flex-col gap-3 p-3 bg-white/90 dark:bg-[#1f2937]/90 rounded-xl shadow-lg border border-gray-200 dark:border-gray-600">
+    <div className={`z-50 flex flex-row gap-3 p-3 bg-white/90 dark:bg-[#1f2937]/90 rounded-xl shadow-lg border border-gray-200 dark:border-gray-600 ${className}`}>
       <ToolbarButton
-        icon="🔄"
+        icon={orientation === "vertical" ? "↕" : orientation === "horizontal" ? "↔" : "🔄"}
         label={`Layout: ${orientation}`}
         onClick={handleToggleOrientation}
         bgColor="bg-blue-500"
       />
       <ToolbarButton
-        icon="🎨"
+        icon={theme === "dark" ? "☀️" : "🌙"}
         label={`Giao diện: ${theme}`}
         onClick={handleToggleTheme}
-        bgColor="bg-green-500"
+        bgColor={theme === "dark" ? "bg-yellow-500" : "bg-gray-700"}
       />
       <ToolbarButton
         icon="🔍"

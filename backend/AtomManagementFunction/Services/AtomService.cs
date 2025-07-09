@@ -645,6 +645,92 @@ namespace AtomManagementFunction.Services
             };
         }
 
+        public async Task<UpdateAtomResponse> UpdateParentAsync(string atomId, string? newParentId)
+        {
+            Console.WriteLine($"[UpdateParent] 🔄 Bắt đầu cập nhật parent cho AtomId: {atomId}");
+
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+            if (atom == null)
+            {
+                Console.WriteLine($"[UpdateParent] ❌ AtomId {atomId} không tồn tại");
+                return null;
+            }
+
+            var oldParentId = atom.ParentAtomId;
+            Console.WriteLine($"[UpdateParent] 📍 Parent cũ: {oldParentId ?? "null"}, Parent mới: {newParentId ?? "null"}");
+
+            if (oldParentId == newParentId)
+            {
+                Console.WriteLine($"[UpdateParent] ⚠️ Không có thay đổi nào về parent, bỏ qua cập nhật.");
+                return new UpdateAtomResponse
+                {
+                    Atom = new AtomResponse { AtomId = atomId, ParentAtomId = newParentId },
+                    Message = "No change in parent"
+                };
+            }
+
+            // Cập nhật parentAtomId mới
+            atom.ParentAtomId = newParentId;
+            atom.UpdatedAt = DateTime.UtcNow;
+            await _atomRepository.UpdateAsync(atom);
+            Console.WriteLine($"[UpdateParent] ✅ Đã cập nhật parent mới cho Atom {atomId}");
+
+            // Gỡ khỏi parent cũ nếu có
+            if (!string.IsNullOrEmpty(oldParentId))
+            {
+                var oldParent = await _atomRepository.GetByIdAsync(oldParentId);
+                if (oldParent?.ChildAtomIds?.Contains(atomId) == true)
+                {
+                    oldParent.ChildAtomIds.Remove(atomId);
+                    oldParent.UpdatedAt = DateTime.UtcNow;
+                    await _atomRepository.UpdateAsync(oldParent);
+                    Console.WriteLine($"[UpdateParent] ➖ Đã gỡ Atom {atomId} khỏi ChildAtomIds của parent cũ {oldParentId}");
+                }
+                else
+                {
+                    Console.WriteLine($"[UpdateParent] ⚠️ Không tìm thấy AtomId trong ChildAtomIds của parent cũ hoặc parent không tồn tại.");
+                }
+            }
+
+            // Thêm vào parent mới nếu có
+            if (!string.IsNullOrEmpty(newParentId))
+            {
+                var newParent = await _atomRepository.GetByIdAsync(newParentId);
+                if (newParent != null)
+                {
+                    newParent.ChildAtomIds ??= new List<string>();
+                    if (!newParent.ChildAtomIds.Contains(atomId))
+                    {
+                        newParent.ChildAtomIds.Add(atomId);
+                        newParent.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(newParent);
+                        Console.WriteLine($"[UpdateParent] ➕ Đã thêm Atom {atomId} vào ChildAtomIds của parent mới {newParentId}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[UpdateParent] ⚠️ Atom {atomId} đã tồn tại trong ChildAtomIds của parent mới.");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine($"[UpdateParent] ❌ Không tìm thấy parent mới với AtomId: {newParentId}");
+                }
+            }
+
+            Console.WriteLine($"[UpdateParent] ✅ Cập nhật parent hoàn tất cho Atom {atomId}");
+
+            return new UpdateAtomResponse
+            {
+                Atom = new AtomResponse
+                {
+                    AtomId = atom.AtomId,
+                    ParentAtomId = newParentId
+                },
+                Message = "Parent updated successfully"
+            };
+        }
+
+
 
         public async Task<BatchArchiveAtomsResponse> BatchArchiveAtomsAsync(List<string> atomIds, bool archive)
         {
