@@ -187,8 +187,10 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // All questions must be generated via GenerateQuestionHandler - no automatic generation
                 var firstAtom = session.AtomProgresses.First();
-                string nextAction = "generate_question";
-                string statusMessage = $"Session started with {atomsForReview.Count} atoms. Please generate a question to begin.";
+                string nextAction = firstAtom.CurrentLevel == 1 ? "select_question_type" : "generate_question";
+                string statusMessage = firstAtom.CurrentLevel == 1
+                    ? $"Session started with {atomsForReview.Count} atoms. Please select a question type to begin Level 1."
+                    : $"Session started with {atomsForReview.Count} atoms. Please generate a question to begin.";
 
                 return new UnifiedSessionResponse
                 {
@@ -311,10 +313,27 @@ namespace ReviewSystemFunction.Services.Unified
                 var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
 
                 // No automatic question generation - all questions must be generated via GenerateQuestionHandler
-                string nextAction = currentAtom.CurrentQuestion == null ? "generate_question" : "next_question";
-                string message = currentAtom.CurrentQuestion == null
-                    ? $"Please generate a Level {currentAtom.CurrentLevel} question to continue"
-                    : "Question ready for answer";
+                string nextAction;
+                string message;
+
+                if (currentAtom.CurrentQuestion == null)
+                {
+                    if (currentAtom.CurrentLevel == 1)
+                    {
+                        nextAction = "select_question_type";
+                        message = $"Please select a question type for Level {currentAtom.CurrentLevel}";
+                    }
+                    else
+                    {
+                        nextAction = "generate_question";
+                        message = $"Please generate a Level {currentAtom.CurrentLevel} question to continue";
+                    }
+                }
+                else
+                {
+                    nextAction = "next_question";
+                    message = "Question ready for answer";
+                }
 
                 return new UnifiedSessionResponse
                 {
@@ -835,6 +854,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Progressed atom {currentAtom.AtomId} to level {currentAtom.CurrentLevel}");
 
+            string nextAction = currentAtom.CurrentLevel == 1 ? "select_question_type" : "generate_question";
+            string message = currentAtom.CurrentLevel == 1
+                ? $"Great! Moving to Level {currentAtom.CurrentLevel}. Please select a question type to continue."
+                : $"Great! Moving to Level {currentAtom.CurrentLevel}. Please generate a question to continue.";
+
             return new UnifiedSessionResponse
             {
                 SessionId = session.SessionId,
@@ -843,8 +867,8 @@ namespace ReviewSystemFunction.Services.Unified
                 CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "generate_question",
-                Messages = new List<string> { $"Great! Moving to Level {currentAtom.CurrentLevel}. Please generate a question to continue." },
+                NextAction = nextAction,
+                Messages = new List<string> { message },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }
@@ -866,6 +890,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Retrying level {currentAtom.CurrentLevel} for atom {currentAtom.AtomId} (attempt {attemptsUsed}/{maxAttempts})");
 
+            string nextAction = currentAtom.CurrentLevel == 1 ? "select_question_type" : "generate_question";
+            string message = currentAtom.CurrentLevel == 1
+                ? $"Try again! Attempt {attemptsUsed}/{maxAttempts}. Please select a question type for a new question."
+                : $"Try again! Attempt {attemptsUsed}/{maxAttempts}. Please generate a new question.";
+
             return new UnifiedSessionResponse
             {
                 SessionId = session.SessionId,
@@ -874,8 +903,8 @@ namespace ReviewSystemFunction.Services.Unified
                 CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "generate_question",
-                Messages = new List<string> { $"Try again! Attempt {attemptsUsed}/{maxAttempts}. Please generate a new question." },
+                NextAction = nextAction,
+                Messages = new List<string> { message },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }
@@ -1021,6 +1050,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Moved to next atom: {nextAtom.AtomId} at level {nextAtom.CurrentLevel}");
 
+            string nextAction = nextAtom.CurrentLevel == 1 ? "select_question_type" : "generate_question";
+            string message = nextAtom.CurrentLevel == 1
+                ? $"Next atom: {nextAtom.Title}. Please select a question type for Level {nextAtom.CurrentLevel}."
+                : $"Next atom: {nextAtom.Title}. Please generate a Level {nextAtom.CurrentLevel} question.";
+
             return new UnifiedSessionResponse
             {
                 SessionId = session.SessionId,
@@ -1029,8 +1063,8 @@ namespace ReviewSystemFunction.Services.Unified
                 CurrentQuestion = null,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "generate_question",
-                Messages = new List<string> { $"Next atom: {nextAtom.Title}. Please generate a Level {nextAtom.CurrentLevel} question." },
+                NextAction = nextAction,
+                Messages = new List<string> { message },
                 AllAtoms = session.AtomProgresses // Include all atoms in the session
             };
         }
