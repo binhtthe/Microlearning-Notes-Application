@@ -29,13 +29,6 @@ interface MindmapModalProps {
 
 type LottieData = LottieComponentProps["animationData"];
 
-// interface AtomNode {
-//   atomId: string;
-//   title: string;
-//   content: string;
-//   parentAtomId: string | null;
-// }
-
 export default function MindmapModal({
   noteId,
   title,
