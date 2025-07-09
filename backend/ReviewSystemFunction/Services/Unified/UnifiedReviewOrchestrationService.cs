@@ -92,25 +92,49 @@ namespace ReviewSystemFunction.Services.Unified
                 // Atom retrieval is delegated to GetAtomsForUnifiedReviewAsync (shared with GetTodayReviewAtomsHandler)
 
                 // Step 1: Check for existing active session for today (enforce 1 session per day rule)
+                context.Logger.LogInformation($"[UnifiedReview] Checking for existing active session for user {request.UserId} on {DateTime.UtcNow.Date:yyyy-MM-dd}");
                 var existingSession = await FindTodaysActiveSessionAsync(request.UserId, context);
                 if (existingSession != null)
                 {
-                    context.Logger.LogInformation($"[UnifiedReview] Found existing session for today: {existingSession.SessionId}");
+                    context.Logger.LogInformation($"[UnifiedReview] Found existing active session for today: {existingSession.SessionId}");
+                    context.Logger.LogInformation($"[UnifiedReview] Existing session created at: {existingSession.StartTime:yyyy-MM-dd HH:mm:ss}");
+                    context.Logger.LogInformation($"[UnifiedReview] Existing session status: {existingSession.Status}");
+                    context.Logger.LogInformation($"[UnifiedReview] Existing session has {existingSession.AtomProgresses?.Count ?? 0} atoms");
 
-                    // Return the existing session instead of creating a new one
-                    var existingFirstAtom = existingSession.AtomProgresses?.FirstOrDefault();
-                    return new UnifiedSessionResponse
+                    // Validate existing session is still valid
+                    if (existingSession.Status == "active" && existingSession.AtomProgresses?.Count > 0)
                     {
-                        SessionId = existingSession.SessionId,
-                        Status = existingSession.Status,
-                        CurrentAtom = existingFirstAtom,
-                        CurrentQuestion = existingFirstAtom?.CurrentQuestion,
-                        Metrics = existingSession.Metrics,
-                        IsSessionComplete = existingSession.Status == "completed",
-                        NextAction = existingSession.Status == "completed" ? "session_complete" : "next_question",
-                        Messages = new List<string> { "Continuing existing session for today" },
-                        AllAtoms = existingSession.AtomProgresses
-                    };
+                        context.Logger.LogInformation($"[UnifiedReview] Reusing existing valid session: {existingSession.SessionId}");
+
+                        // Update last activity time to show session is being accessed
+                        existingSession.LastActivityTime = DateTime.UtcNow;
+                        await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
+
+                        // Return existing session data in the expected format
+                        var currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
+                        var existingNextAction = currentAtom != null ? "generate_question" : "session_complete";
+                        var existingStatusMessage = currentAtom != null
+                            ? $"Continuing existing session with {existingSession.AtomProgresses.Count(a => !a.IsCompleted)} atoms remaining"
+                            : "Session completed - all atoms reviewed";
+
+                        return new UnifiedSessionResponse
+                        {
+                            SessionId = existingSession.SessionId,
+                            Status = existingSession.Status,
+                            CurrentAtom = currentAtom,
+                            CurrentQuestion = null, // No automatic question generation
+                            Metrics = existingSession.Metrics,
+                            IsSessionComplete = currentAtom == null,
+                            NextAction = existingNextAction,
+                            Messages = new List<string> { existingStatusMessage },
+                            AllAtoms = existingSession.AtomProgresses
+                        };
+                    }
+                    else
+                    {
+                        context.Logger.LogWarning($"[UnifiedReview] Existing session {existingSession.SessionId} is invalid (Status: {existingSession.Status}, Atoms: {existingSession.AtomProgresses?.Count ?? 0})");
+                        context.Logger.LogInformation($"[UnifiedReview] Will create new session to replace invalid one");
+                    }
                 }
                 // Step 2: Get atoms for review using shared priority algorithm
                 var atomsForReview = await GetAtomsForUnifiedReviewAsync(request.UserId, request.MaxAtoms ?? 5, context);
@@ -132,17 +156,25 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Step 4: Create unified session
+                context.Logger.LogInformation($"[UnifiedReview] === CREATING NEW SESSION ===");
+                context.Logger.LogInformation($"[UnifiedReview] No existing active session found - creating new session for user: {request.UserId}");
+
                 var sessionId = Guid.NewGuid().ToString();
+                var currentTime = DateTime.UtcNow;
+
+                context.Logger.LogInformation($"[UnifiedReview] New session ID: {sessionId}");
+                context.Logger.LogInformation($"[UnifiedReview] Session creation time: {currentTime:yyyy-MM-dd HH:mm:ss}");
+
                 var session = new UnifiedReviewSession
                 {
                     SessionId = sessionId,
                     UserId = request.UserId,
-                    StartTime = DateTime.UtcNow,
+                    StartTime = currentTime,
                     Status = "active",
                     CurrentAtomIndex = 0,
                     Settings = request.Settings,
-                    LastActivityTime = DateTime.UtcNow,
-                    TTL = ((DateTimeOffset)DateTime.UtcNow.AddDays(7)).ToUnixTimeSeconds() // 7 day TTL
+                    LastActivityTime = currentTime,
+                    TTL = ((DateTimeOffset)currentTime.AddDays(7)).ToUnixTimeSeconds() // 7 day TTL
                 };
 
                 // Step 5: Initialize atom progresses with starting levels
@@ -181,9 +213,12 @@ namespace ReviewSystemFunction.Services.Unified
                 // This ensures consistent flow through the new question generation endpoint
 
                 // Step 8: Save session to database
+                context.Logger.LogInformation($"[UnifiedReview] Saving new session to database...");
                 await _sessionDataService.SaveUnifiedSessionAsync(session, context);
 
-                context.Logger.LogInformation($"[UnifiedReview] Created unified session {sessionId} with {atomsForReview.Count} atoms");
+                context.Logger.LogInformation($"[UnifiedReview] ✅ SUCCESSFULLY CREATED NEW SESSION: {sessionId}");
+                context.Logger.LogInformation($"[UnifiedReview] Session contains {atomsForReview.Count} atoms for review");
+                context.Logger.LogInformation($"[UnifiedReview] === NEW SESSION CREATION COMPLETE ===");
 
                 // All questions must be generated via GenerateQuestionHandler - no automatic generation
                 var firstAtom = session.AtomProgresses.First();
@@ -216,19 +251,23 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Find existing active session for today for a user
         /// Enforces "1 session per day per user" rule
+        /// Enhanced with comprehensive logging for debugging
         /// </summary>
         private async Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(string userId, ILambdaContext context)
         {
             try
             {
+                context.Logger.LogInformation($"[UnifiedReview] === SESSION DEDUPLICATION CHECK ===");
                 context.Logger.LogInformation($"[UnifiedReview] Looking for existing session for user: {userId}");
+                context.Logger.LogInformation($"[UnifiedReview] Current UTC time: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}");
 
                 // Get today's date in UTC for consistent comparison
                 var today = DateTime.UtcNow.Date;
                 var todayStart = today;
                 var todayEnd = today.AddDays(1);
 
-                context.Logger.LogInformation($"[UnifiedReview] Searching for sessions between {todayStart:yyyy-MM-dd HH:mm:ss} and {todayEnd:yyyy-MM-dd HH:mm:ss}");
+                context.Logger.LogInformation($"[UnifiedReview] Today's date range: {todayStart:yyyy-MM-dd HH:mm:ss} to {todayEnd:yyyy-MM-dd HH:mm:ss}");
+                context.Logger.LogInformation($"[UnifiedReview] Querying database for existing sessions...");
 
                 // Query sessions for this user created today using the UserIdIndex GSI
                 var todaySessions = await _sessionDataService.FindUserSessionsByDateRangeAsync(
@@ -237,34 +276,51 @@ namespace ReviewSystemFunction.Services.Unified
                     todayEnd,
                     context);
 
+                context.Logger.LogInformation($"[UnifiedReview] Database query returned {todaySessions.Count} sessions for today");
+
                 if (todaySessions.Any())
                 {
+                    // Log all sessions found for debugging
+                    foreach (var session in todaySessions)
+                    {
+                        context.Logger.LogInformation($"[UnifiedReview] Session found: {session.SessionId} | Status: {session.Status} | Created: {session.StartTime:yyyy-MM-dd HH:mm:ss} | Atoms: {session.AtomProgresses?.Count ?? 0}");
+                    }
+
                     // Return the first active session found for today
                     var activeSession = todaySessions.FirstOrDefault(s => s.Status == "active");
                     if (activeSession != null)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Found existing active session for today: {activeSession.SessionId}");
+                        context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING ACTIVE SESSION: {activeSession.SessionId}");
+                        context.Logger.LogInformation($"[UnifiedReview] Session details: Created={activeSession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={activeSession.AtomProgresses?.Count ?? 0}, Status={activeSession.Status}");
+                        context.Logger.LogInformation($"[UnifiedReview] === REUSING EXISTING SESSION ===");
                         return activeSession;
                     }
                     else
                     {
                         context.Logger.LogInformation($"[UnifiedReview] Found {todaySessions.Count} sessions for today, but none are active");
+                        foreach (var inactiveSession in todaySessions)
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] Inactive session: {inactiveSession.SessionId} (Status: {inactiveSession.Status})");
+                        }
                     }
                 }
                 else
                 {
-                    context.Logger.LogInformation($"[UnifiedReview] No sessions found for today");
+                    context.Logger.LogInformation($"[UnifiedReview] ❌ NO SESSIONS FOUND FOR TODAY");
+                    context.Logger.LogInformation($"[UnifiedReview] === WILL CREATE NEW SESSION ===");
                 }
 
                 return null;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedReview] Error finding today's session: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] ❌ ERROR during session deduplication check: {ex.Message}");
                 context.Logger.LogError($"[UnifiedReview] Exception details: {ex}");
+                context.Logger.LogError($"[UnifiedReview] Stack trace: {ex.StackTrace}");
 
                 // If we can't check for existing sessions, allow new session creation
                 // This ensures the system remains functional even if the query fails
+                context.Logger.LogWarning($"[UnifiedReview] === ALLOWING NEW SESSION DUE TO QUERY ERROR ===");
                 return null;
             }
         }

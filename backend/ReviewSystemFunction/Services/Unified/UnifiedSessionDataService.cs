@@ -430,6 +430,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Find active sessions for a user within a date range
         /// Used to enforce "1 session per day" rule
+        /// Fixed to use proper DynamoDB query syntax
         /// </summary>
         public async Task<List<UnifiedReviewSession>> FindUserSessionsByDateRangeAsync(
             string userId,
@@ -437,20 +438,22 @@ namespace ReviewSystemFunction.Services.Unified
             DateTime endDate,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[UnifiedSessionData] Finding sessions for user {userId} between {startDate:yyyy-MM-dd} and {endDate:yyyy-MM-dd}");
+            context.Logger.LogInformation($"[UnifiedSessionData] Finding sessions for user {userId} between {startDate:yyyy-MM-dd HH:mm:ss} and {endDate:yyyy-MM-dd HH:mm:ss}");
 
             try
             {
                 var sessions = new List<UnifiedReviewSession>();
 
-                // Query using the UserIdIndex GSI
+                // Use Query on UserIdIndex GSI with proper syntax
+                // DynamoDB GSI queries only support exact matches on partition key
+                // We'll filter by date range and status in the FilterExpression
                 var queryRequest = new QueryRequest
                 {
                     TableName = _unifiedReviewSessionsTableName,
                     IndexName = "UserIdIndex",
-                    KeyConditionExpression = "UserId = :userId AND StartTime BETWEEN :startDate AND :endDate",
-                    // Only get active sessions (not completed or abandoned)
-                    FilterExpression = "#status = :activeStatus",
+                    KeyConditionExpression = "UserId = :userId",
+                    // Filter by date range and active status
+                    FilterExpression = "StartTime >= :startDate AND StartTime < :endDate AND #status = :activeStatus",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -464,24 +467,50 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 };
 
+                context.Logger.LogInformation($"[UnifiedSessionData] Executing query with UserId: {userId}");
+                context.Logger.LogInformation($"[UnifiedSessionData] Date range filter: {startDate:yyyy-MM-ddTHH:mm:ss.fffZ} to {endDate:yyyy-MM-ddTHH:mm:ss.fffZ}");
+
                 var response = await _dynamoDbClient.QueryAsync(queryRequest);
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Query returned {response.Items.Count} items before filtering");
 
                 foreach (var item in response.Items)
                 {
                     var session = ConvertDynamoItemToUnifiedSession(item, context);
                     if (session != null)
                     {
-                        sessions.Add(session);
+                        // Additional validation to ensure session is within date range and active
+                        if (session.StartTime >= startDate && session.StartTime < endDate && session.Status == "active")
+                        {
+                            context.Logger.LogInformation($"[UnifiedSessionData] Found valid session: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}");
+                            sessions.Add(session);
+                        }
+                        else
+                        {
+                            context.Logger.LogInformation($"[UnifiedSessionData] Filtered out session: {session.SessionId} (StartTime: {session.StartTime:yyyy-MM-dd HH:mm:ss}, Status: {session.Status})");
+                        }
                     }
                 }
 
-                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessions.Count} active sessions for user {userId}");
+                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessions.Count} active sessions for user {userId} in date range");
+
+                // Log details of found sessions for debugging
+                foreach (var session in sessions)
+                {
+                    context.Logger.LogInformation($"[UnifiedSessionData] Active session found: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}");
+                }
+
                 return sessions;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedSessionData] Error finding user sessions: {ex.Message}");
-                throw;
+                context.Logger.LogError($"[UnifiedSessionData] Error finding sessions for user {userId}: {ex.Message}");
+                context.Logger.LogError($"[UnifiedSessionData] Exception details: {ex}");
+
+                // Don't throw - return empty list to allow session creation to proceed
+                // This ensures system remains functional even if query fails
+                context.Logger.LogWarning($"[UnifiedSessionData] Returning empty session list due to query error - new session creation will be allowed");
+                return new List<UnifiedReviewSession>();
             }
         }
 
