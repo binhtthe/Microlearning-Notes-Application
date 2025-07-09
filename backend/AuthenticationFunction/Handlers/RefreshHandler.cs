@@ -24,7 +24,7 @@ namespace AuthenticationFunction.Handlers
             RefreshTokenRequest? body;
             try
             {
-                body = JsonSerializer.Deserialize<RefreshTokenRequest>(request.Body);
+                body = JsonHelper.Deserialize<RefreshTokenRequest>(request.Body);
             }
             catch
             {

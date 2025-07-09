@@ -35,55 +35,26 @@ namespace AuthenticationFunction.Handlers
                     return BuildResponse(400, corsHeaders, validationResult.ErrorMessage);
                 }
 
-                // Check if email already exists (including unverified accounts)
+                // Check if email already exists
                 var existingUsers = await _dbContext.ScanAsync<User>(new[]
                 {
-                    new ScanCondition(nameof(User.Email), ScanOperator.Equal, registerRequest.Email.ToLower())
+                    new ScanCondition(nameof(User.Email), ScanOperator.Equal, registerRequest.Email)
                 }).GetRemainingAsync();
 
-                var existingUser = existingUsers.FirstOrDefault();
-                if (existingUser != null)
+                if (existingUsers.Count > 0)
                 {
-                    // If user exists and is verified
-                    if (existingUser.IsVerified)
-                    {
-                        return BuildResponse(400, corsHeaders, "Email already exists");
-                    }
-
-                    // If user exists but not verified, check if expired
-                    var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    if (existingUser.VerificationExpiry.HasValue && existingUser.VerificationExpiry.Value < now)
-                    {
-                        // 🗑️ AUTO DELETE expired unverified account
-                        try
-                        {
-                            await _dbContext.DeleteAsync(existingUser);
-                            var expiredTime = DateTimeOffset.FromUnixTimeSeconds(existingUser.VerificationExpiry.Value);
-                            Console.WriteLine($"🗑️ AUTO-DELETED expired account during new registration: {existingUser.Email} (expired at: {expiredTime:yyyy-MM-dd HH:mm:ss} UTC)");
-                        }
-                        catch (Exception deleteEx)
-                        {
-                            Console.WriteLine($"❌ Failed to auto-delete expired account {existingUser.Email}: {deleteEx.Message}");
-                            // Continue with registration process
-                        }
-                        // Proceed with new registration after deletion
-                    }
-                    else
-                    {
-                        // User exists and verification is still valid
-                        return BuildResponse(400, corsHeaders, "Email already registered. Please check your email for verification code or wait for expiration.");
-                    }
+                    return BuildResponse(400, corsHeaders, "Email already exists");
                 }
 
                 var verificationCode = new Random().Next(100000, 999999).ToString();
-                var verificationExpiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds(); // Consistent 30 minutes
+                var verificationExpiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds();
 
                 var user = new User
                 {
                     UserId = Guid.NewGuid().ToString(),
-                    Email = registerRequest.Email.ToLower().Trim(),
-                    FirstName = registerRequest.FirstName.Trim(),
-                    LastName = registerRequest.LastName.Trim(),
+                    Email = registerRequest.Email,
+                    FirstName = registerRequest.FirstName,
+                    LastName = registerRequest.LastName,
                     PasswordHash = PasswordHelper.HashPassword(registerRequest.Password),
                     CreatedAt = DateTime.UtcNow.AddHours(7),
                     IsVerified = false,
@@ -93,15 +64,14 @@ namespace AuthenticationFunction.Handlers
 
                 await _dbContext.SaveAsync(user);
 
+                var verificationLink = $"https://your-frontend.com/verify?email={user.Email}&code={verificationCode}";
                 await EmailHelper.SendVerificationEmailAsync(user.Email, verificationCode);
-
-                Console.WriteLine($"User registered successfully: {user.Email}");
 
                 return new
                 {
                     statusCode = 201,
                     headers = corsHeaders,
-                    body = JsonHelper.Serialize(new { message = "User registered successfully. Verification email sent. You have 30 minutes to verify your email." })
+                    body = JsonHelper.Serialize(new { message = "User registered successfully. Verification email sent." })
                 };
             }
             catch (Exception ex)
