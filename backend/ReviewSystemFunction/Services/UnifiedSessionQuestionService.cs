@@ -33,14 +33,14 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"[QuestionService] Storing question for session {question.SessionId}, atom {question.AtomId}, level {question.Level}");
 
-                // Set TTL and generate key
+                // Set TTL and generate composite key for table schema
                 question.SetTTL();
-                question.QuestionKey = UnifiedSessionQuestion.GenerateQuestionKey(question.SessionId, question.AtomId, question.Level);
+                var atomIdLevel = $"{question.AtomId}#{question.Level}";
 
                 var item = new Dictionary<string, AttributeValue>
                 {
-                    ["QuestionKey"] = new AttributeValue { S = question.QuestionKey },
                     ["SessionId"] = new AttributeValue { S = question.SessionId },
+                    ["AtomId_Level"] = new AttributeValue { S = atomIdLevel },
                     ["AtomId"] = new AttributeValue { S = question.AtomId },
                     ["Level"] = new AttributeValue { N = question.Level.ToString() },
                     ["QuestionId"] = new AttributeValue { S = question.QuestionId },
@@ -82,14 +82,15 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"[QuestionService] Retrieving question for session {sessionId}, atom {atomId}, level {level}");
 
-                var questionKey = UnifiedSessionQuestion.GenerateQuestionKey(sessionId, atomId, level);
+                var atomIdLevel = $"{atomId}#{level}";
 
                 var request = new GetItemRequest
                 {
                     TableName = _tableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
-                        ["QuestionKey"] = new AttributeValue { S = questionKey }
+                        ["SessionId"] = new AttributeValue { S = sessionId },
+                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
                     }
                 };
 
@@ -97,7 +98,7 @@ namespace ReviewSystemFunction.Services
 
                 if (!response.IsItemSet || response.Item.Count == 0)
                 {
-                    context.Logger.LogInformation($"[QuestionService] No question found for key {questionKey}");
+                    context.Logger.LogInformation($"[QuestionService] No question found for session {sessionId}, atom {atomId}, level {level}");
                     return new QuestionRetrievalResult
                     {
                         Found = false,
@@ -107,7 +108,7 @@ namespace ReviewSystemFunction.Services
 
                 var question = new UnifiedSessionQuestion
                 {
-                    QuestionKey = response.Item["QuestionKey"].S,
+                    QuestionKey = atomIdLevel, // Use the composite key we generated
                     SessionId = response.Item["SessionId"].S,
                     AtomId = response.Item["AtomId"].S,
                     Level = int.Parse(response.Item["Level"].N),
@@ -176,14 +177,15 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"[QuestionService] Storing answer for session {request.SessionId}, atom {request.AtomId}, level {request.Level}");
 
-                var questionKey = UnifiedSessionQuestion.GenerateQuestionKey(request.SessionId, request.AtomId, request.Level);
+                var atomIdLevel = $"{request.AtomId}#{request.Level}";
 
                 var updateRequest = new UpdateItemRequest
                 {
                     TableName = _tableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
-                        ["QuestionKey"] = new AttributeValue { S = questionKey }
+                        ["SessionId"] = new AttributeValue { S = request.SessionId },
+                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
                     },
                     UpdateExpression = "SET IsAnswered = :answered, AnsweredAt = :answeredAt, UserAnswer = :userAnswer, WasCorrect = :wasCorrect, Score = :score, ResponseTimeMs = :responseTime",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -198,7 +200,7 @@ namespace ReviewSystemFunction.Services
                 };
 
                 await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                context.Logger.LogInformation($"[QuestionService] Successfully stored answer for question key {questionKey}");
+                context.Logger.LogInformation($"[QuestionService] Successfully stored answer for session {request.SessionId}, atom {request.AtomId}, level {request.Level}");
                 return true;
             }
             catch (Exception ex)
