@@ -19,6 +19,7 @@ export interface UnifiedSessionState {
   // Level 1 specific state
   selectedAnswer: string;
   showFlashcardBack: boolean;
+  isWaitingForQuestionTypeSelection: boolean;
 }
 
 export interface UnifiedAtomProgress {
@@ -139,7 +140,7 @@ export interface UnifiedSessionResponse {
 
 // Unified API service - embedded from individual level services
 class UnifiedReviewApiService {
-  private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://pznin3bm69.execute-api.ap-southeast-1.amazonaws.com/dev';
+  private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
 
   async startSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionResponse> {
     const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
@@ -184,6 +185,28 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
+  async regenerateQuestion(sessionId: string, atomId: string, userId: string, questionType: string): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/regenerate-question`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        atomId,
+        userId,
+        questionType,
+        preferredQuestionTypes: [questionType]
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to regenerate question: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.data;
+  }
+
   async submitAnswer(sessionId: string, atomId: string, level: number, userAnswer: string, responseTimeMs: number, userId: string): Promise<UnifiedSessionResponse> {
     const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/answers`, {
       method: 'POST',
@@ -205,6 +228,31 @@ class UnifiedReviewApiService {
 
     const data = await response.json();
     return data.data;
+  }
+
+  async generateLevel1Question(atomId: string, atomContent: string, questionType: string): Promise<any> {
+    // Use the existing Level 1 question generation API endpoint
+    const response = await fetch(`${this.baseUrl}/level1/generate-question`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        atom_id: atomId,
+        atom_content: atomContent,
+        level: 1,
+        preferred_question_types: [questionType],
+        last_question_type: null,
+        avoid_repetition: true
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to generate Level 1 question: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data; // Return the question data directly from Level 1 service
   }
 }
 
@@ -228,7 +276,8 @@ export function useUnifiedSession(sessionId?: string) {
     error: null,
     responseStartTime: null,
     selectedAnswer: '',
-    showFlashcardBack: false
+    showFlashcardBack: false,
+    isWaitingForQuestionTypeSelection: false
   });
 
   // Initialize session
@@ -256,6 +305,9 @@ export function useUnifiedSession(sessionId?: string) {
         sessionResponse = await unifiedApiService.startSession(userId);
       }
 
+      // Check if we need to wait for Level 1 question type selection
+      const isWaitingForQuestionTypeSelection = sessionResponse.nextAction === 'select_question_type';
+
       setState(prev => ({
         ...prev,
         sessionId: sessionResponse.sessionId,
@@ -263,7 +315,8 @@ export function useUnifiedSession(sessionId?: string) {
         currentAtom: sessionResponse.currentAtom,
         currentQuestion: sessionResponse.currentQuestion,
         sessionMetrics: sessionResponse.metrics,
-        responseStartTime: Date.now()
+        responseStartTime: Date.now(),
+        isWaitingForQuestionTypeSelection
       }));
 
     } catch (error) {
@@ -365,6 +418,100 @@ export function useUnifiedSession(sessionId?: string) {
     setState(prev => ({ ...prev, showFlashcardBack: show }));
   }, []);
 
+  // Regenerate question with specific type
+  const regenerateQuestion = useCallback(async (questionType: string) => {
+    if (!state.currentAtom || !state.sessionId) return;
+
+    setState(prev => ({ ...prev, isSubmitting: true }));
+
+    try {
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const userId = getCurrentUserId();
+
+      const response = await unifiedApiService.regenerateQuestion(
+        state.sessionId,
+        state.currentAtom.atomId,
+        userId,
+        questionType
+      );
+
+      setState(prev => ({
+        ...prev,
+        currentQuestion: response.currentQuestion,
+        isSubmitting: false,
+        hasAnswered: false,
+        feedback: null,
+        userAnswer: '',
+        selectedAnswer: '',
+        showFlashcardBack: false,
+        responseStartTime: Date.now()
+      }));
+
+    } catch (error) {
+      console.error('Failed to regenerate question:', error);
+      setState(prev => ({
+        ...prev,
+        isSubmitting: false,
+        error: 'Failed to regenerate question'
+      }));
+    }
+  }, [state.currentAtom, state.sessionId]);
+
+  // Generate Level 1 question based on selected question type
+  const generateLevel1Question = useCallback(async (questionType: string) => {
+    if (!state.currentAtom) return;
+
+    setState(prev => ({ ...prev, isSubmitting: true }));
+
+    try {
+      // Call the existing Level 1 question generation API
+      const questionData = await unifiedApiService.generateLevel1Question(
+        state.currentAtom.atomId,
+        state.currentAtom.content,
+        questionType
+      );
+
+      // Convert the Level 1 API response to unified question format
+      const unifiedQuestion = {
+        questionId: `${state.currentAtom.atomId}-${Date.now()}`,
+        atomId: state.currentAtom.atomId,
+        level: 1,
+        questionType: questionData.question_type,
+        question: questionData.question,
+        text: questionData.question,
+        options: questionData.options || [],
+        correctAnswer: questionData.correct_answer,
+        hints: questionData.hints ? [questionData.hints] : [],
+        hint: questionData.hints,
+        guidance: questionData.guidance,
+        front: questionData.front,
+        back: questionData.back,
+        pairs: questionData.pairs,
+        generatedAt: new Date().toISOString(),
+        metadata: {
+          questionType: questionData.question_type,
+          source: 'level1_api'
+        }
+      };
+
+      setState(prev => ({
+        ...prev,
+        currentQuestion: unifiedQuestion,
+        isWaitingForQuestionTypeSelection: false,
+        isSubmitting: false,
+        responseStartTime: Date.now()
+      }));
+
+    } catch (error) {
+      console.error('Failed to generate Level 1 question:', error);
+      setState(prev => ({
+        ...prev,
+        isSubmitting: false,
+        error: 'Failed to generate question'
+      }));
+    }
+  }, [state.currentAtom]);
+
   // Initialize on mount
   useEffect(() => {
     initializeSession();
@@ -380,6 +527,8 @@ export function useUnifiedSession(sessionId?: string) {
     setUserAnswer,
     setSelectedAnswer,
     setShowFlashcardBack,
+    regenerateQuestion,
+    generateLevel1Question,
 
     // Utilities
     getCurrentAttemptNumber: () => {

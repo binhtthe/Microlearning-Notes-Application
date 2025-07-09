@@ -1,4 +1,5 @@
 import { ReviewAtom } from '@/services/unifiedReviewService'
+import { QuestionType, QuestionTypeOption } from '@/types/reviewSession'
 
 // UI-friendly atom interface for the dashboard
 export interface UIReviewAtom {
@@ -192,3 +193,57 @@ export const getReviewLevelColor = (level: number): string => {
       return 'bg-gray-100 text-gray-700 border-gray-200'
   }
 }
+
+// =============================================================================
+// LEVEL 1 QUESTION TYPE UTILITIES (Integrated from level1Utils.ts)
+// =============================================================================
+
+// Question type options for Level 1 (Recognition) questions
+export const questionTypeOptions: QuestionTypeOption[] = [
+  {
+    id: 'multiple_choice',
+    name: 'Multiple Choice',
+    description: 'Select the best answer from four options',
+    icon: 'Target',
+    color: 'bg-[var(--primary)]'
+  },
+  {
+    id: 'true_false',
+    name: 'True/False',
+    description: 'Determine if the statement is correct',
+    icon: 'CheckCircle',
+    color: 'bg-[var(--primary)]'
+  },
+  {
+    id: 'fill_in_blank',
+    name: 'Fill in Blank',
+    description: 'Complete the sentence with the right word',
+    icon: 'MessageSquare',
+    color: 'bg-[var(--primary)]'
+  },
+  {
+    id: 'flashcard',
+    name: 'Flashcard',
+    description: 'Test your memory with card review',
+    icon: 'Brain',
+    color: 'bg-[var(--primary)]'
+  },
+  {
+    id: 'matching',
+    name: 'Matching',
+    description: 'Connect related terms and definitions',
+    icon: 'Star',
+    color: 'bg-[var(--primary)]'
+  }
+];
+
+// Get question type option by type
+export const getQuestionTypeOption = (type: QuestionType): QuestionTypeOption | undefined => {
+  return questionTypeOptions.find(option => option.id === type);
+};
+
+// Get display name for question type
+export const getQuestionTypeDisplayName = (type: QuestionType): string => {
+  const option = getQuestionTypeOption(type);
+  return option?.name || type;
+};

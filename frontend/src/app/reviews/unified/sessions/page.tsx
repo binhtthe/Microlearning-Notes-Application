@@ -4,6 +4,9 @@ import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Brain, ArrowLeft, CheckCircle, XCircle, Clock, Target, Crown, Lightbulb, Eye, RotateCcw } from 'lucide-react';
 import { useUnifiedSession, UnifiedQuestionData, EvaluationCriterion } from '@/hooks/useUnifiedSession';
+import { QuestionTypeSidebar } from '@/components/review/QuestionTypeSidebar';
+import UnifiedLevel1QuestionRenderer from '@/components/review/UnifiedLevel1QuestionRenderer';
+import { QuestionType } from '@/types/reviewSession';
 
 
 
@@ -26,17 +29,33 @@ export default function UnifiedSessionPage() {
     error,
     selectedAnswer,
     showFlashcardBack,
+    isWaitingForQuestionTypeSelection,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
     setSelectedAnswer,
     setShowFlashcardBack,
+    generateLevel1Question,
     getCurrentAttemptNumber,
     getMaxAttempts
   } = useUnifiedSession(sessionId);
 
+  // Question type selection state
+  const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
+  const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
 
+  // Lock question types after first attempt for Level 1
+  React.useEffect(() => {
+    if (currentQuestion && currentQuestion.level === 1) {
+      const currentAttempt = getCurrentAttemptNumber();
+      setQuestionTypesLocked(currentAttempt > 1);
 
+      // Set initial question type if not selected
+      if (!selectedQuestionType) {
+        setSelectedQuestionType(currentQuestion.questionType as QuestionType);
+      }
+    }
+  }, [currentQuestion, selectedQuestionType]);
 
   if (status === 'loading') {
     return (
@@ -149,9 +168,83 @@ export default function UnifiedSessionPage() {
       </div>
 
       {/* Main content - Unified question rendering */}
-      <div className="max-w-6xl mx-auto p-6">
-        {currentQuestion && currentAtom && (
-          <div className="space-y-6">
+      <div className="max-w-7xl mx-auto p-6">
+        {/* Handle Level 1 question type selection */}
+        {isWaitingForQuestionTypeSelection && currentAtom && (
+          <div className="flex gap-6">
+            {/* Sidebar for Level 1 question type selection */}
+            <div className="w-80 flex-shrink-0">
+              <QuestionTypeSidebar
+                selectedQuestionType={selectedQuestionType}
+                questionTypesLocked={false} // Not locked during initial selection
+                currentAttempt={1}
+                maxAttempts={3}
+                onQuestionTypeSelect={async (questionType) => {
+                  console.log('Selected question type:', questionType);
+                  setSelectedQuestionType(questionType);
+
+                  // Generate Level 1 question with selected type
+                  try {
+                    await generateLevel1Question(questionType);
+                  } catch (error) {
+                    console.error('Failed to generate Level 1 question:', error);
+                  }
+                }}
+              />
+            </div>
+
+            {/* Main area showing selection prompt */}
+            <div className="flex-1">
+              <div className="bg-white rounded-lg p-8 border border-gray-200 text-center">
+                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Target className="w-8 h-8 text-blue-600" />
+                </div>
+                <h2 className="text-xl font-semibold text-gray-900 mb-2">
+                  Choose Your Question Type
+                </h2>
+                <p className="text-gray-600 mb-4">
+                  Select your preferred learning format from the sidebar to begin Level 1 review.
+                </p>
+                <div className="text-sm text-gray-500">
+                  <p>Level 1 • {currentAtom.title}</p>
+                  <p>You have 3 attempts to get the correct answer</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Handle normal question rendering */}
+        {currentQuestion && currentAtom && !isWaitingForQuestionTypeSelection && (
+          <div className="flex gap-6">
+            {/* Sidebar for Level 1 question type selection (after question is generated) */}
+            {currentQuestion.level === 1 && (
+              <div className="w-80 flex-shrink-0">
+                <QuestionTypeSidebar
+                  selectedQuestionType={selectedQuestionType}
+                  questionTypesLocked={questionTypesLocked}
+                  currentAttempt={getCurrentAttemptNumber()}
+                  maxAttempts={getMaxAttempts()}
+                  onQuestionTypeSelect={async (questionType) => {
+                    console.log('Selected question type:', questionType);
+                    setSelectedQuestionType(questionType);
+
+                    // Only regenerate if it's a different question type
+                    if (currentQuestion.questionType !== questionType) {
+                      try {
+                        // TODO: Implement regenerateQuestion in the hook
+                        console.log('Regenerating question with type:', questionType);
+                      } catch (error) {
+                        console.error('Failed to regenerate question:', error);
+                      }
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Main question area */}
+            <div className="flex-1 space-y-6">
             {/* Feedback display */}
             {feedback && (
               <div className={`p-4 rounded-lg border ${
@@ -187,7 +280,19 @@ export default function UnifiedSessionPage() {
             {/* Level-specific question rendering - embedded logic */}
             {currentQuestion.level === 1 && (
               <UnifiedLevel1QuestionRenderer
-                question={currentQuestion}
+                question={{
+                  atomId: currentQuestion.atomId,
+                  level: currentQuestion.level,
+                  questionType: currentQuestion.questionType as QuestionType,
+                  text: currentQuestion.question || '',
+                  correctAnswer: currentQuestion.correctAnswer || '',
+                  options: currentQuestion.options,
+                  hint: currentQuestion.hints?.[0] || '',
+                  guidance: currentQuestion.metadata?.explanation || '',
+                  front: currentQuestion.metadata?.front || '',
+                  back: currentQuestion.metadata?.back || '',
+                  pairs: currentQuestion.metadata?.pairs || []
+                }}
                 selectedAnswer={selectedAnswer}
                 setSelectedAnswer={setSelectedAnswer}
                 showFlashcardBack={showFlashcardBack}
@@ -224,6 +329,7 @@ export default function UnifiedSessionPage() {
                 atomContent={currentAtom.content}
               />
             )}
+            </div>
           </div>
         )}
       </div>
@@ -231,227 +337,11 @@ export default function UnifiedSessionPage() {
   );
 }
 
-// Unified Level 1 Question Renderer - embedded from Level1QuestionRenderer
-interface UnifiedLevel1Props {
-  question: UnifiedQuestionData;
-  selectedAnswer: string;
-  setSelectedAnswer: (answer: string) => void;
-  showFlashcardBack: boolean;
-  setShowFlashcardBack: (show: boolean) => void;
-  hasAnswered: boolean;
-  currentAttempt: number;
-  maxAttempts: number;
-  onFlashcardAnswer: (remembered: boolean) => void;
-  onSubmitAnswer: () => void;
-  isLoading: boolean;
-}
 
-function UnifiedLevel1QuestionRenderer({
-  question,
-  selectedAnswer,
-  setSelectedAnswer,
-  showFlashcardBack,
-  setShowFlashcardBack,
-  hasAnswered,
-  currentAttempt,
-  maxAttempts,
-  onFlashcardAnswer,
-  onSubmitAnswer,
-  isLoading
-}: UnifiedLevel1Props) {
-  // Multiple choice rendering - embedded from Level1QuestionRenderer
-  if (question.questionType === 'multiple_choice') {
-    return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center space-x-2 mb-4">
-          <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-            <Target className="w-4 h-4 text-green-600" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900">Level 1 - Recognition</h3>
-          <div className="ml-auto text-sm text-gray-500">
-            Attempt {currentAttempt} of {maxAttempts}
-          </div>
-        </div>
 
-        <div className="mb-6">
-          <h4 className="text-lg font-medium text-gray-900 mb-4">
-            {question.question}
-          </h4>
-        </div>
 
-        <div className="space-y-3 mb-6">
-          {question.options?.map((option, index) => {
-            const optionKey = String.fromCharCode(65 + index); // A, B, C, D
-            const isSelected = selectedAnswer === optionKey.toLowerCase();
 
-            return (
-              <button
-                key={optionKey}
-                onClick={() => setSelectedAnswer(optionKey.toLowerCase())}
-                disabled={hasAnswered || isLoading}
-                className={`w-full p-4 text-left rounded-lg border-2 transition-all duration-200 ${
-                  isSelected
-                    ? 'border-blue-500 bg-blue-50'
-                    : 'border-gray-300 bg-white hover:border-gray-400'
-                } ${hasAnswered || isLoading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-              >
-                <div className="flex items-center space-x-3">
-                  <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-medium ${
-                    isSelected ? 'border-blue-500 bg-blue-500 text-white' : 'border-gray-300'
-                  }`}>
-                    {optionKey}
-                  </div>
-                  <span className="text-gray-900">{option}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
 
-        {question.hints && question.hints.length > 0 && currentAttempt > 1 && (
-          <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <div className="flex items-center space-x-2 mb-2">
-              <Lightbulb className="w-4 h-4 text-yellow-600" />
-              <span className="font-medium text-yellow-800">Hint</span>
-            </div>
-            <p className="text-yellow-700 text-sm">
-              {question.hints[Math.min(currentAttempt - 2, question.hints.length - 1)]}
-            </p>
-          </div>
-        )}
-
-        <button
-          onClick={onSubmitAnswer}
-          disabled={!selectedAnswer || hasAnswered || isLoading}
-          className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          {isLoading ? 'Submitting...' : 'Submit Answer'}
-        </button>
-      </div>
-    );
-  }
-
-  // Flashcard rendering - embedded from Level1QuestionRenderer
-  if (question.questionType === 'flashcard') {
-    return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center space-x-2 mb-4">
-          <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-            <Target className="w-4 h-4 text-green-600" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900">Level 1 - Flashcard</h3>
-        </div>
-
-        <div className="min-h-[200px] bg-gray-50 rounded-lg p-6 mb-6 flex items-center justify-center">
-          {!showFlashcardBack ? (
-            <div className="text-center">
-              <h4 className="text-xl font-medium text-gray-900 mb-4">
-                {question.question}
-              </h4>
-              <button
-                onClick={() => setShowFlashcardBack(true)}
-                disabled={hasAnswered || isLoading}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center space-x-2"
-              >
-                <Eye className="w-4 h-4" />
-                <span>Show Answer</span>
-              </button>
-            </div>
-          ) : (
-            <div className="text-center">
-              <h4 className="text-lg font-medium text-gray-700 mb-2">Answer:</h4>
-              <p className="text-xl font-medium text-gray-900 mb-6">
-                {question.correctAnswer}
-              </p>
-              <div className="flex space-x-4 justify-center">
-                <button
-                  onClick={() => onFlashcardAnswer(false)}
-                  disabled={hasAnswered || isLoading}
-                  className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
-                >
-                  Didn't Remember
-                </button>
-                <button
-                  onClick={() => onFlashcardAnswer(true)}
-                  disabled={hasAnswered || isLoading}
-                  className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
-                >
-                  Remembered
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // True/False rendering - embedded from Level1QuestionRenderer
-  if (question.questionType === 'true_false') {
-    return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center space-x-2 mb-4">
-          <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-            <Target className="w-4 h-4 text-green-600" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900">Level 1 - True or False</h3>
-        </div>
-
-        <div className="mb-6">
-          <h4 className="text-lg font-medium text-gray-900 mb-4">
-            {question.question}
-          </h4>
-        </div>
-
-        <div className="flex space-x-4 mb-6">
-          <button
-            onClick={() => setSelectedAnswer('true')}
-            disabled={hasAnswered || isLoading}
-            className={`flex-1 p-4 rounded-lg border-2 transition-all duration-200 ${
-              selectedAnswer === 'true'
-                ? 'border-green-500 bg-green-50'
-                : 'border-gray-300 bg-white hover:border-gray-400'
-            } ${hasAnswered || isLoading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-          >
-            <div className="text-center">
-              <CheckCircle className={`w-8 h-8 mx-auto mb-2 ${
-                selectedAnswer === 'true' ? 'text-green-600' : 'text-gray-400'
-              }`} />
-              <span className="font-medium text-gray-900">True</span>
-            </div>
-          </button>
-
-          <button
-            onClick={() => setSelectedAnswer('false')}
-            disabled={hasAnswered || isLoading}
-            className={`flex-1 p-4 rounded-lg border-2 transition-all duration-200 ${
-              selectedAnswer === 'false'
-                ? 'border-red-500 bg-red-50'
-                : 'border-gray-300 bg-white hover:border-gray-400'
-            } ${hasAnswered || isLoading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-          >
-            <div className="text-center">
-              <XCircle className={`w-8 h-8 mx-auto mb-2 ${
-                selectedAnswer === 'false' ? 'text-red-600' : 'text-gray-400'
-              }`} />
-              <span className="font-medium text-gray-900">False</span>
-            </div>
-          </button>
-        </div>
-
-        <button
-          onClick={onSubmitAnswer}
-          disabled={!selectedAnswer || hasAnswered || isLoading}
-          className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          {isLoading ? 'Submitting...' : 'Submit Answer'}
-        </button>
-      </div>
-    );
-  }
-
-  return <div>Unsupported Level 1 question type: {question.questionType}</div>;
-}
 
 // Unified Level 2 Question Renderer - embedded from Level2QuestionDisplay
 interface UnifiedLevel2Props {

@@ -30,6 +30,15 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Generate Level 1 question with user-selected question type
+        /// </summary>
+        Task<UnifiedSessionResponse> GenerateLevel1QuestionWithTypeAsync(
+            string sessionId,
+            string userId,
+            string questionType,
+            ILambdaContext context);
+
+        /// <summary>
         /// Submit an answer for the current question and handle progression logic
         /// Automatically handles Level 1→2→3 progression and attempt limits
         /// </summary>

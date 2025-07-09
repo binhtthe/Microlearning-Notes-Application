@@ -1,4 +1,20 @@
-// Review Session Types
+// Unified Review Session Types
+
+// Question types for Level 1 (Recognition)
+export type QuestionType =
+  | 'multiple_choice'
+  | 'true_false'
+  | 'fill_in_blank'
+  | 'flashcard'
+  | 'matching';
+
+export interface QuestionTypeOption {
+  id: QuestionType;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+}
 
 export interface LevelResult {
   score: number; // 0-100 percentage
@@ -39,12 +55,24 @@ export interface ReviewQuestion {
   level: number;
   questionType: string;
   question?: string;
+  text?: string; // Alternative field name for question text
   options?: string[];
   correctAnswer?: string;
   hints?: string[];
+  hint?: string; // Single hint for Level 1
+  guidance?: string; // Level 1 guidance text
+
+  // Level 1 specific (flashcard)
+  front?: string;
+  back?: string;
+
+  // Level 1 specific (matching)
+  pairs?: Array<{ term: string; description: string }>;
+
   // Level 2 specific
   noteParagraph?: string;
   keyConcepts?: string[];
+
   // Level 3 specific
   scenario?: string;
   task?: string;
@@ -67,4 +95,75 @@ export interface ReviewAnswer {
   isCorrect?: boolean;
   score?: number;
   feedback?: string;
+}
+
+// Unified Session State for all levels
+export interface UnifiedSessionState {
+  // Session identification
+  sessionId: string | null;
+  userId: string;
+
+  // Current atom and question
+  currentAtom: any; // Will be typed based on unified atom interface
+  currentQuestion: ReviewQuestion | null;
+
+  // Level 1 specific state
+  selectedQuestionType: QuestionType | null;
+  questionTypesLocked: boolean;
+  showFlashcardBack: boolean;
+  isWaitingForQuestionTypeSelection: boolean; // New: indicates Level 1 is waiting for user selection
+
+  // Common question state
+  selectedAnswer: string;
+  userAnswer: string;
+  hasAnswered: boolean;
+  showHint: boolean;
+
+  // Attempt tracking
+  currentAttempt: number;
+  maxAttempts: number;
+  attemptedQuestionTypes: Set<QuestionType>;
+  hasCorrectAnswer: boolean;
+
+  // Feedback and results
+  feedback: {
+    isCorrect: boolean;
+    message: string;
+    explanation?: string;
+    score?: number;
+    evaluationLevel?: string;
+  } | null;
+
+  // Session progress
+  isLoading: boolean;
+  isSubmitting: boolean;
+  error: string | null;
+
+  // Timing
+  questionStartTime: number;
+  responseStartTime: number | null;
+
+  // UI state
+  showContinueChoice: boolean;
+  remainingAttempts: number | null;
+  currentAtomForChoice: string | null;
+  showMaxAttemptsChoice: boolean;
+}
+
+// API Request/Response types for Level 1 question generation
+export interface GenerateLevel1QuestionRequest {
+  userId: string;
+  questionType: QuestionType;
+}
+
+export interface UnifiedSessionResponse {
+  sessionId: string;
+  status: string;
+  currentAtom?: any;
+  currentQuestion?: ReviewQuestion;
+  metrics?: any;
+  isSessionComplete: boolean;
+  nextAction: string; // "select_question_type", "next_question", "session_complete"
+  messages: string[];
+  allAtoms?: any[];
 }

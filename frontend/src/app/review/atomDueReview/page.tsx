@@ -250,8 +250,8 @@ export default function TodaysAtomReviewPage() {
         currentReviewLevel: sessionResponse.atoms[0].currentReviewLevel
       });
 
-      // Route to the unified session interface (not individual level pages)
-      const unifiedSessionUrl = `/review/session/unified?sessionId=${sessionResponse.sessionId}`;
+      // Route to the unified session interface (matches backend API structure)
+      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
 
       console.log('🔗 Routing to Today\'s priority-based session interface:', unifiedSessionUrl);
       router.push(unifiedSessionUrl);
