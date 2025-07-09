@@ -235,8 +235,8 @@ namespace ReviewSystemFunction.Services.Unified
             }
 
             var apiResponse = JsonConvert.DeserializeObject<dynamic>(responseContent);
-            
-            return new LevelQuestionData
+
+            var questionData = new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
@@ -247,6 +247,31 @@ namespace ReviewSystemFunction.Services.Unified
                 Hint = apiResponse.hints?.ToObject<List<string>>()?.FirstOrDefault() ?? "", // Take first hint as string
                 Guidance = apiResponse.explanation?.ToString() ?? ""
             };
+
+            // Handle matching questions - convert pairs to QuestionPair objects
+            if (apiResponse.pairs != null)
+            {
+                var pairs = apiResponse.pairs.ToObject<List<dynamic>>();
+                var questionPairs = new List<QuestionPair>();
+                foreach (var pair in pairs)
+                {
+                    questionPairs.Add(new QuestionPair
+                    {
+                        Term = pair.term?.ToString() ?? "",
+                        Description = pair.description?.ToString() ?? ""
+                    });
+                }
+                questionData.Pairs = questionPairs;
+            }
+
+            // Handle flashcard questions
+            if (apiResponse.front != null && apiResponse.back != null)
+            {
+                questionData.Front = apiResponse.front.ToString();
+                questionData.Back = apiResponse.back.ToString();
+            }
+
+            return questionData;
         }
 
         /// <summary>

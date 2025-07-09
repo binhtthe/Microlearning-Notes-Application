@@ -54,6 +54,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                 // Validate userId is provided
                 if (string.IsNullOrEmpty(submitRequest.UserId))
                 {
+                    context.Logger.LogError($"[SubmitUnifiedAnswer] UserId validation failed. SubmitRequest was null: {submitRequest == null}");
                     return CreateErrorResponse(400, "UserId is required in request body", context);
                 }
 
@@ -140,8 +141,11 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return null;
                 }
 
-                var requestData = JsonHelper.Deserialize<dynamic>(requestBody);
-                
+                context.Logger.LogInformation($"[SubmitUnifiedAnswer] Parsing request body: {requestBody}");
+
+                // Use strongly-typed deserialization instead of dynamic
+                var requestData = JsonHelper.Deserialize<SubmitAnswerRequestBody>(requestBody);
+
                 if (requestData == null)
                 {
                     context.Logger.LogError("[SubmitUnifiedAnswer] Failed to parse request body JSON");
@@ -149,44 +153,38 @@ namespace ReviewSystemFunction.Handlers.Unified
                 }
 
                 // Validate required fields
-                if (requestData.userId == null || requestData.atomId == null || requestData.level == null || requestData.userAnswer == null)
+                if (string.IsNullOrEmpty(requestData.UserId) || string.IsNullOrEmpty(requestData.AtomId) ||
+                    string.IsNullOrEmpty(requestData.UserAnswer))
                 {
-                    context.Logger.LogError("[SubmitUnifiedAnswer] Missing required fields: userId, atomId, level, or userAnswer");
+                    context.Logger.LogError($"[SubmitUnifiedAnswer] Missing required fields: UserId={requestData.UserId}, AtomId={requestData.AtomId}, Level={requestData.Level}, UserAnswer={requestData.UserAnswer}");
                     return null;
                 }
 
                 var submitRequest = new SubmitUnifiedAnswerRequest
                 {
-                    UserId = requestData.userId.ToString(),
+                    UserId = requestData.UserId,
                     SessionId = sessionId,
-                    AtomId = requestData.atomId.ToString(),
-                    Level = (int)requestData.level,
-                    UserAnswer = requestData.userAnswer.ToString(),
-                    ResponseTimeMs = requestData.responseTimeMs ?? 0,
+                    AtomId = requestData.AtomId,
+                    Level = requestData.Level,
+                    UserAnswer = requestData.UserAnswer,
+                    ResponseTimeMs = requestData.ResponseTimeMs,
                     AdditionalData = new Dictionary<string, object>()
                 };
 
-                // Parse additional data if provided
-                if (requestData.additionalData != null)
-                {
-                    var additionalDataDict = requestData.additionalData.ToObject<Dictionary<string, object>>();
-                    submitRequest.AdditionalData = additionalDataDict ?? new Dictionary<string, object>();
-                }
-
                 // Add any other relevant fields from the request
-                if (requestData.questionId != null)
+                if (!string.IsNullOrEmpty(requestData.QuestionId))
                 {
-                    submitRequest.AdditionalData["questionId"] = requestData.questionId.ToString();
+                    submitRequest.AdditionalData["questionId"] = requestData.QuestionId;
                 }
 
-                if (requestData.questionType != null)
+                if (!string.IsNullOrEmpty(requestData.QuestionType))
                 {
-                    submitRequest.AdditionalData["questionType"] = requestData.questionType.ToString();
+                    submitRequest.AdditionalData["questionType"] = requestData.QuestionType;
                 }
 
-                if (requestData.attemptNumber != null)
+                if (requestData.AttemptNumber.HasValue)
                 {
-                    submitRequest.AdditionalData["attemptNumber"] = (int)requestData.attemptNumber;
+                    submitRequest.AdditionalData["attemptNumber"] = requestData.AttemptNumber.Value;
                 }
 
                 context.Logger.LogInformation($"[SubmitUnifiedAnswer] Parsed request: AtomId={submitRequest.AtomId}, Level={submitRequest.Level}, ResponseTime={submitRequest.ResponseTimeMs}ms");
@@ -195,6 +193,7 @@ namespace ReviewSystemFunction.Handlers.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[SubmitUnifiedAnswer] Error parsing request body: {ex.Message}");
+                context.Logger.LogError($"[SubmitUnifiedAnswer] Request body was: {requestBody}");
                 return null;
             }
         }
@@ -225,6 +224,21 @@ namespace ReviewSystemFunction.Handlers.Unified
                 }
             };
         }
+    }
+
+    /// <summary>
+    /// Request body model for answer submission
+    /// </summary>
+    public class SubmitAnswerRequestBody
+    {
+        public string UserId { get; set; } = string.Empty;
+        public string AtomId { get; set; } = string.Empty;
+        public int Level { get; set; }
+        public string UserAnswer { get; set; } = string.Empty;
+        public int ResponseTimeMs { get; set; }
+        public string? QuestionId { get; set; }
+        public string? QuestionType { get; set; }
+        public int? AttemptNumber { get; set; }
     }
 
     /// <summary>

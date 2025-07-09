@@ -143,7 +143,7 @@ class UnifiedReviewApiService {
   private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
 
   async startSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
+    const response = await fetch(`${this.baseUrl}/reviews/sessions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -238,12 +238,12 @@ class UnifiedReviewApiService {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        atom_id: atomId,
-        atom_content: atomContent,
+        atomId: atomId,
+        content: atomContent,
         level: 1,
-        preferred_question_types: [questionType],
-        last_question_type: null,
-        avoid_repetition: true
+        preferredQuestionTypes: [questionType],
+        lastQuestionType: null,
+        avoidRepetition: true
       })
     });
 
@@ -476,11 +476,11 @@ export function useUnifiedSession(sessionId?: string) {
         questionId: `${state.currentAtom.atomId}-${Date.now()}`,
         atomId: state.currentAtom.atomId,
         level: 1,
-        questionType: questionData.question_type,
-        question: questionData.question,
-        text: questionData.question,
+        questionType: questionData.questionType || questionData.question_type,
+        question: questionData.questionText || questionData.question,
+        text: questionData.text || questionData.questionText || questionData.question,
         options: questionData.options || [],
-        correctAnswer: questionData.correct_answer,
+        correctAnswer: questionData.correctAnswer || questionData.correct_answer,
         hints: questionData.hints ? [questionData.hints] : [],
         hint: questionData.hints,
         guidance: questionData.guidance,
@@ -489,7 +489,7 @@ export function useUnifiedSession(sessionId?: string) {
         pairs: questionData.pairs,
         generatedAt: new Date().toISOString(),
         metadata: {
-          questionType: questionData.question_type,
+          questionType: questionData.questionType || questionData.question_type,
           source: 'level1_api'
         }
       };
