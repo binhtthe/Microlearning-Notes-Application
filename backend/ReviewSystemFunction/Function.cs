@@ -24,6 +24,7 @@ namespace ReviewSystemFunction
         private readonly SubmitUnifiedAnswerHandler _submitUnifiedAnswerHandler;
         private readonly GetUnifiedSessionHandler _getUnifiedSessionHandler;
         private readonly GetTodayReviewAtomsHandler _getTodayReviewAtomsHandler;
+        private readonly GenerateQuestionHandler _generateQuestionHandler;
 
         /// <summary>
         /// Constructor that initializes the unified review system
@@ -56,6 +57,7 @@ namespace ReviewSystemFunction
             _submitUnifiedAnswerHandler = new SubmitUnifiedAnswerHandler(_unifiedReviewOrchestrationService);
             _getUnifiedSessionHandler = new GetUnifiedSessionHandler(_unifiedReviewOrchestrationService);
             _getTodayReviewAtomsHandler = new GetTodayReviewAtomsHandler(_unifiedReviewOrchestrationService);
+            _generateQuestionHandler = new GenerateQuestionHandler(_unifiedReviewOrchestrationService);
         }
 
         /// <summary>
@@ -79,6 +81,8 @@ namespace ReviewSystemFunction
                     // Unified review session endpoints
                     "POST" when path == "/reviews/unified/sessions" => await _startUnifiedSessionHandler.HandleAsync(request, context),
                     "GET" when path.StartsWith("/reviews/unified/sessions/") => await _getUnifiedSessionHandler.HandleAsync(request, context),
+                    "POST" when path.Contains("/reviews/unified/sessions/") && path.Contains("/questions") =>
+                        await _generateQuestionHandler.HandleAsync(request, context),
                     "POST" when path.Contains("/reviews/unified/sessions/") && path.Contains("/answers") =>
                         await _submitUnifiedAnswerHandler.HandleAsync(request, context),
 
