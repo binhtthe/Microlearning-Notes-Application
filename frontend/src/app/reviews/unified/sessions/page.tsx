@@ -30,12 +30,15 @@ export default function UnifiedSessionPage() {
     selectedAnswer,
     showFlashcardBack,
     isWaitingForQuestionTypeSelection,
+    pendingProgression,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
     setSelectedAnswer,
     setShowFlashcardBack,
     generateLevel1Question,
+    continueAfterSuccess,
+    retryCurrentLevel,
     getCurrentAttemptNumber,
     getMaxAttempts
   } = useUnifiedSession(sessionId);
@@ -44,18 +47,38 @@ export default function UnifiedSessionPage() {
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
 
-  // Lock question types after first attempt for Level 1
+  // Debug logging (can be removed in production)
+  React.useEffect(() => {
+    console.log('🔍 Unified Session State:', {
+      hasAnswered,
+      feedback,
+      currentAtom: currentAtom?.atomId,
+      currentQuestion: currentQuestion?.questionId,
+      selectedQuestionType,
+      questionTypesLocked
+    });
+  }, [hasAnswered, feedback, currentAtom, currentQuestion, selectedQuestionType, questionTypesLocked]);
+
+  // Lock question types after first attempt for Level 1, unlock after incorrect answer
   React.useEffect(() => {
     if (currentQuestion && currentQuestion.level === 1) {
       const currentAttempt = getCurrentAttemptNumber();
-      setQuestionTypesLocked(currentAttempt > 1);
+
+      // Lock after first attempt, but unlock if user got incorrect answer (to allow retry)
+      if (feedback && !feedback.isCorrect) {
+        setQuestionTypesLocked(false);
+      } else if (currentAttempt > 1 && !hasAnswered) {
+        setQuestionTypesLocked(true);
+      } else if (currentAttempt === 1) {
+        setQuestionTypesLocked(false);
+      }
 
       // Set initial question type if not selected
       if (!selectedQuestionType) {
         setSelectedQuestionType(currentQuestion.questionType as QuestionType);
       }
     }
-  }, [currentQuestion, selectedQuestionType]);
+  }, [currentQuestion, selectedQuestionType, feedback, hasAnswered, getCurrentAttemptNumber]);
 
   if (status === 'loading') {
     return (
@@ -274,11 +297,43 @@ export default function UnifiedSessionPage() {
                     {feedback.explanation}
                   </p>
                 )}
+
+                {/* Action buttons */}
+                <div className="mt-4 flex space-x-3">
+                  {feedback.isCorrect ? (
+                    <button
+                      onClick={continueAfterSuccess}
+                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium"
+                    >
+                      Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => {
+                          retryCurrentLevel();
+                          setQuestionTypesLocked(false);
+                        }}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                      >
+                        Try Again ({getCurrentAttemptNumber() - 1}/{getMaxAttempts()} attempts used)
+                      </button>
+                      {getCurrentAttemptNumber() > getMaxAttempts() && (
+                        <button
+                          onClick={continueAfterSuccess}
+                          className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors font-medium"
+                        >
+                          Continue Anyway
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
             {/* Level-specific question rendering - embedded logic */}
-            {currentQuestion.level === 1 && (
+            {currentQuestion && currentQuestion.level === 1 && (
               <UnifiedLevel1QuestionRenderer
                 question={{
                   atomId: currentQuestion.atomId,
@@ -287,11 +342,11 @@ export default function UnifiedSessionPage() {
                   text: currentQuestion.question || '',
                   correctAnswer: currentQuestion.correctAnswer || '',
                   options: currentQuestion.options,
-                  hint: currentQuestion.hints?.[0] || '',
-                  guidance: currentQuestion.metadata?.explanation || '',
+                  hint: currentQuestion.metadata?.pythonLambdaResponse?.hint || currentQuestion.hints?.[0] || '',
+                  guidance: currentQuestion.metadata?.pythonLambdaResponse?.guidance || currentQuestion.metadata?.explanation || '',
                   front: currentQuestion.metadata?.front || '',
                   back: currentQuestion.metadata?.back || '',
-                  pairs: currentQuestion.metadata?.pairs || []
+                  pairs: currentQuestion.metadata?.pythonLambdaResponse?.pairs || currentQuestion.metadata?.pairs || []
                 }}
                 selectedAnswer={selectedAnswer}
                 setSelectedAnswer={setSelectedAnswer}
@@ -303,10 +358,11 @@ export default function UnifiedSessionPage() {
                 onFlashcardAnswer={handleFlashcardAnswer}
                 onSubmitAnswer={submitAnswer}
                 isLoading={isSubmitting}
+                feedback={feedback}
               />
             )}
 
-            {currentQuestion.level === 2 && (
+            {currentQuestion && currentQuestion.level === 2 && (
               <UnifiedLevel2QuestionRenderer
                 question={currentQuestion}
                 userAnswer={userAnswer}
@@ -314,11 +370,11 @@ export default function UnifiedSessionPage() {
                 hasAnswered={hasAnswered}
                 onSubmitAnswer={submitAnswer}
                 isLoading={isSubmitting}
-                atomContent={currentAtom.content}
+                atomContent={currentAtom?.content || ''}
               />
             )}
 
-            {currentQuestion.level === 3 && (
+            {currentQuestion && currentQuestion.level === 3 && (
               <UnifiedLevel3QuestionRenderer
                 question={currentQuestion}
                 userAnswer={userAnswer}
@@ -326,7 +382,7 @@ export default function UnifiedSessionPage() {
                 hasAnswered={hasAnswered}
                 onSubmitAnswer={submitAnswer}
                 isLoading={isSubmitting}
-                atomContent={currentAtom.content}
+                atomContent={currentAtom?.content || ''}
               />
             )}
             </div>

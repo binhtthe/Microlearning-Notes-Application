@@ -188,6 +188,17 @@ namespace Common.Models
     }
 
     /// <summary>
+    /// Decision result for question generation logic
+    /// Used to determine whether to generate new questions for retry attempts
+    /// </summary>
+    public class QuestionGenerationDecision
+    {
+        public bool ShouldGenerate { get; set; }
+        public string Reason { get; set; }
+        public UnifiedSessionQuestion ExistingQuestion { get; set; }
+    }
+
+    /// <summary>
     /// Unified session metrics that track performance across all levels
     /// </summary>
     public class UnifiedSessionMetrics

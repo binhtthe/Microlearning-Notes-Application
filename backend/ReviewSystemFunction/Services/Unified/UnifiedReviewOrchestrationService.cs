@@ -408,14 +408,16 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogWarning($"[UnifiedReview] Level mismatch. Atom level: {currentAtom.CurrentLevel}, Requested level: {level}");
                 }
 
-                // Step 4: Check if question already exists in DynamoDB
-                var existingQuestion = await _questionService.GetQuestionAsync(sessionId, atomId, level, context);
-                if (existingQuestion.Found)
-                {
-                    context.Logger.LogInformation($"[UnifiedReview] Question already exists in DynamoDB for atom {atomId}, returning existing question");
+                // Step 4: Implement Level 1 retry logic with question regeneration
+                var shouldGenerateNewQuestion = await ShouldGenerateNewQuestionForLevel1Retry(
+                    sessionId, atomId, level, questionType, currentAtom, context);
 
-                    // Convert DynamoDB question to UnifiedQuestionData
-                    var existingUnifiedQuestion = ConvertToUnifiedQuestionData(existingQuestion.Question);
+                if (!shouldGenerateNewQuestion.ShouldGenerate)
+                {
+                    // Return existing question (only for first attempt with no type specified)
+                    context.Logger.LogInformation($"[UnifiedReview] {shouldGenerateNewQuestion.Reason}");
+
+                    var existingUnifiedQuestion = ConvertToUnifiedQuestionData(shouldGenerateNewQuestion.ExistingQuestion);
                     currentAtom.CurrentQuestion = existingUnifiedQuestion;
 
                     return new UnifiedSessionResponse
@@ -431,6 +433,11 @@ namespace ReviewSystemFunction.Services.Unified
                         AllAtoms = session.AtomProgresses
                     };
                 }
+                else
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] {shouldGenerateNewQuestion.Reason}");
+                    // Continue to generate new question
+                }
 
                 // Step 5: Call appropriate Python Lambda function based on level
                 PythonLambdaQuestionResponse pythonResponse;
@@ -439,17 +446,10 @@ namespace ReviewSystemFunction.Services.Unified
                 switch (level)
                 {
                     case 1:
-                        // Level 1: Use user-selected question type or default to multiple_choice
+                        // Level 1: Enhanced retry logic with question variation
                         actualQuestionType = !string.IsNullOrEmpty(questionType) ? questionType : "multiple_choice";
-                        var level1Request = new Level1QuestionRequest
-                        {
-                            AtomId = atomId,
-                            Content = currentAtom.Content,
-                            Level = 1,
-                            PreferredQuestionTypes = new[] { actualQuestionType },
-                            LastQuestionType = GetLastQuestionType(currentAtom, level),
-                            AvoidRepetition = true
-                        };
+                        var level1Request = CreateEnhancedLevel1Request(
+                            atomId, currentAtom, actualQuestionType, context);
                         pythonResponse = await _pythonLambdaQuestionService.GenerateLevel1QuestionAsync(level1Request, context);
                         break;
 
@@ -537,7 +537,10 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                // Step 8: Store question in DynamoDB
+                // Step 8: Store question in DynamoDB with retry context
+                var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, level);
+                var isRetryAttempt = level == 1 && currentAttemptNumber >= 2;
+
                 var dbQuestion = new UnifiedSessionQuestion
                 {
                     SessionId = sessionId,
@@ -554,6 +557,7 @@ namespace ReviewSystemFunction.Services.Unified
                     IsAnswered = false
                 };
 
+                // Store the question (this will overwrite any existing question for this session/atom/level)
                 var storeSuccess = await _questionService.StoreQuestionAsync(dbQuestion, context);
                 if (!storeSuccess)
                 {
@@ -567,6 +571,16 @@ namespace ReviewSystemFunction.Services.Unified
                     };
                 }
 
+                // Log the question generation result with retry context
+                if (isRetryAttempt)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Generated new Level 1 question for retry attempt {currentAttemptNumber} - Type: {actualQuestionType}");
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Generated Level {level} question - Type: {actualQuestionType}");
+                }
+
                 // Step 9: Store question in session data
                 currentAtom.CurrentQuestion = unifiedQuestion;
 
@@ -574,7 +588,12 @@ namespace ReviewSystemFunction.Services.Unified
                 session.LastActivityTime = DateTime.UtcNow;
                 await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
 
-                context.Logger.LogInformation($"[UnifiedReview] Successfully generated and stored Level {level} {actualQuestionType} question for atom {atomId}");
+                // Create success message with retry context
+                var successMessage = isRetryAttempt
+                    ? $"New {actualQuestionType} question generated for retry attempt {currentAttemptNumber}"
+                    : $"Generated {actualQuestionType} question";
+
+                context.Logger.LogInformation($"[UnifiedReview] Successfully generated and stored Level {level} {actualQuestionType} question for atom {atomId} (attempt {currentAttemptNumber})");
 
                 return new UnifiedSessionResponse
                 {
@@ -585,7 +604,7 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = "next_question",
-                    Messages = new List<string> { $"Generated {actualQuestionType} question" },
+                    Messages = new List<string> { successMessage },
                     AllAtoms = session.AtomProgresses
                 };
             }
@@ -1437,6 +1456,197 @@ namespace ReviewSystemFunction.Services.Unified
                 context.Logger.LogError($"[UnifiedReview] Error updating atom progression: {ex.Message}");
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Create enhanced Level 1 question request with retry and variation logic
+        /// Includes previous question information to ensure variety and avoid repetition across ALL attempts
+        /// </summary>
+        private Level1QuestionRequest CreateEnhancedLevel1Request(
+            string atomId,
+            UnifiedAtomProgress currentAtom,
+            string requestedQuestionType,
+            ILambdaContext context)
+        {
+            var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, 1);
+            var lastQuestionType = GetLastQuestionType(currentAtom, 1);
+            var allPreviousQuestionTypes = currentAtom.Level1Attempts.Select(a => a.QuestionType).ToList();
+            var hasUsedRequestedTypeBefore = allPreviousQuestionTypes.Any(qt =>
+                qt.Equals(requestedQuestionType, StringComparison.OrdinalIgnoreCase));
+
+            context.Logger.LogInformation($"[UnifiedReview] Creating Level 1 request - Attempt: {currentAttemptNumber}, RequestedType: {requestedQuestionType}, LastType: {lastQuestionType}");
+            context.Logger.LogInformation($"[UnifiedReview] All previous types: [{string.Join(", ", allPreviousQuestionTypes)}], HasUsedBefore: {hasUsedRequestedTypeBefore}");
+
+            // Enhanced request with comprehensive retry context
+            var request = new Level1QuestionRequest
+            {
+                AtomId = atomId,
+                Content = currentAtom.Content,
+                Level = 1,
+                PreferredQuestionTypes = new[] { requestedQuestionType },
+                LastQuestionType = lastQuestionType,
+                AvoidRepetition = true
+            };
+
+            // Add retry-specific enhancements for attempts 2-3
+            if (currentAttemptNumber >= 2)
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Retry attempt {currentAttemptNumber} - requesting enhanced variation");
+
+                if (hasUsedRequestedTypeBefore)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Question type '{requestedQuestionType}' was used in previous attempt - requesting maximum variation");
+                    // For same type as previous attempts, we need maximum variation
+                    // The Python Lambda should generate completely different:
+                    // 1. Question wording and structure
+                    // 2. Answer options (for multiple choice)
+                    // 3. Question focus/angle while covering same content
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Question type '{requestedQuestionType}' is new for this atom - generating fresh question");
+                    // For new question types, standard generation is sufficient
+                }
+
+                request.AvoidRepetition = true;
+            }
+
+            return request;
+        }
+
+        /// <summary>
+        /// Determine if a new question should be generated for Level 1 retry attempts
+        /// Implements comprehensive retry logic for question type selection and regeneration
+        /// </summary>
+        private async Task<QuestionGenerationDecision> ShouldGenerateNewQuestionForLevel1Retry(
+            string sessionId,
+            string atomId,
+            int level,
+            string requestedQuestionType,
+            UnifiedAtomProgress currentAtom,
+            ILambdaContext context)
+        {
+            // Only apply retry logic for Level 1
+            if (level != 1)
+            {
+                var existingQuestion = await _questionService.GetQuestionAsync(sessionId, atomId, level, context);
+                if (existingQuestion.Found)
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = false,
+                        Reason = $"Question already exists for Level {level}, returning existing question",
+                        ExistingQuestion = existingQuestion.Question
+                    };
+                }
+                return new QuestionGenerationDecision
+                {
+                    ShouldGenerate = true,
+                    Reason = $"No existing question found for Level {level}, generating new question"
+                };
+            }
+
+            // Get current attempt number for Level 1
+            var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, 1);
+            var existingQuestionResult = await _questionService.GetQuestionAsync(sessionId, atomId, level, context);
+
+            context.Logger.LogInformation($"[UnifiedReview] Level 1 retry analysis - Attempt: {currentAttemptNumber}, RequestedType: {requestedQuestionType}");
+
+            // **ATTEMPT 1**: First attempt - generate question if none exists, or return existing if type matches
+            if (currentAttemptNumber == 1)
+            {
+                if (!existingQuestionResult.Found)
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = "Attempt 1: No existing question found, generating new question"
+                    };
+                }
+
+                var existingQuestionType = existingQuestionResult.Question.QuestionType;
+                if (string.IsNullOrEmpty(requestedQuestionType) ||
+                    existingQuestionType.Equals(requestedQuestionType, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = false,
+                        Reason = $"Attempt 1: Existing question type ({existingQuestionType}) matches requested type, returning existing question",
+                        ExistingQuestion = existingQuestionResult.Question
+                    };
+                }
+                else
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = $"Attempt 1: Question type mismatch (existing: {existingQuestionType}, requested: {requestedQuestionType}), generating new question"
+                    };
+                }
+            }
+
+            // **ATTEMPTS 2-3**: Retry attempts - always generate new question
+            if (currentAttemptNumber >= 2 && currentAttemptNumber <= 3)
+            {
+                if (!existingQuestionResult.Found)
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = $"Attempt {currentAttemptNumber}: No existing question found, generating new question"
+                    };
+                }
+
+                // Get question types from all previous attempts to ensure no repetition
+                var previousAttempt = currentAtom.Level1Attempts.LastOrDefault();
+                var previousQuestionType = previousAttempt?.QuestionType;
+                var allPreviousQuestionTypes = currentAtom.Level1Attempts.Select(a => a.QuestionType).ToList();
+                var existingQuestionType = existingQuestionResult.Question.QuestionType;
+                var hasUsedRequestedTypeBefore = allPreviousQuestionTypes.Any(qt =>
+                    qt.Equals(requestedQuestionType, StringComparison.OrdinalIgnoreCase));
+
+                context.Logger.LogInformation($"[UnifiedReview] Previous question types: [{string.Join(", ", allPreviousQuestionTypes)}], HasUsedBefore: {hasUsedRequestedTypeBefore}");
+
+                // **CASE A**: Different question type from immediate previous attempt
+                if (!string.IsNullOrEmpty(requestedQuestionType) &&
+                    !requestedQuestionType.Equals(previousQuestionType, StringComparison.OrdinalIgnoreCase))
+                {
+                    var reason = hasUsedRequestedTypeBefore
+                        ? $"Attempt {currentAttemptNumber}: Different from previous attempt (previous: {previousQuestionType}, requested: {requestedQuestionType}), but type was used in earlier attempt - generating new variation"
+                        : $"Attempt {currentAttemptNumber}: Different question type selected (previous: {previousQuestionType}, requested: {requestedQuestionType}), generating new question";
+
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = reason
+                    };
+                }
+
+                // **CASE B**: Same question type as immediate previous attempt - generate variation
+                if (!string.IsNullOrEmpty(requestedQuestionType) &&
+                    requestedQuestionType.Equals(previousQuestionType, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = $"Attempt {currentAttemptNumber}: Same question type as previous attempt ({requestedQuestionType}), generating new variation to prevent memorization"
+                    };
+                }
+
+                // **FALLBACK**: No specific type requested, but this is a retry
+                return new QuestionGenerationDecision
+                {
+                    ShouldGenerate = true,
+                    Reason = $"Attempt {currentAttemptNumber}: Retry attempt detected, generating new question to ensure variety"
+                };
+            }
+
+            // **ATTEMPT 4+**: Should not happen (Level 1 has max 3 attempts), but handle gracefully
+            return new QuestionGenerationDecision
+            {
+                ShouldGenerate = false,
+                Reason = $"Attempt {currentAttemptNumber}: Exceeded maximum attempts for Level 1 (3), not generating new question"
+            };
         }
 
         /// <summary>

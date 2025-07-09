@@ -41,6 +41,13 @@ interface UnifiedLevel1QuestionRendererProps {
   showHint?: boolean;
   onRequestHint?: () => void;
   onGiveUp?: () => void;
+  feedback?: {
+    isCorrect: boolean;
+    score: number;
+    feedback: string;
+    explanation?: string;
+    correctAnswer?: string;
+  } | null;
 }
 
 export default function UnifiedLevel1QuestionRenderer({
@@ -57,7 +64,8 @@ export default function UnifiedLevel1QuestionRenderer({
   isLoading,
   showHint = false,
   onRequestHint,
-  onGiveUp
+  onGiveUp,
+  feedback
 }: UnifiedLevel1QuestionRendererProps) {
 
   // Reset flashcard state when question changes
@@ -93,7 +101,7 @@ export default function UnifiedLevel1QuestionRenderer({
       </div>
 
       {/* Question content using QuestionRenderer */}
-      <div className="mb-6">
+      <div className={`mb-6 ${hasAnswered && feedback ? 'filter blur-sm pointer-events-none' : ''}`}>
         <QuestionRenderer
           currentQuestion={question}
           selectedAnswer={selectedAnswer}

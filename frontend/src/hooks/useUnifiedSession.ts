@@ -21,6 +21,8 @@ export interface UnifiedSessionState {
   selectedAnswer: string;
   showFlashcardBack: boolean;
   isWaitingForQuestionTypeSelection: boolean;
+  // Pending progression state
+  pendingProgression: UnifiedSessionResponse | null;
 }
 
 export interface UnifiedAtomProgress {
@@ -255,7 +257,8 @@ export function useUnifiedSession(sessionId?: string) {
     responseStartTime: null,
     selectedAnswer: '',
     showFlashcardBack: false,
-    isWaitingForQuestionTypeSelection: false
+    isWaitingForQuestionTypeSelection: false,
+    pendingProgression: null
   });
 
   // Initialize session
@@ -336,34 +339,24 @@ export function useUnifiedSession(sessionId?: string) {
                      response.currentAtom?.level3Attempts?.[response.currentAtom.level3Attempts.length - 1]?.evaluationResult ||
                      null;
 
+      // Debug logging (can be removed in production)
+      console.log('🔍 Submit Answer Response:', response);
+      console.log('🔍 Extracted Feedback:', feedback);
+
       setState(prev => ({
         ...prev,
         hasAnswered: true,
         isSubmitting: false,
         feedback,
-        currentAtom: response.currentAtom,
-        currentQuestion: response.currentQuestion,
-        sessionMetrics: response.metrics
+        // Keep the current question and atom state for feedback display
+        // Don't update currentAtom and currentQuestion until user manually continues
+        sessionMetrics: response.metrics,
+        // Store the response for later use when continuing
+        pendingProgression: response
       }));
 
-      // Auto-progress after showing feedback
-      setTimeout(() => {
-        if (response.nextAction === 'next_question' || response.nextAction === 'next_atom') {
-          setState(prev => ({
-            ...prev,
-            hasAnswered: false,
-            userAnswer: '',
-            selectedAnswer: '',
-            showFlashcardBack: false,
-            feedback: null,
-            responseStartTime: Date.now(),
-            currentAtom: response.currentAtom,
-            currentQuestion: response.currentQuestion
-          }));
-        } else if (response.nextAction === 'session_complete') {
-          setState(prev => ({ ...prev, status: 'completed' }));
-        }
-      }, 3000);
+      // Don't auto-progress - let user manually continue
+      // The feedback will be shown until user clicks continue or retries
 
     } catch (error) {
       console.error('Failed to submit answer:', error);
@@ -468,6 +461,58 @@ export function useUnifiedSession(sessionId?: string) {
     }
   }, [state.currentAtom, state.sessionId]);
 
+  // Continue to next level or next atom after successful answer
+  const continueAfterSuccess = useCallback(() => {
+    setState(prev => {
+      if (prev.pendingProgression) {
+        // Apply the pending progression from the backend response
+        const progression = prev.pendingProgression;
+        return {
+          ...prev,
+          hasAnswered: false,
+          userAnswer: '',
+          selectedAnswer: '',
+          showFlashcardBack: false,
+          feedback: null,
+          responseStartTime: Date.now(),
+          currentAtom: progression.currentAtom,
+          currentQuestion: progression.currentQuestion,
+          sessionMetrics: progression.metrics,
+          pendingProgression: null,
+          isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1 && !progression.currentQuestion
+        };
+      } else {
+        // Fallback if no pending progression
+        return {
+          ...prev,
+          hasAnswered: false,
+          userAnswer: '',
+          selectedAnswer: '',
+          showFlashcardBack: false,
+          feedback: null,
+          responseStartTime: Date.now(),
+          isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1
+        };
+      }
+    });
+  }, []);
+
+  // Retry current level after incorrect answer
+  const retryCurrentLevel = useCallback(() => {
+    setState(prev => ({
+      ...prev,
+      hasAnswered: false,
+      userAnswer: '',
+      selectedAnswer: '',
+      showFlashcardBack: false,
+      feedback: null,
+      responseStartTime: Date.now(),
+      isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1,
+      // Clear pending progression since we're retrying
+      pendingProgression: null
+    }));
+  }, []);
+
   // Initialize on mount
   useEffect(() => {
     initializeSession();
@@ -485,6 +530,8 @@ export function useUnifiedSession(sessionId?: string) {
     setShowFlashcardBack,
     regenerateQuestion,
     generateLevel1Question,
+    continueAfterSuccess,
+    retryCurrentLevel,
 
     // Utilities
     getCurrentAttemptNumber: () => {
