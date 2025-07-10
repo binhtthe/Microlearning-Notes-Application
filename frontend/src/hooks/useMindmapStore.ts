@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import type { TreeNode } from "@/types/mindmapTypes";
 
-export type OrientationType = "vertical" | "horizontal" | "radial";
+export type MindmapOrientation = "vertical" | "horizontal" | "radial";
 export type ThemeType = "light" | "dark";
 interface MindmapStore {
-  orientation: OrientationType;
-  setOrientation: (orientation: OrientationType) => void;
+  orientation: MindmapOrientation;
+  setOrientation: (orientation: MindmapOrientation) => void;
 
   theme: ThemeType;
   setTheme: (theme: ThemeType) => void;

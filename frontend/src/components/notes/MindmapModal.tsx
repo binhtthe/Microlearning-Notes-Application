@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
 import { X } from "lucide-react";
 import { toast } from "react-toastify";
 import axiosInstance from "@/API/axiosInstance";
 import { getCurrentUserId } from "@/utils/auth";
-import { useMindmapStore } from "@/hooks/useMindmapStore";
 import type { Atom } from "@/types/atom";
-import type { TreeNode } from "@/types/mindmapTypes";
-import { buildMindmapTreeFromAtoms } from "@/utils/buildMindmapTreeFromAtoms";
-import MindmapToolbar from "../mindmap/MindmapToolbar";
-import NodeTooltip from "../mindmap/NodeTooltip";
-import MindmapTree from "../mindmap/MindmapTree";
+import MindmapCanvas from "../mindmap/MindmapCanvas";
 import NodeEditPanel from "./NodeEditPanel";
+import Lottie, { LottieComponentProps } from "lottie-react";
+import type { Graph } from "@antv/x6";
+// import MindmapToolbar from "../mindmap/MindmapToolbar";
+// import { useMindmapStore } from "@/hooks/useMindmapStore";
 
 const createAtom = (data: Partial<Atom> & { userId: string }) =>
   axiosInstance.post("/atoms", data);
@@ -26,172 +27,119 @@ interface MindmapModalProps {
   mode: "create" | "view";
 }
 
+type LottieData = LottieComponentProps["animationData"];
+
 export default function MindmapModal({
   noteId,
+  title,
   onClose,
   mode,
 }: MindmapModalProps) {
+  console.log("🔁 RERENDER <MindmapModal>");
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedNode, setSelectedNode] = useState<Atom | null>(null);
   const [editMode, setEditMode] = useState<"edit" | "create" | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [, setIsProcessing] = useState(false);
+  const graphRef = useRef<Graph | null>(null);
   const isFetchingRef = useRef(false);
-
-  const treeData = useMindmapStore((state) => state.treeData);
-  const setTreeData = useMindmapStore((state) => state.setTreeData);
-  const selectedNode = useMindmapStore((state) => state.selectedNode);
-  const setSelectedNode = useMindmapStore((state) => state.setSelectedNode);
-  const theme = useMindmapStore((state) => state.theme);
+  const [animationData, setAnimationData] = useState<LottieData | null>(null);
+  // const theme = useMindmapStore((state) => state.theme);
+  // const orientation = useMindmapStore((state) => state.orientation);
+  // const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
+  // const setTriggerZoomToFit = useMindmapStore(
+  //   (state) => state.setTriggerZoomToFit
+  // );
 
   useEffect(() => {
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
+    fetch("/animation-loading.json")
+      .then((res) => res.json())
+      .then((data: LottieData) => setAnimationData(data))
+      .catch((error) => {
+        console.error("❌ Failed to load animation:", error);
+      });
+  }, []);
 
-    const generateAndPollMindmap = async () => {
-      try {
-        await axiosInstance.post("/mindmaps/generate", { noteId });
-        toast.info("🧠 Đang tạo mindmap...");
+  const fetchAtoms = useCallback(async () => {
+    try {
+      const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
+      const data: Atom[] = res.data.data.atoms;
+      setAtoms(data);
+    } catch (error) {
+      console.error("❌ [fetchAtoms] Lỗi khi tải atoms:", error);
+      toast.error("Không thể tải dữ liệu mindmap");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [noteId]);
 
-        const pollInterval = 3000;
-        const maxAttempts = 30;
+  const generateAndPollMindmap = useCallback(async () => {
+    try {
+      await axiosInstance.post("/mindmaps/generate", { noteId });
+      toast.info("🧠 Đang tạo mindmap...");
 
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
-          const data: Atom[] = res.data.data.atoms;
+      const pollInterval = 3000;
+      const maxAttempts = 40;
 
-          if (data && data.length > 0) {
-            const root = data.find(
-              (atom: Atom) =>
-                atom.parentAtomId === null || atom.parentAtomId === ""
-            );
-
-            if (root) {
-              console.log("🧩 Atoms:", data);
-              console.log("🌳 Found root:", root);
-
-              const tree = buildMindmapTreeFromAtoms(data);
-              if (tree) {
-                console.log("🌲 Built mindmap tree:", tree);
-                setAtoms(data);
-                setTreeData([tree]);
-                toast.success("✅ Mindmap đã tạo xong!");
-                break;
-              }
-            }
-          }
-
-          await new Promise((resolve) => setTimeout(resolve, pollInterval));
-        }
-      } catch (err) {
-        console.error("❌ Mindmap generation error:", err);
-        toast.error("❌ Tạo mindmap thất bại.");
-      } finally {
-        setIsLoading(false); // ✅ luôn được gọi
-      }
-    };
-
-    const fetchAtoms = async () => {
-      try {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
         const data: Atom[] = res.data.data.atoms;
-
-        console.log("📥 [API] Atoms response:", data);
-
         if (data && data.length > 0) {
-          const root = data.find(
-            (atom: Atom) =>
-              atom.parentAtomId === null ||
-              atom.parentAtomId === "" ||
-              atom.parentAtomId === undefined
-          );
-          console.log("🔍 [Root Check] Root node found:", root);
-
-          if (!root) {
-            console.warn("❌ Không tìm thấy node gốc. Danh sách parentAtomId:");
-            data.forEach((a) =>
-              console.log(
-                `AtomId: ${a.atomId} | parentAtomId: ${a.parentAtomId}`
-              )
-            );
-          }
-
-          const tree = buildMindmapTreeFromAtoms(data);
-          console.log("🌲 [Tree] Mindmap tree:", tree);
-
-          if (tree) {
-            setAtoms(data);
-            setTreeData([tree]);
-          } else {
-            toast.error("❌ Không thể tạo cây mindmap.");
-          }
-        } else {
-          toast.error("❌ Không có atom nào.");
+          setAtoms(data);
+          toast.success("Đã tạo mindmap thành công");
+          break;
         }
-      } catch (err) {
-        console.error("❌ Lỗi khi tải atoms:", err);
-        toast.error("❌ Không thể tải atoms từ server");
-      } finally {
-        setIsLoading(false); // ✅ luôn được gọi
+        await new Promise((r) => setTimeout(r, pollInterval));
       }
-    };
-
-    if (noteId) {
-      setIsLoading(true);
-      if (mode === "create") {
-        generateAndPollMindmap();
-      } else {
-        fetchAtoms();
-      }
-    }
-
-    return () => {
-    };
-  }, [noteId, mode, setTreeData]);
-
-  const handleNodeClick = (node: TreeNode) => {
-    setSelectedNode(node);
-    setEditMode(null);
-  };
-
-  const rebuildTreeFromAtoms = (updatedAtoms: Atom[]) => {
-    const tree = buildMindmapTreeFromAtoms(updatedAtoms);
-    if (tree) {
-      setAtoms(updatedAtoms);
-      setTreeData([tree]);
-    } else {
-      toast.error("❌ Failed to rebuild mindmap tree.");
-    }
-  };
-
-  const handleCreateChildNode = async ({
-    title,
-    description,
-  }: {
-    title: string;
-    description: string;
-  }) => {
-    if (!selectedNode?.attributes.atomId) return;
-    setIsProcessing(true);
-    try {
-      const userId = getCurrentUserId();
-      const payload = {
-        title,
-        content: description,
-        parentAtomId: selectedNode.attributes.atomId,
-        noteId,
-        userId,
-      };
-      await createAtom(payload);
-      toast.success("✅ Child node created successfully.");
-      const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
-      const updatedAtoms: Atom[] = res.data.data.atoms;
-      rebuildTreeFromAtoms(updatedAtoms);
-    } catch {
-      toast.error("❌ Failed to create child node.");
+    } catch (error) {
+      console.error("❌ [generate] Lỗi khi tạo mindmap:", error);
+      toast.error("Tạo mindmap thất bại");
     } finally {
-      setIsProcessing(false);
+      setIsLoading(false);
+    }
+  }, [noteId]);
+
+  useEffect(() => {
+    if (!noteId || !mode || isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    setIsLoading(true);
+
+    if (mode === "create") {
+      generateAndPollMindmap();
+    } else {
+      fetchAtoms();
+    }
+  }, [noteId, mode, fetchAtoms, generateAndPollMindmap]);
+
+
+  useEffect(() => {
+    console.log(
+      "🚀 [MindmapModal] useEffect chạy với noteId:",
+      noteId,
+      "mode:",
+      mode
+    );
+    if (!noteId || !mode) {
+    return;
+  }
+    if (isFetchingRef.current) {
+      return;
+    }
+    isFetchingRef.current = true;
+    setIsLoading(true);
+
+    if (mode === "create") {
+      generateAndPollMindmap();
+    } else {
+      fetchAtoms();
+    }
+  }, [noteId, mode, fetchAtoms, generateAndPollMindmap]);
+
+  const handleNodeClick = (node: Atom | null) => {
+    if (!node) {
       setSelectedNode(null);
-      setEditMode(null);
+    } else {
+      setSelectedNode(node);
     }
   };
 
@@ -202,126 +150,154 @@ export default function MindmapModal({
     title: string;
     description: string;
   }) => {
-    if (!selectedNode?.attributes.atomId) return;
+    if (!selectedNode) return;
+    setIsProcessing(true);
+    try {
+      const userId = getCurrentUserId();
+      await updateAtom(selectedNode.atomId, {
+        title,
+        content: description,
+        userId,
+        noteId,
+      });
+      toast.success("Đã cập nhật node");
+      await fetchAtoms();
+    } catch (error) {
+      console.error("❌ Lỗi khi cập nhật node:", error);
+      toast.error("Không cập nhật được node");
+    } finally {
+      setEditMode(null);
+      setIsProcessing(false);
+    }
+  };
+
+  const handleCreateChildNode = async ({
+    title,
+    description,
+  }: {
+    title: string;
+    description: string;
+  }) => {
+    let parentAtomId: string | null = null;
+
+    if (selectedNode) {
+      // Nếu đang tạo con cho node hiện tại → parent là node hiện tại
+      if (selectedNode.atomId !== "") {
+        parentAtomId = selectedNode.atomId;
+      } else if (selectedNode.parentAtomId) {
+        // Nếu đang tạo node con, nhưng node là tạm thời (atomId = "")
+        parentAtomId = selectedNode.parentAtomId;
+      }
+    }
+
+    // Kiểm tra không cho tạo thêm root nếu đã có
+    if (!parentAtomId) {
+      const existingRoot = atoms.find(
+        (a) => a.parentAtomId === "" || a.parentAtomId === null
+      );
+      console.log(" Root check:", existingRoot);
+      if (existingRoot) {
+        toast.error("Mindmap chỉ được phép có 1 node gốc.");
+        return;
+      }
+    }
+
     setIsProcessing(true);
     try {
       const userId = getCurrentUserId();
       const payload = {
         title,
         content: description,
-        userId,
+        parentAtomId,
         noteId,
+        userId,
       };
-      await updateAtom(selectedNode.attributes.atomId, payload);
-      toast.success("Node updated successfully!");
-      const updatedAtoms = atoms.map((a) =>
-        a.atomId === selectedNode.attributes.atomId ? { ...a, ...payload } : a
-      );
-      rebuildTreeFromAtoms(updatedAtoms);
+      console.log("📤 Payload gửi createAtom:", payload);
+
+      await createAtom(payload);
+      toast.success("Tạo node con thành công.");
+
+      const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
+      const updatedAtoms: Atom[] = res.data.data.atoms;
+      setAtoms(updatedAtoms);
+      setSelectedNode(null);
+      setEditMode(null);
     } catch {
-      toast.error("Failed to update node!");
+      toast.error("Lỗi khi tạo node.");
     } finally {
       setIsProcessing(false);
-      setEditMode(null);
     }
   };
 
   const handleDeleteNode = async () => {
-    if (!selectedNode?.attributes.atomId) return;
+    if (!selectedNode) return;
     setIsProcessing(true);
     try {
-      await deleteAtom(selectedNode.attributes.atomId);
-      toast.success("Node deleted successfully!");
-      const updatedAtoms = atoms.filter(
-        (a) => a.atomId !== selectedNode.attributes.atomId
-      );
-      rebuildTreeFromAtoms(updatedAtoms);
+      await deleteAtom(selectedNode.atomId);
+      toast.success("Node đã xoá");
+      await fetchAtoms();
       setSelectedNode(null);
-    } catch {
-      toast.error("Failed to delete node!");
+    } catch (error) {
+      console.error("❌ Lỗi khi xoá node:", error);
+      toast.error("Xoá thất bại");
     } finally {
-      setIsProcessing(false);
       setEditMode(null);
+      setIsProcessing(false);
     }
   };
 
-  const getThemeBackground = () =>
-    theme === "dark" ? "bg-[#111827]" : "bg-[#f0f4f8]";
-  const getCanvasBackground = () =>
-    theme === "dark" ? "bg-[#1e293b]" : "bg-white";
   return (
-    <div
-      className={`fixed inset-0 flex items-center justify-center z-50 transition-colors duration-300 ${getThemeBackground()}`}
-    >
-      <div className="rounded-2xl shadow-xl border border-gray-200 p-6 w-[90vw] max-w-6xl h-[85vh] relative overflow-hidden bg-[#1e293b]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div className="relative w-[95vw] max-w-7xl h-[90vh] bg-white rounded-xl shadow-lg overflow-hidden">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 text-gray-600 hover:text-black"
+          className="absolute top-4 right-4 text-gray-600 hover:text-black z-10"
         >
           <X />
         </button>
 
-        <MindmapToolbar />
-        <h2 className="text-xl font-semibold mb-4">Mindmap</h2>
-
-        <div
-          className={`w-full h-full rounded-lg p-2 transition-colors duration-300 ${getCanvasBackground()}`}
-        >
-          {isLoading ? (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-3 animate-pulse text-center">
-              <div className="text-5xl">🧠</div>
-              <div className="text-lg text-gray-500">Đang tải mindmap...</div>
-              <div className="h-1.5 w-40 bg-gray-200 rounded-full overflow-hidden">
-                <div className="h-full w-2/3 bg-blue-400 animate-pulse rounded-full" />
-              </div>
-            </div>
-          ) : treeData ? (
-            <>
-              <MindmapTree treeData={treeData} onNodeClick={handleNodeClick} />
-              <NodeTooltip />
-            </>
-          ) : (
-            <div className="text-center py-10 text-muted-foreground">
-              Không có mindmap để hiển thị.
-            </div>
-          )}
+        <div className="absolute top-4 left-6 text-xl font-semibold z-10">
+          🧠 {title}
         </div>
-
-        {selectedNode && editMode === null && (
-          <div className="fixed top-1/2 left-1/2 z-50 w-[320px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-xl rounded-lg p-4 border border-gray-200 space-y-4">
-            <div className="font-bold text-lg">{selectedNode.name}</div>
-            <div className="text-sm text-gray-600">
-              {selectedNode.attributes.content}
-            </div>
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                onClick={() => setEditMode("create")}
-                className="bg-blue-500 text-white px-4 py-1 rounded"
-              >
-                ➕ Tạo Node Con
-              </button>
-              <button
-                onClick={() => setEditMode("edit")}
-                className="bg-yellow-400 text-black px-4 py-1 rounded"
-              >
-                🛠 Chỉnh sửa Node
-              </button>
-              {!!atoms.find(a => a.atomId === selectedNode.attributes.atomId)?.parentAtomId && (
-              <button
-                onClick={handleDeleteNode}
-                className="bg-red-500 text-white px-4 py-1 rounded"
-              >
-                🗑 Xoá Node
-              </button>
-              )}
-              <button
-                onClick={() => setSelectedNode(null)}
-                className="border px-4 py-1 rounded"
-              >
-                ❌ Đóng
-              </button>
-            </div>
+        {isLoading ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center text-gray-500">
+            {animationData ? (
+              <Lottie
+                animationData={animationData}
+                loop
+                autoplay
+                style={{ height: 180 }}
+              />
+            ) : (
+              <div className="text-5xl animate-pulse">🧠</div>
+            )}
+            <p className="mt-4 text-base">
+              Đang tạo mindmap từ ghi chú của bạn...
+            </p>
+            <p className="text-sm text-gray-400">
+              Quá trình này có thể mất vài giây
+            </p>
           </div>
+        ) : atoms.length === 0 ? (
+          <div className="text-center text-gray-500 pt-20">
+            ❌ Không có dữ liệu mindmap.
+          </div>
+        ) : (
+          <MindmapCanvas
+            atoms={atoms}
+            // theme={theme}
+            // orientation={orientation}
+            // triggerZoomToFit={triggerZoomToFit}
+            // setTriggerZoomToFit={setTriggerZoomToFit}
+            onNodeEdit={(node, mode) => {
+              setSelectedNode(node);
+              setEditMode(mode as "edit" | "create");
+            }}
+            onNodeClick={handleNodeClick}
+            onGraphReady={(graph) => {
+              graphRef.current = graph;
+            }}
+          />
         )}
 
         {selectedNode && editMode && (
@@ -333,14 +309,12 @@ export default function MindmapModal({
             }
             onDelete={editMode === "edit" ? handleDeleteNode : undefined}
             onCancel={() => setEditMode(null)}
+            graph={graphRef.current || undefined}
+            atoms={atoms}
+            onChangeParentSuccess={fetchAtoms}
           />
         )}
-
-        {isProcessing && (
-          <div className="absolute top-4 left-4 text-sm text-gray-500">
-            ⏳ Đang xử lý...
-          </div>
-        )}
+        {/* <MindmapToolbar className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50" /> */}
       </div>
     </div>
   );
