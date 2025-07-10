@@ -60,30 +60,32 @@ export default function UnifiedSessionPage() {
   React.useEffect(() => {
     console.log('🔍 Unified Session State:', {
       hasAnswered,
-      feedback,
+      feedback: feedback ? { isCorrect: feedback.isCorrect, score: feedback.score } : null,
       currentAtom: currentAtom?.atomId,
       currentQuestion: currentQuestion?.questionId,
       selectedQuestionType,
-      questionTypesLocked
+      questionTypesLocked,
+      currentAttempt: getCurrentAttemptNumber(),
+      isWaitingForQuestionTypeSelection
     });
-  }, [hasAnswered, feedback, currentAtom, currentQuestion, selectedQuestionType, questionTypesLocked]);
+  }, [hasAnswered, feedback, currentAtom, currentQuestion, selectedQuestionType, questionTypesLocked, getCurrentAttemptNumber, isWaitingForQuestionTypeSelection]);
 
-  // Lock question types after first attempt for Level 1, unlock after incorrect answer
+  // Lock question types after question is generated for Level 1, unlock after incorrect answer
   React.useEffect(() => {
     if (currentQuestion && currentQuestion.level === 1) {
       const currentAttempt = getCurrentAttemptNumber();
 
-      // Lock after first attempt, but unlock if user got incorrect answer (to allow retry)
-      if (feedback && !feedback.isCorrect) {
+      // When user submits answer and gets it wrong, clear selection and unlock for retry
+      if (feedback && !feedback.isCorrect && hasAnswered) {
         setQuestionTypesLocked(false);
-      } else if (currentAttempt > 1 && !hasAnswered) {
+        setSelectedQuestionType(null); // Clear highlight immediately after wrong answer
+      } else if (!hasAnswered) {
+        // Lock when question is active and not yet answered (all attempts)
         setQuestionTypesLocked(true);
-      } else if (currentAttempt === 1) {
-        setQuestionTypesLocked(false);
       }
 
-      // Set initial question type if not selected
-      if (!selectedQuestionType) {
+      // Set initial question type if not selected and no feedback yet
+      if (!selectedQuestionType && !feedback) {
         setSelectedQuestionType(currentQuestion.questionType as QuestionType);
       }
     } else if (isWaitingForQuestionTypeSelection) {
@@ -325,6 +327,8 @@ export default function UnifiedSessionPage() {
                 questionTypesLocked={false} // Not locked during initial selection
                 currentAttempt={1}
                 maxAttempts={3}
+                hasAnswered={hasAnswered}
+                feedback={feedback}
                 onQuestionTypeSelect={async (questionType) => {
                   console.log('Selected question type:', questionType);
                   setSelectedQuestionType(questionType);
@@ -367,6 +371,8 @@ export default function UnifiedSessionPage() {
                   questionTypesLocked={questionTypesLocked}
                   currentAttempt={getCurrentAttemptNumber()}
                   maxAttempts={getMaxAttempts()}
+                  hasAnswered={hasAnswered}
+                  feedback={feedback}
                   onQuestionTypeSelect={async (questionType) => {
                     console.log('Selected question type:', questionType);
                     setSelectedQuestionType(questionType);
@@ -387,14 +393,15 @@ export default function UnifiedSessionPage() {
 
             {/* Main question area */}
             <div className="flex-1 space-y-6">
-            {/* Feedback display */}
-            {feedback && currentQuestion && currentQuestion.level === 2 ? (
+            {/* Feedback display - only for Level 2 and above */}
+            {feedback && currentQuestion && currentQuestion.level === 2 && (
               <Level2FeedbackDisplay
                 feedback={feedback}
                 onNext={continueAfterSuccess}
                 isLoading={isSubmitting}
               />
-            ) : feedback && (
+            )}
+            {feedback && currentQuestion && currentQuestion.level === 3 && (
               <div className={`p-4 rounded-lg border ${
                 feedback.isCorrect
                   ? 'bg-green-50 border-green-200'
@@ -439,7 +446,7 @@ export default function UnifiedSessionPage() {
                           retryCurrentLevel();
                           setQuestionTypesLocked(false);
                         }}
-                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                        className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium"
                       >
                         Try Again ({getCurrentAttemptNumber() - 1}/{getMaxAttempts()} attempts used)
                       </button>
@@ -472,17 +479,134 @@ export default function UnifiedSessionPage() {
             )}
             
             {currentQuestion && currentQuestion.level === 1 && (
-              <QuestionContentRenderer
-                currentQuestion={currentQuestion}
-                selectedAnswer={selectedAnswer}
-                setSelectedAnswer={setSelectedAnswer}
-                showFlashcardBack={showFlashcardBack}
-                setShowFlashcardBack={setShowFlashcardBack}
-                hasAnswered={hasAnswered}
-                currentAttempt={getCurrentAttemptNumber()}
-                maxAttempts={getMaxAttempts()}
-                onFlashcardAnswer={handleFlashcardAnswer}
-              />
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                {/* Question Text Display */}
+                <div className="text-center mb-6">
+                  {currentQuestion.questionType !== 'flashcard' && (
+                    <h2 className="text-xl font-bold text-gray-900 mb-3 leading-relaxed">
+                      {currentQuestion.question || currentQuestion.text}
+                    </h2>
+                  )}
+                </div>
+
+                {/* Question Content Renderer */}
+                <QuestionContentRenderer
+                  currentQuestion={currentQuestion}
+                  selectedAnswer={selectedAnswer}
+                  setSelectedAnswer={setSelectedAnswer}
+                  showFlashcardBack={showFlashcardBack}
+                  setShowFlashcardBack={setShowFlashcardBack}
+                  hasAnswered={hasAnswered}
+                  currentAttempt={getCurrentAttemptNumber()}
+                  maxAttempts={getMaxAttempts()}
+                  onFlashcardAnswer={handleFlashcardAnswer}
+                  onSubmitAnswer={submitAnswer}
+                />
+
+                {/* Enhanced Feedback Section for Level 1 */}
+                {feedback && (
+                  <div className={`mt-6 p-5 rounded-xl border-2 ${
+                    feedback.isCorrect
+                      ? 'bg-green-50 border-green-200'
+                      : 'bg-red-50 border-red-200'
+                  }`}>
+                    <div className="flex items-start space-x-4">
+                      {feedback.isCorrect ? (
+                        <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0">
+                          <CheckCircle className="w-5 h-5 text-white" />
+                        </div>
+                      ) : (
+                        <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center flex-shrink-0">
+                          <XCircle className="w-5 h-5 text-white" />
+                        </div>
+                      )}
+                      <div className="flex-1">
+                        {/* Main feedback message */}
+                        <p className={`font-semibold mb-2 text-sm ${
+                          feedback.isCorrect ? 'text-green-700' : 'text-red-700'
+                        }`}>
+                          {feedback.feedback}
+                        </p>
+
+                        {/* Detailed explanation */}
+                        {feedback.explanation && (
+                          <div className={`text-xs leading-relaxed ${
+                            feedback.isCorrect ? 'text-green-600' : 'text-red-600'
+                          }`}>
+                            {/* Parse and render explanation with formatting */}
+                            {feedback.explanation.split('**').map((part, index) => {
+                              if (index % 2 === 1) {
+                                // Bold text between **
+                                return <strong key={index} className="font-semibold">{part}</strong>;
+                              }
+                              return <span key={index}>{part}</span>;
+                            })}
+                          </div>
+                        )}
+
+                        {/* Show correct answer prominently for incorrect responses */}
+                        {!feedback.isCorrect && currentQuestion?.correctAnswer && (
+                          <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                            <p className="text-xs font-medium text-red-700 mb-1">
+                              💡 Correct Answer:
+                            </p>
+                            <p className="text-sm font-semibold text-red-700">
+                              {currentQuestion.correctAnswer}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Learning tip for correct answers */}
+                        {feedback.isCorrect && currentQuestion?.hints && currentQuestion.hints.length > 0 && (
+                          <div className="mt-3 p-3 bg-white/20 rounded-lg border border-white/30">
+                            <p className="text-xs font-medium text-green-700 mb-1">
+                              🎯 Keep Learning:
+                            </p>
+                            <p className="text-xs text-green-700">
+                              {currentQuestion.hints[0]}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Action buttons for Level 1 - Only show Continue button when correct */}
+                    {feedback.isCorrect && (
+                      <div className="mt-4 flex space-x-3">
+                        <button
+                          onClick={continueAfterSuccess}
+                          className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
+                        >
+                          <span>🎉 Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
+                        </button>
+                      </div>
+                    )}
+                    
+                    {/* Show options only when max attempts reached */}
+                    {!feedback.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (
+                      <div className="mt-4 flex flex-col space-y-2">
+                        <div className="text-sm text-red-600 font-medium text-center">
+                          Level 1 failed after 3 attempts. Choose your next action:
+                        </div>
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={() => router.push('/reviews')}
+                            className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors font-medium flex items-center space-x-1 text-sm"
+                          >
+                            <span>Back to Review</span>
+                          </button>
+                          <button
+                            onClick={continueAfterSuccess}
+                            className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center space-x-1 text-sm"
+                          >
+                            <span>Skip & Continue</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             {currentQuestion && currentQuestion.level === 2 && (

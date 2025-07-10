@@ -9,6 +9,8 @@ interface QuestionTypeSidebarProps {
   currentAttempt: number;
   maxAttempts: number;
   sidebarWidth?: number;
+  hasAnswered?: boolean;
+  feedback?: any;
   onQuestionTypeSelect: (questionType: QuestionType) => void;
 }
 
@@ -30,19 +32,21 @@ export function QuestionTypeSidebar({
   currentAttempt,
   maxAttempts,
   sidebarWidth = 320,
+  hasAnswered = false,
+  feedback = null,
   onQuestionTypeSelect
 }: QuestionTypeSidebarProps) {
   return (
     <div
-      className="bg-white flex-shrink-0 h-[60vh] overflow-hidden rounded-xl shadow-sm"
-      style={{ width: `${sidebarWidth}px` }}
+      className="bg-white flex-shrink-0 flex flex-col overflow-hidden rounded-xl shadow-sm"
+      style={{ width: `${sidebarWidth}px`, height: 'fit-content', minHeight: '60vh' }}
     >
       {/* Sidebar Header */}
       <div className="p-4 border-b border-gray-200">
         <h2 className="text-xs font-bold text-gray-900 mb-2">Question Types</h2>
         {currentAttempt > maxAttempts ? (
           <p className="text-xs text-red-600 font-medium">Maximum attempts reached. Please choose an option below.</p>
-        ) : currentAttempt > 1 ? (
+        ) : hasAnswered && feedback && !feedback.isCorrect ? (
           <p className="text-xs text-orange-600 font-medium">Choose a question type to try again</p>
         ) : (
           <p className="text-xs text-gray-600">Choose your preferred learning format</p>
@@ -50,7 +54,7 @@ export function QuestionTypeSidebar({
       </div>
 
       {/* Question Type Cards */}
-      <div className="p-2 space-y-1 overflow-y-auto h-full pb-2">
+      <div className="p-2 space-y-1 overflow-y-auto flex-1 pb-2">
         {questionTypeOptions.map((option) => {
           const IconComponent = getIconComponent(option.icon);
           const isSelected = selectedQuestionType === option.id;

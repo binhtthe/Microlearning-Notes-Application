@@ -14,6 +14,7 @@ interface QuestionContentRendererProps {
   currentAttempt: number;
   maxAttempts: number;
   onFlashcardAnswer: (remembered: boolean) => void;
+  onSubmitAnswer?: () => void;
 }
 
 export function QuestionContentRenderer({
@@ -25,7 +26,8 @@ export function QuestionContentRenderer({
   hasAnswered,
   currentAttempt,
   maxAttempts,
-  onFlashcardAnswer
+  onFlashcardAnswer,
+  onSubmitAnswer
 }: QuestionContentRendererProps) {
   if (!currentQuestion) return null;
 
@@ -35,83 +37,111 @@ export function QuestionContentRenderer({
   switch (currentQuestion.questionType) {
     case 'multiple_choice':
       return (
-        <div className="space-y-3">
-          {currentQuestion.options?.map((option, index) => {
-            // Cycle through colors for variety
-            const colorIndex = index % 4;
-            const colors = [
-              { border: 'border-violet-400', bg: 'bg-violet-50', hover: 'hover:border-violet-300', radio: 'border-violet-500 bg-violet-500', text: 'text-violet-600' },
-              { border: 'border-blue-400', bg: 'bg-blue-50', hover: 'hover:border-blue-300', radio: 'border-blue-500 bg-blue-500', text: 'text-blue-600' },
-              { border: 'border-indigo-400', bg: 'bg-indigo-50', hover: 'hover:border-indigo-300', radio: 'border-indigo-500 bg-indigo-500', text: 'text-indigo-600' },
-              { border: 'border-purple-400', bg: 'bg-purple-50', hover: 'hover:border-purple-300', radio: 'border-purple-500 bg-purple-500', text: 'text-purple-600' }
-            ];
-            const color = colors[colorIndex];
+        <div className="space-y-4">
+          <div className="space-y-3">
+            {currentQuestion.options?.map((option, index) => {
+              // Cycle through colors for variety
+              const colorIndex = index % 4;
+              const colors = [
+                { border: 'border-violet-400', bg: 'bg-violet-50', hover: 'hover:border-violet-300', radio: 'border-violet-500 bg-violet-500', text: 'text-violet-600' },
+                { border: 'border-blue-400', bg: 'bg-blue-50', hover: 'hover:border-blue-300', radio: 'border-blue-500 bg-blue-500', text: 'text-blue-600' },
+                { border: 'border-indigo-400', bg: 'bg-indigo-50', hover: 'hover:border-indigo-300', radio: 'border-indigo-500 bg-indigo-500', text: 'text-indigo-600' },
+                { border: 'border-purple-400', bg: 'bg-purple-50', hover: 'hover:border-purple-300', radio: 'border-purple-500 bg-purple-500', text: 'text-purple-600' }
+              ];
+              const color = colors[colorIndex];
 
-            return (
-              <button
-                key={index}
-                onClick={() => setSelectedAnswer(option)}
-                disabled={hasAnswered || currentAttempt > maxAttempts}
-                className={`w-full p-4 text-left rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
-                  selectedAnswer === option
-                    ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
-                    : `border-gray-300 ${color.hover} bg-white`
-                } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
-              >
-                <div className="flex items-center space-x-4">
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+              return (
+                <button
+                  key={index}
+                  onClick={() => setSelectedAnswer(option)}
+                  disabled={hasAnswered || currentAttempt > maxAttempts}
+                  className={`w-full p-4 text-left rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
                     selectedAnswer === option
-                      ? color.radio
-                      : 'border-gray-400'
-                  }`}>
-                    {selectedAnswer === option && (
-                      <div className="w-2.5 h-2.5 bg-white rounded-full" />
-                    )}
+                      ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
+                      : `border-gray-300 ${color.hover} bg-white`
+                  } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                >
+                  <div className="flex items-center space-x-4">
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+                      selectedAnswer === option
+                        ? color.radio
+                        : 'border-gray-400'
+                    }`}>
+                      {selectedAnswer === option && (
+                        <div className="w-2.5 h-2.5 bg-white rounded-full" />
+                      )}
+                    </div>
+                    <span className={`text-[var(--foreground)] font-medium ${
+                      selectedAnswer === option ? color.text : ''
+                    }`}>
+                      {option}
+                    </span>
                   </div>
-                  <span className={`text-[var(--foreground)] font-medium ${
-                    selectedAnswer === option ? color.text : ''
-                  }`}>
-                    {option}
-                  </span>
-                </div>
+                </button>
+              );
+            })}
+          </div>
+          
+          {/* Submit Button for Multiple Choice */}
+          {!hasAnswered && selectedAnswer && onSubmitAnswer && (
+            <div className="text-center pt-4 border-t border-gray-200">
+              <button
+                onClick={onSubmitAnswer}
+                className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
+              >
+                Submit Answer
               </button>
-            );
-          })}
+            </div>
+          )}
         </div>
       );
 
     case 'true_false':
       return (
-        <div className="space-y-3">
-          {['True', 'False'].map((option) => {
-            // Different colors for True (green-ish) and False (red-ish) for better UX
-            const colors = {
-              'True': { border: 'border-emerald-400', bg: 'bg-emerald-50', hover: 'hover:border-emerald-300', text: 'text-emerald-600' },
-              'False': { border: 'border-rose-400', bg: 'bg-rose-50', hover: 'hover:border-rose-300', text: 'text-rose-600' }
-            };
-            const color = colors[option as keyof typeof colors];
+        <div className="space-y-4">
+          <div className="space-y-3">
+            {['True', 'False'].map((option) => {
+              // Different colors for True (green-ish) and False (red-ish) for better UX
+              const colors = {
+                'True': { border: 'border-emerald-400', bg: 'bg-emerald-50', hover: 'hover:border-emerald-300', text: 'text-emerald-600' },
+                'False': { border: 'border-rose-400', bg: 'bg-rose-50', hover: 'hover:border-rose-300', text: 'text-rose-600' }
+              };
+              const color = colors[option as keyof typeof colors];
 
-            return (
+              return (
+                <button
+                  key={option}
+                  onClick={() => setSelectedAnswer(option.toLowerCase())}
+                  disabled={hasAnswered || currentAttempt > maxAttempts}
+                  className={`w-full p-4 text-center rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
+                    selectedAnswer === option.toLowerCase()
+                      ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
+                      : `border-gray-300 ${color.hover} bg-white`
+                  } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                >
+                  <span className={`text-lg font-medium ${
+                    selectedAnswer === option.toLowerCase()
+                      ? color.text
+                      : 'text-[var(--foreground)]'
+                  }`}>
+                    {option}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          
+          {/* Submit Button for True/False */}
+          {!hasAnswered && selectedAnswer && onSubmitAnswer && (
+            <div className="text-center pt-4 border-t border-gray-200">
               <button
-                key={option}
-                onClick={() => setSelectedAnswer(option.toLowerCase())}
-                disabled={hasAnswered || currentAttempt > maxAttempts}
-                className={`w-full p-4 text-center rounded-xl border-2 transition-all duration-200 shadow-sm hover:shadow-md ${
-                  selectedAnswer === option.toLowerCase()
-                    ? `${color.border} ${color.bg} shadow-lg transform scale-[1.02]`
-                    : `border-gray-300 ${color.hover} bg-white`
-                } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
+                onClick={onSubmitAnswer}
+                className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
               >
-                <span className={`text-lg font-medium ${
-                  selectedAnswer === option.toLowerCase()
-                    ? color.text
-                    : 'text-[var(--foreground)]'
-                }`}>
-                  {option}
-                </span>
+                Submit Answer
               </button>
-            );
-          })}
+            </div>
+          )}
         </div>
       );
 
@@ -124,8 +154,20 @@ export function QuestionContentRenderer({
             onChange={(e) => setSelectedAnswer(e.target.value)}
             disabled={hasAnswered || currentAttempt > maxAttempts}
             placeholder="Type your answer here..."
-            className="w-full p-4 border-2 border-gray-300 rounded-xl focus:border-cyan-400 focus:outline-none text-[var(--foreground)] bg-white shadow-sm transition-all duration-200 focus:shadow-md disabled:opacity-60 disabled:cursor-not-allowed focus:bg-cyan-25"
+            className="w-full p-4 border-2 border-gray-300 rounded-xl focus:border-purple-400 focus:outline-none text-[var(--foreground)] bg-white shadow-sm transition-all duration-200 focus:shadow-md disabled:opacity-60 disabled:cursor-not-allowed focus:bg-purple-25"
           />
+          
+          {/* Submit Button for Fill in Blank */}
+          {!hasAnswered && selectedAnswer && selectedAnswer.trim() && onSubmitAnswer && (
+            <div className="text-center pt-4 border-t border-gray-200">
+              <button
+                onClick={onSubmitAnswer}
+                className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
+              >
+                Submit Answer
+              </button>
+            </div>
+          )}
         </div>
       );
 
@@ -141,7 +183,7 @@ export function QuestionContentRenderer({
                 <div className="mt-4">
                   <button
                     onClick={() => setShowFlashcardBack(true)}
-                    className="flex items-center space-x-2 mx-auto text-amber-500 hover:text-amber-600 transition-colors font-medium px-4 py-2 rounded-lg border-2 border-amber-200 hover:border-amber-300 hover:bg-amber-50"
+                    className="flex items-center space-x-2 mx-auto text-purple-500 hover:text-purple-600 transition-colors font-medium px-4 py-2 rounded-lg border-2 border-purple-200 hover:border-purple-300 hover:bg-purple-50"
                   >
                     <span>Show Answer</span>
                   </button>
@@ -158,9 +200,9 @@ export function QuestionContentRenderer({
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
                     style={{
-                      backgroundColor: 'rgba(220, 38, 38, 0.85)',
-                      borderColor: '#dc2626',
-                      boxShadow: '0 10px 25px rgba(220, 38, 38, 0.2)'
+                      backgroundColor: 'rgba(147, 51, 234, 0.85)',
+                      borderColor: '#9333ea',
+                      boxShadow: '0 10px 25px rgba(147, 51, 234, 0.2)'
                     }}
                   >
                     <span className="relative z-10">Didn&apos;t Remember</span>
@@ -171,9 +213,9 @@ export function QuestionContentRenderer({
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
                     style={{
-                      backgroundColor: 'rgba(5, 150, 105, 0.85)',
-                      borderColor: '#059669',
-                      boxShadow: '0 10px 25px rgba(5, 150, 105, 0.2)'
+                      backgroundColor: 'rgba(168, 85, 247, 0.85)',
+                      borderColor: '#a855f7',
+                      boxShadow: '0 10px 25px rgba(168, 85, 247, 0.2)'
                     }}
                   >
                     <span className="relative z-10">Remembered</span>
@@ -187,12 +229,14 @@ export function QuestionContentRenderer({
       );
 
     case 'matching':
+      const pairs = currentQuestion.pairs || currentQuestion.metadata?.originalQuestionData?.pairs || [];
       return <MatchingQuestion
         currentQuestion={currentQuestion}
         hasAnswered={hasAnswered}
         currentAttempt={currentAttempt}
         maxAttempts={maxAttempts}
         setSelectedAnswer={setSelectedAnswer}
+        pairs={pairs}
       />;
 
     default:
@@ -211,6 +255,7 @@ interface MatchingQuestionProps {
   currentAttempt: number;
   maxAttempts: number;
   setSelectedAnswer: (answer: string) => void;
+  pairs: Array<{ term: string; description: string }>;
 }
 
 function MatchingQuestion({
@@ -218,7 +263,8 @@ function MatchingQuestion({
   hasAnswered,
   currentAttempt,
   maxAttempts,
-  setSelectedAnswer
+  setSelectedAnswer,
+  pairs
 }: MatchingQuestionProps) {
   const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
   const [selectedDescription, setSelectedDescription] = useState<number | null>(null);
@@ -233,8 +279,8 @@ function MatchingQuestion({
 
   // Initialize shuffled descriptions on component mount
   useEffect(() => {
-    if (currentQuestion.pairs && currentQuestion.pairs.length > 0) {
-      const descriptions = currentQuestion.pairs.map((pair, index) => ({
+    if (pairs && pairs.length > 0) {
+      const descriptions = pairs.map((pair, index) => ({
         description: pair.description,
         originalIndex: index
       }));
@@ -243,7 +289,7 @@ function MatchingQuestion({
       const shuffled = [...descriptions].sort(() => Math.random() - 0.5);
       setShuffledDescriptions(shuffled);
     }
-  }, [currentQuestion.pairs]);
+  }, [pairs]);
 
   // Reset state when question changes
   useEffect(() => {
@@ -383,7 +429,7 @@ function MatchingQuestion({
     setSelectedDescription(null);
 
     // Check if all matches are made
-    if (Object.keys(newMatches).length === currentQuestion.pairs?.length) {
+    if (Object.keys(newMatches).length === pairs?.length) {
       setIsComplete(true);
     }
   };
@@ -401,7 +447,7 @@ function MatchingQuestion({
     setShowResults(true);
 
     // Calculate correctness
-    const correctMatches = currentQuestion.pairs?.filter((_, termIndex) => {
+    const correctMatches = pairs?.filter((_, termIndex) => {
       const matchedDescIndex = matches[termIndex];
       if (matchedDescIndex === undefined) return false;
 
@@ -409,14 +455,14 @@ function MatchingQuestion({
       return matchedOriginalIndex === termIndex;
     }).length || 0;
 
-    const totalPairs = currentQuestion.pairs?.length || 0;
+    const totalPairs = pairs?.length || 0;
     const isCorrect = correctMatches === totalPairs;
 
     // Submit the answer using setSelectedAnswer
     setSelectedAnswer(isCorrect ? (currentQuestion.correctAnswer || 'correct') : 'incorrect');
   };
 
-  if (!currentQuestion.pairs || currentQuestion.pairs.length === 0) {
+  if (!pairs || pairs.length === 0) {
     return (
       <div className="text-center text-[var(--muted)]">
         No matching pairs available for this question
@@ -484,7 +530,7 @@ function MatchingQuestion({
         {/* Terms Column */}
         <div className="space-y-3">
           <h4 className="font-semibold text-[var(--foreground)] text-center">Terms</h4>
-          {currentQuestion.pairs.map((pair, termIndex) => {
+          {pairs.map((pair, termIndex) => {
             const isSelected = selectedTerm === termIndex;
             const isMatched = matches[termIndex] !== undefined;
             const isCorrect = showResults && isMatched &&
@@ -613,7 +659,7 @@ function MatchingQuestion({
             }
           </p>
           <p className="text-xs text-[var(--muted)] mt-1 font-medium">
-            Matched: {Object.keys(matches).length} / {currentQuestion.pairs.length}
+            Matched: {Object.keys(matches).length} / {pairs.length}
           </p>
         </div>
       )}
@@ -624,7 +670,7 @@ function MatchingQuestion({
           <p className="text-sm text-[var(--foreground)] mb-2">
             <strong>Results:</strong>
           </p>
-          {currentQuestion.pairs.map((pair, termIndex) => {
+          {pairs.map((pair, termIndex) => {
             const matchedDescIndex = matches[termIndex];
             const isCorrect = matchedDescIndex !== undefined &&
               shuffledDescriptions[matchedDescIndex]?.originalIndex === termIndex;
