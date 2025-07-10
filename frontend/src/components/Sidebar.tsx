@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { jwtDecode } from "jwt-decode";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
+import SettingsPopup from "./settings/SettingsPopup";
 
 import {
   Plus,
@@ -41,6 +42,8 @@ export default function Sidebar({
   setSidebarCollapsed: externalSetSidebarCollapsed,
 }: SidebarProps) {
   const [userName, setUserName] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+
   const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
     useState(false);
@@ -427,25 +430,27 @@ export default function Sidebar({
           {/* Bottom section - Settings and other options */}
           <div className="pt-4 border-t border-[var(--border)]">
             <div className="space-y-1">
-              <Link
-                href="#"
+              <button
+                onClick={() => setShowSettings(true)}
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
+                } hover:bg-[var(--accent)] transition-all hover:shadow-sm w-full`}
                 title={sidebarCollapsed ? "Settings" : ""}
               >
                 <Settings
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && <span className="text-sm">Settings</span>}
-              </Link>
+              </button>
             </div>
           </div>
         </nav>
         {/* End of sidebar content */}
       </aside>
+      <SettingsPopup isOpen={showSettings} onClose={() => setShowSettings(false)} />
+
     </>
   );
 }
