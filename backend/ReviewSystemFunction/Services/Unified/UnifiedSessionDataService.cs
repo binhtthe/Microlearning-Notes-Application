@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Unified
@@ -286,7 +287,9 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Executing query for user: {userId} with limit: {maxAtoms * 2}");
 
-                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                // Add timeout protection
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var response = await _dynamoDbClient.QueryAsync(queryRequest, cts.Token);
                 var atoms = new List<UnifiedAtomForReview>();
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Query returned {response.Items.Count} items");
@@ -348,6 +351,12 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Loaded {sortedAtoms.Count} atoms for review");
                 return sortedAtoms;
+            }
+            catch (OperationCanceledException ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Query timed out after 30 seconds: {ex.Message}");
+                context.Logger.LogWarning($"[UnifiedSessionData] Returning empty list due to timeout");
+                return new List<UnifiedAtomForReview>();
             }
             catch (Exception ex)
             {
