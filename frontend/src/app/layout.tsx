@@ -4,6 +4,7 @@ import "../styles/sliders.css"
 import { Geist, Geist_Mono } from "next/font/google"
 import type { Metadata } from "next"
 import GoogleProviderWrapper from "../components/GoogleProviderWrapper"
+import { LanguageProvider } from '../contexts/LanguageContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -18,7 +19,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "AtomNote - Intelligent Learning System",
+  title: "MicroNotes - Microlearning Application",
   description: "Transform your knowledge into atomic insights with AI-powered spaced repetition and knowledge graphs",
 }
 
@@ -28,11 +29,13 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <GoogleProviderWrapper>
-          {children}
-          <ToastContainer />
+          <LanguageProvider>
+            {children}
+            <ToastContainer />
+          </LanguageProvider>
         </GoogleProviderWrapper>
       </body>
     </html>
