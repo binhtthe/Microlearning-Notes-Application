@@ -297,9 +297,9 @@ export function useUnifiedSession(sessionId?: string) {
       }
 
       // Check if we need to wait for Level 1 question type selection
-      // Force waiting state for Level 1 atoms to ensure user must select question type first
+      // Force waiting state ONLY for Level 1 atoms to ensure user must select question type first
       const isLevel1Atom = sessionResponse.currentAtom?.currentLevel === 1;
-      const isWaitingForQuestionTypeSelection = isLevel1Atom || sessionResponse.nextAction === 'select_question_type';
+      const isWaitingForQuestionTypeSelection = isLevel1Atom && (sessionResponse.nextAction === 'select_question_type' || !sessionResponse.currentQuestion);
 
       // For Level 1, clear any existing question to force user selection
       const currentQuestion = isLevel1Atom ? null : sessionResponse.currentQuestion;
@@ -558,6 +558,53 @@ export function useUnifiedSession(sessionId?: string) {
     }
   }, [state.currentAtom, state.sessionId, state.currentQuestion?.questionId]);
 
+  // Generate Level 2 question (hardcoded as expression type)
+  const generateLevel2Question = useCallback(async () => {
+    if (!state.currentAtom || !state.sessionId) return;
+
+    setState(prev => ({
+      ...prev,
+      isSubmitting: true,
+      feedback: null,
+      hasAnswered: false,
+      userAnswer: '',
+      showFlashcardBack: false
+    }));
+
+    try {
+      // Call the backend question generation endpoint for Level 2
+      const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
+        atomId: state.currentAtom.atomId,
+        level: 2,
+        questionType: 'expression' // Level 2 always uses expression type
+      });
+
+      const newQuestion = sessionResponse.currentQuestion;
+
+      console.log('✅ Generated Level 2 question:', {
+        questionId: newQuestion?.questionId,
+        questionType: 'expression',
+        atomId: state.currentAtom.atomId
+      });
+
+      // Update state with the generated question
+      setState(prev => ({
+        ...prev,
+        currentQuestion: newQuestion,
+        isSubmitting: false,
+        responseStartTime: Date.now()
+      }));
+
+    } catch (error) {
+      console.error('Failed to generate Level 2 question:', error);
+      setState(prev => ({
+        ...prev,
+        isSubmitting: false,
+        error: 'Failed to generate Level 2 question'
+      }));
+    }
+  }, [state.currentAtom, state.sessionId]);
+
   // Continue to next level or next atom after successful answer
   const continueAfterSuccess = useCallback(() => {
     setState(prev => {
@@ -630,6 +677,7 @@ export function useUnifiedSession(sessionId?: string) {
     setShowFlashcardBack,
     regenerateQuestion,
     generateLevel1Question,
+    generateLevel2Question,
     continueAfterSuccess,
     retryCurrentLevel,
 

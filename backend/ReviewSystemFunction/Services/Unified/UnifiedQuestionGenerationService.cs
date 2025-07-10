@@ -283,25 +283,21 @@ namespace ReviewSystemFunction.Services.Unified
             string lastQuestionStyle,
             ILambdaContext context)
         {
-            // Avoid repetition of question style
-            var questionStyles = new[] { "free_text", "structured_essay" };
-            var selectedStyle = questionStyles.FirstOrDefault(s => s != lastQuestionStyle) ?? questionStyles[0];
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating hardcoded Level 2 rephrase question for atom: {atomId}");
 
-            // Extract key concepts from atom content
+            // Level 2 always asks user to rephrase/explain the content in their own words
+            // This is hardcoded as requested - no complex logic needed
+            var question = $"In your own words, explain what you understand about: {atomContent}";
+
+            // Extract key concepts from atom content for evaluation purposes
             var keyConcepts = ExtractKeyConceptsFromAtom(atomContent);
-
-            var question = selectedStyle switch
-            {
-                "structured_essay" => $"Explain the concept of '{atomContent.Split('.')[0]}' in your own words. Structure your response with: 1) Definition, 2) Key characteristics, 3) Practical examples.",
-                _ => $"In your own words, explain what you understand about: {atomContent}"
-            };
 
             return new Level2QuestionResponse
             {
                 QuestionId = Guid.NewGuid().ToString(),
                 AtomId = atomId,
                 QuestionText = question,
-                QuestionType = selectedStyle,
+                QuestionType = "expression", // Always expression type for Level 2
                 NoteParagraph = atomContent,
                 KeyConcepts = keyConcepts,
                 MinWords = 50,

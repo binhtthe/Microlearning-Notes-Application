@@ -32,6 +32,7 @@ export function Level2ContentPreview({
   onSkipPreview,
   onSkipWait
 }: Level2ContentPreviewProps) {
+
   const getPhaseIcon = () => {
     switch (phase) {
       case 'showing':
@@ -146,13 +147,25 @@ export function Level2ContentPreview({
             </h4>
           </div>
           <div className="text-gray-700 leading-relaxed text-base">
-            {content.split('\n').map((paragraph, index) => (
-              paragraph.trim() ? (
-                <p key={index} className="mb-3 last:mb-0">
-                  {paragraph.trim()}
+            {content && content.trim() ? (
+              content.split('\n').map((paragraph, index) => (
+                paragraph.trim() ? (
+                  <p key={index} className="mb-3 last:mb-0">
+                    {paragraph.trim()}
+                  </p>
+                ) : null
+              ))
+            ) : (
+              <div className="text-center py-8">
+                <div className="text-gray-400 mb-2">⚠️ No content available</div>
+                <p className="text-sm text-gray-500">
+                  Content is empty or not loaded properly.
                 </p>
-              ) : null
-            ))}
+                <p className="text-xs text-gray-400 mt-2">
+                  Debug: content length = {content?.length || 0}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       ) : phase === 'waiting' ? (

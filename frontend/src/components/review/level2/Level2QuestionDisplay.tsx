@@ -139,13 +139,40 @@ export function Level2QuestionDisplay({
   const showHorizontalLayout = previewPhase === 'ready' || previewPhase === 'completed';
   const showContentPreviewSection = previewPhase === 'showing' || previewPhase === 'waiting';
 
+
+
   // During preview phases, show ONLY the content preview component
   if (showContentPreviewSection) {
+    const contentToShow = currentAtom?.content || question.noteParagraph || '';
+    const titleToShow = currentAtom?.title || 'Atom Content';
+
+
+
+    // Show warning if no content is available
+    if (!contentToShow || contentToShow.trim().length === 0) {
+      return (
+        <div className="w-full">
+          <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6 text-center">
+            <div className="text-yellow-600 mb-2">⚠️ Content Loading Issue</div>
+            <p className="text-sm text-yellow-700 mb-4">
+              No content available for Level 2 preview. This might be a data loading issue.
+            </p>
+            <div className="text-xs text-yellow-600 space-y-1">
+              <div>Current Atom Content: {currentAtom?.content ? 'Available' : 'Missing'}</div>
+              <div>Question Note Paragraph: {question.noteParagraph ? 'Available' : 'Missing'}</div>
+              <div>Question ID: {question.questionId}</div>
+              <div>Atom ID: {currentAtom?.atomId}</div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="w-full">
         <Level2ContentPreview
-          content={currentAtom?.content || question.noteParagraph || ''}
-          title={currentAtom?.title || 'Atom Content'}
+          content={contentToShow}
+          title={titleToShow}
           showContent={showContentPreview}
           timeLeft={contentPreviewTimeLeft}
           phase={previewPhase}

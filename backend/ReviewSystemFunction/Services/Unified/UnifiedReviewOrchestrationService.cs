@@ -533,15 +533,33 @@ namespace ReviewSystemFunction.Services.Unified
                         break;
 
                     case 2:
-                        // Level 2: Always expression type
+                        // Level 2: Use static generation (hardcoded rephrase question)
                         actualQuestionType = "expression";
-                        var level2Request = new Level2QuestionRequest
+
+                        // Generate Level 2 question using static method instead of Python Lambda
+                        var level2Question = await _questionGenerationService.GenerateLevel2QuestionAsync(
+                            atomId, currentAtom.Content, GetLastQuestionType(currentAtom, level), context);
+
+                        // Convert to PythonLambdaQuestionResponse format for consistency
+                        // Only set properties that exist in PythonLambdaQuestionResponse
+                        pythonResponse = new PythonLambdaQuestionResponse
                         {
-                            AtomId = atomId,
-                            NoteParagraph = currentAtom.Content,
-                            LastQuestionStyle = GetLastQuestionType(currentAtom, level)
+                            Success = true,
+                            QuestionId = level2Question.QuestionId,
+                            QuestionType = level2Question.QuestionType,
+                            QuestionText = level2Question.Question,
+                            CorrectAnswer = "", // Level 2 doesn't have a single correct answer
+                            QuestionData = new
+                            {
+                                atomId = atomId,
+                                level = 2,
+                                noteParagraph = level2Question.NoteParagraph,
+                                keyConcepts = level2Question.KeyConcepts,
+                                metadata = level2Question.Metadata,
+                                generatedAt = level2Question.GeneratedAt
+                            },
+                            ErrorMessage = null
                         };
-                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel2QuestionAsync(level2Request, context);
                         break;
 
                     case 3:
@@ -595,7 +613,7 @@ namespace ReviewSystemFunction.Services.Unified
                 };
 
                 // Enhanced logging for duplication debugging
-                context.Logger.LogInformation($"[UnifiedReview] Generated question details - ID: {unifiedQuestion.QuestionId}, Type: {actualQuestionType}, Text: {pythonResponse.QuestionText?.Substring(0, Math.Min(50, pythonResponse.QuestionText.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedReview] Generated question details - ID: {unifiedQuestion.QuestionId}, Type: {actualQuestionType}, Text: {pythonResponse.QuestionText?.Substring(0, Math.Min(50, pythonResponse.QuestionText?.Length ?? 0))}...");
 
                 // Parse additional fields based on level
                 if (level == 1 && pythonResponse.QuestionData != null)
