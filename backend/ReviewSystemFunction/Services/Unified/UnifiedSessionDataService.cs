@@ -270,20 +270,26 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Query atoms for the user (simplified implementation)
-                var scanRequest = new ScanRequest
+                // Use Query with GSI for better performance
+                var queryRequest = new QueryRequest
                 {
                     TableName = _atomsTableName,
-                    FilterExpression = "UserId = :userId",
+                    IndexName = "UserId-CreatedAt-index", // Use the existing GSI
+                    KeyConditionExpression = "UserId = :userId",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":userId"] = new AttributeValue { S = userId }
                     },
-                    Limit = maxAtoms * 2 // Get more than needed for priority filtering
+                    Limit = maxAtoms * 2, // Get more than needed for priority filtering
+                    ScanIndexForward = false // Get newest atoms first
                 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                context.Logger.LogInformation($"[UnifiedSessionData] Executing query for user: {userId} with limit: {maxAtoms * 2}");
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
                 var atoms = new List<UnifiedAtomForReview>();
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Query returned {response.Items.Count} items");
 
                 foreach (var item in response.Items)
                 {
@@ -346,7 +352,11 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedSessionData] Error loading atoms for review: {ex.Message}");
-                throw;
+                context.Logger.LogError($"[UnifiedSessionData] Stack trace: {ex.StackTrace}");
+
+                // Return empty list instead of throwing to prevent timeout
+                context.Logger.LogWarning($"[UnifiedSessionData] Returning empty list due to error");
+                return new List<UnifiedAtomForReview>();
             }
         }
 
