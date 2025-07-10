@@ -1417,27 +1417,44 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Level distribution: L1={nLevel1}, L2={nLevel2}, L3={nLevel3}, Total={total}");
 
-            // Calculate dynamic quota based on Priority.md logic
-            int quotaLevel1 = total > 0 ? Math.Min(8, Math.Max(4, (int)Math.Round((double)limit * nLevel1 / total))) : 4;
-            int quotaLevel2 = total > 0 ? Math.Min(6, Math.Max(3, (int)Math.Round((double)limit * nLevel2 / total))) : 3;
-            int quotaLevel3 = total > 0 ? Math.Min(4, Math.Max(2, (int)Math.Round((double)limit * nLevel3 / total))) : 2;
+            // Simplified quota calculation to avoid infinite loops
+            int quotaLevel1, quotaLevel2, quotaLevel3;
 
-            // Adjust quota so that total equals limit
-            while (quotaLevel1 + quotaLevel2 + quotaLevel3 != limit && total > 0)
+            if (total == 0)
             {
-                if (quotaLevel1 + quotaLevel2 + quotaLevel3 > limit)
+                // No atoms available, use default quotas
+                quotaLevel1 = 0;
+                quotaLevel2 = 0;
+                quotaLevel3 = 0;
+            }
+            else
+            {
+                // Simple proportional allocation, ensuring we don't exceed available atoms
+                quotaLevel1 = Math.Min(nLevel1, Math.Max(0, (int)Math.Round((double)limit * nLevel1 / total)));
+                quotaLevel2 = Math.Min(nLevel2, Math.Max(0, (int)Math.Round((double)limit * nLevel2 / total)));
+                quotaLevel3 = Math.Min(nLevel3, Math.Max(0, (int)Math.Round((double)limit * nLevel3 / total)));
+
+                // Ensure we don't exceed the limit
+                int currentSum = quotaLevel1 + quotaLevel2 + quotaLevel3;
+                if (currentSum > limit)
                 {
-                    if (quotaLevel1 > 4) quotaLevel1--;
-                    else if (quotaLevel2 > 3) quotaLevel2--;
-                    else if (quotaLevel3 > 2) quotaLevel3--;
-                }
-                else
-                {
-                    if (quotaLevel1 < 8) quotaLevel1++;
-                    else if (quotaLevel2 < 6) quotaLevel2++;
-                    else if (quotaLevel3 < 4) quotaLevel3++;
+                    // Simple reduction: reduce from the largest quota first
+                    while (currentSum > limit)
+                    {
+                        if (quotaLevel1 >= quotaLevel2 && quotaLevel1 >= quotaLevel3 && quotaLevel1 > 0)
+                            quotaLevel1--;
+                        else if (quotaLevel2 >= quotaLevel3 && quotaLevel2 > 0)
+                            quotaLevel2--;
+                        else if (quotaLevel3 > 0)
+                            quotaLevel3--;
+                        else
+                            break;
+                        currentSum--;
+                    }
                 }
             }
+
+            context.Logger.LogInformation($"[UnifiedReview] Final quotas: L1={quotaLevel1}, L2={quotaLevel2}, L3={quotaLevel3}, Sum={quotaLevel1 + quotaLevel2 + quotaLevel3}, Target={limit}");
 
             context.Logger.LogInformation($"[UnifiedReview] Dynamic quotas: L1={quotaLevel1}, L2={quotaLevel2}, L3={quotaLevel3}");
 
