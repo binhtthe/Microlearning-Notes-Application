@@ -5,30 +5,27 @@ import React from 'react';
 import { useTranslation } from '../../../hooks/useTranslation';
 import LanguageSelector from '../../LanguageSelector';
 
-
 const LanguageSection = () => {
-  const { t, language, setLanguage, isLoading } = useTranslation();
+  const { t, isLoading } = useTranslation();
 
   // Handler cho nút Save
   const handleSave = () => {
-    // Hiển thị thông báo thành công
     alert(t('message.saved'));
-    
-    // Có thể thêm logic khác ở đây như:
-    // - Gọi API để lưu setting lên server
-    // - Trigger refresh một số component khác
-    // - Navigate về trang trước
+
+    // TODO: Thêm logic nếu cần như:
+    // - Gọi API để lưu cài đặt
+    // - Cập nhật giao diện
+    // - Điều hướng về trang trước
   };
 
   // Handler cho nút Cancel
   const handleCancel = () => {
-    // Có thể reset về ngôn ngữ trước đó hoặc navigate back
     if (typeof window !== 'undefined' && window.history.length > 1) {
       window.history.back();
     }
   };
 
-  // Hiển thị loading state
+  // Loading state
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
@@ -60,13 +57,8 @@ const LanguageSection = () => {
               variant="dropdown"
               className="w-full"
             />
-            
-            {/* Helper text */}
-            
           </div>
 
-         
-         
           {/* Action Buttons */}
           <div className="flex justify-end space-x-3 pt-4 border-t border-[var(--border)]">
             <button 
@@ -86,10 +78,6 @@ const LanguageSection = () => {
           </div>
         </div>
       </div>
-
-    
-
-     
     </div>
   );
 };
