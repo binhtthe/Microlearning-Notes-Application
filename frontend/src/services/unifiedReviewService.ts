@@ -112,7 +112,6 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string;
   messages: string[];
-  allAtoms: UnifiedAtomProgress[]; // All atoms in the session for preview
 }
 
 export interface UnifiedAtomProgress {
@@ -443,16 +442,8 @@ class UnifiedReviewService {
 
         if (sessionData.success && sessionData.data && !sessionData.data.isSessionComplete) {
           // Convert session response to UnifiedSessionData format
-          const atoms = sessionData.data.allAtoms ? sessionData.data.allAtoms.map((atom: any) => ({
-            atomId: atom.atomId,
-            title: atom.title,
-            content: atom.content,
-            currentReviewLevel: atom.currentLevel,
-            noteId: atom.noteId,
-            noteTitle: atom.noteTitle,
-            difficultyScore: atom.difficultyScore,
-            importanceScore: atom.importanceScore
-          })) : [];
+          // Note: allAtoms is no longer returned from the backend to reduce payload size
+          const atoms: any[] = [];
 
           return {
             sessionId: sessionData.data.sessionId,
@@ -528,17 +519,8 @@ class UnifiedReviewService {
 
       console.log('✅ Unified session started:', sessionResponse.sessionId);
 
-      // Convert the response to the expected format - use all atoms from session
-      const atoms = sessionResponse.allAtoms ? sessionResponse.allAtoms.map((atom: any) => ({
-        atomId: atom.atomId,
-        title: atom.title,
-        content: atom.content,
-        currentReviewLevel: atom.currentLevel,
-        noteId: atom.noteId,
-        noteTitle: atom.noteTitle,
-        difficultyScore: atom.difficultyScore,
-        importanceScore: atom.importanceScore
-      })) : (sessionResponse.currentAtom ? [{
+      // Convert the response to the expected format - only use current atom since allAtoms is no longer returned
+      const atoms = sessionResponse.currentAtom ? [{
         atomId: sessionResponse.currentAtom.atomId,
         title: sessionResponse.currentAtom.title,
         content: sessionResponse.currentAtom.content,
@@ -547,7 +529,7 @@ class UnifiedReviewService {
         noteTitle: sessionResponse.currentAtom.noteTitle,
         difficultyScore: sessionResponse.currentAtom.difficultyScore,
         importanceScore: sessionResponse.currentAtom.importanceScore
-      }] : []);
+      }] : [];
 
       const sessionData = {
         sessionId: sessionResponse.sessionId,

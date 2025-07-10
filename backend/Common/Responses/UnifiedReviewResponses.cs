@@ -17,10 +17,6 @@ namespace Common.Responses
         public string NextAction { get; set; } // next_question, next_atom, session_complete
         public List<string> Messages { get; set; } = new List<string>();
 
-        /// <summary>
-        /// All atoms in this session - allows users to see all atoms they'll be reviewing
-        /// </summary>
-        public List<UnifiedAtomProgress> AllAtoms { get; set; } = new List<UnifiedAtomProgress>();
     }
 
     /// <summary>

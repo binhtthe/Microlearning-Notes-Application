@@ -156,8 +156,7 @@ namespace ReviewSystemFunction.Services.Unified
                             Metrics = existingSession.Metrics,
                             IsSessionComplete = currentAtom == null,
                             NextAction = existingNextAction,
-                            Messages = new List<string> { existingStatusMessage },
-                            AllAtoms = existingSession.AtomProgresses
+                            Messages = new List<string> { existingStatusMessage }
                         };
                     }
                     else
@@ -180,8 +179,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Status = "no_atoms",
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "No atoms available for review at this time." },
-                        AllAtoms = new List<UnifiedAtomProgress>() // Empty list when no atoms
+                        Messages = new List<string> { "No atoms available for review at this time." }
                     };
                 }
 
@@ -266,8 +264,7 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = nextAction,
-                    Messages = new List<string> { statusMessage },
-                    AllAtoms = session.AtomProgresses // Include all atoms in the session
+                    Messages = new List<string> { statusMessage }
                 };
             }
             catch (Exception ex)
@@ -375,8 +372,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Status = "not_found",
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "Session not found" },
-                        AllAtoms = new List<UnifiedAtomProgress>() // Empty list when session not found
+                        Messages = new List<string> { "Session not found" }
                     };
                 }
 
@@ -390,8 +386,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Metrics = session.Metrics,
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "Session completed" },
-                        AllAtoms = session.AtomProgresses // Include all atoms even when completed
+                        Messages = new List<string> { "Session completed" }
                     };
                 }
 
@@ -430,8 +425,7 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = nextAction,
-                    Messages = new List<string> { message },
-                    AllAtoms = session.AtomProgresses // Include all atoms in the session
+                    Messages = new List<string> { message }
                 };
             }
             catch (Exception ex)
@@ -515,8 +509,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Metrics = session.Metrics,
                         IsSessionComplete = false,
                         NextAction = "next_question",
-                        Messages = new List<string> { "Question already exists" },
-                        AllAtoms = session.AtomProgresses
+                        Messages = new List<string> { "Question already exists" }
                     };
                 }
                 else
@@ -690,8 +683,7 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = "next_question",
-                    Messages = new List<string> { successMessage },
-                    AllAtoms = session.AtomProgresses
+                    Messages = new List<string> { successMessage }
                 };
             }
             catch (Exception ex)
@@ -973,8 +965,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message },
-                AllAtoms = session.AtomProgresses // Include all atoms in the session
+                Messages = new List<string> { message }
             };
         }
 
@@ -1009,8 +1000,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message },
-                AllAtoms = session.AtomProgresses // Include all atoms in the session
+                Messages = new List<string> { message }
             };
         }
 
@@ -1169,8 +1159,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message },
-                AllAtoms = session.AtomProgresses // Include all atoms in the session
+                Messages = new List<string> { message }
             };
         }
 
@@ -1212,8 +1201,7 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = true,
                     NextAction = "session_complete",
-                    Messages = new List<string> { "Session completed successfully!" },
-                    AllAtoms = session.AtomProgresses // Include all atoms even when session is completed
+                    Messages = new List<string> { "Session completed successfully!" }
                 };
             }
             catch (Exception ex)

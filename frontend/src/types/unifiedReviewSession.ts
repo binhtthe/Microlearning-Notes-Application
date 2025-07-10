@@ -165,5 +165,4 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string; // "select_question_type", "next_question", "session_complete"
   messages: string[];
-  allAtoms?: any[];
 }
