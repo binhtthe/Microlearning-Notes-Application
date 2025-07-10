@@ -307,7 +307,7 @@ export function useUnifiedSession(sessionId?: string) {
       setState(prev => ({
         ...prev,
         sessionId: sessionResponse.sessionId,
-        status: 'active',
+        status: 'active' as const,
         currentAtom: sessionResponse.currentAtom,
         currentQuestion: currentQuestion,
         sessionMetrics: sessionResponse.metrics,

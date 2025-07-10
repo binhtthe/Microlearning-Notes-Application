@@ -11,7 +11,7 @@ import { QuestionType } from '@/types/unifiedReviewSession';
 
 // Level 2 Session Wrapper Component
 interface Level2SessionWrapperProps {
-  currentQuestion: UnifiedQuestionData;
+  currentQuestion: UnifiedQuestionData | null;
   currentAtom: any;
   userAnswer: string;
   hasAnswered: boolean;
@@ -35,12 +35,7 @@ function Level2SessionWrapper({
   onContinueAfterFeedback,
   onGenerateLevel2Question
 }: Level2SessionWrapperProps) {
-  console.log('🎯 Level2SessionWrapper rendered with:', {
-    questionId: currentQuestion?.questionId,
-    level: currentQuestion?.level,
-    hasAnswered,
-    atomId: currentAtom?.atomId
-  });
+
   // Level 2 preview state management
   const [previewState, setPreviewState] = React.useState({
     showContentPreview: false,
@@ -52,7 +47,6 @@ function Level2SessionWrapper({
   // Generate Level 2 question if missing
   React.useEffect(() => {
     if (!currentQuestion && currentAtom && !hasAnswered && !isSubmitting) {
-      console.log('🔧 No Level 2 question found, generating expression question...');
       // Level 2 only has one question type: expression (rephrase)
       onGenerateLevel2Question();
     }
@@ -61,7 +55,6 @@ function Level2SessionWrapper({
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
     if (currentQuestion && !hasAnswered) {
-      console.log('🚀 Initializing Level 2 preview for question:', currentQuestion.questionId);
 
       setPreviewState({
         showContentPreview: true,
@@ -72,7 +65,7 @@ function Level2SessionWrapper({
 
       // Start preview timer
       const previewTimer = setTimeout(() => {
-        console.log('⏰ Level 2 preview timer: switching to waiting phase');
+
         setPreviewState(prev => ({
           ...prev,
           showContentPreview: false,
@@ -82,7 +75,7 @@ function Level2SessionWrapper({
 
         // Start wait timer
         const waitTimer = setTimeout(() => {
-          console.log('✅ Level 2 wait timer: switching to ready phase');
+  
           setPreviewState(prev => ({
             ...prev,
             canStartTyping: true,
@@ -125,17 +118,30 @@ function Level2SessionWrapper({
     );
   }
 
+  // Show loading state if no question yet
+  if (!currentQuestion) {
+    return (
+      <div className="max-w-7xl mx-auto p-6">
+        <div className="bg-yellow-100 border border-yellow-500 p-4 mb-4">
+          <p className="text-yellow-800">🔄 Generating Level 2 question...</p>
+          <p className="text-sm text-yellow-600">
+            Atom: {currentAtom?.title || 'Loading...'}
+          </p>
+        </div>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="text-center">
+            <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p className="text-gray-600">Generating Level 2 question...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Show question interface
   return (
     <div className="max-w-7xl mx-auto p-6">
-      <div className="bg-blue-100 border border-blue-500 p-4 mb-4">
-        <p className="text-blue-800">🎯 Level2SessionWrapper is rendering!</p>
-        <p className="text-sm text-blue-600">
-          Preview Phase: {previewState.previewPhase},
-          Show Content: {previewState.showContentPreview ? 'Yes' : 'No'},
-          Time Left: {previewState.contentPreviewTimeLeft}s
-        </p>
-      </div>
+
       <Level2QuestionDisplay
         question={currentQuestion}
         currentAtom={currentAtom}
@@ -202,19 +208,7 @@ export default function UnifiedSessionPage() {
 
 
 
-  // Debug logging (can be removed in production)
-  React.useEffect(() => {
-    console.log('🔍 Unified Session State:', {
-      hasAnswered,
-      feedback: feedback ? { isCorrect: feedback.isCorrect, score: feedback.score } : null,
-      currentAtom: currentAtom?.atomId,
-      currentQuestion: currentQuestion?.questionId,
-      selectedQuestionType,
-      questionTypesLocked,
-      currentAttempt: getCurrentAttemptNumber(),
-      isWaitingForQuestionTypeSelection
-    });
-  }, [hasAnswered, feedback, currentAtom, currentQuestion, selectedQuestionType, questionTypesLocked, getCurrentAttemptNumber, isWaitingForQuestionTypeSelection]);
+
 
   // Lock question types after question is generated for Level 1, unlock after incorrect answer
   React.useEffect(() => {
@@ -460,17 +454,9 @@ export default function UnifiedSessionPage() {
         )}
 
         {/* Handle Level 2 rendering - full width */}
-        {currentQuestion && currentQuestion.level === 2 && !isWaitingForQuestionTypeSelection && (
-          <div className="bg-red-100 border border-red-500 p-4 m-4">
-            <p className="text-red-800">🔍 DEBUG: Level 2 component should render here</p>
-            <p className="text-sm text-red-600">
-              Question Level: {currentQuestion.level},
-              Question ID: {currentQuestion.questionId},
-              Has Answered: {hasAnswered ? 'Yes' : 'No'},
-              Waiting for Selection: {isWaitingForQuestionTypeSelection ? 'Yes' : 'No'}
-            </p>
-            <Level2SessionWrapper
-              currentQuestion={currentQuestion}
+        {((currentQuestion && currentQuestion.level === 2) || (currentAtom && currentAtom.currentLevel === 2 && !currentQuestion)) && !isWaitingForQuestionTypeSelection && (
+          <Level2SessionWrapper
+              currentQuestion={currentQuestion || null}
               currentAtom={currentAtom}
               userAnswer={userAnswer}
               hasAnswered={hasAnswered}
@@ -481,7 +467,6 @@ export default function UnifiedSessionPage() {
               onContinueAfterFeedback={continueAfterSuccess}
               onGenerateLevel2Question={generateLevel2Question}
             />
-          </div>
         )}
 
         {/* Handle Level 1 and Level 3 rendering with sidebar layout */}
