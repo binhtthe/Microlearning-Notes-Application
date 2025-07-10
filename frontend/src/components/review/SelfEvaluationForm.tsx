@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 
 import { ExtractedAtom } from '@/types/atom'
-import { LevelResult, SelfEvaluationData } from '@/types/reviewSession'
+import { LevelResult, SelfEvaluationData } from '@/types/unifiedReviewSession'
 
 interface SelfEvaluationFormProps {
   atom: ExtractedAtom

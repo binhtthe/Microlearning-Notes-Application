@@ -55,9 +55,19 @@ export interface UnifiedQuestionData {
   questionType: string;
   // Level 1 fields
   question?: string;
+  text?: string; // Alternative field name for question text
   options?: string[];
   correctAnswer?: string;
   hints?: string[];
+  hint?: string; // Single hint for Level 1
+  guidance?: string; // Level 1 guidance text
+
+  // Level 1 specific (flashcard)
+  front?: string;
+  back?: string;
+
+  // Level 1 specific (matching)
+  pairs?: Array<{ term: string; description: string }>;
   // Level 2 fields
   noteParagraph?: string;
   keyConcepts?: string[];
@@ -287,14 +297,19 @@ export function useUnifiedSession(sessionId?: string) {
       }
 
       // Check if we need to wait for Level 1 question type selection
-      const isWaitingForQuestionTypeSelection = sessionResponse.nextAction === 'select_question_type';
+      // Force waiting state for Level 1 atoms to ensure user must select question type first
+      const isLevel1Atom = sessionResponse.currentAtom?.currentLevel === 1;
+      const isWaitingForQuestionTypeSelection = isLevel1Atom || sessionResponse.nextAction === 'select_question_type';
+
+      // For Level 1, clear any existing question to force user selection
+      const currentQuestion = isLevel1Atom ? null : sessionResponse.currentQuestion;
 
       setState(prev => ({
         ...prev,
         sessionId: sessionResponse.sessionId,
         status: 'active',
         currentAtom: sessionResponse.currentAtom,
-        currentQuestion: sessionResponse.currentQuestion,
+        currentQuestion: currentQuestion,
         sessionMetrics: sessionResponse.metrics,
         responseStartTime: Date.now(),
         isWaitingForQuestionTypeSelection
@@ -476,10 +491,10 @@ export function useUnifiedSession(sessionId?: string) {
           feedback: null,
           responseStartTime: Date.now(),
           currentAtom: progression.currentAtom,
-          currentQuestion: progression.currentQuestion,
+          currentQuestion: progression.currentAtom?.currentLevel === 1 ? null : progression.currentQuestion,
           sessionMetrics: progression.metrics,
           pendingProgression: null,
-          isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1 && !progression.currentQuestion
+          isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1
         };
       } else {
         // Fallback if no pending progression
@@ -491,6 +506,7 @@ export function useUnifiedSession(sessionId?: string) {
           showFlashcardBack: false,
           feedback: null,
           responseStartTime: Date.now(),
+          currentQuestion: prev.currentAtom?.currentLevel === 1 ? null : prev.currentQuestion,
           isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1
         };
       }
@@ -508,6 +524,8 @@ export function useUnifiedSession(sessionId?: string) {
       feedback: null,
       responseStartTime: Date.now(),
       isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1,
+      // Clear current question for Level 1 to force question type selection
+      currentQuestion: prev.currentAtom?.currentLevel === 1 ? null : prev.currentQuestion,
       // Clear pending progression since we're retrying
       pendingProgression: null
     }));

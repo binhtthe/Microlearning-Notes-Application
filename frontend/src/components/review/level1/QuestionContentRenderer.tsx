@@ -1,23 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { QuestionType } from '@/types/reviewSession';
+import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
 
-// Adapted question data interface for unified session
-interface UnifiedLevel1QuestionData {
-  atomId: string;
-  level: number;
-  questionType: QuestionType;
-  text: string;
-  correctAnswer: string;
-  options?: string[];
-  hint?: string;
-  guidance?: string;
-  front?: string;  // For flashcards
-  back?: string;   // For flashcards
-  pairs?: Array<{ term: string; description: string }>; // For matching
-}
+// Use the unified question data type
+type Level1QuestionData = UnifiedQuestionData;
 
-interface QuestionRendererProps {
-  currentQuestion: UnifiedLevel1QuestionData;
+interface QuestionContentRendererProps {
+  currentQuestion: Level1QuestionData;
   selectedAnswer: string;
   setSelectedAnswer: (answer: string) => void;
   showFlashcardBack: boolean;
@@ -28,7 +16,7 @@ interface QuestionRendererProps {
   onFlashcardAnswer: (remembered: boolean) => void;
 }
 
-export function QuestionRenderer({
+export function QuestionContentRenderer({
   currentQuestion,
   selectedAnswer,
   setSelectedAnswer,
@@ -38,7 +26,7 @@ export function QuestionRenderer({
   currentAttempt,
   maxAttempts,
   onFlashcardAnswer
-}: QuestionRendererProps) {
+}: QuestionContentRendererProps) {
   if (!currentQuestion) return null;
 
   console.log('🎨 Frontend: Rendering question content for type:', currentQuestion.questionType);
@@ -58,7 +46,7 @@ export function QuestionRenderer({
               { border: 'border-purple-400', bg: 'bg-purple-50', hover: 'hover:border-purple-300', radio: 'border-purple-500 bg-purple-500', text: 'text-purple-600' }
             ];
             const color = colors[colorIndex];
-            
+
             return (
               <button
                 key={index}
@@ -102,7 +90,7 @@ export function QuestionRenderer({
               'False': { border: 'border-rose-400', bg: 'bg-rose-50', hover: 'hover:border-rose-300', text: 'text-rose-600' }
             };
             const color = colors[option as keyof typeof colors];
-            
+
             return (
               <button
                 key={option}
@@ -115,7 +103,7 @@ export function QuestionRenderer({
                 } ${hasAnswered || currentAttempt > maxAttempts ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-25'}`}
               >
                 <span className={`text-lg font-medium ${
-                  selectedAnswer === option.toLowerCase() 
+                  selectedAnswer === option.toLowerCase()
                     ? color.text
                     : 'text-[var(--foreground)]'
                 }`}>
@@ -148,7 +136,7 @@ export function QuestionRenderer({
             {!showFlashcardBack ? (
               <div className="text-center">
                 <h3 className="text-xl font-semibold text-[var(--foreground)] mb-6">
-                  {currentQuestion.front || currentQuestion.text}
+                  {currentQuestion.front || currentQuestion.question || currentQuestion.text}
                 </h3>
                 <div className="mt-4">
                   <button
@@ -169,8 +157,8 @@ export function QuestionRenderer({
                     onClick={() => onFlashcardAnswer(false)}
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
-                    style={{ 
-                      backgroundColor: 'rgba(220, 38, 38, 0.85)', 
+                    style={{
+                      backgroundColor: 'rgba(220, 38, 38, 0.85)',
                       borderColor: '#dc2626',
                       boxShadow: '0 10px 25px rgba(220, 38, 38, 0.2)'
                     }}
@@ -182,8 +170,8 @@ export function QuestionRenderer({
                     onClick={() => onFlashcardAnswer(true)}
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
-                    style={{ 
-                      backgroundColor: 'rgba(5, 150, 105, 0.85)', 
+                    style={{
+                      backgroundColor: 'rgba(5, 150, 105, 0.85)',
                       borderColor: '#059669',
                       boxShadow: '0 10px 25px rgba(5, 150, 105, 0.2)'
                     }}
@@ -218,7 +206,7 @@ export function QuestionRenderer({
 
 // Matching Question Component
 interface MatchingQuestionProps {
-  currentQuestion: UnifiedLevel1QuestionData;
+  currentQuestion: Level1QuestionData;
   hasAnswered: boolean;
   currentAttempt: number;
   maxAttempts: number;
@@ -425,7 +413,7 @@ function MatchingQuestion({
     const isCorrect = correctMatches === totalPairs;
 
     // Submit the answer using setSelectedAnswer
-    setSelectedAnswer(isCorrect ? currentQuestion.correctAnswer : 'incorrect');
+    setSelectedAnswer(isCorrect ? (currentQuestion.correctAnswer || 'correct') : 'incorrect');
   };
 
   if (!currentQuestion.pairs || currentQuestion.pairs.length === 0) {
@@ -654,3 +642,6 @@ function MatchingQuestion({
     </div>
   );
 }
+
+// Default export for better module resolution
+export default QuestionContentRenderer;

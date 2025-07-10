@@ -1,6 +1,6 @@
 import { useRouter } from 'next/navigation'
 import { BarChart3, BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
-import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/reviewUtils'
+import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 
 interface AtomCardProps {
   atom: {

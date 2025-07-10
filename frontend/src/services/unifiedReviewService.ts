@@ -4,7 +4,7 @@
 import { getCurrentUserId, getAuthHeaders } from '@/utils/auth';
 import { API_URL } from '@/API/URIB';
 import { ExtractedAtom } from '../types/atom';
-import { LevelResult } from '../types/reviewSession';
+import { LevelResult } from '../types/unifiedReviewSession';
 
 export interface UnifiedSessionData {
   sessionId: string;

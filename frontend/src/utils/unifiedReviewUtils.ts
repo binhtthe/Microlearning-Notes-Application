@@ -1,5 +1,5 @@
 import { ReviewAtom } from '@/services/unifiedReviewService'
-import { QuestionType, QuestionTypeOption } from '@/types/reviewSession'
+import { QuestionType, QuestionTypeOption } from '@/types/unifiedReviewSession'
 
 // UI-friendly atom interface for the dashboard
 export interface UIReviewAtom {

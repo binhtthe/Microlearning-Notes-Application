@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState } from 'react';
 import { ExtractedAtom } from '../types/atom';
-import { LevelResult, AtomReviewResult } from '../types/reviewSession';
+import { LevelResult, AtomReviewResult } from '../types/unifiedReviewSession';
 import { reviewService, ReviewAtom } from '../services/unifiedReviewService';
 import { getCurrentUserId } from '../utils/auth';
 

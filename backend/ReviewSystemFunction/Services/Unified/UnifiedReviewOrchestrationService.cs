@@ -112,17 +112,47 @@ namespace ReviewSystemFunction.Services.Unified
 
                         // Return existing session data in the expected format
                         var currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
-                        var existingNextAction = currentAtom != null ? "generate_question" : "session_complete";
-                        var existingStatusMessage = currentAtom != null
-                            ? $"Continuing existing session with {existingSession.AtomProgresses.Count(a => !a.IsCompleted)} atoms remaining"
-                            : "Session completed - all atoms reviewed";
+
+                        // For Level 1 atoms, clear any existing questions to force question type selection
+                        if (currentAtom != null && currentAtom.CurrentLevel == 1 && currentAtom.CurrentQuestion != null)
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] Clearing existing Level 1 question to force question type selection");
+                            currentAtom.CurrentQuestion = null;
+                            // Save the updated session
+                            await _sessionDataService.SaveUnifiedSessionAsync(existingSession, context);
+                        }
+
+                        // Determine next action based on current atom level and question state
+                        string existingNextAction;
+                        string existingStatusMessage;
+
+                        if (currentAtom == null)
+                        {
+                            existingNextAction = "session_complete";
+                            existingStatusMessage = "Session completed - all atoms reviewed";
+                        }
+                        else if (currentAtom.CurrentLevel == 1 && currentAtom.CurrentQuestion == null)
+                        {
+                            existingNextAction = "select_question_type";
+                            existingStatusMessage = $"Please select a question type for Level {currentAtom.CurrentLevel}";
+                        }
+                        else if (currentAtom.CurrentQuestion == null)
+                        {
+                            existingNextAction = "generate_question";
+                            existingStatusMessage = $"Please generate a Level {currentAtom.CurrentLevel} question to continue";
+                        }
+                        else
+                        {
+                            existingNextAction = "next_question";
+                            existingStatusMessage = "Question ready for answer";
+                        }
 
                         return new UnifiedSessionResponse
                         {
                             SessionId = existingSession.SessionId,
                             Status = existingSession.Status,
                             CurrentAtom = currentAtom,
-                            CurrentQuestion = null, // No automatic question generation
+                            CurrentQuestion = currentAtom?.CurrentQuestion, // Use actual question state
                             Metrics = existingSession.Metrics,
                             IsSessionComplete = currentAtom == null,
                             NextAction = existingNextAction,

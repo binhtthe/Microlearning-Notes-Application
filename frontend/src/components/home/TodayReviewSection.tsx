@@ -10,7 +10,7 @@ import {
   BarChart3,
   Star
 } from 'lucide-react'
-import { UIReviewAtom, getTagColor, getReviewLevelColor } from '@/utils/reviewUtils'
+import { UIReviewAtom, getTagColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 import { GetDueReviewsResponse } from '@/services/unifiedReviewService'
 
 // Difficulty indicator component with single brain icon divided into 5 parts

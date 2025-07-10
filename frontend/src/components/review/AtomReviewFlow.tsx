@@ -8,7 +8,7 @@ import {
   LevelResult,
   SelfEvaluationData,
   AtomReviewResult
-} from '@/types/reviewSession'
+} from '@/types/unifiedReviewSession'
 import { reviewService } from '@/services/unifiedReviewService'
 import { SingleAtomLevel1Session } from './explanation/StartSession'
 import Level2ExpressionSession from './level2/Level2ExpressionSession'
