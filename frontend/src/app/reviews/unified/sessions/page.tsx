@@ -374,13 +374,21 @@ export default function UnifiedSessionPage() {
                   hasAnswered={hasAnswered}
                   feedback={feedback}
                   onQuestionTypeSelect={async (questionType) => {
-                    console.log('Selected question type:', questionType);
+                    console.log('Selected question type for retry:', questionType);
                     setSelectedQuestionType(questionType);
 
-                    // Only regenerate if it's a different question type
-                    if (currentQuestion.questionType !== questionType) {
+                    // If user answered wrong and selecting new type for retry, generate new question
+                    if (hasAnswered && feedback && !feedback.isCorrect) {
                       try {
-                        // TODO: Implement regenerateQuestion in the hook
+                        console.log('Generating new question for retry attempt with type:', questionType);
+                        await generateLevel1Question(questionType);
+                      } catch (error) {
+                        console.error('Failed to generate retry question:', error);
+                      }
+                    } else if (currentQuestion.questionType !== questionType) {
+                      // Only regenerate if it's a different question type and not in retry mode
+                      try {
+                        await generateLevel1Question(questionType);
                         console.log('Regenerating question with type:', questionType);
                       } catch (error) {
                         console.error('Failed to regenerate question:', error);

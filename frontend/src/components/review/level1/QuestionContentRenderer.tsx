@@ -200,12 +200,12 @@ export function QuestionContentRenderer({
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
                     style={{
-                      backgroundColor: 'rgba(147, 51, 234, 0.85)',
-                      borderColor: '#9333ea',
-                      boxShadow: '0 10px 25px rgba(147, 51, 234, 0.2)'
+                      backgroundColor: '#e11d48',
+                      borderColor: '#be123c',
+                      boxShadow: '0 10px 25px rgba(225, 29, 72, 0.2)'
                     }}
                   >
-                    <span className="relative z-10">Didn&apos;t Remember</span>
+                    <span className="relative z-10 font-medium">Didn&apos;t Remember</span>
                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 hover:opacity-10 transition-opacity duration-300"></div>
                   </button>
                   <button
@@ -213,12 +213,12 @@ export function QuestionContentRenderer({
                     disabled={hasAnswered || currentAttempt > maxAttempts}
                     className="px-6 py-3 text-white rounded-xl hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 shadow-lg border relative overflow-hidden"
                     style={{
-                      backgroundColor: 'rgba(168, 85, 247, 0.85)',
-                      borderColor: '#a855f7',
-                      boxShadow: '0 10px 25px rgba(168, 85, 247, 0.2)'
+                      backgroundColor: '#059669',
+                      borderColor: '#047857',
+                      boxShadow: '0 10px 25px rgba(5, 150, 105, 0.2)'
                     }}
                   >
-                    <span className="relative z-10">Remembered</span>
+                    <span className="relative z-10 font-medium">Remembered</span>
                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 hover:opacity-10 transition-opacity duration-300"></div>
                   </button>
                 </div>

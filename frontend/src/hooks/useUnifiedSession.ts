@@ -384,10 +384,57 @@ export function useUnifiedSession(sessionId?: string) {
   }, [state.sessionId, state.currentAtom, state.currentQuestion, state.userAnswer, state.selectedAnswer, state.responseStartTime]);
 
   // Handle flashcard answer (Level 1 specific)
-  const handleFlashcardAnswer = useCallback((remembered: boolean) => {
-    setState(prev => ({ ...prev, selectedAnswer: remembered ? 'correct' : 'incorrect' }));
-    submitAnswer();
-  }, [submitAnswer]);
+  const handleFlashcardAnswer = useCallback(async (remembered: boolean) => {
+    if (!state.currentAtom || !state.currentQuestion || !state.sessionId) return;
+
+    const answer = remembered ? 'correct' : 'incorrect';
+    
+    setState(prev => ({ 
+      ...prev, 
+      selectedAnswer: answer,
+      isSubmitting: true 
+    }));
+
+    try {
+      const responseTime = state.responseStartTime ? Date.now() - state.responseStartTime : 0;
+
+      // Get authenticated user ID
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const userId = getCurrentUserId();
+
+      const response = await unifiedApiService.submitAnswer(
+        state.sessionId,
+        state.currentAtom.atomId,
+        state.currentQuestion.level,
+        answer,
+        responseTime,
+        userId
+      );
+
+      // Extract feedback from the latest attempt
+      const feedback = response.currentAtom?.level1Attempts?.[response.currentAtom.level1Attempts.length - 1]?.evaluationResult ||
+                     response.currentAtom?.level2Attempts?.[response.currentAtom.level2Attempts.length - 1]?.evaluationResult ||
+                     response.currentAtom?.level3Attempts?.[response.currentAtom.level3Attempts.length - 1]?.evaluationResult ||
+                     null;
+
+      setState(prev => ({
+        ...prev,
+        hasAnswered: true,
+        isSubmitting: false,
+        feedback,
+        sessionMetrics: response.metrics,
+        pendingProgression: response
+      }));
+
+    } catch (error) {
+      console.error('Failed to submit flashcard answer:', error);
+      setState(prev => ({
+        ...prev,
+        isSubmitting: false,
+        error: 'Failed to submit answer'
+      }));
+    }
+  }, [state.sessionId, state.currentAtom, state.currentQuestion, state.responseStartTime]);
 
   // Update user answer
   const setUserAnswer = useCallback((answer: string) => {
@@ -447,7 +494,16 @@ export function useUnifiedSession(sessionId?: string) {
   const generateLevel1Question = useCallback(async (questionType: string) => {
     if (!state.currentAtom || !state.sessionId) return;
 
-    setState(prev => ({ ...prev, isSubmitting: true }));
+    setState(prev => ({ 
+      ...prev, 
+      isSubmitting: true,
+      // Reset feedback and answer state for new question
+      feedback: null,
+      hasAnswered: false,
+      selectedAnswer: '',
+      userAnswer: '',
+      showFlashcardBack: false
+    }));
 
     try {
       // Call the new backend question generation endpoint
@@ -463,7 +519,9 @@ export function useUnifiedSession(sessionId?: string) {
         currentQuestion: sessionResponse.currentQuestion,
         isWaitingForQuestionTypeSelection: false,
         isSubmitting: false,
-        responseStartTime: Date.now()
+        responseStartTime: Date.now(),
+        // Clear pending progression since we're starting new attempt
+        pendingProgression: null
       }));
 
     } catch (error) {
