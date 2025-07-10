@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { RefreshCw, AlertCircle, X, CheckCircle } from 'lucide-react';
-import { Level2SessionHeader } from './Level2SessionHeader';
 import { Level2QuestionDisplay } from './Level2QuestionDisplay';
 import { Level2FeedbackDisplay } from './Level2FeedbackDisplay';
 import { Level2CelebrationScreen } from './Level2CelebrationScreen';
@@ -156,15 +155,7 @@ export function Level2SessionOrchestrator({
   // Main session interface
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <Level2SessionHeader
-        atomIndex={atomIndex}
-        totalAtoms={totalAtoms}
-        currentAtom={state.currentAtom}
-        onBackToReview={onBackToReview}
-        onEndSession={onEndSession}
-      />
-
+     
       {/* Main Content */}
       <div className="min-h-[calc(100vh-200px)]">
         <div className="w-full overflow-y-auto">
