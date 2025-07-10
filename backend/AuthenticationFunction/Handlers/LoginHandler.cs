@@ -83,13 +83,53 @@ namespace AuthenticationFunction.Handlers
                 }).GetRemainingAsync();
 
                 var user = users.FirstOrDefault();
+
+                // ❌ Check if user exists and password is correct
                 if (user == null || string.IsNullOrEmpty(user.PasswordHash) || !PasswordHelper.VerifyPassword(loginRequest.Password, user.PasswordHash))
                 {
                     return BuildResponse(401, corsHeaders, "Invalid email or password");
                 }
 
+                // 🔐 NEW: Check if email is verified
+                if (!user.IsVerified)
+                {
+                    Console.WriteLine($"⚠️ Login attempt with unverified email: {user.Email}");
+
+                    // Generate new verification code if current one is expired or doesn't exist
+                    var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    if (string.IsNullOrEmpty(user.VerificationCode) ||
+                        !user.VerificationExpiry.HasValue ||
+                        user.VerificationExpiry.Value < now)
+                    {
+                        var newCode = new Random().Next(100000, 999999).ToString();
+                        user.VerificationCode = newCode;
+                        user.VerificationExpiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds();
+
+                        await _dbContext.SaveAsync(user);
+
+                        // Send new verification email
+                        await EmailHelper.SendVerificationEmailAsync(user.Email, newCode);
+
+                        Console.WriteLine($"📧 New verification code sent to unverified user: {user.Email}");
+                    }
+
+                    return new
+                    {
+                        statusCode = 403, // 403 Forbidden - Valid credentials but email not verified
+                        headers = corsHeaders,
+                        body = JsonSerializer.Serialize(new
+                        {
+                            message = "Please verify your email before logging in. We've sent a verification code to your email.",
+                            requiresVerification = true,
+                            email = user.Email
+                        })
+                    };
+                }
+
+                Console.WriteLine($"✅ Verified user logged in: {user.Email}");
                 Console.WriteLine($"User Data: FirstName = {user.FirstName}, LastName = {user.LastName}, Role = {user.Role}");
 
+                // Generate tokens for verified user
                 var token = JwtHelper.GenerateToken(user.UserId, user.Email, user.FirstName, user.LastName, user.Role, _jwtSecret);
                 var refreshToken = JwtHelper.GenerateRefreshToken();
                 user.RefreshToken = refreshToken;
@@ -105,7 +145,8 @@ namespace AuthenticationFunction.Handlers
                         token,
                         refreshToken,
                         role = user.Role,
-                        message = "Login successful"
+                        message = "Login successful",
+                        requiresVerification = false
                     })
                 };
             }

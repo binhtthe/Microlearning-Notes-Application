@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import axios from "axios"
-import { Eye, EyeOff, AlertCircle } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, Mail } from 'lucide-react'
 import Link from "next/link"
 import { GoogleLogin } from '@react-oauth/google'
 import { CredentialResponse } from '@react-oauth/google'
@@ -23,6 +23,8 @@ export default function LoginPage() {
   const [error, setError] = useState("")
   const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [isEmailChecking, setIsEmailChecking] = useState(false)
+  const [showVerificationPrompt, setShowVerificationPrompt] = useState(false)
+  const [userEmail, setUserEmail] = useState("")
 
   // Validation functions
   const validateEmail = (email: string): string | null => {
@@ -136,9 +138,16 @@ export default function LoginPage() {
     }
   }
 
+  const handleGoToVerification = () => {
+    // Store email in sessionStorage for verification page
+    sessionStorage.setItem("verificationEmail", userEmail)
+    router.push("/verify")
+  }
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setError("")
+    setShowVerificationPrompt(false)
 
     if (!validateForm()) {
       return
@@ -157,16 +166,30 @@ export default function LoginPage() {
       })
 
       const data = res.data
-      localStorage.setItem("userRole", data.role || "user")
-      localStorage.setItem("token", data.token)
-      localStorage.setItem("refreshToken", data.refreshToken)
 
-      console.log("Login successful:", data.message)
-      router.push(data.role === "vip" ? "/premium" : "/home")
+      // ✅ Login successful - email verified
+      if (!data.requiresVerification) {
+        localStorage.setItem("userRole", data.role || "user")
+        localStorage.setItem("token", data.token)
+        localStorage.setItem("refreshToken", data.refreshToken)
+
+        console.log("Login successful:", data.message)
+        router.push(data.role === "vip" ? "/premium" : "/home")
+      }
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response) {
-        const errorMessage = err.response.data.message || "Login failed"
-        setError(errorMessage)
+        const errorData = err.response.data
+        
+        // 🔐 Email verification required
+        if (err.response.status === 403 && errorData.requiresVerification) {
+          setUserEmail(errorData.email || email.toLowerCase().trim())
+          setShowVerificationPrompt(true)
+          setError("")
+        } else {
+          // Other errors
+          const errorMessage = errorData.message || "Login failed"
+          setError(errorMessage)
+        }
       } else {
         setError("An unexpected error occurred. Please try again.")
       }
@@ -192,6 +215,46 @@ export default function LoginPage() {
       console.error("Google login failed", error)
       setError("Google login failed. Please try again.")
     }
+  }
+
+  // 🔐 Email Verification Prompt Component
+  if (showVerificationPrompt) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4 py-10">
+        <div className="w-full max-w-md backdrop-blur-md bg-white/90 border border-white/60 rounded-3xl shadow-2xl p-8">
+          <div className="text-center">
+            <div className="mx-auto flex items-center justify-center w-16 h-16 bg-yellow-100 rounded-full mb-4">
+              <Mail className="w-8 h-8 text-yellow-600" />
+            </div>
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Email Verification Required</h2>
+            <p className="text-gray-600 mb-6">
+              Please verify your email address before logging in. We&apos;ve sent a verification code to:
+            </p>
+            <p className="font-semibold text-indigo-600 mb-6">{userEmail}</p>
+            
+            <div className="space-y-3">
+              <button
+                onClick={handleGoToVerification}
+                className="w-full bg-gradient-to-br from-indigo-500 to-purple-500 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition duration-300 shadow-md"
+              >
+                Verify Email Now
+              </button>
+              
+              <button
+                onClick={() => setShowVerificationPrompt(false)}
+                className="w-full bg-gray-100 text-gray-700 py-3 rounded-xl font-semibold hover:bg-gray-200 transition duration-300"
+              >
+                Back to Login
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-500 mt-4">
+              Didn&apos;t receive the email? Check your spam folder or you can request a new code on the verification page.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

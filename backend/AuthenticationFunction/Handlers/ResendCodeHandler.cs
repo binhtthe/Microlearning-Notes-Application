@@ -55,45 +55,34 @@ namespace AuthenticationFunction.Handlers
                 // Check if user is already verified
                 if (user.IsVerified)
                 {
-                    return BuildResponse(400, corsHeaders, "Email is already verified");
+                    return BuildResponse(400, corsHeaders, "This email has already been verified. You can proceed to login.");
                 }
 
-                // Check if current verification code is expired
+                // Optional: Log if previous verification code was expired (but don't delete account)
                 var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (user.VerificationExpiry.HasValue && user.VerificationExpiry.Value < now)
                 {
-                    // 🗑️ AUTO DELETE expired unverified account
-                    try
-                    {
-                        await _dbContext.DeleteAsync(user);
-                        var expiredTime = DateTimeOffset.FromUnixTimeSeconds(user.VerificationExpiry.Value);
-                        Console.WriteLine($"🗑️ AUTO-DELETED expired account during resend: {user.Email} (expired at: {expiredTime:yyyy-MM-dd HH:mm:ss} UTC)");
-                    }
-                    catch (Exception deleteEx)
-                    {
-                        Console.WriteLine($"❌ Failed to auto-delete expired account {user.Email}: {deleteEx.Message}");
-                    }
-
-                    return BuildResponse(400, corsHeaders, "Your verification session has expired and been cancelled. Please register again.");
+                    var expiredTime = DateTimeOffset.FromUnixTimeSeconds(user.VerificationExpiry.Value);
+                    Console.WriteLine($"⚠️ Previous verification code expired for: {user.Email} (expired at: {expiredTime:yyyy-MM-dd HH:mm:ss} UTC). Generating new code.");
                 }
 
-                // Generate new verification code and extend expiry to 30 minutes
+                // Generate new verification code and extend expiry
                 var newCode = new Random().Next(100000, 999999).ToString();
                 user.VerificationCode = newCode;
-                user.VerificationExpiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds(); // Extended to 30 minutes
+                user.VerificationExpiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds();
 
                 await _dbContext.SaveAsync(user);
 
                 // Send new verification email
                 await EmailHelper.SendVerificationEmailAsync(user.Email, newCode);
 
-                Console.WriteLine($"Resent verification code to: {user.Email}");
+                Console.WriteLine($"📧 New verification code sent to: {user.Email}");
 
                 return new
                 {
                     statusCode = 200,
                     headers = corsHeaders,
-                    body = JsonSerializer.Serialize(new { message = "Verification code resent successfully." })
+                    body = JsonSerializer.Serialize(new { message = "New verification code has been sent to your email." })
                 };
             }
             catch (Exception ex)

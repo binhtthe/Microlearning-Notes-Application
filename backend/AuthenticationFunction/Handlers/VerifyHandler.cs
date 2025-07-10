@@ -51,33 +51,31 @@ namespace AuthenticationFunction.Handlers
 
             if (user == null)
             {
-                return BuildResponse(400, corsHeaders, "User not found or verification session expired.");
+                return BuildResponse(400, corsHeaders, "User not found. Please check your email or register again.");
             }
 
-            // Check if verification code expired
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (user.VerificationExpiry.HasValue && user.VerificationExpiry.Value < now)
+            // Check if user is already verified
+            if (user.IsVerified)
             {
-                // 🗑️ AUTO DELETE expired unverified account
-                try
-                {
-                    await _dbContext.DeleteAsync(user);
-                    var expiredTime = DateTimeOffset.FromUnixTimeSeconds(user.VerificationExpiry.Value);
-                    Console.WriteLine($"🗑️ AUTO-DELETED expired account: {user.Email} (expired at: {expiredTime:yyyy-MM-dd HH:mm:ss} UTC)");
-                }
-                catch (Exception deleteEx)
-                {
-                    Console.WriteLine($"❌ Failed to auto-delete expired account {user.Email}: {deleteEx.Message}");
-                    // Continue với error message, không throw
-                }
-
-                return BuildResponse(400, corsHeaders, "Verification code expired. Your registration has been cancelled. Please register again.");
+                return BuildResponse(400, corsHeaders, "This email has already been verified. You can proceed to login.");
             }
 
             // Check if verification code is correct
             if (user.VerificationCode != verifyRequest.Code)
             {
-                return BuildResponse(400, corsHeaders, "Invalid verification code.");
+                return BuildResponse(400, corsHeaders, "Invalid verification code. Please check the code and try again.");
+            }
+
+            // Optional: Check if verification code is expired (but don't delete account)
+            if (user.VerificationExpiry.HasValue)
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (user.VerificationExpiry.Value < now)
+                {
+                    // Log the expired attempt but allow user to request new code
+                    Console.WriteLine($"⚠️ Verification code expired for user: {user.Email} at {DateTimeOffset.FromUnixTimeSeconds(user.VerificationExpiry.Value):yyyy-MM-dd HH:mm:ss} UTC");
+                    return BuildResponse(400, corsHeaders, "Verification code has expired. Please request a new verification code.");
+                }
             }
 
             // Verify user successfully
@@ -87,13 +85,13 @@ namespace AuthenticationFunction.Handlers
 
             await _dbContext.SaveAsync(user);
 
-            Console.WriteLine($"User verified successfully: {user.Email}");
+            Console.WriteLine($"✅ User verified successfully: {user.Email}");
 
             return new
             {
                 statusCode = 200,
                 headers = corsHeaders,
-                body = JsonSerializer.Serialize(new { message = "Email verified successfully!" })
+                body = JsonSerializer.Serialize(new { message = "Email verified successfully! You can now login to your account." })
             };
         }
 
@@ -104,7 +102,7 @@ namespace AuthenticationFunction.Handlers
                 statusCode,
                 headers,
                 body = JsonSerializer.Serialize(new { message })
-            };  
+            };
         }
     }
 }
