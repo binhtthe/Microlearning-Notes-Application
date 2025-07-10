@@ -594,6 +594,9 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 };
 
+                // Enhanced logging for duplication debugging
+                context.Logger.LogInformation($"[UnifiedReview] Generated question details - ID: {unifiedQuestion.QuestionId}, Type: {actualQuestionType}, Text: {pythonResponse.QuestionText?.Substring(0, Math.Min(50, pythonResponse.QuestionText.Length ?? 0))}...");
+
                 // Parse additional fields based on level
                 if (level == 1 && pythonResponse.QuestionData != null)
                 {
@@ -661,7 +664,18 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Step 9: Store question in session data
+                var previousQuestionId = currentAtom.CurrentQuestion?.QuestionId;
                 currentAtom.CurrentQuestion = unifiedQuestion;
+
+                // Log question replacement for duplication debugging
+                if (!string.IsNullOrEmpty(previousQuestionId) && previousQuestionId != unifiedQuestion.QuestionId)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Question replaced - Previous: {previousQuestionId}, New: {unifiedQuestion.QuestionId}");
+                }
+                else if (!string.IsNullOrEmpty(previousQuestionId) && previousQuestionId == unifiedQuestion.QuestionId)
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] POTENTIAL DUPLICATION - Same question ID returned: {unifiedQuestion.QuestionId}");
+                }
 
                 // Step 10: Update session
                 session.LastActivityTime = DateTime.UtcNow;

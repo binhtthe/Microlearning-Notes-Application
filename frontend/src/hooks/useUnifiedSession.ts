@@ -494,8 +494,12 @@ export function useUnifiedSession(sessionId?: string) {
   const generateLevel1Question = useCallback(async (questionType: string) => {
     if (!state.currentAtom || !state.sessionId) return;
 
-    setState(prev => ({ 
-      ...prev, 
+    // Store previous question ID for duplication detection
+    const previousQuestionId = state.currentQuestion?.questionId;
+    const attemptNumber = (state.currentAtom?.level1Attempts?.length || 0) + 1;
+
+    setState(prev => ({
+      ...prev,
       isSubmitting: true,
       // Reset feedback and answer state for new question
       feedback: null,
@@ -513,10 +517,30 @@ export function useUnifiedSession(sessionId?: string) {
         questionType: questionType
       });
 
+      const newQuestion = sessionResponse.currentQuestion;
+
+      // Check for question duplication
+      if (previousQuestionId && newQuestion?.questionId === previousQuestionId) {
+        console.warn('🚨 QUESTION DUPLICATION DETECTED:', {
+          previousId: previousQuestionId,
+          newId: newQuestion.questionId,
+          questionType,
+          attemptNumber,
+          atomId: state.currentAtom.atomId
+        });
+      } else if (previousQuestionId && newQuestion?.questionId !== previousQuestionId) {
+        console.log('✅ New question generated successfully:', {
+          previousId: previousQuestionId,
+          newId: newQuestion.questionId,
+          questionType,
+          attemptNumber
+        });
+      }
+
       // Update state with the generated question from the session response
       setState(prev => ({
         ...prev,
-        currentQuestion: sessionResponse.currentQuestion,
+        currentQuestion: newQuestion,
         isWaitingForQuestionTypeSelection: false,
         isSubmitting: false,
         responseStartTime: Date.now(),
@@ -532,7 +556,7 @@ export function useUnifiedSession(sessionId?: string) {
         error: 'Failed to generate question'
       }));
     }
-  }, [state.currentAtom, state.sessionId]);
+  }, [state.currentAtom, state.sessionId, state.currentQuestion?.questionId]);
 
   // Continue to next level or next atom after successful answer
   const continueAfterSuccess = useCallback(() => {
