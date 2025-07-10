@@ -6,164 +6,10 @@ import { Brain, ArrowLeft, CheckCircle, XCircle, Target, Crown } from 'lucide-re
 import { useUnifiedSession, UnifiedQuestionData } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
-import { Level2QuestionDisplay, Level2FeedbackDisplay } from '@/components/review/level2';
+import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
-// Level 2 Session Wrapper Component
-interface Level2SessionWrapperProps {
-  currentQuestion: UnifiedQuestionData | null;
-  currentAtom: any;
-  userAnswer: string;
-  hasAnswered: boolean;
-  feedback: any;
-  isSubmitting: boolean;
-  onAnswerChange: (answer: string) => void;
-  onSubmitAnswer: () => void;
-  onContinueAfterFeedback: () => void;
-  onGenerateLevel2Question: () => void;
-}
 
-function Level2SessionWrapper({
-  currentQuestion,
-  currentAtom,
-  userAnswer,
-  hasAnswered,
-  feedback,
-  isSubmitting,
-  onAnswerChange,
-  onSubmitAnswer,
-  onContinueAfterFeedback,
-  onGenerateLevel2Question
-}: Level2SessionWrapperProps) {
-
-  // Level 2 preview state management
-  const [previewState, setPreviewState] = React.useState({
-    showContentPreview: false,
-    contentPreviewTimeLeft: 0,
-    canStartTyping: false,
-    previewPhase: 'showing' as 'showing' | 'waiting' | 'ready' | 'completed'
-  });
-
-  // Generate Level 2 question if missing
-  React.useEffect(() => {
-    if (!currentQuestion && currentAtom && !hasAnswered && !isSubmitting) {
-      // Level 2 only has one question type: expression (rephrase)
-      onGenerateLevel2Question();
-    }
-  }, [currentQuestion, currentAtom, hasAnswered, isSubmitting, onGenerateLevel2Question]);
-
-  // Initialize Level 2 preview when question loads
-  React.useEffect(() => {
-    if (currentQuestion && !hasAnswered) {
-
-      setPreviewState({
-        showContentPreview: true,
-        contentPreviewTimeLeft: 8,
-        canStartTyping: false,
-        previewPhase: 'showing'
-      });
-
-      // Start preview timer
-      const previewTimer = setTimeout(() => {
-
-        setPreviewState(prev => ({
-          ...prev,
-          showContentPreview: false,
-          contentPreviewTimeLeft: 3,
-          previewPhase: 'waiting'
-        }));
-
-        // Start wait timer
-        const waitTimer = setTimeout(() => {
-  
-          setPreviewState(prev => ({
-            ...prev,
-            canStartTyping: true,
-            contentPreviewTimeLeft: 0,
-            previewPhase: 'ready'
-          }));
-        }, 3000);
-
-        return () => clearTimeout(waitTimer);
-      }, 8000);
-
-      return () => clearTimeout(previewTimer);
-    }
-  }, [currentQuestion, hasAnswered]);
-
-  // Countdown timer
-  React.useEffect(() => {
-    if (previewState.contentPreviewTimeLeft > 0) {
-      const timer = setInterval(() => {
-        setPreviewState(prev => ({
-          ...prev,
-          contentPreviewTimeLeft: Math.max(0, prev.contentPreviewTimeLeft - 1)
-        }));
-      }, 1000);
-
-      return () => clearInterval(timer);
-    }
-  }, [previewState.contentPreviewTimeLeft]);
-
-  // Show feedback if answered
-  if (hasAnswered && feedback) {
-    return (
-      <div className="max-w-7xl mx-auto p-6">
-        <Level2FeedbackDisplay
-          feedback={feedback}
-          onNext={onContinueAfterFeedback}
-          isLoading={isSubmitting}
-        />
-      </div>
-    );
-  }
-
-  // Show loading state if no question yet
-  if (!currentQuestion) {
-    return (
-      <div className="max-w-7xl mx-auto p-6">
-        <div className="bg-yellow-100 border border-yellow-500 p-4 mb-4">
-          <p className="text-yellow-800">🔄 Generating Level 2 question...</p>
-          <p className="text-sm text-yellow-600">
-            Atom: {currentAtom?.title || 'Loading...'}
-          </p>
-        </div>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center">
-            <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-gray-600">Generating Level 2 question...</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Show question interface
-  return (
-    <div className="max-w-7xl mx-auto p-6">
-
-      <Level2QuestionDisplay
-        question={currentQuestion}
-        currentAtom={currentAtom}
-        userAnswer={userAnswer}
-        onAnswerChange={onAnswerChange}
-        onSubmit={onSubmitAnswer}
-        isSubmitting={isSubmitting}
-        showContentPreview={previewState.showContentPreview}
-        contentPreviewTimeLeft={previewState.contentPreviewTimeLeft}
-        canStartTyping={previewState.canStartTyping}
-        previewPhase={previewState.previewPhase}
-        config={{
-          previewDurationSeconds: 8,
-          waitDurationSeconds: 3,
-          showProgressBar: true,
-          allowSkipPreview: false,
-          allowSkipWait: false,
-        }}
-      />
-    </div>
-  );
-}
 
 
 
@@ -195,7 +41,7 @@ export default function UnifiedSessionPage() {
     setShowFlashcardBack,
     generateLevel1Question,
     generateLevel2Question,
-    regenerateQuestion,
+
     continueAfterSuccess,
     retryCurrentLevel,
     getCurrentAttemptNumber,
@@ -205,6 +51,71 @@ export default function UnifiedSessionPage() {
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
+
+  // Level 2 preview state management
+  const [level2PreviewState, setLevel2PreviewState] = React.useState({
+    showContentPreview: false,
+    contentPreviewTimeLeft: 0,
+    canStartTyping: false,
+    previewPhase: 'showing' as 'showing' | 'waiting' | 'ready' | 'completed'
+  });
+
+  // Generate Level 2 question if missing
+  React.useEffect(() => {
+    if (currentAtom && currentAtom.currentLevel === 2 && !currentQuestion && !hasAnswered && !isSubmitting) {
+      generateLevel2Question();
+    }
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel2Question]);
+
+  // Initialize Level 2 preview when question loads
+  React.useEffect(() => {
+    if (currentQuestion && currentQuestion.level === 2 && !hasAnswered) {
+      setLevel2PreviewState({
+        showContentPreview: true,
+        contentPreviewTimeLeft: 8,
+        canStartTyping: false,
+        previewPhase: 'showing'
+      });
+
+      // Start preview timer
+      const previewTimer = setTimeout(() => {
+        setLevel2PreviewState(prev => ({
+          ...prev,
+          showContentPreview: false,
+          contentPreviewTimeLeft: 3,
+          previewPhase: 'waiting'
+        }));
+
+        // Start wait timer
+        const waitTimer = setTimeout(() => {
+          setLevel2PreviewState(prev => ({
+            ...prev,
+            canStartTyping: true,
+            contentPreviewTimeLeft: 0,
+            previewPhase: 'ready'
+          }));
+        }, 3000);
+
+        return () => clearTimeout(waitTimer);
+      }, 8000);
+
+      return () => clearTimeout(previewTimer);
+    }
+  }, [currentQuestion, hasAnswered]);
+
+  // Countdown timer for Level 2 preview
+  React.useEffect(() => {
+    if (level2PreviewState.contentPreviewTimeLeft > 0) {
+      const timer = setInterval(() => {
+        setLevel2PreviewState(prev => ({
+          ...prev,
+          contentPreviewTimeLeft: Math.max(0, prev.contentPreviewTimeLeft - 1)
+        }));
+      }, 1000);
+
+      return () => clearInterval(timer);
+    }
+  }, [level2PreviewState.contentPreviewTimeLeft]);
 
 
 
@@ -455,18 +366,33 @@ export default function UnifiedSessionPage() {
 
         {/* Handle Level 2 rendering - full width */}
         {((currentQuestion && currentQuestion.level === 2) || (currentAtom && currentAtom.currentLevel === 2 && !currentQuestion)) && !isWaitingForQuestionTypeSelection && (
-          <Level2SessionWrapper
-              currentQuestion={currentQuestion || null}
-              currentAtom={currentAtom}
-              userAnswer={userAnswer}
-              hasAnswered={hasAnswered}
-              feedback={feedback}
-              isSubmitting={isSubmitting}
-              onAnswerChange={setUserAnswer}
-              onSubmitAnswer={submitAnswer}
-              onContinueAfterFeedback={continueAfterSuccess}
-              onGenerateLevel2Question={generateLevel2Question}
-            />
+          <Level2SessionOrchestrator
+            state={{
+              isLoading: isSubmitting || !currentQuestion,
+              error: error || null,
+              currentAtom: currentAtom,
+              currentQuestion: currentQuestion,
+              userAnswer: userAnswer,
+              hasAnswered: hasAnswered,
+              feedback: feedback,
+              showFeedback: hasAnswered && !!feedback,
+              showCelebration: false,
+              sessionComplete: false,
+              isSubmitting: isSubmitting,
+              showContentPreview: level2PreviewState.showContentPreview,
+              contentPreviewTimeLeft: level2PreviewState.contentPreviewTimeLeft,
+              canStartTyping: level2PreviewState.canStartTyping,
+              previewPhase: level2PreviewState.previewPhase
+            }}
+            atomIndex={0} // TODO: Get actual atom index
+            totalAtoms={1} // TODO: Get actual total atoms
+            onAnswerChange={setUserAnswer}
+            onSubmitAnswer={submitAnswer}
+            onContinueAfterFeedback={continueAfterSuccess}
+            onBackToReview={() => router.push('/reviews')}
+            onEndSession={() => router.push('/reviews')}
+            onStartLevel2={generateLevel2Question}
+          />
         )}
 
         {/* Handle Level 1 and Level 3 rendering with sidebar layout */}
