@@ -1359,17 +1359,16 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Get atoms for unified review using priority algorithm
-        /// Shared method used by both GetTodayReviewAtomsHandler (read-only) and StartUnifiedSessionAsync (session creation)
-        /// Implements the core priority calculation logic from GetDueReviewsHandler and ThreeLevelReviewService
+        /// Get atoms for unified review using NEW priority algorithm with dynamic quota system
+        /// Implements the logic from Priority.md with level-based quotas and priority calculation
         /// </summary>
         public async Task<List<UnifiedAtomForReview>> GetAtomsForUnifiedReviewAsync(string userId, int maxAtoms, ILambdaContext context)
         {
-            context.Logger.LogInformation($"[UnifiedReview] Getting atoms for unified review for user: {userId}, limit: {maxAtoms}");
+            context.Logger.LogInformation($"[UnifiedReview] NEW LOGIC - Getting atoms for unified review for user: {userId}, limit: {maxAtoms}");
 
             try
             {
-                // Load atoms from database using the session data service  
+                // Load atoms from database using the session data service
                 var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 4, context);
 
                 if (!allAtoms.Any())
@@ -1378,7 +1377,7 @@ namespace ReviewSystemFunction.Services.Unified
                     return new List<UnifiedAtomForReview>();
                 }
 
-                // Filter out atoms that have been reviewed today (embedded logic from ThreeLevelReviewService)
+                // Filter out atoms that have been reviewed today
                 var currentDate = DateTime.UtcNow;
                 var todayDateString = currentDate.ToString("yyyy-MM-dd");
 
@@ -1389,26 +1388,72 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedReview] Filtered to {unreviewedAtoms.Count} atoms not reviewed today");
 
-                // Calculate priorities for unreviewed atoms (embedded from PriorityCalculationService)
+                // Calculate priorities for all unreviewed atoms using NEW logic
                 foreach (var atom in unreviewedAtoms)
                 {
                     atom.Priority = CalculateAtomPriority(atom, context);
                 }
 
-                // Sort by priority (highest first) and take the requested number
-                var sortedAtoms = unreviewedAtoms
-                    .OrderByDescending(a => a.Priority)
-                    .Take(maxAtoms)
-                    .ToList();
-
-                context.Logger.LogInformation($"[UnifiedReview] Selected {sortedAtoms.Count} atoms for unified review");
-                return sortedAtoms;
+                // NEW: Implement dynamic quota system from Priority.md
+                return GetReviewAtomsWithDynamicQuota(unreviewedAtoms, maxAtoms, context);
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedReview] Error getting atoms for review: {ex.Message}");
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Implement dynamic quota system from Priority.md
+        /// </summary>
+        private List<UnifiedAtomForReview> GetReviewAtomsWithDynamicQuota(List<UnifiedAtomForReview> atoms, int limit, ILambdaContext context)
+        {
+            // Calculate the number of atoms per level
+            int nLevel1 = atoms.Count(a => a.CurrentLevel == 1);
+            int nLevel2 = atoms.Count(a => a.CurrentLevel == 2);
+            int nLevel3 = atoms.Count(a => a.CurrentLevel == 3);
+            int total = nLevel1 + nLevel2 + nLevel3;
+
+            context.Logger.LogInformation($"[UnifiedReview] Level distribution: L1={nLevel1}, L2={nLevel2}, L3={nLevel3}, Total={total}");
+
+            // Calculate dynamic quota based on Priority.md logic
+            int quotaLevel1 = total > 0 ? Math.Min(8, Math.Max(4, (int)Math.Round((double)limit * nLevel1 / total))) : 4;
+            int quotaLevel2 = total > 0 ? Math.Min(6, Math.Max(3, (int)Math.Round((double)limit * nLevel2 / total))) : 3;
+            int quotaLevel3 = total > 0 ? Math.Min(4, Math.Max(2, (int)Math.Round((double)limit * nLevel3 / total))) : 2;
+
+            // Adjust quota so that total equals limit
+            while (quotaLevel1 + quotaLevel2 + quotaLevel3 != limit && total > 0)
+            {
+                if (quotaLevel1 + quotaLevel2 + quotaLevel3 > limit)
+                {
+                    if (quotaLevel1 > 4) quotaLevel1--;
+                    else if (quotaLevel2 > 3) quotaLevel2--;
+                    else if (quotaLevel3 > 2) quotaLevel3--;
+                }
+                else
+                {
+                    if (quotaLevel1 < 8) quotaLevel1++;
+                    else if (quotaLevel2 < 6) quotaLevel2++;
+                    else if (quotaLevel3 < 4) quotaLevel3++;
+                }
+            }
+
+            context.Logger.LogInformation($"[UnifiedReview] Dynamic quotas: L1={quotaLevel1}, L2={quotaLevel2}, L3={quotaLevel3}");
+
+            // Sort atoms by level and priority
+            var level1Atoms = atoms.Where(a => a.CurrentLevel == 1).OrderByDescending(a => a.Priority).ToList();
+            var level2Atoms = atoms.Where(a => a.CurrentLevel == 2).OrderByDescending(a => a.Priority).ToList();
+            var level3Atoms = atoms.Where(a => a.CurrentLevel == 3).OrderByDescending(a => a.Priority).ToList();
+
+            // Select atoms according to quotas
+            var sessionAtoms = new List<UnifiedAtomForReview>();
+            sessionAtoms.AddRange(level1Atoms.Take(quotaLevel1));
+            sessionAtoms.AddRange(level2Atoms.Take(quotaLevel2));
+            sessionAtoms.AddRange(level3Atoms.Take(quotaLevel3));
+
+            context.Logger.LogInformation($"[UnifiedReview] Selected {sessionAtoms.Count} atoms with dynamic quota system");
+            return sessionAtoms.Take(limit).ToList();
         }
 
         /// <summary>
@@ -1706,7 +1751,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Calculate atom priority - embedded from PriorityCalculationService
+        /// Calculate atom priority using new logic from Priority.md
         /// Priority = elapsed_time * level_priority * performance_factor * difficulty_factor * importance_factor
         /// </summary>
         public double CalculateAtomPriority(UnifiedAtomForReview atom, ILambdaContext context)
@@ -1716,50 +1761,53 @@ namespace ReviewSystemFunction.Services.Unified
                 var currentDate = DateTime.UtcNow;
                 const int maxInterval = 14; // Maximum interval in days before applying boost
 
-                // Parse last review date (embedded from PriorityCalculationService)
-                DateTime lastReviewDate;
-                if (string.IsNullOrEmpty(atom.LastReviewDate) || !DateTime.TryParse(atom.LastReviewDate, out lastReviewDate))
+                // Handle elapsed_time - new logic from Priority.md
+                double elapsedTime;
+                if (string.IsNullOrEmpty(atom.LastReviewDate) || !DateTime.TryParse(atom.LastReviewDate, out DateTime lastReviewDate))
                 {
-                    lastReviewDate = DateTime.MinValue; // Never reviewed
+                    elapsedTime = 7; // New Atom - default 7 days as per Priority.md
+                }
+                else
+                {
+                    elapsedTime = (currentDate - lastReviewDate).TotalDays;
                 }
 
-                // Calculate elapsed time factor
-                var elapsedTime = CalculateElapsedTimeFactor(lastReviewDate, currentDate);
+                // Assign level_priority - new values from Priority.md
+                double levelPriority = atom.CurrentLevel switch
+                {
+                    1 => 3.0,
+                    2 => 2.0,
+                    3 => 1.0,
+                    _ => 1.0
+                };
 
-                // Get level priority (embedded from PriorityCalculationService)
-                var levelPriority = GetLevelPriority(atom.CurrentLevel);
+                // Calculate performance_factor using new logic from Priority.md
+                double performanceFactor = CalculateNewPerformanceFactor(atom);
 
-                // Calculate performance factor (embedded from PriorityCalculationService)
-                var performanceFactor = CalculatePerformanceFactor(atom);
+                // Calculate difficulty_factor - new normalization from Priority.md
+                // Normalize from 1.0-5.0 to 0.33-1.67 using division by 3.0
+                double difficultyFactor = ConvertScoreToFactor(atom.DifficultyScore) / 3.0;
 
-                // Calculate difficulty factor using actual atom difficulty score
-                // Normalize DifficultyScore from 1.0-5.0 scale to 0-1 scale
-                var normalizedDifficulty = NormalizeScore(atom.DifficultyScore, 1.0, 5.0);
-                var difficultyFactor = CalculateDifficultyFactor(normalizedDifficulty);
+                // Calculate importance_factor - new normalization from Priority.md
+                // Normalize from 1.0-5.0 to 0.33-1.67 using division by 3.0
+                double importanceFactor = ConvertScoreToFactor(atom.ImportanceScore) / 3.0;
 
-                // Calculate importance factor using actual atom importance score
-                // Normalize ImportanceScore from 1.0-5.0 scale to 0-1 scale
-                var normalizedImportance = NormalizeScore(atom.ImportanceScore, 1.0, 5.0);
-                var importanceFactor = CalculateImportanceFactor(normalizedImportance);
-
-                // Calculate base priority with all factors
+                // Calculate priority with new formula
                 var priority = elapsedTime * levelPriority * performanceFactor * difficultyFactor * importanceFactor;
 
-                // Apply boost for atoms delayed beyond maxInterval (embedded logic)
-                var daysSinceLastReview = (currentDate - lastReviewDate).TotalDays;
-                if (daysSinceLastReview > maxInterval)
+                // Apply boost for long delayed atoms - simplified logic from Priority.md
+                if (elapsedTime > maxInterval)
                 {
-                    var boostFactor = 1.0 + (daysSinceLastReview - maxInterval) * 0.1; // 10% boost per day beyond maxInterval
-                    priority *= boostFactor;
+                    priority *= 2.0; // Boost for long delayed atoms
                 }
 
                 // Ensure priority is non-negative
                 priority = Math.Max(0, priority);
 
-                context.Logger.LogInformation($"[UnifiedReview] Calculated priority for atom {atom.AtomId}: {priority:F3} " +
+                context.Logger.LogInformation($"[UnifiedReview] NEW PRIORITY LOGIC - Calculated priority for atom {atom.AtomId}: {priority:F3} " +
                     $"(elapsed: {elapsedTime:F2}, level: {levelPriority:F2}, performance: {performanceFactor:F2}, " +
-                    $"difficulty: {difficultyFactor:F2} [raw:{atom.DifficultyScore}→{normalizedDifficulty:F2}], " +
-                    $"importance: {importanceFactor:F2} [raw:{atom.ImportanceScore}→{normalizedImportance:F2}])");
+                    $"difficulty: {difficultyFactor:F2} [raw:{atom.DifficultyScore}], " +
+                    $"importance: {importanceFactor:F2} [raw:{atom.ImportanceScore}])");
 
                 return priority;
             }
@@ -1770,131 +1818,99 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
-        // Private helper methods for priority calculation - embedded from PriorityCalculationService
+        // Private helper methods for NEW priority calculation logic from Priority.md
 
         /// <summary>
-        /// Calculate elapsed time factor - embedded from PriorityCalculationService
+        /// Calculate performance factor using new logic from Priority.md
+        /// Uses Level1AttemptCount instead of Level1AttemptsUsed
         /// </summary>
-        private double CalculateElapsedTimeFactor(DateTime lastReviewDate, DateTime currentDate)
+        private double CalculateNewPerformanceFactor(UnifiedAtomForReview atom)
         {
-            if (lastReviewDate == DateTime.MinValue)
+            if (atom.CurrentLevel == 1)
             {
-                return 10.0; // High priority for never-reviewed atoms
+                // Level 1 performance factor based on attempt count
+                return atom.Level1AttemptCount switch
+                {
+                    1 => 0.5,
+                    2 => 1.0,
+                    3 => 2.0,
+                    _ => 1.0 // Default for Level 1 not completed or 0 attempts
+                };
             }
-
-            var daysSinceLastReview = (currentDate - lastReviewDate).TotalDays;
-
-            // Exponential growth with base 1.2 (embedded logic)
-            return Math.Pow(1.2, daysSinceLastReview);
-        }
-
-        /// <summary>
-        /// Get level priority - embedded from PriorityCalculationService
-        /// </summary>
-        private double GetLevelPriority(int level)
-        {
-            return level switch
+            else if (atom.CurrentLevel == 2)
             {
-                1 => 1.0,  // Level 1: Base priority
-                2 => 1.2,  // Level 2: 20% higher priority
-                3 => 1.5,  // Level 3: 50% higher priority
-                _ => 1.0   // Default
-            };
-        }
+                // Calculate performance factor from Level 1
+                double pfLevel1 = atom.Level1AttemptCount switch
+                {
+                    1 => 0.5,
+                    2 => 1.0,
+                    3 => 2.0,
+                    _ => 1.0
+                };
 
-        /// <summary>
-        /// Calculate performance factor - embedded from PriorityCalculationService
-        /// </summary>
-        private double CalculatePerformanceFactor(UnifiedAtomForReview atom)
-        {
-            switch (atom.CurrentLevel)
+                // Calculate performance factor from Level 2 (convert 0-1 scale to 0-100 for comparison)
+                double level2MasteryPercent = atom.Level2Mastery * 100;
+                double pfLevel2 = level2MasteryPercent switch
+                {
+                    < 50 => 2.5,
+                    >= 50 and < 75 => 2.0,
+                    >= 75 and < 90 => 1.0,
+                    >= 90 => 0.5,
+                    _ => 1.0
+                };
+
+                // Get the highest value from 2 levels
+                return Math.Max(pfLevel1, pfLevel2);
+            }
+            else // Level 3
             {
-                case 1:
-                    return CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
-                case 2:
-                    return atom.Level2Mastery > 0
-                        ? CalculateLevel2PerformanceFactor(atom.Level2Mastery)
-                        : CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
-                case 3:
-                    return atom.Level3Mastery > 0
-                        ? CalculateLevel3PerformanceFactor(atom.Level3Mastery)
-                        : atom.Level2Mastery > 0
-                            ? CalculateLevel2PerformanceFactor(atom.Level2Mastery)
-                            : CalculateLevel1PerformanceFactor(atom.Level1AttemptCount);
-                default:
-                    return 1.0;
+                // Calculate performance factor from Level 1
+                double pfLevel1 = atom.Level1AttemptCount switch
+                {
+                    1 => 0.5,
+                    2 => 1.0,
+                    3 => 2.0,
+                    _ => 1.0
+                };
+
+                // Calculate performance factor from Level 2 (convert 0-1 scale to 0-100 for comparison)
+                double level2MasteryPercent = atom.Level2Mastery * 100;
+                double pfLevel2 = level2MasteryPercent switch
+                {
+                    < 50 => 2.5,
+                    >= 50 and < 75 => 2.0,
+                    >= 75 and < 90 => 1.0,
+                    >= 90 => 0.5,
+                    _ => 1.0
+                };
+
+                // Calculate performance factor from Level 3 (convert 0-1 scale to 0-100 for comparison)
+                double level3MasteryPercent = atom.Level3Mastery * 100;
+                double pfLevel3 = level3MasteryPercent switch
+                {
+                    < 50 => 2.5,
+                    >= 50 and < 70 => 2.0,
+                    >= 70 and < 90 => 1.0,
+                    >= 90 => 0.5,
+                    _ => 1.0
+                };
+
+                // Get the highest value from 3 levels
+                return Math.Max(Math.Max(pfLevel1, pfLevel2), pfLevel3);
             }
         }
 
         /// <summary>
-        /// Calculate Level 1 performance factor - embedded from PriorityCalculationService
+        /// Convert score from 0-1 scale to 1-5 scale for factor calculation
         /// </summary>
-        private double CalculateLevel1PerformanceFactor(int attemptsUsed)
+        private double ConvertScoreToFactor(double score)
         {
-            return attemptsUsed switch
-            {
-                0 => 1.0,  // No attempts yet
-                1 => 0.8,  // Passed on first attempt (lower priority)
-                2 => 1.2,  // Needed 2 attempts (higher priority)
-                3 => 1.5,  // Needed all 3 attempts (highest priority)
-                _ => 1.5   // More than 3 attempts (highest priority)
-            };
+            // Convert from 0-1 scale to 1-5 scale
+            // 0.0 -> 1.0, 0.25 -> 2.0, 0.5 -> 3.0, 0.75 -> 4.0, 1.0 -> 5.0
+            return 1.0 + (score * 4.0);
         }
 
-        /// <summary>
-        /// Calculate Level 2 performance factor - embedded from PriorityCalculationService
-        /// </summary>
-        private double CalculateLevel2PerformanceFactor(double mastery)
-        {
-            if (mastery >= 0.9) return 0.7;  // Excellent mastery (lower priority)
-            if (mastery >= 0.8) return 0.9;  // Good mastery
-            if (mastery >= 0.7) return 1.1;  // Fair mastery
-            if (mastery >= 0.6) return 1.3;  // Poor mastery (higher priority)
-            return 1.5; // Very poor mastery (highest priority)
-        }
 
-        /// <summary>
-        /// Calculate Level 3 performance factor - embedded from PriorityCalculationService
-        /// </summary>
-        private double CalculateLevel3PerformanceFactor(double mastery)
-        {
-            if (mastery >= 0.9) return 0.6;  // Excellent mastery (lowest priority)
-            if (mastery >= 0.8) return 0.8;  // Good mastery
-            if (mastery >= 0.7) return 1.0;  // Fair mastery
-            if (mastery >= 0.6) return 1.2;  // Poor mastery (higher priority)
-            return 1.4; // Very poor mastery (highest priority)
-        }
-
-        /// <summary>
-        /// Calculate difficulty factor - embedded from PriorityCalculationService
-        /// </summary>
-        private double CalculateDifficultyFactor(double difficultyScore)
-        {
-            // Higher difficulty = higher priority for review
-            return 0.8 + (difficultyScore * 0.4); // Range: 0.8 to 1.2
-        }
-
-        /// <summary>
-        /// Calculate importance factor - embedded from PriorityCalculationService
-        /// </summary>
-        private double CalculateImportanceFactor(double importanceScore)
-        {
-            // Higher importance = higher priority for review
-            return 0.9 + (importanceScore * 0.2); // Range: 0.9 to 1.1
-        }
-
-        /// <summary>
-        /// Normalize score from 1.0-5.0 scale to 0-1 scale with validation
-        /// </summary>
-        private double NormalizeScore(double rawScore, double minRaw = 1.0, double maxRaw = 5.0)
-        {
-            // Handle edge cases
-            if (rawScore < minRaw) rawScore = minRaw;
-            if (rawScore > maxRaw) rawScore = maxRaw;
-
-            // Normalize to 0-1 scale
-            return (rawScore - minRaw) / (maxRaw - minRaw);
-        }
 
         /// <summary>
         /// Populate note titles for all atom progresses
