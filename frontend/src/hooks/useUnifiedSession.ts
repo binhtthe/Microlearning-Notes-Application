@@ -110,6 +110,7 @@ export interface UnifiedEvaluationResult {
   correctAnswer?: string;
   nextAction: string;
   reviewIntervalDays: number;
+  responseTimeMs?: number;
   // Level-specific fields
   shouldRetry?: boolean;
   shouldProgress?: boolean;

@@ -69,6 +69,10 @@ export function Level2FeedbackDisplay({
   onNext,
   isLoading
 }: Level2FeedbackDisplayProps) {
+  // Debug logging to track score display issue
+  console.log('🔍 Level2FeedbackDisplay - Feedback received:', feedback);
+  console.log('🔍 Level2FeedbackDisplay - Score:', feedback.score, 'IsCorrect:', feedback.isCorrect);
+
   const getScoreIcon = () => {
     if (feedback.score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
       return <Award className="w-6 h-6 text-green-600" />;

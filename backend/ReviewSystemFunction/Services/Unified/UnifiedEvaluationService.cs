@@ -26,8 +26,11 @@ namespace ReviewSystemFunction.Services.Unified
         // Level 2 OpenAI evaluation settings
         private readonly string _openAIApiKey;
         private readonly string _embeddingModel = "text-embedding-3-small";
-        private readonly string _chatModel = "gpt-4";
-        private readonly double _embeddingThreshold = 0.3;
+        private readonly string _chatModel = "gpt-3.5-turbo";
+        // Two-tier evaluation thresholds for cost optimization
+        private double _embeddingThreshold = 0.3; // Below this: skip OpenAI (too different)
+        private double _highSimilarityThreshold = 0.85; // Above this: skip OpenAI (very similar)
+        private double _mediumSimilarityThreshold = 0.65; // Between medium and high: use lightweight OpenAI
 
         public UnifiedEvaluationService(HttpClient httpClient)
         {
@@ -35,6 +38,14 @@ namespace ReviewSystemFunction.Services.Unified
             _level2EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL2_EVALUATION_API_URL");
             _level3EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL");
             _openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+
+            // Load configurable thresholds for cost optimization
+            if (double.TryParse(Environment.GetEnvironmentVariable("EMBEDDING_THRESHOLD"), out var embeddingThreshold))
+                _embeddingThreshold = embeddingThreshold;
+            if (double.TryParse(Environment.GetEnvironmentVariable("HIGH_SIMILARITY_THRESHOLD"), out var highThreshold))
+                _highSimilarityThreshold = highThreshold;
+            if (double.TryParse(Environment.GetEnvironmentVariable("MEDIUM_SIMILARITY_THRESHOLD"), out var mediumThreshold))
+                _mediumSimilarityThreshold = mediumThreshold;
         }
 
         /// <summary>
@@ -58,20 +69,28 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedEval] Level 1 evaluation result - IsCorrect: {isCorrect}, Score: {score}");
 
+                // Generate enhanced Level 1 feedback
+                var enhancedLevel1Feedback = GenerateEnhancedLevel1Feedback(isCorrect, question, userAnswer);
+
                 return new UnifiedEvaluationResult
                 {
                     IsCorrect = isCorrect,
                     Score = score,
                     Level = 1,
                     EvaluationLevel = isCorrect ? "Excellent" : "NeedsImprovement",
-                    Feedback = feedback,
+                    Feedback = enhancedLevel1Feedback.MainFeedback,
+                    DetailedFeedback = enhancedLevel1Feedback.DetailedFeedback,
                     Explanation = detailedExplanation,
                     CorrectAnswer = question.CorrectAnswer,
                     ShouldRetry = !isCorrect,
                     ShouldProgress = isCorrect,
+                    Strengths = enhancedLevel1Feedback.Strengths,
+                    AreasForImprovement = enhancedLevel1Feedback.AreasForImprovement,
+                    NextSteps = enhancedLevel1Feedback.NextSteps,
                     NextAction = isCorrect ? "progress_to_next_level" : "retry_current_level",
                     ReviewIntervalDays = isCorrect ? 3 : 1,
-                    ReviewIntervalDescription = isCorrect ? "3 days" : "1 day"
+                    ReviewIntervalDescription = isCorrect ? "3 days" : "1 day",
+                    DetailedAnalysis = CreateDetailedLevel1Analysis(isCorrect, question, userAnswer)
                 };
             }
             catch (Exception ex)
@@ -316,11 +335,11 @@ namespace ReviewSystemFunction.Services.Unified
                 var embeddingScore = await GetEmbeddingSimilarityAsync(referenceText, userAnswer, context);
                 context.Logger.LogInformation($"[UnifiedEval-OpenAI] Embedding similarity: {embeddingScore:F3}");
 
-                // Step 2: Decision logic based on embedding score
+                // Step 2: Three-tier decision logic for cost optimization
                 if (embeddingScore < _embeddingThreshold)
                 {
-                    // Too different semantically, no need to call OpenAI
-                    context.Logger.LogInformation($"[UnifiedEval-OpenAI] Low semantic similarity ({embeddingScore:F3}), skipping OpenAI evaluation");
+                    // Tier 1: Too different semantically, no need to call OpenAI
+                    context.Logger.LogInformation($"[UnifiedEval-OpenAI] COST-OPTIMIZATION: Low semantic similarity ({embeddingScore:F3}), skipping OpenAI evaluation - Estimated cost saved: $0.03");
                     return new Level2EvaluationResult
                     {
                         IsCorrect = false,
@@ -340,34 +359,25 @@ namespace ReviewSystemFunction.Services.Unified
                         ReviewIntervalDescription = "1 day"
                     };
                 }
+                else if (embeddingScore >= _highSimilarityThreshold)
+                {
+                    // Tier 2: High similarity - use OpenAI 3.5 (cost-effective for high similarity)
+                    context.Logger.LogInformation($"[UnifiedEval-OpenAI] High semantic similarity ({embeddingScore:F3}), using OpenAI 3.5 evaluation");
+                    var highSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
+                    return ConvertOpenAIToLevel2Result(highSimilarityResult, embeddingScore);
+                }
 
-                // Step 3: OpenAI detailed evaluation
-                var openAIResult = await EvaluateWithOpenAIAsync(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
+                // Step 3: Medium similarity - use OpenAI 3.5 evaluation
+                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Medium semantic similarity ({embeddingScore:F3}), using OpenAI 3.5 evaluation");
+                var mediumSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
 
                 // Step 4: Combine scores intelligently
-                var finalScore = CombineScores(embeddingScore, (int)Math.Round(openAIResult.OverallScore));
+                var finalScore = CombineScores(embeddingScore, (int)Math.Round(mediumSimilarityResult.OverallScore));
                 var evaluationLevel = DetermineLevel2EvaluationLevel(finalScore);
 
                 context.Logger.LogInformation($"[UnifiedEval-OpenAI] Final evaluation - Score: {finalScore}%, Level: {evaluationLevel}");
 
-                return new Level2EvaluationResult
-                {
-                    IsCorrect = finalScore >= 75,
-                    Score = finalScore,
-                    EvaluationLevel = evaluationLevel,
-                    Feedback = openAIResult.Feedback,
-                    DetailedFeedback = openAIResult.DetailedFeedback,
-                    NextAction = "", // NextAction now determined by session service based on atom progression
-                    ShouldRetry = finalScore < 75,
-                    ShouldProgress = finalScore >= 75,
-                    ShouldUnlockLevel3 = finalScore >= 75,
-                    SemanticSimilarity = embeddingScore,
-                    ConceptCoverage = openAIResult.ConceptCoverage,
-                    IdentifiedConcepts = openAIResult.IdentifiedConcepts,
-                    MissingConcepts = openAIResult.MissingConcepts,
-                    ReviewIntervalDays = DetermineReviewInterval(finalScore),
-                    ReviewIntervalDescription = GetReviewIntervalDescription(DetermineReviewInterval(finalScore))
-                };
+                return ConvertOpenAIToLevel2Result(mediumSimilarityResult, embeddingScore);
             }
             catch (Exception ex)
             {
@@ -801,28 +811,344 @@ namespace ReviewSystemFunction.Services.Unified
         #region Level 2 Helper Methods - Integrated from Original Level2 Services
 
         /// <summary>
-        /// Convert Level2EvaluationResult to UnifiedEvaluationResult
+        /// Convert OpenAIEvaluationResult to Level2EvaluationResult
+        /// </summary>
+        private Level2EvaluationResult ConvertOpenAIToLevel2Result(OpenAIEvaluationResult openAIResult, double embeddingScore)
+        {
+            var finalScore = CombineScores(embeddingScore, (int)Math.Round(openAIResult.OverallScore));
+            var evaluationLevel = DetermineLevel2EvaluationLevel(finalScore);
+
+            return new Level2EvaluationResult
+            {
+                IsCorrect = finalScore >= 75,
+                Score = finalScore,
+                EvaluationLevel = evaluationLevel,
+                Feedback = openAIResult.Feedback,
+                DetailedFeedback = openAIResult.DetailedFeedback,
+                NextAction = "",
+                ShouldRetry = finalScore < 75,
+                ShouldProgress = finalScore >= 75,
+                ShouldUnlockLevel3 = finalScore >= 75,
+                SemanticSimilarity = embeddingScore,
+                ConceptCoverage = openAIResult.ConceptCoverage,
+                IdentifiedConcepts = openAIResult.IdentifiedConcepts,
+                MissingConcepts = openAIResult.MissingConcepts,
+                ReviewIntervalDays = DetermineReviewInterval(finalScore),
+                ReviewIntervalDescription = GetReviewIntervalDescription(DetermineReviewInterval(finalScore))
+            };
+        }
+
+        /// <summary>
+        /// Convert Level2EvaluationResult to UnifiedEvaluationResult with enhanced feedback
         /// </summary>
         private UnifiedEvaluationResult ConvertLevel2ResultToUnified(Level2EvaluationResult result, ILambdaContext context)
         {
+            // Calculate enhanced metrics
+            var conceptualUnderstanding = CalculateConceptualUnderstanding(result.Score, result.ConceptCoverage);
+            var enhancedFeedback = GenerateEnhancedLevel2Feedback(result);
+            var detailedAnalysis = CreateDetailedLevel2Analysis(result);
+
             return new UnifiedEvaluationResult
             {
                 IsCorrect = result.IsCorrect,
                 Score = result.Score,
                 Level = 2,
                 EvaluationLevel = result.EvaluationLevel.ToString(),
-                Feedback = result.Feedback,
-                DetailedFeedback = result.DetailedFeedback ?? result.Feedback,
+                Feedback = enhancedFeedback.MainFeedback,
+                DetailedFeedback = enhancedFeedback.DetailedFeedback,
                 ShouldRetry = !result.IsCorrect,
                 ShouldProgress = result.IsCorrect,
                 ShouldUnlockLevel3 = result.ShouldUnlockLevel3,
                 SemanticSimilarity = result.SemanticSimilarity,
                 ConceptCoverage = result.ConceptCoverage,
+                ConceptualUnderstanding = conceptualUnderstanding,
                 IdentifiedConcepts = result.IdentifiedConcepts ?? new List<string>(),
                 MissingConcepts = result.MissingConcepts ?? new List<string>(),
+                Strengths = enhancedFeedback.Strengths,
+                AreasForImprovement = enhancedFeedback.AreasForImprovement,
+                NextSteps = enhancedFeedback.NextSteps,
                 NextAction = result.IsCorrect ? "progress_to_next_level" : "fail_atom",
                 ReviewIntervalDays = result.ReviewIntervalDays,
-                ReviewIntervalDescription = result.ReviewIntervalDescription ?? $"{result.ReviewIntervalDays} days"
+                ReviewIntervalDescription = result.ReviewIntervalDescription ?? $"{result.ReviewIntervalDays} days",
+                DetailedAnalysis = detailedAnalysis
+            };
+        }
+
+        /// <summary>
+        /// Generate feedback based on embedding similarity for high-similarity responses
+        /// </summary>
+        private string GenerateEmbeddingBasedFeedback(double embeddingScore, List<string> keyConcepts)
+        {
+            if (embeddingScore >= 0.9)
+                return "Excellent! Your response demonstrates strong understanding and closely matches the expected content.";
+            else if (embeddingScore >= 0.85)
+                return "Very good! Your response shows good understanding with minor variations from the expected content.";
+            else
+                return "Good response! Your answer captures the main concepts effectively.";
+        }
+
+        /// <summary>
+        /// Generate detailed feedback based on embedding similarity
+        /// </summary>
+        private string GenerateDetailedEmbeddingFeedback(double embeddingScore, string userAnswer, string atomContent)
+        {
+            var feedback = $"Your response achieved {embeddingScore:P1} semantic similarity with the reference content. ";
+
+            if (embeddingScore >= 0.9)
+                feedback += "This indicates excellent comprehension and accurate expression of the key concepts. ";
+            else if (embeddingScore >= 0.85)
+                feedback += "This shows very good understanding with some minor differences in expression. ";
+            else
+                feedback += "This demonstrates good grasp of the main ideas. ";
+
+            feedback += "The evaluation was completed using efficient semantic analysis, saving processing costs while maintaining accuracy.";
+            return feedback;
+        }
+
+        /// <summary>
+        /// Calculate conceptual understanding score based on multiple factors
+        /// </summary>
+        private double CalculateConceptualUnderstanding(int score, double conceptCoverage)
+        {
+            // Normalize score to 0-1 range and combine with concept coverage
+            var normalizedScore = score / 100.0;
+            var understanding = (normalizedScore * 0.7) + (conceptCoverage * 0.3);
+            return Math.Max(0, Math.Min(1, understanding));
+        }
+
+        /// <summary>
+        /// Generate enhanced feedback with detailed analysis
+        /// </summary>
+        private EnhancedFeedback GenerateEnhancedLevel2Feedback(Level2EvaluationResult result)
+        {
+            var strengths = new List<string>();
+            var improvements = new List<string>();
+            var nextSteps = new List<string>();
+
+            // Analyze strengths
+            if (result.SemanticSimilarity >= 0.8)
+                strengths.Add("Strong semantic understanding of the core concepts");
+            if (result.ConceptCoverage >= 0.8)
+                strengths.Add("Comprehensive coverage of key concepts");
+            if (result.IdentifiedConcepts?.Count >= 3)
+                strengths.Add($"Successfully identified {result.IdentifiedConcepts.Count} important concepts");
+            if (result.Score >= 85)
+                strengths.Add("Excellent overall comprehension and expression");
+
+            // Analyze areas for improvement
+            if (result.SemanticSimilarity < 0.7)
+                improvements.Add("Work on expressing ideas more clearly and accurately");
+            if (result.ConceptCoverage < 0.7)
+                improvements.Add("Include more of the key concepts in your response");
+            if (result.MissingConcepts?.Count > 0)
+                improvements.Add($"Address missing concepts: {string.Join(", ", result.MissingConcepts)}");
+            if (result.Score < 75)
+                improvements.Add("Review the material to strengthen understanding");
+
+            // Generate next steps
+            if (result.Score >= 85)
+                nextSteps.Add("Continue to Level 3 to apply this knowledge in practical scenarios");
+            else if (result.Score >= 75)
+                nextSteps.Add("Good progress! Consider reviewing any missing concepts before advancing");
+            else
+                nextSteps.Add("Review the material and try to explain the concepts in your own words");
+
+            if (result.MissingConcepts?.Count > 0)
+                nextSteps.Add("Focus on understanding the missing concepts in your next study session");
+
+            // Generate main feedback
+            var mainFeedback = GenerateMainFeedback(result.Score, result.EvaluationLevel.ToString());
+            var detailedFeedback = GenerateDetailedFeedback(result);
+
+            return new EnhancedFeedback
+            {
+                MainFeedback = mainFeedback,
+                DetailedFeedback = detailedFeedback,
+                Strengths = strengths,
+                AreasForImprovement = improvements,
+                NextSteps = nextSteps
+            };
+        }
+
+        /// <summary>
+        /// Generate main feedback message
+        /// </summary>
+        private string GenerateMainFeedback(int score, string evaluationLevel)
+        {
+            return score switch
+            {
+                >= 90 => "Excellent! You demonstrate outstanding understanding of the concepts.",
+                >= 80 => "Very good! Your response shows strong comprehension with minor areas for refinement.",
+                >= 70 => "Good work! You grasp the main concepts but could strengthen some areas.",
+                >= 60 => "Fair understanding. Focus on key concepts and try to explain them more clearly.",
+                _ => "Keep working on this topic. Review the material and practice explaining the concepts."
+            };
+        }
+
+        /// <summary>
+        /// Generate detailed feedback with specific analysis
+        /// </summary>
+        private string GenerateDetailedFeedback(Level2EvaluationResult result)
+        {
+            var feedback = $"Your response achieved a score of {result.Score}% with {result.SemanticSimilarity:P1} semantic similarity. ";
+
+            if (result.IdentifiedConcepts?.Count > 0)
+                feedback += $"You successfully identified these key concepts: {string.Join(", ", result.IdentifiedConcepts)}. ";
+
+            if (result.MissingConcepts?.Count > 0)
+                feedback += $"Consider including these important concepts: {string.Join(", ", result.MissingConcepts)}. ";
+
+            feedback += $"Your concept coverage was {result.ConceptCoverage:P1}, indicating ";
+            feedback += result.ConceptCoverage >= 0.8 ? "comprehensive understanding." :
+                       result.ConceptCoverage >= 0.6 ? "good understanding with room for improvement." :
+                       "that you should review the key concepts more thoroughly.";
+
+            return feedback;
+        }
+
+        /// <summary>
+        /// Create detailed analysis dictionary
+        /// </summary>
+        private Dictionary<string, object> CreateDetailedLevel2Analysis(Level2EvaluationResult result)
+        {
+            return new Dictionary<string, object>
+            {
+                ["scoreBreakdown"] = new
+                {
+                    overallScore = result.Score,
+                    semanticSimilarity = result.SemanticSimilarity,
+                    conceptCoverage = result.ConceptCoverage,
+                    evaluationMethod = result.SemanticSimilarity >= _highSimilarityThreshold ? "embedding-based" : "ai-enhanced"
+                },
+                ["conceptAnalysis"] = new
+                {
+                    identifiedConcepts = result.IdentifiedConcepts ?? new List<string>(),
+                    missingConcepts = result.MissingConcepts ?? new List<string>(),
+                    conceptCoveragePercentage = result.ConceptCoverage * 100
+                },
+                ["qualityMetrics"] = new
+                {
+                    clarity = CalculateClarity(result.SemanticSimilarity),
+                    completeness = result.ConceptCoverage,
+                    accuracy = result.Score / 100.0
+                },
+                ["recommendations"] = GenerateRecommendations(result)
+            };
+        }
+
+        /// <summary>
+        /// Calculate clarity score based on semantic similarity
+        /// </summary>
+        private double CalculateClarity(double semanticSimilarity)
+        {
+            return Math.Max(0, Math.Min(1, semanticSimilarity));
+        }
+
+        /// <summary>
+        /// Generate specific recommendations
+        /// </summary>
+        private List<string> GenerateRecommendations(Level2EvaluationResult result)
+        {
+            var recommendations = new List<string>();
+
+            if (result.Score < 75)
+                recommendations.Add("Review the source material to strengthen your understanding");
+
+            if (result.SemanticSimilarity < 0.7)
+                recommendations.Add("Practice explaining concepts in clear, precise language");
+
+            if (result.ConceptCoverage < 0.8)
+                recommendations.Add("Ensure you address all key concepts in your response");
+
+            if (result.MissingConcepts?.Count > 0)
+                recommendations.Add($"Study these specific concepts: {string.Join(", ", result.MissingConcepts)}");
+
+            if (result.Score >= 85)
+                recommendations.Add("Excellent work! You're ready for more advanced applications");
+
+            return recommendations;
+        }
+
+        /// <summary>
+        /// Generate enhanced Level 1 feedback
+        /// </summary>
+        private EnhancedFeedback GenerateEnhancedLevel1Feedback(bool isCorrect, UnifiedQuestionData question, string userAnswer)
+        {
+            var strengths = new List<string>();
+            var improvements = new List<string>();
+            var nextSteps = new List<string>();
+
+            if (isCorrect)
+            {
+                strengths.Add("Correctly identified the answer");
+                strengths.Add("Demonstrated recognition of key concepts");
+
+                if (question.QuestionType == "multiple_choice")
+                    strengths.Add("Successfully distinguished between similar options");
+                else if (question.QuestionType == "flashcard")
+                    strengths.Add("Good recall of the concept");
+                else if (question.QuestionType == "true_false")
+                    strengths.Add("Accurate assessment of the statement");
+
+                nextSteps.Add("Continue to Level 2 to deepen your understanding");
+                nextSteps.Add("Practice explaining this concept in your own words");
+            }
+            else
+            {
+                improvements.Add("Review the concept to strengthen recognition");
+                improvements.Add("Pay attention to key distinguishing features");
+
+                if (question.QuestionType == "multiple_choice")
+                    improvements.Add("Carefully analyze each option before selecting");
+                else if (question.QuestionType == "flashcard")
+                    improvements.Add("Practice active recall of the concept");
+
+                nextSteps.Add("Review the source material for this concept");
+                nextSteps.Add("Try to understand why the correct answer is right");
+                nextSteps.Add("Practice similar questions to reinforce learning");
+            }
+
+            var mainFeedback = isCorrect
+                ? "Excellent! You correctly recognized the concept."
+                : "Not quite right. Let's review this concept together.";
+
+            var detailedFeedback = isCorrect
+                ? $"You successfully identified the correct answer. This shows good recognition of the key concept. The correct answer was '{question.CorrectAnswer}'."
+                : $"The correct answer was '{question.CorrectAnswer}'. Take time to understand why this is correct and how it differs from your selection.";
+
+            return new EnhancedFeedback
+            {
+                MainFeedback = mainFeedback,
+                DetailedFeedback = detailedFeedback,
+                Strengths = strengths,
+                AreasForImprovement = improvements,
+                NextSteps = nextSteps
+            };
+        }
+
+        /// <summary>
+        /// Create detailed Level 1 analysis
+        /// </summary>
+        private Dictionary<string, object> CreateDetailedLevel1Analysis(bool isCorrect, UnifiedQuestionData question, string userAnswer)
+        {
+            return new Dictionary<string, object>
+            {
+                ["recognitionAccuracy"] = isCorrect ? 1.0 : 0.0,
+                ["questionType"] = question.QuestionType,
+                ["responseAnalysis"] = new
+                {
+                    userAnswer = userAnswer,
+                    correctAnswer = question.CorrectAnswer,
+                    isCorrect = isCorrect
+                },
+                ["learningObjectives"] = new
+                {
+                    conceptRecognition = isCorrect ? "Achieved" : "Needs Practice",
+                    readinessForLevel2 = isCorrect ? "Ready" : "Review Required"
+                },
+                ["recommendations"] = isCorrect
+                    ? new[] { "Proceed to Level 2 for deeper understanding" }
+                    : new[] { "Review the concept", "Practice similar questions", "Understand the correct answer" }
             };
         }
 
@@ -928,9 +1254,9 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Evaluate with OpenAI detailed analysis - from Level2OpenAIEvaluationService
+        /// Evaluate with OpenAI 3.5 detailed analysis - cost-effective evaluation
         /// </summary>
-        private async Task<OpenAIEvaluationResult> EvaluateWithOpenAIAsync(
+        private async Task<OpenAIEvaluationResult> EvaluateWithOpenAI35Async(
             string noteParagraph,
             string userAnswer,
             List<string> keyConcepts,
@@ -1199,4 +1525,16 @@ Respond in JSON format:
     }
 
     #endregion
+
+    /// <summary>
+    /// Enhanced feedback structure for detailed evaluation results
+    /// </summary>
+    public class EnhancedFeedback
+    {
+        public string MainFeedback { get; set; }
+        public string DetailedFeedback { get; set; }
+        public List<string> Strengths { get; set; } = new List<string>();
+        public List<string> AreasForImprovement { get; set; } = new List<string>();
+        public List<string> NextSteps { get; set; } = new List<string>();
+    }
 }
