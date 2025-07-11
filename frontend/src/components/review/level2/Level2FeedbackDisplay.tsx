@@ -69,9 +69,14 @@ export function Level2FeedbackDisplay({
   onNext,
   isLoading
 }: Level2FeedbackDisplayProps) {
-  // Debug logging to track score display issue
-  console.log('🔍 Level2FeedbackDisplay - Feedback received:', feedback);
+  // Debug logging to track feedback data
+  console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
   console.log('🔍 Level2FeedbackDisplay - Score:', feedback.score, 'IsCorrect:', feedback.isCorrect);
+  console.log('🔍 Level2FeedbackDisplay - SemanticSimilarity:', feedback.semanticSimilarity);
+  console.log('🔍 Level2FeedbackDisplay - ConceptCoverage:', feedback.conceptCoverage);
+  console.log('🔍 Level2FeedbackDisplay - IdentifiedConcepts:', feedback.identifiedConcepts);
+  console.log('🔍 Level2FeedbackDisplay - MissingConcepts:', feedback.missingConcepts);
+  console.log('🔍 Level2FeedbackDisplay - DetailedAnalysis:', feedback.detailedAnalysis);
 
   const getScoreIcon = () => {
     if (feedback.score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
@@ -114,9 +119,12 @@ export function Level2FeedbackDisplay({
     }
   };
 
-  // Convert score to percentage for display
-  const semanticSimilarity = feedback.score;
-  const conceptCoverage = feedback.score; // Using score as concept coverage for now
+  // Extract actual values from the response with detailed debugging
+  const semanticSimilarity = feedback.semanticSimilarity ? Math.round(feedback.semanticSimilarity * 100) : feedback.score;
+  const conceptCoverage = feedback.conceptCoverage ? Math.round(feedback.conceptCoverage * 100) : feedback.score;
+  
+  console.log('🔍 Calculated semanticSimilarity:', semanticSimilarity, 'from raw:', feedback.semanticSimilarity);
+  console.log('🔍 Calculated conceptCoverage:', conceptCoverage, 'from raw:', feedback.conceptCoverage);
 
   return (
     <div className="space-y-6">
@@ -230,14 +238,14 @@ export function Level2FeedbackDisplay({
         {/* Concepts Analysis */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Identified Concepts */}
-          {feedback.strengths && feedback.strengths.length > 0 && (
+          {feedback.identifiedConcepts && feedback.identifiedConcepts.length > 0 && (
             <div>
               <h5 className="font-medium text-green-700 mb-3 flex items-center space-x-2">
                 <CheckCircle className="w-4 h-4" />
                 <span>Concepts You Covered</span>
               </h5>
               <div className="space-y-2">
-                {feedback.strengths.map((concept, index) => (
+                {feedback.identifiedConcepts.map((concept, index) => (
                   <div key={index} className="flex items-center space-x-2">
                     <CheckCircle className="w-3 h-3 text-green-600 flex-shrink-0" />
                     <span className="text-sm text-green-700">{concept}</span>
@@ -248,14 +256,14 @@ export function Level2FeedbackDisplay({
           )}
 
           {/* Missing Concepts */}
-          {feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
+          {feedback.missingConcepts && feedback.missingConcepts.length > 0 && (
             <div>
               <h5 className="font-medium text-orange-700 mb-3 flex items-center space-x-2">
                 <AlertTriangle className="w-4 h-4" />
-                <span>Areas for Improvement</span>
+                <span>Missing Concepts</span>
               </h5>
               <div className="space-y-2">
-                {feedback.areasForImprovement.map((concept, index) => (
+                {feedback.missingConcepts.map((concept, index) => (
                   <div key={index} className="flex items-center space-x-2">
                     <AlertTriangle className="w-3 h-3 text-orange-600 flex-shrink-0" />
                     <span className="text-sm text-orange-700">{concept}</span>
@@ -264,8 +272,95 @@ export function Level2FeedbackDisplay({
               </div>
             </div>
           )}
+
+          {/* Strengths (if different from identified concepts) */}
+          {feedback.strengths && feedback.strengths.length > 0 && (
+            <div>
+              <h5 className="font-medium text-blue-700 mb-3 flex items-center space-x-2">
+                <CheckCircle className="w-4 h-4" />
+                <span>Strengths</span>
+              </h5>
+              <div className="space-y-2">
+                {feedback.strengths.map((strength, index) => (
+                  <div key={index} className="flex items-center space-x-2">
+                    <CheckCircle className="w-3 h-3 text-blue-600 flex-shrink-0" />
+                    <span className="text-sm text-blue-700">{strength}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Areas for Improvement */}
+          {feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
+            <div>
+              <h5 className="font-medium text-red-700 mb-3 flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Areas for Improvement</span>
+              </h5>
+              <div className="space-y-2">
+                {feedback.areasForImprovement.map((area, index) => (
+                  <div key={index} className="flex items-center space-x-2">
+                    <AlertTriangle className="w-3 h-3 text-red-600 flex-shrink-0" />
+                    <span className="text-sm text-red-700">{area}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Quality Metrics */}
+      {feedback.detailedAnalysis?.qualityMetrics && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h4 className="font-semibold text-gray-900 mb-4 flex items-center space-x-2">
+            <Star className="w-5 h-5 text-blue-600" />
+            <span>Quality Analysis</span>
+          </h4>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="text-center">
+              <div className="text-2xl font-bold text-blue-600">
+                {Math.round(feedback.detailedAnalysis.qualityMetrics.clarity * 100)}%
+              </div>
+              <div className="text-sm text-gray-600">Clarity</div>
+            </div>
+
+            <div className="text-center">
+              <div className="text-2xl font-bold text-blue-600">
+                {Math.round(feedback.detailedAnalysis.qualityMetrics.completeness * 100)}%
+              </div>
+              <div className="text-sm text-gray-600">Completeness</div>
+            </div>
+
+            <div className="text-center">
+              <div className="text-2xl font-bold text-blue-600">
+                {Math.round(feedback.detailedAnalysis.qualityMetrics.accuracy * 100)}%
+              </div>
+              <div className="text-sm text-gray-600">Accuracy</div>
+            </div>
+          </div>
+
+          {/* Recommendations */}
+          {feedback.detailedAnalysis?.recommendations && feedback.detailedAnalysis.recommendations.length > 0 && (
+            <div>
+              <h5 className="font-medium text-gray-900 mb-3 flex items-center space-x-2">
+                <Lightbulb className="w-4 h-4 text-yellow-600" />
+                <span>Recommendations</span>
+              </h5>
+              <div className="space-y-2">
+                {feedback.detailedAnalysis.recommendations.map((recommendation, index) => (
+                  <div key={index} className="flex items-start space-x-2">
+                    <div className="w-2 h-2 bg-yellow-400 rounded-full mt-2 flex-shrink-0"></div>
+                    <span className="text-sm text-gray-700">{recommendation}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Performance Metrics */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">
@@ -296,6 +391,33 @@ export function Level2FeedbackDisplay({
             <div className="text-sm text-gray-600">Concept Mastery</div>
           </div>
         </div>
+
+        {/* Quality Metrics from detailedAnalysis */}
+        {feedback.detailedAnalysis?.qualityMetrics && (
+          <div className="mt-6 pt-4 border-t border-gray-200">
+            <h5 className="font-medium text-gray-900 mb-3">Quality Analysis</h5>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-blue-50 rounded-lg p-3 text-center">
+                <div className="text-lg font-semibold text-blue-700">
+                  {(feedback.detailedAnalysis.qualityMetrics.clarity * 100).toFixed(1)}%
+                </div>
+                <div className="text-sm text-blue-600">Clarity</div>
+              </div>
+              <div className="bg-green-50 rounded-lg p-3 text-center">
+                <div className="text-lg font-semibold text-green-700">
+                  {(feedback.detailedAnalysis.qualityMetrics.completeness * 100).toFixed(1)}%
+                </div>
+                <div className="text-sm text-green-600">Completeness</div>
+              </div>
+              <div className="bg-purple-50 rounded-lg p-3 text-center">
+                <div className="text-lg font-semibold text-purple-700">
+                  {(feedback.detailedAnalysis.qualityMetrics.accuracy * 100).toFixed(1)}%
+                </div>
+                <div className="text-sm text-purple-600">Accuracy</div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Action Buttons */}

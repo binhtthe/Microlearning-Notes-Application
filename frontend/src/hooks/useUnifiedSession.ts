@@ -118,6 +118,36 @@ export interface UnifiedEvaluationResult {
   strengths?: string[];
   areasForImprovement?: string[];
   nextSteps?: string[];
+  // Level 2 specific fields
+  semanticSimilarity?: number;
+  conceptCoverage?: number;
+  identifiedConcepts?: string[];
+  missingConcepts?: string[];
+  criterionScores?: any[];
+  conceptualUnderstanding?: number;
+  applicationSkill?: number;
+  practicalRelevance?: number;
+  confidenceScore?: number;
+  reviewIntervalDescription?: string;
+  detailedAnalysis?: {
+    scoreBreakdown?: {
+      overallScore: number;
+      semanticSimilarity: number;
+      conceptCoverage: number;
+      evaluationMethod: string;
+    };
+    conceptAnalysis?: {
+      identifiedConcepts: string[];
+      missingConcepts: string[];
+      conceptCoveragePercentage: number;
+    };
+    qualityMetrics?: {
+      clarity: number;
+      completeness: number;
+      accuracy: number;
+    };
+    recommendations?: string[];
+  };
 }
 
 export interface UnifiedSessionMetrics {
@@ -349,14 +379,33 @@ export function useUnifiedSession(sessionId?: string) {
         userId
       );
 
-      // Extract feedback from the latest attempt
-      const feedback = response.currentAtom?.level1Attempts?.[response.currentAtom.level1Attempts.length - 1]?.evaluationResult ||
-                     response.currentAtom?.level2Attempts?.[response.currentAtom.level2Attempts.length - 1]?.evaluationResult ||
-                     response.currentAtom?.level3Attempts?.[response.currentAtom.level3Attempts.length - 1]?.evaluationResult ||
-                     null;
+      // Extract feedback from the latest attempt based on current level
+      let feedback = null;
+      let latestAttempt = null;
+      
+      if (state.currentQuestion.level === 1 && response.currentAtom?.level1Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level1Attempts[response.currentAtom.level1Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      } else if (state.currentQuestion.level === 2 && response.currentAtom?.level2Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level2Attempts[response.currentAtom.level2Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      } else if (state.currentQuestion.level === 3 && response.currentAtom?.level3Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level3Attempts[response.currentAtom.level3Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      }
+      
+      // Add responseTimeMs from attempt to feedback for display
+      if (feedback && latestAttempt?.responseTimeMs) {
+        feedback = { ...feedback, responseTimeMs: latestAttempt.responseTimeMs };
+      }
 
       // Debug logging (can be removed in production)
       console.log('🔍 Submit Answer Response:', response);
+      console.log('🔍 Current Question Level:', state.currentQuestion.level);
+      console.log('🔍 Level 1 Attempts:', response.currentAtom?.level1Attempts?.length || 0);
+      console.log('🔍 Level 2 Attempts:', response.currentAtom?.level2Attempts?.length || 0);
+      console.log('🔍 Level 3 Attempts:', response.currentAtom?.level3Attempts?.length || 0);
+      console.log('🔍 Latest Attempt ResponseTime:', latestAttempt?.responseTimeMs);
       console.log('🔍 Extracted Feedback:', feedback);
 
       setState(prev => ({
@@ -412,11 +461,25 @@ export function useUnifiedSession(sessionId?: string) {
         userId
       );
 
-      // Extract feedback from the latest attempt
-      const feedback = response.currentAtom?.level1Attempts?.[response.currentAtom.level1Attempts.length - 1]?.evaluationResult ||
-                     response.currentAtom?.level2Attempts?.[response.currentAtom.level2Attempts.length - 1]?.evaluationResult ||
-                     response.currentAtom?.level3Attempts?.[response.currentAtom.level3Attempts.length - 1]?.evaluationResult ||
-                     null;
+      // Extract feedback from the latest attempt based on current level
+      let feedback = null;
+      let latestAttempt = null;
+      
+      if (state.currentQuestion.level === 1 && response.currentAtom?.level1Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level1Attempts[response.currentAtom.level1Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      } else if (state.currentQuestion.level === 2 && response.currentAtom?.level2Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level2Attempts[response.currentAtom.level2Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      } else if (state.currentQuestion.level === 3 && response.currentAtom?.level3Attempts?.length > 0) {
+        latestAttempt = response.currentAtom.level3Attempts[response.currentAtom.level3Attempts.length - 1];
+        feedback = latestAttempt?.evaluationResult;
+      }
+      
+      // Add responseTimeMs from attempt to feedback for display
+      if (feedback && latestAttempt?.responseTimeMs) {
+        feedback = { ...feedback, responseTimeMs: latestAttempt.responseTimeMs };
+      }
 
       setState(prev => ({
         ...prev,
