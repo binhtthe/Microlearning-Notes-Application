@@ -105,9 +105,9 @@ export function Level2FeedbackDisplay({
   const getNextActionText = () => {
     switch (feedback.nextAction) {
       case 'continue':
-        return 'Continue to Next Atom';
+        return 'Continue to Level 3';
       case 'move_to_level3':
-        return 'Unlock Level 3';
+        return 'Continue to Level 3';
       case 'level_2_failed_user_choice':
         return 'Choose Next Action';
       case 'review_concepts':
@@ -115,7 +115,7 @@ export function Level2FeedbackDisplay({
       case 'schedule_review':
         return 'Schedule Review';
       default:
-        return 'Continue';
+        return 'Continue to Level 3';
     }
   };
 
@@ -382,11 +382,17 @@ export function Level2FeedbackDisplay({
                     <span>Areas for Improvement ({feedback.areasForImprovement.length})</span>
                   </h5>
                   <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
-                    {feedback.areasForImprovement.map((area, index) => (
-                      <span key={index} className="inline-flex items-center px-2 py-1 bg-red-100 text-red-700 rounded text-xs">
-                        {area}
-                      </span>
-                    ))}
+                    {feedback.areasForImprovement.map((area, index) => {
+                      // Extract content after "Address missing concepts: "
+                      const prefix = "Address missing concepts: ";
+                      const displayText = area.startsWith(prefix) ? area.substring(prefix.length) : area;
+                      
+                      return (
+                        <span key={index} className="inline-flex items-center px-2 py-1 bg-red-100 text-red-700 rounded text-xs">
+                          {displayText}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -400,7 +406,7 @@ export function Level2FeedbackDisplay({
         <button
           onClick={onNext}
           disabled={isLoading}
-          className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 disabled:opacity-50 font-medium"
+          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center space-x-2 disabled:opacity-50 font-medium"
         >
           {getNextActionIcon()}
           <span>{getNextActionText()}</span>
