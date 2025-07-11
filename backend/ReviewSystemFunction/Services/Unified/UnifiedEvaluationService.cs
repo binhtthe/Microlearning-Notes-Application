@@ -1,18 +1,20 @@
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Helpers;
+using Common.Responses;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 
 namespace ReviewSystemFunction.Services.Unified
 {
     /// <summary>
     /// Unified evaluation service that embeds all level-specific evaluation logic
-    /// Copies and consolidates logic from Level1/2/3EvaluationService
+    /// Integrates Level2 evaluation services directly for better performance and reliability
     /// </summary>
     public class UnifiedEvaluationService : IUnifiedEvaluationService
     {
@@ -20,11 +22,18 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly string _level2EvaluationApiUrl;
         private readonly string _level3EvaluationApiUrl;
 
+        // Level 2 OpenAI evaluation settings
+        private readonly string _openAIApiKey;
+        private readonly string _embeddingModel = "text-embedding-3-small";
+        private readonly string _chatModel = "gpt-4";
+        private readonly double _embeddingThreshold = 0.3;
+
         public UnifiedEvaluationService(HttpClient httpClient)
         {
             _httpClient = httpClient;
             _level2EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL2_EVALUATION_API_URL");
             _level3EvaluationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_EVALUATION_API_URL");
+            _openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
         }
 
         /// <summary>
@@ -72,7 +81,8 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Evaluate Level 2 answer (Expression) - embedded from Level2EvaluationService
+        /// Evaluate Level 2 answer (Expression) - Integrated Level2 evaluation logic
+        /// Uses hybrid approach: OpenAI with embedding pre-screening + Python Lambda fallback
         /// </summary>
         public async Task<UnifiedEvaluationResult> EvaluateLevel2AnswerAsync(
             UnifiedQuestionData question,
@@ -84,42 +94,29 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Call Python Lambda function for NLP evaluation (copied from Level2EvaluationService)
-                var result = await CallLevel2EvaluationApiAsync(
-                    userAnswer,
-                    question.NoteParagraph,
-                    question.KeyConcepts,
-                    context);
-
-                // Convert to unified format
-                var unifiedResult = new UnifiedEvaluationResult
+                // Try OpenAI hybrid approach first (more sophisticated)
+                if (!string.IsNullOrEmpty(_openAIApiKey))
                 {
-                    IsCorrect = result.IsCorrect,
-                    Score = result.Score,
-                    Level = 2,
-                    EvaluationLevel = result.EvaluationLevel,
-                    Feedback = result.Feedback,
-                    DetailedFeedback = result.DetailedFeedback ?? result.Feedback,
-                    ShouldRetry = !result.IsCorrect,
-                    ShouldProgress = result.IsCorrect,
-                    ShouldUnlockLevel3 = result.ShouldUnlockLevel3,
-                    SemanticSimilarity = result.SemanticSimilarity,
-                    ConceptCoverage = result.ConceptCoverage,
-                    IdentifiedConcepts = result.IdentifiedConcepts ?? new List<string>(),
-                    MissingConcepts = result.MissingConcepts ?? new List<string>(),
-                    NextAction = result.IsCorrect ? "progress_to_next_level" : "fail_atom",
-                    ReviewIntervalDays = result.ReviewIntervalDays,
-                    ReviewIntervalDescription = $"{result.ReviewIntervalDays} days"
-                };
+                    context.Logger.LogInformation($"[UnifiedEval] Using OpenAI hybrid evaluation for Level 2");
+                    var openAIResult = await EvaluateLevel2WithOpenAIAsync(question, userAnswer, context);
+                    return ConvertLevel2ResultToUnified(openAIResult, context);
+                }
 
-                context.Logger.LogInformation($"[UnifiedEval] Level 2 NLP evaluation result - Score: {result.Score}%, Level: {result.EvaluationLevel}");
-                return unifiedResult;
+                // Fallback to Python Lambda API if OpenAI not available
+                if (!string.IsNullOrEmpty(_level2EvaluationApiUrl))
+                {
+                    context.Logger.LogInformation($"[UnifiedEval] Using Python Lambda API for Level 2 evaluation");
+                    var pythonResult = await EvaluateLevel2WithPythonAPIAsync(question, userAnswer, context);
+                    return ConvertLevel2ResultToUnified(pythonResult, context);
+                }
+
+                // Final fallback to basic evaluation
+                context.Logger.LogWarning($"[UnifiedEval] No Level 2 evaluation method available, using basic fallback");
+                return GenerateLevel2FallbackEvaluation(userAnswer, question, context);
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval] Error evaluating Level 2 answer: {ex.Message}");
-                
-                // Fallback evaluation
                 return GenerateLevel2FallbackEvaluation(userAnswer, question, context);
             }
         }
@@ -279,56 +276,179 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
+        #region Level 2 Evaluation Methods - Integrated from Original Level2 Services
+
         /// <summary>
-        /// Call Level 2 evaluation API - copied from Level2EvaluationService
+        /// Evaluate Level 2 with OpenAI hybrid approach - integrated from Level2OpenAIEvaluationService
         /// </summary>
-        private async Task<Level2EvaluationResult> CallLevel2EvaluationApiAsync(
+        private async Task<Level2EvaluationResult> EvaluateLevel2WithOpenAIAsync(
+            UnifiedQuestionData question,
+            string userAnswer,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedEval-OpenAI] Evaluating Level 2 response for atom: {question.AtomId}");
+            context.Logger.LogInformation($"[UnifiedEval-OpenAI] User answer length: {userAnswer?.Length ?? 0} characters");
+
+            try
+            {
+                // Step 1: Get embedding similarity (fast pre-screening)
+                var embeddingScore = await GetEmbeddingSimilarityAsync(question.NoteParagraph, userAnswer, context);
+                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Embedding similarity: {embeddingScore:F3}");
+
+                // Step 2: Decision logic based on embedding score
+                if (embeddingScore < _embeddingThreshold)
+                {
+                    // Too different semantically, no need to call OpenAI
+                    context.Logger.LogInformation($"[UnifiedEval-OpenAI] Low semantic similarity ({embeddingScore:F3}), skipping OpenAI evaluation");
+                    return new Level2EvaluationResult
+                    {
+                        IsCorrect = false,
+                        Score = (int)(embeddingScore * 30), // Max 30% if too different
+                        EvaluationLevel = Level2EvaluationLevel.Inadequate,
+                        Feedback = "Your response shows low semantic similarity to the original content.",
+                        DetailedFeedback = "The response appears to be significantly different from the expected content. Please review the material and try to explain the concepts more accurately.",
+                        NextAction = "retry",
+                        ShouldRetry = true,
+                        ShouldProgress = false,
+                        ShouldUnlockLevel3 = false,
+                        SemanticSimilarity = embeddingScore,
+                        ConceptCoverage = embeddingScore * 0.5, // Lower concept coverage for low similarity
+                        IdentifiedConcepts = new List<string>(),
+                        MissingConcepts = question.KeyConcepts ?? new List<string>(),
+                        ReviewIntervalDays = 1,
+                        ReviewIntervalDescription = "1 day"
+                    };
+                }
+
+                // Step 3: OpenAI detailed evaluation
+                var openAIResult = await EvaluateWithOpenAIAsync(question.NoteParagraph, userAnswer, question.KeyConcepts, embeddingScore, context);
+
+                // Step 4: Combine scores intelligently
+                var finalScore = CombineScores(embeddingScore, (int)Math.Round(openAIResult.OverallScore));
+                var evaluationLevel = DetermineLevel2EvaluationLevel(finalScore);
+
+                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Final evaluation - Score: {finalScore}%, Level: {evaluationLevel}");
+
+                return new Level2EvaluationResult
+                {
+                    IsCorrect = finalScore >= 75,
+                    Score = finalScore,
+                    EvaluationLevel = evaluationLevel,
+                    Feedback = openAIResult.Feedback,
+                    DetailedFeedback = openAIResult.DetailedFeedback,
+                    NextAction = "", // NextAction now determined by session service based on atom progression
+                    ShouldRetry = finalScore < 75,
+                    ShouldProgress = finalScore >= 75,
+                    ShouldUnlockLevel3 = finalScore >= 75,
+                    SemanticSimilarity = embeddingScore,
+                    ConceptCoverage = openAIResult.ConceptCoverage,
+                    IdentifiedConcepts = openAIResult.IdentifiedConcepts,
+                    MissingConcepts = openAIResult.MissingConcepts,
+                    ReviewIntervalDays = DetermineReviewInterval(finalScore),
+                    ReviewIntervalDescription = GetReviewIntervalDescription(DetermineReviewInterval(finalScore))
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval-OpenAI] Error evaluating response: {ex.Message}");
+                return CreateLevel2FallbackEvaluation();
+            }
+        }
+
+        /// <summary>
+        /// Evaluate Level 2 with Python Lambda API - integrated from Level2EvaluationService
+        /// </summary>
+        private async Task<Level2EvaluationResult> EvaluateLevel2WithPythonAPIAsync(
+            UnifiedQuestionData question,
+            string userAnswer,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedEval-Python] Evaluating essay response for atom: {question.AtomId}");
+            context.Logger.LogInformation($"[UnifiedEval-Python] User answer length: {userAnswer?.Length ?? 0} characters");
+
+            try
+            {
+                // Call Python Lambda function for NLP evaluation
+                var result = await CallLevel2PythonAPIAsync(
+                    userAnswer,
+                    question.NoteParagraph,
+                    question.KeyConcepts,
+                    context);
+
+                context.Logger.LogInformation($"[UnifiedEval-Python] NLP evaluation result - Score: {result.Score}%, Level: {result.EvaluationLevel}");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval-Python] Error evaluating response: {ex.Message}");
+                return CreateLevel2FallbackEvaluation();
+            }
+        }
+
+        /// <summary>
+        /// Call Python Lambda API for Level 2 evaluation - integrated from Level2EvaluationService
+        /// </summary>
+        private async Task<Level2EvaluationResult> CallLevel2PythonAPIAsync(
             string userAnswer,
             string noteParagraph,
             List<string> keyConcepts,
             ILambdaContext context)
         {
-            if (string.IsNullOrEmpty(_level2EvaluationApiUrl))
+            try
             {
-                throw new InvalidOperationException("Level 2 evaluation API URL not configured");
+                context.Logger.LogInformation($"[UnifiedEval-Python] Calling Python Lambda for NLP evaluation");
+
+                // Prepare request payload
+                var requestPayload = new
+                {
+                    user_answer = userAnswer,
+                    note_paragraph = noteParagraph,
+                    key_concepts = keyConcepts
+                };
+
+                var jsonPayload = JsonHelper.Serialize(requestPayload);
+                var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+
+                // Call Python Lambda function
+                var response = await _httpClient.PostAsync(_level2EvaluationApiUrl, content);
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    context.Logger.LogError($"[UnifiedEval-Python] Python API error: {response.StatusCode} - {responseContent}");
+                    return CreateLevel2FallbackEvaluation();
+                }
+
+                // Parse response
+                var pythonResult = JsonHelper.Deserialize<dynamic>(responseContent);
+
+                return new Level2EvaluationResult
+                {
+                    IsCorrect = pythonResult.is_correct,
+                    Score = pythonResult.score,
+                    EvaluationLevel = ParseEvaluationLevel(pythonResult.evaluation_level?.ToString()),
+                    Feedback = pythonResult.detailed_feedback,
+                    NextAction = pythonResult.next_action,
+                    ShouldRetry = !pythonResult.is_correct,
+                    ShouldProgress = pythonResult.is_correct,
+                    ShouldUnlockLevel3 = pythonResult.should_unlock_level3,
+                    SemanticSimilarity = pythonResult.semantic_similarity,
+                    ConceptCoverage = pythonResult.concept_coverage,
+                    IdentifiedConcepts = pythonResult.identified_concepts?.ToObject<List<string>>() ?? new List<string>(),
+                    MissingConcepts = pythonResult.missing_concepts?.ToObject<List<string>>() ?? new List<string>(),
+                    DetailedFeedback = pythonResult.detailed_feedback,
+                    ReviewIntervalDays = pythonResult.review_interval_days,
+                    ReviewIntervalDescription = GetReviewIntervalDescription(pythonResult.review_interval_days)
+                };
             }
-
-            var requestData = new
+            catch (Exception ex)
             {
-                user_answer = userAnswer,
-                note_paragraph = noteParagraph,
-                key_concepts = keyConcepts ?? new List<string>()
-            };
-
-            var jsonContent = JsonHelper.Serialize(requestData);
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            context.Logger.LogInformation($"[UnifiedEval] Calling Level 2 evaluation API: {_level2EvaluationApiUrl}");
-
-            var response = await _httpClient.PostAsync(_level2EvaluationApiUrl, content);
-            var responseContent = await response.Content.ReadAsStringAsync();
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"Level 2 evaluation API call failed: {response.StatusCode} - {responseContent}");
+                context.Logger.LogError($"[UnifiedEval-Python] Error calling Python API: {ex.Message}");
+                return CreateLevel2FallbackEvaluation();
             }
-
-            var apiResponse = JsonHelper.Deserialize<dynamic>(responseContent);
-
-            return new Level2EvaluationResult
-            {
-                IsCorrect = apiResponse.is_correct ?? false,
-                Score = apiResponse.score ?? 0,
-                EvaluationLevel = apiResponse.evaluation_level?.ToString() ?? "NeedsImprovement",
-                Feedback = apiResponse.detailed_feedback?.ToString() ?? "No feedback available",
-                ShouldUnlockLevel3 = apiResponse.should_unlock_level3 ?? false,
-                SemanticSimilarity = apiResponse.semantic_similarity ?? 0.0,
-                ConceptCoverage = apiResponse.concept_coverage ?? 0.0,
-                IdentifiedConcepts = apiResponse.identified_concepts?.ToObject<List<string>>() ?? new List<string>(),
-                MissingConcepts = apiResponse.missing_concepts?.ToObject<List<string>>() ?? new List<string>(),
-                ReviewIntervalDays = apiResponse.review_interval_days ?? 1
-            };
         }
+
+        #endregion
 
         /// <summary>
         /// Analyze response structure - copied from Level3EvaluationService
@@ -656,6 +776,306 @@ namespace ReviewSystemFunction.Services.Unified
                 _ => 1       // 1 day for inadequate performance
             };
         }
+
+        #region Level 2 Helper Methods - Integrated from Original Level2 Services
+
+        /// <summary>
+        /// Convert Level2EvaluationResult to UnifiedEvaluationResult
+        /// </summary>
+        private UnifiedEvaluationResult ConvertLevel2ResultToUnified(Level2EvaluationResult result, ILambdaContext context)
+        {
+            return new UnifiedEvaluationResult
+            {
+                IsCorrect = result.IsCorrect,
+                Score = result.Score,
+                Level = 2,
+                EvaluationLevel = result.EvaluationLevel.ToString(),
+                Feedback = result.Feedback,
+                DetailedFeedback = result.DetailedFeedback ?? result.Feedback,
+                ShouldRetry = !result.IsCorrect,
+                ShouldProgress = result.IsCorrect,
+                ShouldUnlockLevel3 = result.ShouldUnlockLevel3,
+                SemanticSimilarity = result.SemanticSimilarity,
+                ConceptCoverage = result.ConceptCoverage,
+                IdentifiedConcepts = result.IdentifiedConcepts ?? new List<string>(),
+                MissingConcepts = result.MissingConcepts ?? new List<string>(),
+                NextAction = result.IsCorrect ? "progress_to_next_level" : "fail_atom",
+                ReviewIntervalDays = result.ReviewIntervalDays,
+                ReviewIntervalDescription = result.ReviewIntervalDescription ?? $"{result.ReviewIntervalDays} days"
+            };
+        }
+
+        /// <summary>
+        /// Get embedding similarity between two texts - from Level2OpenAIEvaluationService
+        /// </summary>
+        private async Task<double> GetEmbeddingSimilarityAsync(string text1, string text2, ILambdaContext context)
+        {
+            try
+            {
+                var embedding1 = await GetEmbeddingAsync(text1, context);
+                var embedding2 = await GetEmbeddingAsync(text2, context);
+
+                return CalculateCosineSimilarity(embedding1, embedding2);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error calculating embedding similarity: {ex.Message}");
+                return 0.0; // Return 0 similarity on error
+            }
+        }
+
+        /// <summary>
+        /// Get embedding for text using OpenAI - from Level2OpenAIEvaluationService
+        /// </summary>
+        private async Task<float[]> GetEmbeddingAsync(string text, ILambdaContext context)
+        {
+            var requestBody = new
+            {
+                input = text,
+                model = _embeddingModel
+            };
+
+            var json = JsonConvert.SerializeObject(requestBody);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            _httpClient.DefaultRequestHeaders.Clear();
+            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_openAIApiKey}");
+
+            var response = await _httpClient.PostAsync("https://api.openai.com/v1/embeddings", content);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception($"OpenAI API error: {response.StatusCode} - {responseContent}");
+            }
+
+            var result = JsonConvert.DeserializeObject<dynamic>(responseContent);
+            var embeddingArray = result.data[0].embedding.ToObject<float[]>();
+
+            return embeddingArray;
+        }
+
+        /// <summary>
+        /// Calculate cosine similarity between two embeddings - from Level2OpenAIEvaluationService
+        /// </summary>
+        private double CalculateCosineSimilarity(float[] embedding1, float[] embedding2)
+        {
+            if (embedding1.Length != embedding2.Length)
+                throw new ArgumentException("Embeddings must have the same length");
+
+            double dotProduct = 0;
+            double magnitude1 = 0;
+            double magnitude2 = 0;
+
+            for (int i = 0; i < embedding1.Length; i++)
+            {
+                dotProduct += embedding1[i] * embedding2[i];
+                magnitude1 += embedding1[i] * embedding1[i];
+                magnitude2 += embedding2[i] * embedding2[i];
+            }
+
+            magnitude1 = Math.Sqrt(magnitude1);
+            magnitude2 = Math.Sqrt(magnitude2);
+
+            if (magnitude1 == 0 || magnitude2 == 0)
+                return 0;
+
+            return dotProduct / (magnitude1 * magnitude2);
+        }
+
+        /// <summary>
+        /// Evaluate with OpenAI detailed analysis - from Level2OpenAIEvaluationService
+        /// </summary>
+        private async Task<OpenAIEvaluationResult> EvaluateWithOpenAIAsync(
+            string noteParagraph,
+            string userAnswer,
+            List<string> keyConcepts,
+            double embeddingScore,
+            ILambdaContext context)
+        {
+            try
+            {
+                var prompt = $@"
+You are an expert educational evaluator. Please evaluate this student's essay response.
+
+Original Content: {noteParagraph}
+
+Student's Response: {userAnswer}
+
+Key Concepts to Look For: {string.Join(", ", keyConcepts ?? new List<string>())}
+
+Embedding Similarity Score: {embeddingScore:F3}
+
+Please provide:
+1. Overall Score (0-100)
+2. Concept Coverage (0.0-1.0)
+3. Identified Concepts (list)
+4. Missing Concepts (list)
+5. Feedback (brief)
+6. Detailed Feedback (comprehensive)
+
+Respond in JSON format:
+{{
+    ""overall_score"": 85,
+    ""concept_coverage"": 0.8,
+    ""identified_concepts"": [""concept1"", ""concept2""],
+    ""missing_concepts"": [""concept3""],
+    ""feedback"": ""Good understanding shown"",
+    ""detailed_feedback"": ""Detailed analysis...""
+}}";
+
+                var requestBody = new
+                {
+                    model = _chatModel,
+                    messages = new[]
+                    {
+                        new { role = "user", content = prompt }
+                    },
+                    temperature = 0.3,
+                    max_tokens = 1000
+                };
+
+                var json = JsonConvert.SerializeObject(requestBody);
+                var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+                _httpClient.DefaultRequestHeaders.Clear();
+                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_openAIApiKey}");
+
+                var response = await _httpClient.PostAsync("https://api.openai.com/v1/chat/completions", content);
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception($"OpenAI API error: {response.StatusCode} - {responseContent}");
+                }
+
+                var result = JsonConvert.DeserializeObject<dynamic>(responseContent);
+                var aiResponse = result.choices[0].message.content.ToString();
+
+                // Parse JSON response
+                var evaluation = JsonConvert.DeserializeObject<dynamic>(aiResponse);
+
+                return new OpenAIEvaluationResult
+                {
+                    OverallScore = evaluation.overall_score ?? (int)(embeddingScore * 60),
+                    ConceptCoverage = evaluation.concept_coverage ?? embeddingScore * 0.7,
+                    IdentifiedConcepts = evaluation.identified_concepts?.ToObject<List<string>>() ?? new List<string>(),
+                    MissingConcepts = evaluation.missing_concepts?.ToObject<List<string>>() ?? (keyConcepts ?? new List<string>()),
+                    Feedback = evaluation.feedback?.ToString() ?? "Evaluation completed",
+                    DetailedFeedback = evaluation.detailed_feedback?.ToString() ?? "Detailed evaluation completed"
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error in OpenAI evaluation: {ex.Message}");
+
+                // Return fallback evaluation
+                return new OpenAIEvaluationResult
+                {
+                    OverallScore = (int)(embeddingScore * 60), // Use embedding score as fallback
+                    Feedback = "Unable to complete detailed evaluation. Score based on semantic similarity.",
+                    DetailedFeedback = "Technical error occurred during detailed evaluation. Please try again.",
+                    ConceptCoverage = embeddingScore * 0.7,
+                    IdentifiedConcepts = new List<string>(),
+                    MissingConcepts = keyConcepts ?? new List<string>()
+                };
+            }
+        }
+
+        /// <summary>
+        /// Combine embedding and OpenAI scores - from Level2OpenAIEvaluationService
+        /// </summary>
+        private int CombineScores(double embeddingScore, int openAIScore)
+        {
+            // Weighted combination: 40% embedding, 60% OpenAI
+            var combinedScore = (embeddingScore * 40) + (openAIScore * 0.6);
+            return Math.Max(0, Math.Min(100, (int)Math.Round(combinedScore)));
+        }
+
+        /// <summary>
+        /// Determine Level 2 evaluation level from score - from Level2OpenAIEvaluationService
+        /// </summary>
+        private Level2EvaluationLevel DetermineLevel2EvaluationLevel(int score)
+        {
+            return score switch
+            {
+                >= 90 => Level2EvaluationLevel.Excellent,
+                >= 75 => Level2EvaluationLevel.Good,
+                >= 50 => Level2EvaluationLevel.NeedsImprovement,
+                _ => Level2EvaluationLevel.Inadequate
+            };
+        }
+
+        /// <summary>
+        /// Determine review interval based on score - from Level2OpenAIEvaluationService
+        /// </summary>
+        private int DetermineReviewInterval(int score)
+        {
+            return score switch
+            {
+                >= 90 => 7,  // 1 week
+                >= 75 => 3,  // 3 days
+                >= 50 => 1,  // 1 day
+                _ => 0       // 12 hours (0.5 days)
+            };
+        }
+
+        /// <summary>
+        /// Create fallback evaluation - from Level2OpenAIEvaluationService
+        /// </summary>
+        private Level2EvaluationResult CreateLevel2FallbackEvaluation()
+        {
+            return new Level2EvaluationResult
+            {
+                IsCorrect = false,
+                Score = 0,
+                EvaluationLevel = Level2EvaluationLevel.Inadequate,
+                Feedback = "Unable to evaluate response. Please try again.",
+                DetailedFeedback = "Technical error occurred during evaluation. Please retry your submission.",
+                NextAction = "retry",
+                ShouldRetry = true,
+                ShouldProgress = false,
+                ShouldUnlockLevel3 = false,
+                SemanticSimilarity = 0.0,
+                ConceptCoverage = 0.0,
+                IdentifiedConcepts = new List<string>(),
+                MissingConcepts = new List<string>(),
+                ReviewIntervalDays = 1,
+                ReviewIntervalDescription = "1 day"
+            };
+        }
+
+        /// <summary>
+        /// Parse evaluation level from string - from Level2EvaluationService
+        /// </summary>
+        private Level2EvaluationLevel ParseEvaluationLevel(string level)
+        {
+            return level?.ToLower() switch
+            {
+                "excellent" => Level2EvaluationLevel.Excellent,
+                "good" => Level2EvaluationLevel.Good,
+                "needsimprovement" => Level2EvaluationLevel.NeedsImprovement,
+                "inadequate" => Level2EvaluationLevel.Inadequate,
+                _ => Level2EvaluationLevel.Inadequate
+            };
+        }
+
+        /// <summary>
+        /// Get review interval description - from Level2EvaluationService
+        /// </summary>
+        private string GetReviewIntervalDescription(int days)
+        {
+            return days switch
+            {
+                0 => "12 hours",
+                1 => "1 day",
+                2 => "2 days",
+                >= 3 and <= 7 => $"{days} days",
+                _ => "1 week"
+            };
+        }
+
+        #endregion
     }
 
     // Supporting classes for Level 3 evaluation
@@ -681,18 +1101,58 @@ namespace ReviewSystemFunction.Services.Unified
         public Dictionary<string, double> CriterionScores { get; set; } = new Dictionary<string, double>();
     }
 
+    #region Level 2 Data Structures - Integrated from Original Level2 Services
+
+    /// <summary>
+    /// Level 2 evaluation result with NLP analysis - integrated from ILevel2EvaluationService
+    /// </summary>
     public class Level2EvaluationResult
     {
         public bool IsCorrect { get; set; }
-        public int Score { get; set; }
-        public string EvaluationLevel { get; set; }
+        public int Score { get; set; } // Percentage score (0-100)
+        public Level2EvaluationLevel EvaluationLevel { get; set; }
+        public string Feedback { get; set; }
+        public string Explanation { get; set; }
+        public string NextAction { get; set; }
+        public bool ShouldRetry { get; set; }
+        public bool ShouldProgress { get; set; }
+        public bool ShouldUnlockLevel3 { get; set; }
+
+        // NLP analysis
+        public double SemanticSimilarity { get; set; } // 0.0-1.0
+        public double ConceptCoverage { get; set; } // 0.0-1.0
+        public List<string> IdentifiedConcepts { get; set; } = new();
+        public List<string> MissingConcepts { get; set; } = new();
+        public string DetailedFeedback { get; set; }
+
+        // Scheduling
+        public int ReviewIntervalDays { get; set; }
+        public string ReviewIntervalDescription { get; set; }
+    }
+
+    /// <summary>
+    /// Level 2 evaluation levels - integrated from Level2ReviewResponses
+    /// </summary>
+    public enum Level2EvaluationLevel
+    {
+        Excellent,
+        Good,
+        NeedsImprovement,
+        Inadequate
+    }
+
+    /// <summary>
+    /// OpenAI evaluation result - from Level2OpenAIEvaluationService
+    /// </summary>
+    public class OpenAIEvaluationResult
+    {
+        public double OverallScore { get; set; }
         public string Feedback { get; set; }
         public string DetailedFeedback { get; set; }
-        public bool ShouldUnlockLevel3 { get; set; }
-        public double SemanticSimilarity { get; set; }
         public double ConceptCoverage { get; set; }
         public List<string> IdentifiedConcepts { get; set; } = new List<string>();
         public List<string> MissingConcepts { get; set; } = new List<string>();
-        public int ReviewIntervalDays { get; set; }
     }
+
+    #endregion
 }

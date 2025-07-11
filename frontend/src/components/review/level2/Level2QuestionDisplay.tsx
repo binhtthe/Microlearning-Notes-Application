@@ -236,10 +236,10 @@ export function Level2QuestionDisplay({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Enhanced Horizontal Layout for Answer Phase */}
       {showHorizontalLayout ? (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           {/* Enhanced Sidebar with Multiple Sections */}
           <div className="lg:col-span-1 lg:order-1 order-2 space-y-4">
             {/* Key Concepts Sidebar - Enhanced Design */}
@@ -342,9 +342,9 @@ export function Level2QuestionDisplay({
 
           {/* Enhanced Main Answer Area */}
           <div className="lg:col-span-3 lg:order-2 order-1">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+            <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
               {/* Enhanced Task Instructions */}
-              <div className="bg-gradient-to-r from-indigo-100 to-blue-100 rounded-xl border border-indigo-300 p-5 mb-6 shadow-sm">
+              <div className="bg-gradient-to-r from-indigo-100 to-blue-100 rounded-xl border border-indigo-300 p-4 mb-6 shadow-sm">
                 <div className="flex items-start space-x-3">
                   <div className="p-2 bg-indigo-200 rounded-lg">
                     <FileText className="w-5 h-5 text-indigo-700" />
@@ -492,7 +492,7 @@ export function Level2QuestionDisplay({
                 )}
 
                 {/* Enhanced Submit Button */}
-                <div className="flex justify-end mt-8">
+                <div className="flex justify-end mt-6">
                   <button
                     onClick={handleSubmit}
                     disabled={isSubmitting || !validation.isValid}

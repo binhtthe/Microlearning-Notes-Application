@@ -59,21 +59,8 @@ function extractContentKeywords(text: string): Array<{word: string, importance: 
 
 // Function to highlight keywords in text
 function highlightKeywords(text: string, keywords: Array<{word: string, importance: 'high' | 'medium' | 'low'}>): React.ReactNode {
-  if (!keywords.length) return text;
-
-  let highlightedText = text;
-  keywords.forEach(({ word, importance }) => {
-    const regex = new RegExp(`\\b${word}\\b`, 'gi');
-    const className = importance === 'high'
-      ? 'bg-yellow-200 text-yellow-900 px-1 rounded font-semibold'
-      : importance === 'medium'
-      ? 'bg-blue-100 text-blue-800 px-1 rounded font-medium'
-      : 'bg-gray-100 text-gray-700 px-1 rounded';
-
-    highlightedText = highlightedText.replace(regex, `<mark class="${className}">$&</mark>`);
-  });
-
-  return <span dangerouslySetInnerHTML={{ __html: highlightedText }} />;
+  // Return plain text without any highlighting
+  return text;
 }
 
 export function Level2ContentPreview({
@@ -255,7 +242,7 @@ export function Level2ContentPreview({
                     key={index}
                     className={`px-3 py-1 rounded-full text-xs font-medium ${
                       keyword.importance === 'high'
-                        ? 'bg-yellow-200 text-yellow-800 border border-yellow-300'
+                        ? 'bg-yellow-50 text-yellow-700 border border-yellow-200'
                         : keyword.importance === 'medium'
                         ? 'bg-blue-200 text-blue-800 border border-blue-300'
                         : 'bg-gray-200 text-gray-700 border border-gray-300'
