@@ -8,6 +8,7 @@ export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
 interface UseNoteAutoSaveProps {
   title: string;
   content: string;
+  tags?: string[];
   hasContent: boolean;
   contentChanged: boolean;
   savedNoteId?: string;
@@ -18,6 +19,7 @@ interface UseNoteAutoSaveProps {
 export function useNoteAutoSave({
   title,
   content,
+  tags = [],
   hasContent,
   contentChanged,
   savedNoteId: externalSavedNoteId,
@@ -62,8 +64,8 @@ export function useNoteAutoSave({
           id: savedNoteId,
           title: noteTitle,
           content: noteContent,
-          format: 'plain' as const,
-          tags: []
+          format: 'html' as const,
+          tags: tags
         };
 
         const response = await noteService.updateNote(updateData);
@@ -88,8 +90,8 @@ export function useNoteAutoSave({
         const noteData = {
           title: noteTitle,
           content: noteContent,
-          format: 'plain' as const,
-          tags: [],
+          format: 'html' as const,
+          tags: tags,
           sourceType: 'manual' as const
         };
 
@@ -144,7 +146,7 @@ export function useNoteAutoSave({
         }, 5000);
       }
     }
-  }, [savedNoteId, externalSavedNoteId, title, content, hasContent, onContentSaved, showNotification]);
+  }, [savedNoteId, externalSavedNoteId, title, content, hasContent, onContentSaved, showNotification, tags]);
 
   // Auto-save functionality with improved logic and stable references
   useEffect(() => {
