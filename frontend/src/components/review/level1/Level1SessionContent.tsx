@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Brain, CheckCircle, XCircle, Target, MessageSquare, Star, Flag, SkipForward, HelpCircle } from 'lucide-react';
+import { ArrowLeft, Brain, CheckCircle, XCircle, Target, MessageSquare, Star, Flag, SkipForward, HelpCircle, ArrowRight } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionContentRenderer } from './QuestionContentRenderer';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -415,9 +415,10 @@ export function Level1SessionContent() {
                       {hasAnswered && feedback?.isCorrect && (
                         <button
                           onClick={() => router.push('/reviews/unified/sessions?level=2')}
-                          className="bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
+                          className="bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
                         >
-                          <span>🎉 Continue to Level 2</span>
+                          <ArrowRight className="w-4 h-4" />
+                          <span>Continue to Level 2</span>
                         </button>
                       )}
                       {hasAnswered && !feedback?.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (

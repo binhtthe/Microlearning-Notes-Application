@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, Target, Crown } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, Target, Crown, ArrowRight } from 'lucide-react';
 import { useUnifiedSession, UnifiedQuestionData } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -606,17 +606,6 @@ export default function UnifiedSessionPage() {
                       </div>
                     </div>
 
-                    {/* Action buttons for Level 1 - Only show Continue button when correct */}
-                    {feedback.isCorrect && (
-                      <div className="mt-4 flex space-x-3">
-                        <button
-                          onClick={continueAfterSuccess}
-                          className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
-                        >
-                          <span>🎉 Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
-                        </button>
-                      </div>
-                    )}
                     
                     {/* Show options only when max attempts reached */}
                     {!feedback.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (
@@ -640,6 +629,19 @@ export default function UnifiedSessionPage() {
                         </div>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* Action buttons for Level 1 - Outside feedback container */}
+                {feedback && feedback.isCorrect && (
+                  <div className="mt-4 flex justify-center">
+                    <button
+                      onClick={continueAfterSuccess}
+                      className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                      <span>Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
+                    </button>
                   </div>
                 )}
               </div>
