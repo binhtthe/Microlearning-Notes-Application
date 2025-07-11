@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Send, AlertCircle, CheckCircle, Clock, FileText, Lightbulb, Target } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Send, AlertCircle, CheckCircle, FileText, Lightbulb, Target, Hash, Eye, Brain, Sparkles, Zap } from 'lucide-react';
 import { Level2ContentPreview } from './Level2ContentPreview';
+import { Level2TypingAnalytics } from './Level2TypingAnalytics';
 import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
 
 // Level 2 Constants
@@ -14,6 +15,47 @@ const LEVEL2_CONSTANTS = {
   EXCELLENT_SCORE: 90,
   RESPONSE_TIME_WARNING_MS: 300000, // 5 minutes
 };
+
+// Enhanced keyword extraction function
+function extractKeywords(text: string): Array<{word: string, frequency: number, importance: 'high' | 'medium' | 'low'}> {
+  if (!text || text.trim().length === 0) return [];
+
+  // Common stop words to filter out
+  const stopWords = new Set([
+    'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by',
+    'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
+    'will', 'would', 'could', 'should', 'may', 'might', 'can', 'this', 'that', 'these', 'those',
+    'i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'him', 'her', 'us', 'them', 'my', 'your',
+    'his', 'her', 'its', 'our', 'their', 'also', 'very', 'much', 'more', 'most', 'some', 'any'
+  ]);
+
+  // Extract words and calculate frequency
+  const words = text.toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter(word => word.length > 2 && !stopWords.has(word));
+
+  const wordFreq = new Map<string, number>();
+  words.forEach(word => {
+    wordFreq.set(word, (wordFreq.get(word) || 0) + 1);
+  });
+
+  // Convert to array and determine importance
+  const keywords = Array.from(wordFreq.entries())
+    .map(([word, frequency]) => {
+      let importance: 'high' | 'medium' | 'low' = 'low';
+      if (frequency >= 3 || word.length > 8) importance = 'high';
+      else if (frequency >= 2 || word.length > 5) importance = 'medium';
+
+      return { word, frequency, importance };
+    })
+    .sort((a, b) => b.frequency - a.frequency)
+    .slice(0, 12); // Limit to top 12 keywords
+
+  return keywords;
+}
+
+
 
 // Content Preview Configuration
 interface ContentPreviewConfig {
@@ -105,6 +147,10 @@ export function Level2QuestionDisplay({
 }: Level2QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel2Response(''));
   const [showValidation, setShowValidation] = useState(false);
+  const [startTime, setStartTime] = useState<number | null>(null);
+
+  // Enhanced keyword extraction using useMemo for performance
+  const extractedKeywords = useMemo(() => extractKeywords(userAnswer), [userAnswer]);
 
   // Update validation when answer changes
   useEffect(() => {
@@ -112,6 +158,13 @@ export function Level2QuestionDisplay({
     setValidation(newValidation);
     setShowValidation(userAnswer.length > 0);
   }, [userAnswer]);
+
+  // Track typing start time
+  useEffect(() => {
+    if (userAnswer.length > 0 && !startTime) {
+      setStartTime(Date.now());
+    }
+  }, [userAnswer, startTime]);
 
   const handleSubmit = () => {
     const currentValidation = validateLevel2Response(userAnswer);
@@ -184,23 +237,25 @@ export function Level2QuestionDisplay({
 
   return (
     <div className="space-y-6">
-      {/* Horizontal Layout for Answer Phase */}
+      {/* Enhanced Horizontal Layout for Answer Phase */}
       {showHorizontalLayout ? (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Mobile: Key Concepts at top, Desktop: Sidebar */}
+          {/* Enhanced Sidebar with Multiple Sections */}
           <div className="lg:col-span-1 lg:order-1 order-2 space-y-4">
-            {/* Key Concepts Sidebar */}
+            {/* Key Concepts Sidebar - Enhanced Design */}
             {question.keyConcepts && question.keyConcepts.length > 0 && (
-              <div className="bg-green-50 rounded-xl border border-green-200 p-4 lg:sticky lg:top-4">
+              <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl border border-emerald-200 p-4 lg:sticky lg:top-4 shadow-sm">
                 <div className="flex items-center space-x-2 mb-3">
-                  <Target className="w-4 h-4 text-green-600" />
-                  <h4 className="font-medium text-green-800 text-sm">Key Concepts</h4>
+                  <div className="p-1 bg-emerald-100 rounded-lg">
+                    <Target className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <h4 className="font-semibold text-emerald-800 text-sm">Key Concepts</h4>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
                   {question.keyConcepts.map((concept: string, index: number) => (
                     <div
                       key={index}
-                      className="px-3 py-2 bg-green-100 border border-green-300 text-green-700 text-sm rounded-lg"
+                      className="px-3 py-2 bg-emerald-100 border border-emerald-300 text-emerald-700 text-sm rounded-lg font-medium hover:bg-emerald-200 transition-colors"
                     >
                       {concept}
                     </div>
@@ -209,96 +264,190 @@ export function Level2QuestionDisplay({
               </div>
             )}
 
-            {/* Guidelines Sidebar - Hidden on mobile to reduce clutter */}
-            <div className="hidden lg:block bg-yellow-50 rounded-xl border border-yellow-200 p-4 sticky top-4">
-              <div className="flex items-center space-x-2 mb-3">
-                <Lightbulb className="w-4 h-4 text-yellow-600" />
-                <h4 className="font-medium text-yellow-800 text-sm">Guidelines</h4>
+            {/* Real-time Keywords Display */}
+            {extractedKeywords.length > 0 && (
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-200 p-4 lg:sticky lg:top-4 shadow-sm">
+                <div className="flex items-center space-x-2 mb-3">
+                  <div className="p-1 bg-blue-100 rounded-lg">
+                    <Hash className="w-4 h-4 text-blue-600" />
+                  </div>
+                  <h4 className="font-semibold text-blue-800 text-sm">Your Keywords</h4>
+                  <div className="ml-auto">
+                    <Sparkles className="w-3 h-3 text-blue-500" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {extractedKeywords.slice(0, 8).map((keyword, index) => (
+                    <div
+                      key={index}
+                      className={`flex items-center justify-between px-2 py-1 rounded-md text-xs ${
+                        keyword.importance === 'high'
+                          ? 'bg-blue-200 text-blue-800 border border-blue-300'
+                          : keyword.importance === 'medium'
+                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                          : 'bg-blue-50 text-blue-600 border border-blue-100'
+                      }`}
+                    >
+                      <span className="font-medium">{keyword.word}</span>
+                      <span className="text-xs opacity-75">×{keyword.frequency}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <ul className="text-xs text-yellow-700 space-y-2">
-                <li className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-yellow-600 rounded-full mt-2 flex-shrink-0"></span>
+            )}
+
+            {/* Enhanced Typing Analytics */}
+            <Level2TypingAnalytics
+              text={userAnswer}
+              startTime={startTime || undefined}
+              isActive={userAnswer.length > 0}
+              className="lg:sticky lg:top-4"
+            />
+
+            {/* Enhanced Guidelines Sidebar */}
+            <div className="hidden lg:block bg-gradient-to-br from-rose-50 to-pink-50 rounded-xl border border-rose-200 p-4 sticky top-4 shadow-sm">
+              <div className="flex items-center space-x-2 mb-3">
+                <div className="p-1 bg-rose-100 rounded-lg">
+                  <Lightbulb className="w-4 h-4 text-rose-600" />
+                </div>
+                <h4 className="font-semibold text-rose-800 text-sm">Guidelines</h4>
+                <div className="ml-auto">
+                  <Brain className="w-3 h-3 text-rose-500" />
+                </div>
+              </div>
+              <ul className="text-xs text-rose-700 space-y-2">
+                <li className="flex items-start space-x-2 p-1 rounded hover:bg-rose-100 transition-colors">
+                  <Zap className="w-3 h-3 text-rose-600 mt-0.5 flex-shrink-0" />
                   <span>No minimum length required</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-yellow-600 rounded-full mt-2 flex-shrink-0"></span>
+                <li className="flex items-start space-x-2 p-1 rounded hover:bg-rose-100 transition-colors">
+                  <Zap className="w-3 h-3 text-rose-600 mt-0.5 flex-shrink-0" />
                   <span>{LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ words recommended</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-yellow-600 rounded-full mt-2 flex-shrink-0"></span>
+                <li className="flex items-start space-x-2 p-1 rounded hover:bg-rose-100 transition-colors">
+                  <Zap className="w-3 h-3 text-rose-600 mt-0.5 flex-shrink-0" />
                   <span>Express in your own words</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-yellow-600 rounded-full mt-2 flex-shrink-0"></span>
+                <li className="flex items-start space-x-2 p-1 rounded hover:bg-rose-100 transition-colors">
+                  <Zap className="w-3 h-3 text-rose-600 mt-0.5 flex-shrink-0" />
                   <span>Address key concepts</span>
                 </li>
-                <li className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-yellow-600 rounded-full mt-2 flex-shrink-0"></span>
+                <li className="flex items-start space-x-2 p-1 rounded hover:bg-rose-100 transition-colors">
+                  <Zap className="w-3 h-3 text-rose-600 mt-0.5 flex-shrink-0" />
                   <span>Demonstrate understanding</span>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Main Answer Area - Combined Task and Response with border */}
+          {/* Enhanced Main Answer Area */}
           <div className="lg:col-span-3 lg:order-2 order-1">
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
-              {/* Task Instructions - More prominent color */}
-              <div className="bg-indigo-100 rounded-xl border border-indigo-300 p-4 mb-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+              {/* Enhanced Task Instructions */}
+              <div className="bg-gradient-to-r from-indigo-100 to-blue-100 rounded-xl border border-indigo-300 p-5 mb-6 shadow-sm">
                 <div className="flex items-start space-x-3">
-                  <FileText className="w-5 h-5 text-indigo-700 mt-0.5" />
-                  <div>
-                    <h3 className="font-semibold text-indigo-900 mb-1">Your Task</h3>
-                    <p className="text-indigo-800 text-sm leading-relaxed">
+                  <div className="p-2 bg-indigo-200 rounded-lg">
+                    <FileText className="w-5 h-5 text-indigo-700" />
+                  </div>
+                  <div className="flex-1">
+                    <div className="mb-2">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-indigo-900 text-lg">Your Task</h3>
+                        <div className="px-2 py-1 bg-indigo-200 text-indigo-800 text-xs font-medium rounded-full">
+                          Level 2
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-indigo-800 text-sm leading-relaxed mb-3">
                       {question.question ||
                         "Express the content you just saw in your own words. Demonstrate your understanding by rephrasing the key concepts and ideas from memory."
                       }
                     </p>
+                    <div className="flex items-center space-x-4 text-xs text-indigo-700">
+                      <div className="flex items-center space-x-1">
+                        <Eye className="w-3 h-3" />
+                        <span>Content reviewed</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <Brain className="w-3 h-3" />
+                        <span>Express from memory</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <Target className="w-3 h-3" />
+                        <span>Include key concepts</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Response Input - Enhanced for horizontal layout */}
+              {/* Enhanced Response Input */}
               <div>
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-gray-900">Your Response</h3>
+                  <div className="flex items-center">
+                    <h3 className="font-bold text-gray-900 text-lg">Your Response</h3>
+                    {userAnswer.length > 0 && (
+                      <div className="flex items-center space-x-2 ml-8">
+                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                        <span className="text-xs text-green-600 font-medium">Typing...</span>
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-center space-x-4 text-sm">
-                    <span className={`${getWordCountColor()} font-medium`}>
-                      {validation.wordCount} words {LEVEL2_CONSTANTS.RECOMMENDED_WORDS > 0 ? `(${LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ recommended)` : ''}
-                    </span>
-                    <span className={`${getCharacterCountColor()}`}>
-                      {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS} chars
+                    <div className="flex items-center space-x-2">
+                      <div className={`w-2 h-2 rounded-full ${getWordCountColor().includes('red') ? 'bg-red-500' : getWordCountColor().includes('orange') ? 'bg-orange-500' : 'bg-green-500'}`}></div>
+                      <span className={`${getWordCountColor()} font-medium`}>
+                        {validation.wordCount} words
+                      </span>
+                    </div>
+                    <div className="text-gray-500 text-xs">
+                      {LEVEL2_CONSTANTS.RECOMMENDED_WORDS > 0 ? `${LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ recommended` : ''}
+                    </div>
+                    <span className={`${getCharacterCountColor()} text-xs`}>
+                      {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS}
                     </span>
                   </div>
                 </div>
 
-                {/* Text Area - Always has border, larger for horizontal layout */}
+                {/* Enhanced Text Area with Better Visual Design */}
                 <div className="relative">
                   <textarea
                     value={userAnswer}
                     onChange={(e) => onAnswerChange(e.target.value)}
                     disabled={isSubmitting}
                     placeholder="Express the content in your own words from memory. Focus on the key concepts and demonstrate your understanding..."
-                    className={`w-full h-64 p-4 border-2 border-gray-300 rounded-lg resize-none transition-colors ${
+                    className={`w-full h-64 p-4 border-2 rounded-xl resize-none transition-all duration-200 text-base leading-relaxed ${
                       isSubmitting
                         ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
-                        : 'bg-white text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                        : userAnswer.length > 0
+                        ? 'bg-white text-gray-900 border-blue-400 ring-2 ring-blue-100 shadow-sm'
+                        : 'bg-gray-50 text-gray-900 border-gray-300 hover:border-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white'
                     }`}
                     maxLength={LEVEL2_CONSTANTS.MAX_CHARACTERS}
                   />
+
+                  {/* Character count indicator */}
+                  <div className="absolute bottom-3 right-3 text-xs text-gray-400 bg-white px-2 py-1 rounded shadow-sm">
+                    {validation.characterCount}/{LEVEL2_CONSTANTS.MAX_CHARACTERS}
+                  </div>
                 </div>
 
-                {/* Validation Messages */}
+                {/* Enhanced Validation Messages */}
                 {showValidation && (
-                  <div className="mt-4 space-y-2">
+                  <div className="mt-4 space-y-3">
                     {validation.errors.length > 0 && (
-                      <div className="flex items-start space-x-2 p-3 bg-red-50 border border-red-200 rounded-lg">
-                        <AlertCircle className="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <p className="text-sm font-medium text-red-800">Please address these issues:</p>
-                          <ul className="text-sm text-red-700 mt-1 space-y-1">
+                      <div className="flex items-start space-x-3 p-4 bg-gradient-to-r from-red-50 to-pink-50 border border-red-200 rounded-xl shadow-sm">
+                        <div className="p-1 bg-red-100 rounded-lg">
+                          <AlertCircle className="w-4 h-4 text-red-600" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-semibold text-red-800 mb-2">Please address these issues:</p>
+                          <ul className="text-sm text-red-700 space-y-1">
                             {validation.errors.map((error, index) => (
-                              <li key={index}>• {error}</li>
+                              <li key={index} className="flex items-start space-x-2">
+                                <span className="w-1 h-1 bg-red-500 rounded-full mt-2 flex-shrink-0"></span>
+                                <span>{error}</span>
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -306,13 +455,18 @@ export function Level2QuestionDisplay({
                     )}
 
                     {validation.warnings.length > 0 && validation.errors.length === 0 && (
-                      <div className="flex items-start space-x-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                        <AlertCircle className="w-4 h-4 text-yellow-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <p className="text-sm font-medium text-yellow-800">Suggestions:</p>
-                          <ul className="text-sm text-yellow-700 mt-1 space-y-1">
+                      <div className="flex items-start space-x-3 p-4 bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-200 rounded-xl shadow-sm">
+                        <div className="p-1 bg-amber-100 rounded-lg">
+                          <Lightbulb className="w-4 h-4 text-amber-600" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-semibold text-amber-800 mb-2">Suggestions for improvement:</p>
+                          <ul className="text-sm text-amber-700 space-y-1">
                             {validation.warnings.map((warning, index) => (
-                              <li key={index}>• {warning}</li>
+                              <li key={index} className="flex items-start space-x-2">
+                                <span className="w-1 h-1 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
+                                <span>{warning}</span>
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -320,52 +474,82 @@ export function Level2QuestionDisplay({
                     )}
 
                     {validation.isValid && userAnswer.length > 0 && (
-                      <div className="flex items-center space-x-2 p-3 bg-green-50 border border-green-200 rounded-lg">
-                        <CheckCircle className="w-4 h-4 text-green-600" />
-                        <p className="text-sm text-green-700 font-medium">
-                          Response looks good! Ready to submit.
-                        </p>
+                      <div className="flex items-center space-x-3 p-4 bg-gradient-to-r from-emerald-50 to-green-50 border border-emerald-200 rounded-xl shadow-sm">
+                        <div className="p-1 bg-emerald-100 rounded-lg">
+                          <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm text-emerald-700 font-semibold">
+                            Excellent! Your response looks comprehensive and ready to submit.
+                          </p>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <Sparkles className="w-4 h-4 text-emerald-500" />
+                        </div>
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Submit Button */}
-                <div className="flex justify-end mt-6">
+                {/* Enhanced Submit Button */}
+                <div className="flex justify-end mt-8">
                   <button
                     onClick={handleSubmit}
                     disabled={isSubmitting || !validation.isValid}
-                    className={`px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center space-x-2 ${
+                    className={`px-8 py-4 rounded-xl font-semibold transition-all duration-300 flex items-center space-x-3 text-base ${
                       isSubmitting || !validation.isValid
-                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                        : 'bg-blue-600 text-white hover:bg-blue-700 shadow-lg hover:shadow-xl'
+                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300'
+                        : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl transform hover:scale-105 border border-blue-500'
                     }`}
                   >
                     {isSubmitting ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Evaluating...</span>
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>Evaluating Response...</span>
+                        <div className="flex space-x-1">
+                          <div className="w-1 h-1 bg-white rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                          <div className="w-1 h-1 bg-white rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                          <div className="w-1 h-1 bg-white rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                        </div>
                       </>
                     ) : (
                       <>
-                        <Send className="w-4 h-4" />
+                        <Send className="w-5 h-5" />
                         <span>Submit Response</span>
+                        <div className="w-2 h-2 bg-white rounded-full opacity-75"></div>
                       </>
                     )}
                   </button>
                 </div>
 
-                {/* Mobile Guidelines - Show only on mobile */}
-                <div className="lg:hidden mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
-                  <div className="flex items-center space-x-2 mb-2">
-                    <Lightbulb className="w-4 h-4 text-yellow-600" />
-                    <h4 className="font-medium text-yellow-800 text-sm">Quick Tips</h4>
+                {/* Enhanced Mobile Guidelines */}
+                <div className="lg:hidden mt-6 p-4 bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-200 rounded-xl shadow-sm">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <div className="p-1 bg-amber-100 rounded-lg">
+                      <Lightbulb className="w-4 h-4 text-amber-600" />
+                    </div>
+                    <h4 className="font-semibold text-amber-800 text-sm">Quick Tips</h4>
+                    <div className="ml-auto">
+                      <Brain className="w-3 h-3 text-amber-500" />
+                    </div>
                   </div>
-                  <ul className="text-xs text-yellow-700 space-y-1">
-                    <li>• No minimum length required - quality over quantity</li>
-                    <li>• Express ideas in your own words</li>
-                    <li>• Address the key concepts above</li>
-                    <li>• Demonstrate understanding, not just memorization</li>
+                  <ul className="text-xs text-amber-700 space-y-2">
+                    <li className="flex items-start space-x-2">
+                      <Zap className="w-3 h-3 text-amber-600 mt-0.5 flex-shrink-0" />
+                      <span>No minimum length required - quality over quantity</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <Zap className="w-3 h-3 text-amber-600 mt-0.5 flex-shrink-0" />
+                      <span>Express ideas in your own words</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <Zap className="w-3 h-3 text-amber-600 mt-0.5 flex-shrink-0" />
+                      <span>Address the key concepts above</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <Zap className="w-3 h-3 text-amber-600 mt-0.5 flex-shrink-0" />
+                      <span>Demonstrate understanding, not just memorization</span>
+                    </li>
                   </ul>
                 </div>
               </div>

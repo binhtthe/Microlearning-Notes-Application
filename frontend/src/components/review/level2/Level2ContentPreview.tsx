@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Eye, EyeOff, Clock, Brain, AlertCircle, BookOpen } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Eye, EyeOff, Clock, Brain, AlertCircle, BookOpen, Hash, Sparkles, Target } from 'lucide-react';
 
 interface ContentPreviewConfig {
   previewDurationSeconds: number;
@@ -22,6 +22,60 @@ interface Level2ContentPreviewProps {
   onSkipWait?: () => void;
 }
 
+// Enhanced keyword extraction for content preview
+function extractContentKeywords(text: string): Array<{word: string, importance: 'high' | 'medium' | 'low'}> {
+  if (!text || text.trim().length === 0) return [];
+
+  const stopWords = new Set([
+    'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by',
+    'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
+    'will', 'would', 'could', 'should', 'may', 'might', 'can', 'this', 'that', 'these', 'those'
+  ]);
+
+  const words = text.toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter(word => word.length > 3 && !stopWords.has(word));
+
+  const wordFreq = new Map<string, number>();
+  words.forEach(word => {
+    wordFreq.set(word, (wordFreq.get(word) || 0) + 1);
+  });
+
+  return Array.from(wordFreq.entries())
+    .map(([word, frequency]) => {
+      let importance: 'high' | 'medium' | 'low' = 'low';
+      if (frequency >= 2 || word.length > 8) importance = 'high';
+      else if (word.length > 6) importance = 'medium';
+
+      return { word, importance };
+    })
+    .sort((a, b) => {
+      const importanceOrder = { high: 3, medium: 2, low: 1 };
+      return importanceOrder[b.importance] - importanceOrder[a.importance];
+    })
+    .slice(0, 8);
+}
+
+// Function to highlight keywords in text
+function highlightKeywords(text: string, keywords: Array<{word: string, importance: 'high' | 'medium' | 'low'}>): React.ReactNode {
+  if (!keywords.length) return text;
+
+  let highlightedText = text;
+  keywords.forEach(({ word, importance }) => {
+    const regex = new RegExp(`\\b${word}\\b`, 'gi');
+    const className = importance === 'high'
+      ? 'bg-yellow-200 text-yellow-900 px-1 rounded font-semibold'
+      : importance === 'medium'
+      ? 'bg-blue-100 text-blue-800 px-1 rounded font-medium'
+      : 'bg-gray-100 text-gray-700 px-1 rounded';
+
+    highlightedText = highlightedText.replace(regex, `<mark class="${className}">$&</mark>`);
+  });
+
+  return <span dangerouslySetInnerHTML={{ __html: highlightedText }} />;
+}
+
 export function Level2ContentPreview({
   content,
   title,
@@ -32,6 +86,9 @@ export function Level2ContentPreview({
   onSkipPreview,
   onSkipWait
 }: Level2ContentPreviewProps) {
+
+  // Extract keywords from content for highlighting
+  const contentKeywords = useMemo(() => extractContentKeywords(content), [content]);
 
   const getPhaseIcon = () => {
     switch (phase) {
@@ -137,52 +194,116 @@ export function Level2ContentPreview({
         </div>
       )}
 
-      {/* Content Display */}
+      {/* Enhanced Content Display with Keyword Highlighting */}
       {showContent && phase === 'showing' ? (
-        <div className="bg-white rounded-lg border border-blue-200 p-6 mb-4 shadow-sm">
-          <div className="flex items-center mb-3 pb-2 border-b border-gray-100">
-            <BookOpen className="w-5 h-5 text-blue-600 mr-2" />
-            <h4 className="font-semibold text-gray-900 text-lg">
-              {title}
-            </h4>
-          </div>
-          <div className="text-gray-700 leading-relaxed text-base">
-            {content && content.trim() ? (
-              content.split('\n').map((paragraph, index) => (
-                paragraph.trim() ? (
-                  <p key={index} className="mb-3 last:mb-0">
-                    {paragraph.trim()}
-                  </p>
-                ) : null
-              ))
-            ) : (
-              <div className="text-center py-8">
-                <div className="text-gray-400 mb-2">⚠️ No content available</div>
-                <p className="text-sm text-gray-500">
-                  Content is empty or not loaded properly.
-                </p>
-                <p className="text-xs text-gray-400 mt-2">
-                  Debug: content length = {content?.length || 0}
-                </p>
+        <div className="space-y-4 mb-4">
+          {/* Main Content Card */}
+          <div className="bg-gradient-to-br from-white to-blue-50 rounded-xl border border-blue-200 p-6 shadow-lg">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-blue-100">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <BookOpen className="w-5 h-5 text-blue-600" />
+                </div>
+                <h4 className="font-bold text-gray-900 text-xl">
+                  {title}
+                </h4>
               </div>
-            )}
+              <div className="flex items-center space-x-2">
+                <Sparkles className="w-4 h-4 text-blue-500" />
+                <span className="text-xs text-blue-600 font-medium">Study Material</span>
+              </div>
+            </div>
+
+            <div className="text-gray-800 leading-relaxed text-base space-y-4">
+              {content && content.trim() ? (
+                content.split('\n').map((paragraph, index) => (
+                  paragraph.trim() ? (
+                    <p key={index} className="mb-4 last:mb-0 text-justify">
+                      {highlightKeywords(paragraph.trim(), contentKeywords)}
+                    </p>
+                  ) : null
+                ))
+              ) : (
+                <div className="text-center py-8">
+                  <div className="text-gray-400 mb-2">⚠️ No content available</div>
+                  <p className="text-sm text-gray-500">
+                    Content is empty or not loaded properly.
+                  </p>
+                  <p className="text-xs text-gray-400 mt-2">
+                    Debug: content length = {content?.length || 0}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Keywords Preview Card */}
+          {contentKeywords.length > 0 && (
+            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl border border-indigo-200 p-4 shadow-sm">
+              <div className="flex items-center space-x-2 mb-3">
+                <div className="p-1 bg-indigo-100 rounded-lg">
+                  <Hash className="w-4 h-4 text-indigo-600" />
+                </div>
+                <h5 className="font-semibold text-indigo-800 text-sm">Key Terms to Remember</h5>
+                <div className="ml-auto">
+                  <Target className="w-3 h-3 text-indigo-500" />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {contentKeywords.map((keyword, index) => (
+                  <span
+                    key={index}
+                    className={`px-3 py-1 rounded-full text-xs font-medium ${
+                      keyword.importance === 'high'
+                        ? 'bg-yellow-200 text-yellow-800 border border-yellow-300'
+                        : keyword.importance === 'medium'
+                        ? 'bg-blue-200 text-blue-800 border border-blue-300'
+                        : 'bg-gray-200 text-gray-700 border border-gray-300'
+                    }`}
+                  >
+                    {keyword.word}
+                  </span>
+                ))}
+              </div>
+              <p className="text-xs text-indigo-600 mt-2 italic">
+                💡 Focus on these terms when writing your response
+              </p>
+            </div>
+          )}
         </div>
       ) : phase === 'waiting' ? (
-        <div className="bg-white rounded-lg border border-gray-200 p-8 mb-4 text-center">
-          <EyeOff className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-          <p className="text-gray-500 font-medium">Content Hidden</p>
-          <p className="text-sm text-gray-400 mt-1">
+        <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-xl border border-orange-200 p-8 mb-4 text-center shadow-sm">
+          <div className="p-3 bg-orange-100 rounded-full w-fit mx-auto mb-4">
+            <EyeOff className="w-12 h-12 text-orange-600" />
+          </div>
+          <h3 className="text-orange-800 font-bold text-lg mb-2">Content Hidden</h3>
+          <p className="text-orange-700 mb-4">
             Think about what you just read and prepare your response
           </p>
+          <div className="flex items-center justify-center space-x-2 text-sm text-orange-600">
+            <Brain className="w-4 h-4" />
+            <span>Processing time helps retention</span>
+          </div>
         </div>
       ) : phase === 'ready' ? (
-        <div className="bg-white rounded-lg border border-green-200 p-6 mb-4 text-center">
-          <Brain className="w-12 h-12 text-green-600 mx-auto mb-3" />
-          <p className="text-green-700 font-medium">Ready to Write!</p>
-          <p className="text-sm text-green-600 mt-1">
+        <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border border-green-200 p-8 mb-4 text-center shadow-sm">
+          <div className="p-3 bg-green-100 rounded-full w-fit mx-auto mb-4">
+            <Brain className="w-12 h-12 text-green-600" />
+          </div>
+          <h3 className="text-green-800 font-bold text-lg mb-2">Ready to Write!</h3>
+          <p className="text-green-700 mb-4">
             Express the content in your own words from memory
           </p>
+          <div className="flex items-center justify-center space-x-4 text-sm text-green-600">
+            <div className="flex items-center space-x-1">
+              <Target className="w-4 h-4" />
+              <span>Include key concepts</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <Sparkles className="w-4 h-4" />
+              <span>Use your own words</span>
+            </div>
+          </div>
         </div>
       ) : null}
 
