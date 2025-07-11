@@ -36,6 +36,17 @@ interface Note {
 }
 
 
+// Helper to convert HTML to plain text
+function htmlToText(html: string) {
+  if (typeof window !== "undefined") {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    return div.textContent || div.innerText || "";
+  }
+  return html.replace(/<[^>]+>/g, "");
+}
+
+
 export default function NotesListPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
@@ -96,7 +107,7 @@ export default function NotesListPage() {
       const mapped = notes.map((note: ApiNote) => ({
         id: note.noteId,
         title: note.title,
-        preview: note.content,
+        preview: htmlToText(note.content),
         isArchived: note.isArchived,
         createdAt: note.createdAt,
         tags: note.tags
@@ -273,7 +284,7 @@ export default function NotesListPage() {
         const mapped = searchResults.map((note: ApiNote) => ({
           id: note.noteId,
           title: note.title,
-          preview: note.content,
+          preview: htmlToText(note.content),
           isArchived: note.isArchived,
           createdAt: note.createdAt,
           tags: note.tags

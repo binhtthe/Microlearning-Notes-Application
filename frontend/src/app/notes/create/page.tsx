@@ -86,7 +86,6 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
     if (!editor) return;
     const handleMouseMove = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      // Nếu hover vào icon control hoặc menu thì không reset hoveredCell
       if (
         (rowIconRef.current && rowIconRef.current.contains(target)) ||
         (colIconRef.current && colIconRef.current.contains(target)) ||
@@ -97,27 +96,28 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
       const cell = target.closest('td,th');
       if (cell && editor && editor.view.dom.contains(cell)) {
         setHoveredCell(cell as HTMLElement);
-        // Tìm vị trí cell trong bảng
         const table = cell.closest('table');
-        if (table) {
-          // Lấy cell đầu hàng và cell đầu cột
-          const rowCell = table.rows[0]?.cells[0]; // Assuming row 0 is the header row or first row
-          const colCell = table.rows[0]?.cells[0]; // Assuming col 0 is the first column
-          // Tính vị trí icon hàng (bên trái cell đầu hàng)
+        if (table && cell.parentElement) {
+          // Cast for correct types
+          const rowElement = cell.parentElement as HTMLTableRowElement;
+          const cellElement = cell as HTMLTableCellElement;
+          // Lấy cell đầu của hàng đang hover
+          const rowCell = table.rows[rowElement.rowIndex]?.cells[0];
+          // Lấy cell cùng cột với ô đang hover ở hàng đầu tiên
+          const colCell = table.rows[0]?.cells[cellElement.cellIndex];
           if (rowCell) {
             const rect = rowCell.getBoundingClientRect();
             setRowIconPos({
               top: rect.top + window.scrollY + rect.height / 2 - 90,
-              left: rect.left + window.scrollX - 35, // icon sát lề trái ngoài
+              left: rect.left + window.scrollX - 35,
             });
           } else {
             setRowIconPos(null);
           }
-          // Tính vị trí icon cột (bên trên cell đầu cột)
           if (colCell) {
             const rect = colCell.getBoundingClientRect();
             setColIconPos({
-              top: rect.top + window.scrollY - 100, // icon sát lề trên ngoài
+              top: rect.top + window.scrollY - 100,
               left: rect.left + window.scrollX + rect.width / 2 - 14,
             });
           } else {
