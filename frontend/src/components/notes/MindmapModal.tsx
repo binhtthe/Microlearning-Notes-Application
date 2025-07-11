@@ -82,6 +82,7 @@ export default function MindmapModal({
       const maxAttempts = 40;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        console.log(`🌀 Poll attempt ${attempt}`);
         const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
         const data: Atom[] = res.data.data.atoms;
         if (data && data.length > 0) {
@@ -275,7 +276,7 @@ export default function MindmapModal({
               Đang tạo mindmap từ ghi chú của bạn...
             </p>
             <p className="text-sm text-gray-400">
-              Quá trình này có thể mất vài giây
+              Quá trình này có thể mất 1-2 phút
             </p>
           </div>
         ) : atoms.length === 0 ? (

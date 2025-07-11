@@ -160,9 +160,9 @@ function CreateNotePage() {
       },
     },
     onUpdate: ({ editor }) => {
-      const text = editor.getText();
-      setEditorContent(text);
-      updateContentState(text, false, isAllSaved, hasExtractedCurrentContent);
+      const newContent = editor.getHTML();
+      setEditorContent(newContent);
+      updateContentState(editor.getText(), false, isAllSaved, hasExtractedCurrentContent);
 
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {
@@ -478,7 +478,7 @@ function CreateNotePage() {
               <MindmapModal
                 noteId={savedNoteId}
                 title={documentTitle}
-                content={editor?.getText() || ""}
+                content={editor?.getHTML() || ""}
                 mode="create"
                 onClose={() => setShowMindmapModal(false)}
               />
