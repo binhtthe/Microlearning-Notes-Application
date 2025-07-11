@@ -6,7 +6,7 @@
     "function-memory-size" : 256,
     "function-timeout"     : 120,
     "function-handler"     : "ReviewSystemFunction::ReviewSystemFunction.Function::FunctionHandler",
-    "environment-variables" : "\"LEVEL1_QUESTION_GENERATION_API_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level1/generate-question\"",
+    "environment-variables" : "\"LEVEL1_QUESTION_GENERATION_API_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level1/generate-question\";\"LEVEL2_EVALUATION_API_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/level2/evaluate\";\"OPENAI_API_KEY\"=\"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\"",
     "framework"             : "net8.0",
     "function-name"         : "ReviewSystemFunction",
     "package-type"          : "Zip",

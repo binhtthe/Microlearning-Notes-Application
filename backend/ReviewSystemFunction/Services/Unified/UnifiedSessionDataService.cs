@@ -387,12 +387,14 @@ namespace ReviewSystemFunction.Services.Unified
                 var expressionAttributeNames = new Dictionary<string, string>
                 {
                     ["#lastReviewDate"] = "LastReviewDate",
-                    ["#priority"] = "Priority"
+                    ["#priority"] = "Priority",
+                    ["#userId"] = "UserId"
                 };
                 var expressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
                     [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                    [":priority"] = new AttributeValue { N = "0.5" } // Will be calculated based on performance
+                    [":priority"] = new AttributeValue { N = "0.5" }, // Will be calculated based on performance
+                    [":userId"] = new AttributeValue { S = userId }
                 };
 
                 // Update level-specific status based on progression
@@ -428,12 +430,14 @@ namespace ReviewSystemFunction.Services.Unified
                     TableName = _atomsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
-                        ["AtomId"] = new AttributeValue { S = atomId },
-                        ["UserId"] = new AttributeValue { S = userId }
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                        // Note: UserId is not part of the key schema for Atoms table
                     },
                     UpdateExpression = updateExpression,
                     ExpressionAttributeNames = expressionAttributeNames,
-                    ExpressionAttributeValues = expressionAttributeValues
+                    ExpressionAttributeValues = expressionAttributeValues,
+                    // Add condition to ensure we're updating the correct user's atom
+                    ConditionExpression = "#userId = :userId",
                 };
 
                 await _dynamoDbClient.UpdateItemAsync(request);
