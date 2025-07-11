@@ -497,7 +497,7 @@ namespace ReviewSystemFunction.Services.Unified
                     // Return existing question (only for first attempt with no type specified)
                     context.Logger.LogInformation($"[UnifiedReview] {shouldGenerateNewQuestion.Reason}");
 
-                    var existingUnifiedQuestion = ConvertToUnifiedQuestionData(shouldGenerateNewQuestion.ExistingQuestion);
+                    var existingUnifiedQuestion = ConvertToUnifiedQuestionData(shouldGenerateNewQuestion.ExistingQuestion, currentAtom.Content);
                     currentAtom.CurrentQuestion = existingUnifiedQuestion;
 
                     return new UnifiedSessionResponse
@@ -604,6 +604,7 @@ namespace ReviewSystemFunction.Services.Unified
                     QuestionType = actualQuestionType,
                     Question = pythonResponse.QuestionText,
                     CorrectAnswer = pythonResponse.CorrectAnswer,
+                    AtomContent = currentAtom.Content, // Add atom content for Level 2 evaluation
                     GeneratedAt = DateTime.UtcNow,
                     Metadata = new Dictionary<string, object>
                     {
@@ -611,6 +612,49 @@ namespace ReviewSystemFunction.Services.Unified
                         { "pythonLambdaResponse", pythonResponse.QuestionData }
                     }
                 };
+
+                // Extract Level 2 specific data from Python response (key_concepts only, no note_paragraph)
+                if (level == 2 && pythonResponse.QuestionData is JsonElement jsonElement &&
+                    jsonElement.ValueKind == JsonValueKind.Object)
+                {
+                    try
+                    {
+                        if (jsonElement.TryGetProperty("key_concepts", out var keyConceptsElement) &&
+                            keyConceptsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            unifiedQuestion.KeyConcepts = keyConceptsElement.EnumerateArray()
+                                .Where(x => x.ValueKind == JsonValueKind.String)
+                                .Select(x => x.GetString())
+                                .Where(x => !string.IsNullOrEmpty(x))
+                                .ToList();
+                        }
+
+                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 2 data - KeyConcepts: {unifiedQuestion.KeyConcepts?.Count ?? 0}, AtomContent: {unifiedQuestion.AtomContent?.Length ?? 0} chars");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"[UnifiedReview] Error extracting Level 2 data from Python response: {ex.Message}");
+                    }
+                }
+
+                // Extract Level 3 specific data from Python response (including note_paragraph)
+                if (level == 3 && pythonResponse.QuestionData is JsonElement jsonElement3 &&
+                    jsonElement3.ValueKind == JsonValueKind.Object)
+                {
+                    try
+                    {
+                        if (jsonElement3.TryGetProperty("note_paragraph", out var noteParagraphElement))
+                        {
+                            unifiedQuestion.NoteParagraph = noteParagraphElement.GetString();
+                        }
+
+                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 data - NoteParagraph: {unifiedQuestion.NoteParagraph?.Length ?? 0} chars");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"[UnifiedReview] Error extracting Level 3 data from Python response: {ex.Message}");
+                    }
+                }
 
                 // Enhanced logging for duplication debugging
                 context.Logger.LogInformation($"[UnifiedReview] Generated question details - ID: {unifiedQuestion.QuestionId}, Type: {actualQuestionType}, Text: {pythonResponse.QuestionText?.Substring(0, Math.Min(50, pythonResponse.QuestionText?.Length ?? 0))}...");
@@ -735,7 +779,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Convert DynamoDB question to UnifiedQuestionData
         /// </summary>
-        private UnifiedQuestionData ConvertToUnifiedQuestionData(UnifiedSessionQuestion dbQuestion)
+        private UnifiedQuestionData ConvertToUnifiedQuestionData(UnifiedSessionQuestion dbQuestion, string atomContent = null)
         {
             var unifiedQuestion = new UnifiedQuestionData
             {
@@ -745,6 +789,7 @@ namespace ReviewSystemFunction.Services.Unified
                 QuestionType = dbQuestion.QuestionType,
                 Question = dbQuestion.QuestionContent,
                 CorrectAnswer = dbQuestion.CorrectAnswer,
+                AtomContent = atomContent, // Add atom content for Level 2 evaluation
                 GeneratedAt = dbQuestion.GeneratedAt,
                 Metadata = new Dictionary<string, object>
                 {
@@ -824,7 +869,7 @@ namespace ReviewSystemFunction.Services.Unified
                     }
 
                     // Convert DynamoDB question to session data
-                    currentAtom.CurrentQuestion = ConvertToUnifiedQuestionData(questionResult.Question);
+                    currentAtom.CurrentQuestion = ConvertToUnifiedQuestionData(questionResult.Question, currentAtom.Content);
                     context.Logger.LogInformation($"[UnifiedReview] Retrieved question from DynamoDB for atom {request.AtomId}");
                 }
 

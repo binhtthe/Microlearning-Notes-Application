@@ -93,13 +93,16 @@ namespace Common.Models
         public List<string> Options { get; set; } = new List<string>();
         public string CorrectAnswer { get; set; }
         public List<string> Hints { get; set; } = new List<string>();
-        
-        // Level 2 fields (essay questions)
-        public string NoteParagraph { get; set; }
+
+        // Atom content field (used by Level 2 for evaluation)
+        public string AtomContent { get; set; } // The actual atom content for Level 2 evaluation
+
+        // Level 2 fields (essay questions) - NoteParagraph is NOT used for Level 2
         public List<string> KeyConcepts { get; set; } = new List<string>();
         public string QuestionStyle { get; set; }
-        
-        // Level 3 fields (application questions)
+
+        // Level 3 fields (application questions) - NoteParagraph is ONLY used for Level 3
+        public string NoteParagraph { get; set; }
         public string Scenario { get; set; }
         public string Task { get; set; }
         public List<string> Constraints { get; set; } = new List<string>();

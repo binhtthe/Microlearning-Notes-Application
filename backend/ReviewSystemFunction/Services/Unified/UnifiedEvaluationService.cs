@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 
@@ -291,8 +292,28 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Step 1: Get embedding similarity (fast pre-screening)
-                var embeddingScore = await GetEmbeddingSimilarityAsync(question.NoteParagraph, userAnswer, context);
+                // Step 1: For Level 2, use the atom content as reference (not NoteParagraph which is Level 3 only)
+                // Get atom content from the question's atom data
+                var referenceText = question.AtomContent;
+
+                if (string.IsNullOrWhiteSpace(referenceText))
+                {
+                    context.Logger.LogWarning($"[UnifiedEval-OpenAI] No atom content available for Level 2 evaluation");
+                    return new Level2EvaluationResult
+                    {
+                        IsCorrect = false,
+                        Score = 20, // Basic score for effort
+                        EvaluationLevel = Level2EvaluationLevel.Inadequate,
+                        Feedback = "Unable to evaluate response due to missing atom content.",
+                        DetailedFeedback = "The system could not find the atom content to compare your answer against. Please try again.",
+                        NextAction = "retry"
+                    };
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Using atom content as reference text for Level 2 evaluation (length: {referenceText.Length} chars)");
+
+                // Step 2: Get embedding similarity (fast pre-screening)
+                var embeddingScore = await GetEmbeddingSimilarityAsync(referenceText, userAnswer, context);
                 context.Logger.LogInformation($"[UnifiedEval-OpenAI] Embedding similarity: {embeddingScore:F3}");
 
                 // Step 2: Decision logic based on embedding score
@@ -321,7 +342,7 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Step 3: OpenAI detailed evaluation
-                var openAIResult = await EvaluateWithOpenAIAsync(question.NoteParagraph, userAnswer, question.KeyConcepts, embeddingScore, context);
+                var openAIResult = await EvaluateWithOpenAIAsync(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
 
                 // Step 4: Combine scores intelligently
                 var finalScore = CombineScores(embeddingScore, (int)Math.Round(openAIResult.OverallScore));
@@ -812,6 +833,13 @@ namespace ReviewSystemFunction.Services.Unified
         {
             try
             {
+                // Handle null or empty inputs
+                if (string.IsNullOrWhiteSpace(text1) || string.IsNullOrWhiteSpace(text2))
+                {
+                    context.Logger.LogWarning($"[UnifiedEval] One or both texts are null/empty for similarity calculation");
+                    return 0.0;
+                }
+
                 var embedding1 = await GetEmbeddingAsync(text1, context);
                 var embedding2 = await GetEmbeddingAsync(text2, context);
 
@@ -829,6 +857,21 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private async Task<float[]> GetEmbeddingAsync(string text, ILambdaContext context)
         {
+            // Validate input
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                context.Logger.LogWarning($"[UnifiedEval] Empty or null text provided for embedding");
+                return new float[1536]; // Return zero vector for text-embedding-3-small
+            }
+
+            // Trim and limit text length for API
+            text = text.Trim();
+            if (text.Length > 8000) // OpenAI embedding limit
+            {
+                text = text.Substring(0, 8000);
+                context.Logger.LogWarning($"[UnifiedEval] Text truncated to 8000 characters for embedding");
+            }
+
             var requestBody = new
             {
                 input = text,
@@ -846,6 +889,7 @@ namespace ReviewSystemFunction.Services.Unified
 
             if (!response.IsSuccessStatusCode)
             {
+                context.Logger.LogError($"[UnifiedEval] OpenAI embedding API error: {response.StatusCode} - {responseContent}");
                 throw new Exception($"OpenAI API error: {response.StatusCode} - {responseContent}");
             }
 
