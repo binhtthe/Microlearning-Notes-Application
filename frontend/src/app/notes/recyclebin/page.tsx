@@ -8,6 +8,7 @@ import Notification from "@/components/common/Notification";
 import Sidebar from "@/components/Sidebar";
 import { NotificationData } from "@/types/notification";
 import DeleteConfirmationModal from "@/components/notes/DeleteConfirmationModal";
+import PaginationControls from '@/components/review/PaginationControls';
 
 interface Note {
   id: string;
@@ -29,6 +30,16 @@ interface Atom {
   importanceScore?: number;
   difficultyScore?: number;
   reviewCount?: number;
+}
+
+// Helper to convert HTML to plain text
+function htmlToText(html: string) {
+  if (typeof window !== "undefined") {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    return div.textContent || div.innerText || "";
+  }
+  return html.replace(/<[^>]+>/g, "");
 }
 
 export default function RecycleBinPage() {
@@ -84,7 +95,7 @@ export default function RecycleBinPage() {
       const mapped = notes.map((note: { noteId: string; title: string; content: string; isArchived?: boolean; createdAt: string; tags?: string[] }) => ({
         id: note.noteId,
         title: note.title,
-        preview: note.content,
+        preview: htmlToText(note.content),
         isArchived: note.isArchived ?? false,
         createdAt: note.createdAt,
         tags: note.tags
@@ -280,6 +291,18 @@ export default function RecycleBinPage() {
     );
   };
 
+  // Auto go to previous page if current page is empty after deletion
+  useEffect(() => {
+    if (paginatedNotes.length === 0 && currentPageNote > 1) {
+      setCurrentPageNote(currentPageNote - 1);
+    }
+  }, [paginatedNotes, currentPageNote]);
+  useEffect(() => {
+    if (paginatedAtoms.length === 0 && currentPageAtom > 1) {
+      setCurrentPageAtom(currentPageAtom - 1);
+    }
+  }, [paginatedAtoms, currentPageAtom]);
+
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
       <Sidebar todayReviewCount={0} sidebarCollapsed={sidebarCollapsed} setSidebarCollapsed={setSidebarCollapsed} />
@@ -325,22 +348,15 @@ export default function RecycleBinPage() {
                     ))}
                   </div>
                 </div>
-                {totalPagesNote > 1 && (
-                  <div className="flex justify-center mt-8 space-x-2">
-                    {Array.from({ length: totalPagesNote }, (_, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setCurrentPageNote(idx + 1)}
-                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                          currentPageNote === idx + 1
-                            ? 'bg-[var(--primary)] text-white'
-                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </button>
-                    ))}
-                  </div>
+                {totalPagesNote >= 1 && (
+                  <PaginationControls
+                    currentPage={currentPageNote}
+                    totalPages={totalPagesNote}
+                    startIndex={(currentPageNote - 1) * notesPerPage}
+                    endIndex={currentPageNote * notesPerPage}
+                    totalAtoms={notes.length}
+                    onPageChange={setCurrentPageNote}
+                  />
                 )}
               </div>
             )
@@ -361,22 +377,15 @@ export default function RecycleBinPage() {
                     ))}
                   </div>
                 </div>
-                {totalPagesAtom > 1 && (
-                  <div className="flex justify-center mt-8 space-x-2">
-                    {Array.from({ length: totalPagesAtom }, (_, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setCurrentPageAtom(idx + 1)}
-                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                          currentPageAtom === idx + 1
-                            ? 'bg-[var(--primary)] text-white'
-                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </button>
-                    ))}
-                  </div>
+                {totalPagesAtom >= 1 && (
+                  <PaginationControls
+                    currentPage={currentPageAtom}
+                    totalPages={totalPagesAtom}
+                    startIndex={(currentPageAtom - 1) * atomsPerPage}
+                    endIndex={currentPageAtom * atomsPerPage}
+                    totalAtoms={atoms.length}
+                    onPageChange={setCurrentPageAtom}
+                  />
                 )}
               </div>
             )

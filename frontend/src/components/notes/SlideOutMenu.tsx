@@ -22,15 +22,21 @@ interface SlideOutMenuProps {
   onClose: () => void;
   onImportClick?: () => void;
   onExportClick?: () => void;
+  onUndoClick?: () => void;
+  onRedoClick?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
-export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: SlideOutMenuProps) {
+export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, onUndoClick, onRedoClick, canUndo, canRedo }: SlideOutMenuProps) {
   if (!isOpen) return null;
 
   return (
     <>
       {/* Menu Panel */}
-      <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-50 transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]">
+      <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-50 transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]"
+        style={{ zIndex: 999 }}
+      >
         {/* Menu Content */}
         <div className="p-2 space-y-3 overflow-y-auto h-full">
           {/* Close Button */}
@@ -122,7 +128,10 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: 
               Edit
             </div>
             <div className="space-y-0.5">
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onUndoClick}
+                disabled={canUndo === false}
+              >
                 <div className="flex items-center space-x-2">
                   <Undo className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -134,7 +143,11 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick }: 
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onRedoClick}
+                disabled={canRedo === false}
+                style={canRedo === false ? { opacity: 0.5 } : {}}
+              >
                 <div className="flex items-center space-x-2">
                   <Redo className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">

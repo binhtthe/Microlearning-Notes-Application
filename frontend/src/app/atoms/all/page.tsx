@@ -99,6 +99,16 @@ function AllAtomsEmptyState() {
   )
 }
 
+// Helper to convert HTML to plain text
+function htmlToText(html: string) {
+  if (typeof window !== "undefined") {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    return div.textContent || div.innerText || "";
+  }
+  return html.replace(/<[^>]+>/g, "");
+}
+
 export default function AllAtomsPage() {
   const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
@@ -448,7 +458,7 @@ export default function AllAtomsPage() {
 
             {/* Atoms Grid */}
             {!loading && !isSearching && filteredAtoms.length > 0 && (
-              <AllAtomsGrid atoms={currentAtoms} onDelete={handleDeleteRequest} />
+              <AllAtomsGrid atoms={currentAtoms.map(atom => ({ ...atom, content: htmlToText(atom.content) }))} onDelete={handleDeleteRequest} />
             )}
 
             {/* Pagination Controls */}

@@ -121,6 +121,25 @@
   color: var(--muted);
 }
 
+/* Table styles */
+.tiptap-table,
+.tiptap-editor .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.5rem 0;
+  background: white;
+}
+.tiptap-table th,
+.tiptap-table td,
+.tiptap-editor .ProseMirror th,
+.tiptap-editor .ProseMirror td {
+  border: 1.5px solid #888;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  color: #222;
+  text-align: left;
+}
+
 /* Ensure proper spacing */
 .tiptap-editor .ProseMirror > * + * {
   margin-top: 0.75rem;

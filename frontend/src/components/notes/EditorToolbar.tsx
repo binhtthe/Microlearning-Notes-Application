@@ -40,9 +40,9 @@ export function EditorToolbar({
       style={{ width: "66.666667%" }}
     >
       <div className="max-w-2xl mx-auto px-16 py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between w-full">
           {/* Formatting Tools */}
-          <div className="flex items-center space-x-1">
+          <div className="flex items-center space-x-1 flex-1">
             {/* Bold */}
             <button
               onClick={() => onFormatting("bold")}
@@ -177,6 +177,15 @@ export function EditorToolbar({
               />
             </button>
 
+            {/* Insert Table */}
+            <button
+              onClick={() => onFormatting('insertTable')}
+              className="px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium text-[var(--foreground-secondary)]"
+              title="Insert Table"
+            >
+              Table
+            </button>
+
             {/* Separator */}
             <div className="w-px h-6 bg-[var(--border)] mx-2"></div>
 
@@ -234,7 +243,7 @@ export function EditorToolbar({
           </div>
 
           {/* Word Count */}
-          <div className="flex items-center justify-end w-full mt-2">
+          <div className="flex items-center justify-end ml-4 min-w-[90px]">
             <span className="text-sm text-[var(--muted)]">{wordCount} words</span>
           </div>
         </div>
