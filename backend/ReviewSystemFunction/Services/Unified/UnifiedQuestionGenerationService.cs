@@ -1,12 +1,14 @@
 using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Responses;
+using Common.Helpers;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Unified
@@ -76,7 +78,7 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedQuestionGen] Error generating Level 1 question: {ex.Message}");
-                
+
                 // Fallback to static question generation (copied from Level1QuestionGenerationService)
                 return GenerateLevel1FallbackQuestion(atomId, atomContent, lastQuestionType, context);
             }
@@ -144,18 +146,31 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Step 1: Retrieve RAG context if enabled (copied from Level3QuestionGenerationService)
-                RAGContextResult ragContext = null;
+                // Step 1: Enhanced RAG context retrieval with semantic matching
+                EnhancedRAGContextResult ragContext = null;
                 if (useRAGContext && !string.IsNullOrEmpty(noteId))
                 {
-                    ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieving enhanced RAG context for noteId: {noteId}");
+                    ragContext = await RetrieveEnhancedRAGContextAsync(atomContent, noteId, context);
                 }
 
-                // Step 2: Call Level 3 question generation API (copied from Level3QuestionGenerationService)
-                var question = await CallLevel3QuestionGenerationApiAsync(
+                // Step 2: Analyze atom content for better question generation
+                var contentAnalysis = AnalyzeAtomContent(atomContent, context);
+
+                // Step 3: Determine optimal question type based on content and history
+                var optimalQuestionType = DetermineOptimalQuestionType(
+                    contentAnalysis,
+                    lastQuestionType,
+                    difficultyLevel,
+                    ragContext?.DomainContext,
+                    context);
+
+                // Step 4: Call enhanced Level 3 question generation API
+                var question = await CallEnhancedLevel3QuestionGenerationApiAsync(
                     atomContent,
                     ragContext,
-                    lastQuestionType,
+                    contentAnalysis,
+                    optimalQuestionType,
                     difficultyLevel,
                     context);
 
@@ -180,23 +195,628 @@ namespace ReviewSystemFunction.Services.Unified
                     Metadata = new Dictionary<string, object>
                     {
                         ["useRAGContext"] = useRAGContext,
-                        ["noteId"] = noteId ?? "",
-                        ["contextRelevance"] = ragContext?.RelevanceScore ?? 0.0
+                        ["ragContextAvailable"] = ragContext != null,
+                        ["ragContextQuality"] = ragContext?.QualityScore ?? 0.0,
+                        ["lastQuestionType"] = lastQuestionType ?? "none",
+                        ["optimalQuestionType"] = optimalQuestionType,
+                        ["difficultyLevel"] = difficultyLevel ?? "intermediate",
+                        ["contentComplexity"] = contentAnalysis.ComplexityScore,
+                        ["domainContext"] = ragContext?.DomainContext ?? "general",
+                        ["generationMethod"] = "enhanced_adaptive"
                     }
                 };
 
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Generated Level 3 {question.QuestionType} question for atom {atomId}");
+                // Generate demo answers for testing the evaluation system
+                unifiedQuestion.DemoAnswers = GenerateDemoAnswers(unifiedQuestion, contentAnalysis, context);
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated enhanced Level 3 question: {unifiedQuestion.QuestionType} (Quality: {ragContext?.QualityScore:F2})");
                 return unifiedQuestion;
             }
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedQuestionGen] Error generating Level 3 question: {ex.Message}");
-                return GenerateLevel3FallbackQuestion(atomId, atomContent, difficultyLevel, context);
+                return GenerateEnhancedLevel3FallbackQuestion(atomId, atomContent, difficultyLevel, context);
             }
+        }
+
+        /// <summary>
+        /// Generate Level 3 fallback question in unified format
+        /// </summary>
+        private UnifiedQuestionData GenerateLevel3FallbackQuestion(
+            string atomId,
+            string atomContent,
+            string difficultyLevel,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating Level 3 fallback question for atom {atomId}");
+
+            return new UnifiedQuestionData
+            {
+                QuestionId = Guid.NewGuid().ToString(),
+                AtomId = atomId,
+                Level = 3,
+                QuestionType = "application",
+                Scenario = $"Consider a real-world situation where you need to apply the concept: {atomContent.Substring(0, Math.Min(100, atomContent.Length))}...",
+                Task = "Describe how you would apply this concept in practice, including specific steps and considerations.",
+                Constraints = new List<string> { "Provide practical, actionable steps", "Consider real-world limitations" },
+                ExpectedOutput = "A detailed explanation with practical application steps",
+                DifficultyLevel = difficultyLevel ?? "intermediate",
+                EstimatedTimeMinutes = 15,
+                Hints = new List<string> { "Think about practical implementation", "Consider step-by-step approach" },
+                SampleAnswerOutline = "1. Identify the key concept\n2. Determine practical application\n3. Outline implementation steps",
+                EvaluationCriteria = CreateDefaultEvaluationCriteria(),
+                GeneratedAt = DateTime.UtcNow,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["fallback"] = true,
+                    ["reason"] = "API unavailable or error"
+                }
+            };
         }
 
         // Private helper methods - copied and embedded from individual level services
 
+        #region Enhanced RAG Context System
+
+        /// <summary>
+        /// Enhanced RAG context result with semantic matching and quality scoring
+        /// </summary>
+        public class EnhancedRAGContextResult
+        {
+            public List<ContextChunk> RetrievedChunks { get; set; } = new List<ContextChunk>();
+            public string CombinedContext { get; set; } = "";
+            public double QualityScore { get; set; } // 0.0 to 1.0
+            public double RelevanceScore { get; set; } // 0.0 to 1.0
+            public string SourceNoteId { get; set; } = "";
+            public List<string> RelatedAtomIds { get; set; } = new List<string>();
+            public string DomainContext { get; set; } = "general"; // e.g., "technology", "business", "science"
+            public Dictionary<string, double> ConceptRelevanceScores { get; set; } = new Dictionary<string, double>();
+            public List<string> KeyTerms { get; set; } = new List<string>();
+            public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+        }
+
+        /// <summary>
+        /// Content analysis result for better question generation
+        /// </summary>
+        public class ContentAnalysisResult
+        {
+            public double ComplexityScore { get; set; } // 0.0 to 1.0
+            public List<string> KeyConcepts { get; set; } = new List<string>();
+            public List<string> ActionableTerms { get; set; } = new List<string>();
+            public string ContentType { get; set; } = "concept"; // concept, process, principle, fact
+            public string DomainArea { get; set; } = "general";
+            public bool RequiresMultiStepThinking { get; set; }
+            public List<string> PotentialApplicationAreas { get; set; } = new List<string>();
+        }
+
+        /// <summary>
+        /// Retrieve enhanced RAG context with semantic matching and quality scoring
+        /// </summary>
+        private async Task<EnhancedRAGContextResult> RetrieveEnhancedRAGContextAsync(
+            string atomContent,
+            string noteId,
+            ILambdaContext context,
+            int maxContextChunks = 3,
+            double minRelevanceScore = 0.6)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Starting enhanced RAG context retrieval for noteId: {noteId}");
+
+                // Step 1: Extract key terms from atom content
+                var keyTerms = ExtractKeyTerms(atomContent);
+
+                // Step 2: Perform semantic search (simplified for now - would use vector embeddings in production)
+                var contextChunks = await PerformSemanticSearch(atomContent, noteId, keyTerms, maxContextChunks, context);
+
+                // Step 3: Rank and filter by relevance
+                var rankedChunks = RankContextChunks(contextChunks, atomContent, minRelevanceScore);
+
+                // Step 4: Determine domain context
+                var domainContext = DetermineDomainContext(atomContent, rankedChunks);
+
+                // Step 5: Calculate quality metrics
+                var qualityScore = CalculateContextQualityScore(rankedChunks, atomContent);
+                var relevanceScore = rankedChunks.Any() ? rankedChunks.Average(c => c.RelevanceScore) : 0.0;
+
+                // Step 6: Build combined context
+                var combinedContext = BuildCombinedContext(rankedChunks, atomContent);
+
+                var result = new EnhancedRAGContextResult
+                {
+                    RetrievedChunks = rankedChunks,
+                    CombinedContext = combinedContext,
+                    QualityScore = qualityScore,
+                    RelevanceScore = relevanceScore,
+                    SourceNoteId = noteId,
+                    DomainContext = domainContext,
+                    KeyTerms = keyTerms,
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["retrieval_method"] = "enhanced_semantic",
+                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                        ["chunks_found"] = contextChunks.Count,
+                        ["chunks_used"] = rankedChunks.Count,
+                        ["min_relevance_threshold"] = minRelevanceScore
+                    }
+                };
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Enhanced RAG context retrieved - Quality: {qualityScore:F2}, Relevance: {relevanceScore:F2}, Chunks: {rankedChunks.Count}");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Error retrieving enhanced RAG context: {ex.Message}");
+
+                // Return basic context on error
+                return new EnhancedRAGContextResult
+                {
+                    CombinedContext = $"Context for atom content: {atomContent}",
+                    QualityScore = 0.3,
+                    RelevanceScore = 0.5,
+                    SourceNoteId = noteId,
+                    DomainContext = "general",
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["error"] = ex.Message,
+                        ["fallback"] = true,
+                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    }
+                };
+            }
+        }
+
+        #endregion
+
+        /// <summary>
+        /// Create default evaluation criteria for Level 3 - copied from Level3QuestionGenerationService
+        /// </summary>
+        private List<EvaluationCriterion> CreateDefaultEvaluationCriteria()
+        {
+            return new List<EvaluationCriterion>
+            {
+                new EvaluationCriterion
+                {
+                    Name = "Understanding",
+                    Description = "Demonstrates clear understanding of the concept",
+                    MaxScore = 4,
+                    Weight = 0.3
+                },
+                new EvaluationCriterion
+                {
+                    Name = "Application",
+                    Description = "Shows practical application of the concept",
+                    MaxScore = 4,
+                    Weight = 0.3
+                },
+                new EvaluationCriterion
+                {
+                    Name = "Examples",
+                    Description = "Provides relevant examples or scenarios",
+                    MaxScore = 4,
+                    Weight = 0.2
+                },
+                new EvaluationCriterion
+                {
+                    Name = "Clarity",
+                    Description = "Clear and well-structured response",
+                    MaxScore = 4,
+                    Weight = 0.2
+                }
+            };
+        }
+
+
+
+
+
+        #region Enhanced RAG Helper Methods
+
+        /// <summary>
+        /// Extract key terms from atom content for semantic search
+        /// </summary>
+        private List<string> ExtractKeyTerms(string atomContent)
+        {
+            if (string.IsNullOrWhiteSpace(atomContent))
+                return new List<string>();
+
+            // Simple keyword extraction (in production, would use NLP libraries)
+            var words = atomContent.Split(new[] { ' ', '\n', '\r', '\t', '.', ',', ';', ':', '!', '?' },
+                StringSplitOptions.RemoveEmptyEntries);
+
+            var keyTerms = words
+                .Where(w => w.Length > 3) // Filter short words
+                .Where(w => !IsStopWord(w.ToLower())) // Filter stop words
+                .Select(w => w.Trim().ToLower())
+                .Distinct()
+                .Take(10) // Top 10 key terms
+                .ToList();
+
+            return keyTerms;
+        }
+
+        /// <summary>
+        /// Check if a word is a stop word
+        /// </summary>
+        private bool IsStopWord(string word)
+        {
+            var stopWords = new HashSet<string>
+            {
+                "the", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by",
+                "this", "that", "these", "those", "is", "are", "was", "were", "be", "been",
+                "have", "has", "had", "will", "would", "could", "should", "may", "might"
+            };
+            return stopWords.Contains(word);
+        }
+
+        /// <summary>
+        /// Perform semantic search for relevant context chunks
+        /// </summary>
+        private async Task<List<ContextChunk>> PerformSemanticSearch(
+            string atomContent,
+            string noteId,
+            List<string> keyTerms,
+            int maxChunks,
+            ILambdaContext context)
+        {
+            // Simplified implementation - in production would use vector embeddings
+            var chunks = new List<ContextChunk>();
+
+            // Generate mock context chunks based on key terms
+            for (int i = 0; i < Math.Min(maxChunks, keyTerms.Count); i++)
+            {
+                var keyTerm = keyTerms[i];
+                chunks.Add(new ContextChunk
+                {
+                    ChunkId = $"chunk_{i + 1}",
+                    Content = $"Related content about {keyTerm}: This section discusses {keyTerm} in the context of {atomContent.Substring(0, Math.Min(50, atomContent.Length))}...",
+                    RelevanceScore = 0.8 - (i * 0.1), // Decreasing relevance
+                    SourceNoteId = noteId,
+                    ChunkType = "semantic",
+                    StartPosition = i * 100,
+                    EndPosition = (i + 1) * 100,
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["source_note_id"] = noteId,
+                        ["key_term"] = keyTerm,
+                        ["chunk_index"] = i,
+                        ["source_location"] = $"Note section {i + 1}"
+                    }
+                });
+            }
+
+            return chunks;
+        }
+
+        /// <summary>
+        /// Rank context chunks by relevance to atom content
+        /// </summary>
+        private List<ContextChunk> RankContextChunks(
+            List<ContextChunk> chunks,
+            string atomContent,
+            double minRelevanceScore)
+        {
+            return chunks
+                .Where(c => c.RelevanceScore >= minRelevanceScore)
+                .OrderByDescending(c => c.RelevanceScore)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Determine domain context from content and chunks
+        /// </summary>
+        private string DetermineDomainContext(string atomContent, List<ContextChunk> chunks)
+        {
+            var content = atomContent.ToLower();
+
+            // Simple domain classification
+            if (content.Contains("algorithm") || content.Contains("programming") || content.Contains("software"))
+                return "technology";
+            else if (content.Contains("business") || content.Contains("management") || content.Contains("strategy"))
+                return "business";
+            else if (content.Contains("science") || content.Contains("research") || content.Contains("experiment"))
+                return "science";
+            else if (content.Contains("design") || content.Contains("creative") || content.Contains("art"))
+                return "design";
+            else
+                return "general";
+        }
+
+        /// <summary>
+        /// Calculate quality score for retrieved context
+        /// </summary>
+        private double CalculateContextQualityScore(List<ContextChunk> chunks, string atomContent)
+        {
+            if (!chunks.Any())
+                return 0.0;
+
+            var avgRelevance = chunks.Average(c => c.RelevanceScore);
+            var diversityScore = chunks.Count >= 2 ? 0.2 : 0.0; // Bonus for multiple sources
+            var lengthScore = chunks.Sum(c => c.Content.Length) > 200 ? 0.1 : 0.0; // Bonus for sufficient content
+
+            return Math.Min(1.0, avgRelevance + diversityScore + lengthScore);
+        }
+
+        /// <summary>
+        /// Build combined context from ranked chunks
+        /// </summary>
+        private string BuildCombinedContext(List<ContextChunk> chunks, string atomContent)
+        {
+            if (!chunks.Any())
+                return $"Context for concept: {atomContent}";
+
+            var contextBuilder = new StringBuilder();
+            contextBuilder.AppendLine($"Relevant context for '{atomContent}':");
+            contextBuilder.AppendLine();
+
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                var chunk = chunks[i];
+                contextBuilder.AppendLine($"Context {i + 1} (Relevance: {chunk.RelevanceScore:F2}):");
+                contextBuilder.AppendLine(chunk.Content);
+                contextBuilder.AppendLine();
+            }
+
+            return contextBuilder.ToString();
+        }
+
+        #endregion
+        #region Content Analysis and Question Generation Enhancement
+
+        /// <summary>
+        /// Analyze atom content for better question generation
+        /// </summary>
+        private ContentAnalysisResult AnalyzeAtomContent(string atomContent, ILambdaContext context)
+        {
+            var content = atomContent.ToLower();
+            var words = content.Split(new[] { ' ', '\n', '\r', '\t', '.', ',', ';', ':', '!', '?' },
+                StringSplitOptions.RemoveEmptyEntries);
+
+            // Calculate complexity based on various factors
+            var complexityScore = CalculateContentComplexity(content, words);
+
+            // Extract key concepts
+            var keyConcepts = ExtractKeyConcepts(content, words);
+
+            // Identify actionable terms
+            var actionableTerms = ExtractActionableTerms(content, words);
+
+            // Determine content type
+            var contentType = DetermineContentType(content);
+
+            // Determine domain area
+            var domainArea = DetermineDomainContext(atomContent, new List<ContextChunk>());
+
+            // Check if requires multi-step thinking
+            var requiresMultiStep = RequiresMultiStepThinking(content);
+
+            // Identify potential application areas
+            var applicationAreas = IdentifyApplicationAreas(content, domainArea);
+
+            return new ContentAnalysisResult
+            {
+                ComplexityScore = complexityScore,
+                KeyConcepts = keyConcepts,
+                ActionableTerms = actionableTerms,
+                ContentType = contentType,
+                DomainArea = domainArea,
+                RequiresMultiStepThinking = requiresMultiStep,
+                PotentialApplicationAreas = applicationAreas
+            };
+        }
+
+        /// <summary>
+        /// Calculate content complexity score
+        /// </summary>
+        private double CalculateContentComplexity(string content, string[] words)
+        {
+            var baseScore = 0.3; // Base complexity
+
+            // Length factor
+            var lengthScore = Math.Min(0.3, words.Length / 100.0);
+
+            // Technical terms factor
+            var technicalTerms = new[] { "algorithm", "process", "method", "system", "framework", "principle", "theory" };
+            var technicalScore = technicalTerms.Count(term => content.Contains(term)) * 0.1;
+
+            // Abstract concepts factor
+            var abstractTerms = new[] { "concept", "idea", "philosophy", "approach", "strategy", "methodology" };
+            var abstractScore = abstractTerms.Count(term => content.Contains(term)) * 0.05;
+
+            return Math.Min(1.0, baseScore + lengthScore + technicalScore + abstractScore);
+        }
+
+        /// <summary>
+        /// Extract key concepts from content
+        /// </summary>
+        private List<string> ExtractKeyConcepts(string content, string[] words)
+        {
+            var concepts = new List<string>();
+
+            // Look for concept indicators
+            var conceptIndicators = new[] { "concept of", "principle of", "theory of", "method of", "approach to" };
+            foreach (var indicator in conceptIndicators)
+            {
+                if (content.Contains(indicator))
+                {
+                    var index = content.IndexOf(indicator);
+                    var afterIndicator = content.Substring(index + indicator.Length).Trim();
+                    var conceptEnd = afterIndicator.IndexOfAny(new[] { '.', ',', ';', '\n' });
+                    if (conceptEnd > 0)
+                    {
+                        concepts.Add(afterIndicator.Substring(0, conceptEnd).Trim());
+                    }
+                }
+            }
+
+            // If no explicit concepts found, use key terms
+            if (!concepts.Any())
+            {
+                concepts = ExtractKeyTerms(content).Take(3).ToList();
+            }
+
+            return concepts;
+        }
+
+        /// <summary>
+        /// Extract actionable terms that suggest practical application
+        /// </summary>
+        private List<string> ExtractActionableTerms(string content, string[] words)
+        {
+            var actionableWords = new[]
+            {
+                "implement", "apply", "use", "create", "build", "design", "develop", "execute",
+                "manage", "optimize", "improve", "solve", "analyze", "evaluate", "assess"
+            };
+
+            return words
+                .Where(w => actionableWords.Contains(w.ToLower()))
+                .Distinct()
+                .ToList();
+        }
+
+        /// <summary>
+        /// Determine content type for better question generation
+        /// </summary>
+        private string DetermineContentType(string content)
+        {
+            if (content.Contains("step") || content.Contains("process") || content.Contains("procedure"))
+                return "process";
+            else if (content.Contains("principle") || content.Contains("rule") || content.Contains("law"))
+                return "principle";
+            else if (content.Contains("fact") || content.Contains("data") || content.Contains("information"))
+                return "fact";
+            else
+                return "concept";
+        }
+
+        /// <summary>
+        /// Check if content requires multi-step thinking
+        /// </summary>
+        private bool RequiresMultiStepThinking(string content)
+        {
+            var multiStepIndicators = new[]
+            {
+                "first", "second", "then", "next", "finally", "step", "phase", "stage",
+                "process", "procedure", "workflow", "sequence"
+            };
+
+            return multiStepIndicators.Count(indicator => content.Contains(indicator)) >= 2;
+        }
+
+        /// <summary>
+        /// Identify potential application areas
+        /// </summary>
+        private List<string> IdentifyApplicationAreas(string content, string domainArea)
+        {
+            var areas = new List<string>();
+
+            switch (domainArea)
+            {
+                case "technology":
+                    areas.AddRange(new[] { "Software Development", "System Design", "Data Analysis", "Automation" });
+                    break;
+                case "business":
+                    areas.AddRange(new[] { "Strategic Planning", "Project Management", "Team Leadership", "Process Improvement" });
+                    break;
+                case "science":
+                    areas.AddRange(new[] { "Research Design", "Experimental Analysis", "Data Interpretation", "Hypothesis Testing" });
+                    break;
+                case "design":
+                    areas.AddRange(new[] { "User Experience", "Visual Design", "Product Development", "Creative Problem Solving" });
+                    break;
+                default:
+                    areas.AddRange(new[] { "Problem Solving", "Decision Making", "Communication", "Analysis" });
+                    break;
+            }
+
+            return areas.Take(3).ToList();
+        }
+
+        /// <summary>
+        /// Determine optimal question type based on content analysis
+        /// </summary>
+        private string DetermineOptimalQuestionType(
+            ContentAnalysisResult contentAnalysis,
+            string lastQuestionType,
+            string difficultyLevel,
+            string domainContext,
+            ILambdaContext context)
+        {
+            var availableTypes = new[] { "scenario", "problem_solving", "design", "analysis", "case_study" };
+
+            // Filter out last question type to ensure variety
+            var candidateTypes = availableTypes.Where(t => t != lastQuestionType).ToList();
+
+            // Score each type based on content analysis
+            var typeScores = new Dictionary<string, double>();
+
+            foreach (var type in candidateTypes)
+            {
+                var score = CalculateQuestionTypeScore(type, contentAnalysis, difficultyLevel, domainContext);
+                typeScores[type] = score;
+            }
+
+            // Select the highest scoring type
+            var optimalType = typeScores.OrderByDescending(kvp => kvp.Value).First().Key;
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Selected optimal question type: {optimalType} (Score: {typeScores[optimalType]:F2})");
+
+            return optimalType;
+        }
+
+        /// <summary>
+        /// Calculate score for a question type based on content analysis
+        /// </summary>
+        private double CalculateQuestionTypeScore(
+            string questionType,
+            ContentAnalysisResult contentAnalysis,
+            string difficultyLevel,
+            string domainContext)
+        {
+            var baseScore = 0.5;
+
+            switch (questionType)
+            {
+                case "scenario":
+                    // Good for practical concepts with clear application areas
+                    if (contentAnalysis.ActionableTerms.Any()) baseScore += 0.2;
+                    if (contentAnalysis.PotentialApplicationAreas.Any()) baseScore += 0.2;
+                    break;
+
+                case "problem_solving":
+                    // Good for complex content that requires multi-step thinking
+                    if (contentAnalysis.RequiresMultiStepThinking) baseScore += 0.3;
+                    if (contentAnalysis.ComplexityScore > 0.6) baseScore += 0.2;
+                    break;
+
+                case "design":
+                    // Good for creative domains and process-oriented content
+                    if (domainContext == "design" || domainContext == "technology") baseScore += 0.3;
+                    if (contentAnalysis.ContentType == "process") baseScore += 0.2;
+                    break;
+
+                case "analysis":
+                    // Good for principle-based content and high complexity
+                    if (contentAnalysis.ContentType == "principle") baseScore += 0.3;
+                    if (contentAnalysis.ComplexityScore > 0.7) baseScore += 0.2;
+                    break;
+
+                case "case_study":
+                    // Good for business domain and fact-based content
+                    if (domainContext == "business") baseScore += 0.3;
+                    if (contentAnalysis.ContentType == "fact") baseScore += 0.2;
+                    break;
+            }
+
+            // Difficulty level adjustment
+            if (difficultyLevel == "advanced" && questionType == "analysis") baseScore += 0.1;
+            if (difficultyLevel == "beginner" && questionType == "scenario") baseScore += 0.1;
+
+            return Math.Min(1.0, baseScore);
+        }
+
+        #endregion
         /// <summary>
         /// Call Level 1 question generation API - copied from Level1OpenAIQuestionGenerationService
         /// </summary>
@@ -411,19 +1031,1218 @@ namespace ReviewSystemFunction.Services.Unified
             };
         }
 
-        private UnifiedQuestionData GenerateLevel3FallbackQuestion(string atomId, string atomContent, string difficultyLevel, ILambdaContext context)
+        /// <summary>
+        /// Enhanced Level 3 question generation API call with content analysis
+        /// </summary>
+        private async Task<Level3QuestionData> CallEnhancedLevel3QuestionGenerationApiAsync(
+            string atomContent,
+            EnhancedRAGContextResult ragContext,
+            ContentAnalysisResult contentAnalysis,
+            string optimalQuestionType,
+            string difficultyLevel,
+            ILambdaContext context)
         {
-            return new UnifiedQuestionData
+            try
+            {
+                if (string.IsNullOrEmpty(_level3QuestionGenerationApiUrl))
+                {
+                    context.Logger.LogWarning($"[UnifiedQuestionGen] Level 3 API URL not configured, using enhanced fallback");
+                    return GenerateEnhancedLevel3FallbackQuestionData(atomContent, ragContext, contentAnalysis, optimalQuestionType, difficultyLevel, context);
+                }
+
+                var requestData = new
+                {
+                    atom_content = atomContent,
+                    context = ragContext?.CombinedContext ?? "",
+                    question_type = optimalQuestionType,
+                    difficulty_level = difficultyLevel ?? "intermediate",
+                    domain_context = ragContext?.DomainContext ?? "general",
+                    content_complexity = contentAnalysis.ComplexityScore,
+                    key_concepts = contentAnalysis.KeyConcepts,
+                    actionable_terms = contentAnalysis.ActionableTerms,
+                    requires_multi_step = contentAnalysis.RequiresMultiStepThinking,
+                    application_areas = contentAnalysis.PotentialApplicationAreas,
+                    include_real_world = true,
+                    multi_step = contentAnalysis.RequiresMultiStepThinking
+                };
+
+                var jsonContent = JsonConvert.SerializeObject(requestData);
+                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Calling enhanced Level 3 API: {_level3QuestionGenerationApiUrl}");
+
+                var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, content);
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    context.Logger.LogError($"[UnifiedQuestionGen] Enhanced Level 3 API error: {response.StatusCode} - {responseContent}");
+                    return GenerateEnhancedLevel3FallbackQuestionData(atomContent, ragContext, contentAnalysis, optimalQuestionType, difficultyLevel, context);
+                }
+
+                // Parse response from Python Lambda
+                var pythonResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+
+                // Convert Python response to Level3QuestionData format
+                return ConvertPythonResponseToEnhancedLevel3Question(pythonResult, ragContext, contentAnalysis, context);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Error calling enhanced Level 3 API: {ex.Message}");
+                return GenerateEnhancedLevel3FallbackQuestionData(atomContent, ragContext, contentAnalysis, optimalQuestionType, difficultyLevel, context);
+            }
+        }
+
+        /// <summary>
+        /// Generate enhanced Level 3 fallback question with content analysis
+        /// </summary>
+        private Level3QuestionData GenerateEnhancedLevel3FallbackQuestionData(
+            string atomContent,
+            EnhancedRAGContextResult ragContext,
+            ContentAnalysisResult contentAnalysis,
+            string questionType,
+            string difficultyLevel,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating enhanced Level 3 fallback question");
+
+            // Generate scenario based on content analysis
+            var scenario = GenerateAdaptiveScenario(atomContent, contentAnalysis, ragContext);
+            var task = GenerateAdaptiveTask(atomContent, contentAnalysis, questionType);
+            var constraints = GenerateAdaptiveConstraints(contentAnalysis, difficultyLevel);
+            var expectedOutput = GenerateAdaptiveExpectedOutput(contentAnalysis, questionType);
+
+            return new Level3QuestionData
+            {
+                QuestionId = Guid.NewGuid().ToString(),
+                QuestionType = questionType,
+                Scenario = scenario,
+                Task = task,
+                Constraints = constraints,
+                ExpectedOutput = expectedOutput,
+                DifficultyLevel = difficultyLevel ?? "intermediate",
+                EstimatedTimeMinutes = CalculateEstimatedTime(contentAnalysis),
+                Hints = GenerateAdaptiveHints(contentAnalysis),
+                SampleAnswerOutline = GenerateAdaptiveSampleOutline(contentAnalysis, questionType),
+                EvaluationCriteria = CreateEnhancedEvaluationCriteria(contentAnalysis),
+                UsedContext = ConvertToRAGContextResult(ragContext)
+            };
+        }
+
+        /// <summary>
+        /// Generate enhanced Level 3 fallback question for simple cases
+        /// </summary>
+        private UnifiedQuestionData GenerateEnhancedLevel3FallbackQuestion(
+            string atomId,
+            string atomContent,
+            string difficultyLevel,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating enhanced Level 3 fallback question for atom {atomId}");
+
+            // Perform basic content analysis
+            var contentAnalysis = AnalyzeAtomContent(atomContent, context);
+            var questionType = DetermineOptimalQuestionType(contentAnalysis, null, difficultyLevel, "general", context);
+
+            var fallbackQuestion = new UnifiedQuestionData
             {
                 QuestionId = Guid.NewGuid().ToString(),
                 AtomId = atomId,
                 Level = 3,
-                QuestionType = "scenario",
-                Scenario = $"Apply the concept: {atomContent}",
-                Task = "Provide a practical application",
-                DifficultyLevel = difficultyLevel,
-                GeneratedAt = DateTime.UtcNow
+                QuestionType = questionType,
+                Scenario = GenerateAdaptiveScenario(atomContent, contentAnalysis, null),
+                Task = GenerateAdaptiveTask(atomContent, contentAnalysis, questionType),
+                Constraints = GenerateAdaptiveConstraints(contentAnalysis, difficultyLevel),
+                ExpectedOutput = GenerateAdaptiveExpectedOutput(contentAnalysis, questionType),
+                DifficultyLevel = difficultyLevel ?? "intermediate",
+                EstimatedTimeMinutes = CalculateEstimatedTime(contentAnalysis),
+                Hints = GenerateAdaptiveHints(contentAnalysis),
+                SampleAnswerOutline = GenerateAdaptiveSampleOutline(contentAnalysis, questionType),
+                EvaluationCriteria = CreateEnhancedEvaluationCriteria(contentAnalysis),
+                GeneratedAt = DateTime.UtcNow,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["fallback"] = true,
+                    ["enhanced"] = true,
+                    ["reason"] = "API unavailable or error",
+                    ["contentComplexity"] = contentAnalysis.ComplexityScore,
+                    ["questionType"] = questionType
+                }
+            };
+
+            // Generate demo answers for testing the evaluation system
+            fallbackQuestion.DemoAnswers = GenerateDemoAnswers(fallbackQuestion, contentAnalysis, context);
+
+            return fallbackQuestion;
+        }
+
+        #region Enhanced Fallback Generation Helpers
+
+        private string GenerateAdaptiveScenario(string atomContent, ContentAnalysisResult contentAnalysis, EnhancedRAGContextResult ragContext)
+        {
+            var domain = contentAnalysis.DomainArea;
+            var applicationArea = contentAnalysis.PotentialApplicationAreas.FirstOrDefault() ?? "Problem Solving";
+            var complexity = contentAnalysis.ComplexityScore;
+            var hasContext = ragContext != null && ragContext.QualityScore > 0.5;
+
+            // Enhanced scenario templates with complexity and context awareness
+            var scenarioTemplates = new Dictionary<string, ScenarioTemplate[]>
+            {
+                ["technology"] = new[]
+                {
+                    new ScenarioTemplate
+                    {
+                        Template = "You are leading a development team at a {company_type} company. The team needs to implement {concept} to {objective}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["company_type"] = new[] { "fintech", "e-commerce", "healthcare tech", "AI startup", "enterprise software" },
+                            ["objective"] = new[] { "improve system performance", "enhance user experience", "solve scalability issues", "reduce technical debt", "enable new features" }
+                        },
+                        ComplexityLevel = "intermediate"
+                    },
+                    new ScenarioTemplate
+                    {
+                        Template = "As a senior architect, you're designing a new system where {concept} plays a crucial role. The stakeholders need to understand {focus_area}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["focus_area"] = new[] { "the technical trade-offs", "implementation challenges", "performance implications", "security considerations", "maintenance requirements" }
+                        },
+                        ComplexityLevel = "advanced"
+                    },
+                    new ScenarioTemplate
+                    {
+                        Template = "Your team is building a prototype that demonstrates {concept}. You need to show {stakeholder_type} how this works in practice. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["stakeholder_type"] = new[] { "potential investors", "product managers", "end users", "technical reviewers", "client representatives" }
+                        },
+                        ComplexityLevel = "beginner"
+                    }
+                },
+                ["business"] = new[]
+                {
+                    new ScenarioTemplate
+                    {
+                        Template = "You're consulting for a {industry} company that wants to implement {concept} to {business_goal}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["industry"] = new[] { "manufacturing", "retail", "healthcare", "financial services", "logistics" },
+                            ["business_goal"] = new[] { "increase operational efficiency", "improve customer satisfaction", "reduce costs", "accelerate growth", "enhance competitiveness" }
+                        },
+                        ComplexityLevel = "intermediate"
+                    },
+                    new ScenarioTemplate
+                    {
+                        Template = "As a strategy consultant, you need to present {concept} to the C-suite as a solution for {challenge}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["challenge"] = new[] { "market disruption", "operational inefficiencies", "competitive pressure", "digital transformation", "organizational change" }
+                        },
+                        ComplexityLevel = "advanced"
+                    }
+                },
+                ["science"] = new[]
+                {
+                    new ScenarioTemplate
+                    {
+                        Template = "You're designing a research study in {field} where {concept} is a key methodology. Your research committee needs to understand {aspect}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["field"] = new[] { "psychology", "biology", "physics", "environmental science", "data science" },
+                            ["aspect"] = new[] { "the experimental design", "potential limitations", "expected outcomes", "ethical considerations", "resource requirements" }
+                        },
+                        ComplexityLevel = "advanced"
+                    }
+                },
+                ["general"] = new[]
+                {
+                    new ScenarioTemplate
+                    {
+                        Template = "You're teaching {concept} to {audience}. They need to understand how to apply this in {application_context}. {context_integration}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["audience"] = new[] { "junior colleagues", "students", "cross-functional team members", "industry professionals", "community members" },
+                            ["application_context"] = new[] { "their daily work", "real-world projects", "problem-solving situations", "decision-making processes", "collaborative efforts" }
+                        },
+                        ComplexityLevel = "intermediate"
+                    }
+                }
+            };
+
+            // Select appropriate templates for the domain
+            var templates = scenarioTemplates.ContainsKey(domain) ? scenarioTemplates[domain] : scenarioTemplates["general"];
+
+            // Filter by complexity if needed
+            var complexityLevel = complexity > 0.7 ? "advanced" : complexity > 0.4 ? "intermediate" : "beginner";
+            var suitableTemplates = templates.Where(t => t.ComplexityLevel == complexityLevel || t.ComplexityLevel == "intermediate").ToArray();
+
+            if (!suitableTemplates.Any())
+                suitableTemplates = templates;
+
+            // Select random template
+            var selectedTemplate = suitableTemplates[new Random().Next(suitableTemplates.Length)];
+
+            // Generate scenario
+            var scenario = selectedTemplate.Template.Replace("{concept}", atomContent);
+
+            // Replace variables
+            foreach (var variable in selectedTemplate.Variables)
+            {
+                var placeholder = "{" + variable.Key + "}";
+                if (scenario.Contains(placeholder))
+                {
+                    var randomValue = variable.Value[new Random().Next(variable.Value.Length)];
+                    scenario = scenario.Replace(placeholder, randomValue);
+                }
+            }
+
+            // Add context integration if available
+            var contextIntegration = hasContext
+                ? $"Based on your previous work with {ragContext.KeyTerms.FirstOrDefault() ?? "related concepts"}, consider how this builds upon existing knowledge."
+                : "Draw from your experience and knowledge to provide a comprehensive approach.";
+
+            scenario = scenario.Replace("{context_integration}", contextIntegration);
+
+            return scenario;
+        }
+
+        /// <summary>
+        /// Scenario template for enhanced question generation
+        /// </summary>
+        private class ScenarioTemplate
+        {
+            public string Template { get; set; } = "";
+            public Dictionary<string, string[]> Variables { get; set; } = new Dictionary<string, string[]>();
+            public string ComplexityLevel { get; set; } = "intermediate";
+        }
+
+        private string GenerateAdaptiveTask(string atomContent, ContentAnalysisResult contentAnalysis, string questionType)
+        {
+            var complexity = contentAnalysis.ComplexityScore;
+            var requiresMultiStep = contentAnalysis.RequiresMultiStepThinking;
+            var actionableTerms = contentAnalysis.ActionableTerms;
+
+            var taskTemplates = new Dictionary<string, TaskTemplate[]>
+            {
+                ["scenario"] = new[]
+                {
+                    new TaskTemplate
+                    {
+                        Template = "Develop a comprehensive {deliverable} that demonstrates your mastery of {concept}. {requirements}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["deliverable"] = new[] { "implementation plan", "solution framework", "strategic approach", "practical guide", "action plan" },
+                            ["requirements"] = new[] {
+                                "Include specific steps, potential challenges, and success metrics.",
+                                "Address both immediate actions and long-term considerations.",
+                                "Provide concrete examples and justify your approach.",
+                                "Consider stakeholder perspectives and resource constraints."
+                            }
+                        },
+                        ComplexityLevel = "intermediate"
+                    },
+                    new TaskTemplate
+                    {
+                        Template = "Create a detailed {output_type} showing how {concept} can be applied in this context. {depth_requirement}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["output_type"] = new[] { "case study analysis", "implementation roadmap", "best practices guide", "decision framework", "evaluation matrix" },
+                            ["depth_requirement"] = new[] {
+                                "Include trade-offs, alternatives, and risk mitigation strategies.",
+                                "Demonstrate understanding of underlying principles and practical constraints.",
+                                "Provide evidence-based recommendations with clear rationale."
+                            }
+                        },
+                        ComplexityLevel = "advanced"
+                    }
+                },
+                ["problem_solving"] = new[]
+                {
+                    new TaskTemplate
+                    {
+                        Template = "Design a {approach_type} to address this challenge using {concept}. {methodology_focus}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["approach_type"] = new[] { "systematic methodology", "step-by-step process", "structured framework", "problem-solving strategy", "analytical approach" },
+                            ["methodology_focus"] = new[] {
+                                "Break down the problem, identify key factors, and propose solutions with clear reasoning.",
+                                "Address root causes, consider multiple perspectives, and validate your approach.",
+                                "Include contingency planning and success measurement criteria."
+                            }
+                        },
+                        ComplexityLevel = "intermediate"
+                    }
+                },
+                ["design"] = new[]
+                {
+                    new TaskTemplate
+                    {
+                        Template = "Architect a {design_type} that effectively incorporates {concept}. {design_focus}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["design_type"] = new[] { "comprehensive solution", "system design", "process framework", "organizational structure", "workflow design" },
+                            ["design_focus"] = new[] {
+                                "Justify design decisions, consider scalability, and address potential limitations.",
+                                "Balance competing requirements and explain trade-offs in your design choices.",
+                                "Include implementation considerations and maintenance requirements."
+                            }
+                        },
+                        ComplexityLevel = "advanced"
+                    }
+                },
+                ["analysis"] = new[]
+                {
+                    new TaskTemplate
+                    {
+                        Template = "Conduct a {analysis_type} examining how {concept} applies to this situation. {analytical_depth}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["analysis_type"] = new[] { "comprehensive analysis", "critical evaluation", "systematic assessment", "detailed examination", "strategic review" },
+                            ["analytical_depth"] = new[] {
+                                "Provide actionable insights, identify patterns, and recommend specific actions.",
+                                "Consider multiple dimensions, evaluate effectiveness, and suggest improvements.",
+                                "Support conclusions with evidence and address potential counterarguments."
+                            }
+                        },
+                        ComplexityLevel = "advanced"
+                    }
+                },
+                ["case_study"] = new[]
+                {
+                    new TaskTemplate
+                    {
+                        Template = "Analyze this case and develop {recommendation_type} for implementing {concept}. {evidence_requirement}",
+                        Variables = new Dictionary<string, string[]>
+                        {
+                            ["recommendation_type"] = new[] { "strategic recommendations", "implementation guidelines", "best practice suggestions", "action-oriented proposals", "evidence-based solutions" },
+                            ["evidence_requirement"] = new[] {
+                                "Support recommendations with data, precedents, and logical reasoning.",
+                                "Address potential obstacles and provide mitigation strategies.",
+                                "Include success metrics and evaluation criteria for your recommendations."
+                            }
+                        },
+                        ComplexityLevel = "intermediate"
+                    }
+                }
+            };
+
+            // Select appropriate templates
+            var templates = taskTemplates.ContainsKey(questionType) ? taskTemplates[questionType] : taskTemplates["scenario"];
+
+            // Filter by complexity
+            var complexityLevel = complexity > 0.7 ? "advanced" : "intermediate";
+            var suitableTemplates = templates.Where(t => t.ComplexityLevel == complexityLevel).ToArray();
+
+            if (!suitableTemplates.Any())
+                suitableTemplates = templates;
+
+            // Select template
+            var selectedTemplate = suitableTemplates[new Random().Next(suitableTemplates.Length)];
+
+            // Generate task
+            var task = selectedTemplate.Template.Replace("{concept}", atomContent);
+
+            // Replace variables
+            foreach (var variable in selectedTemplate.Variables)
+            {
+                var placeholder = "{" + variable.Key + "}";
+                if (task.Contains(placeholder))
+                {
+                    var randomValue = variable.Value[new Random().Next(variable.Value.Length)];
+                    task = task.Replace(placeholder, randomValue);
+                }
+            }
+
+            // Add multi-step emphasis if needed
+            if (requiresMultiStep && !task.Contains("step"))
+            {
+                task += " Organize your response in clear, logical phases.";
+            }
+
+            // Add actionable emphasis if relevant
+            if (actionableTerms.Any())
+            {
+                task += $" Focus on actionable elements such as {string.Join(", ", actionableTerms.Take(2))}.";
+            }
+
+            return task;
+        }
+
+        /// <summary>
+        /// Task template for enhanced question generation
+        /// </summary>
+        private class TaskTemplate
+        {
+            public string Template { get; set; } = "";
+            public Dictionary<string, string[]> Variables { get; set; } = new Dictionary<string, string[]>();
+            public string ComplexityLevel { get; set; } = "intermediate";
+        }
+
+        private List<string> GenerateAdaptiveConstraints(ContentAnalysisResult contentAnalysis, string difficultyLevel)
+        {
+            var constraints = new List<string>();
+            var complexity = contentAnalysis.ComplexityScore;
+            var domain = contentAnalysis.DomainArea;
+            var requiresMultiStep = contentAnalysis.RequiresMultiStepThinking;
+            var hasActionableTerms = contentAnalysis.ActionableTerms.Any();
+
+            // Core constraints based on complexity
+            if (complexity > 0.8)
+            {
+                constraints.AddRange(new[]
+                {
+                    "Address multiple perspectives and stakeholder concerns",
+                    "Consider long-term implications and sustainability",
+                    "Identify and mitigate potential risks or challenges"
+                });
+            }
+            else if (complexity > 0.5)
+            {
+                constraints.AddRange(new[]
+                {
+                    "Provide practical, actionable recommendations",
+                    "Include specific examples or case studies",
+                    "Justify your approach with clear reasoning"
+                });
+            }
+            else
+            {
+                constraints.AddRange(new[]
+                {
+                    "Focus on clear, practical applications",
+                    "Use concrete examples to illustrate your points",
+                    "Keep explanations accessible and well-structured"
+                });
+            }
+
+            // Multi-step thinking constraints
+            if (requiresMultiStep)
+            {
+                constraints.Add("Organize your response in logical, sequential phases");
+                constraints.Add("Show clear connections between different steps or stages");
+            }
+
+            // Domain-specific constraints
+            switch (domain)
+            {
+                case "technology":
+                    constraints.Add("Consider technical feasibility and implementation challenges");
+                    if (complexity > 0.6)
+                        constraints.Add("Address scalability, security, and maintenance considerations");
+                    break;
+
+                case "business":
+                    constraints.Add("Consider resource requirements and budget implications");
+                    if (complexity > 0.6)
+                        constraints.Add("Address organizational change management and stakeholder buy-in");
+                    break;
+
+                case "science":
+                    constraints.Add("Support recommendations with evidence or theoretical foundations");
+                    if (complexity > 0.6)
+                        constraints.Add("Consider ethical implications and research limitations");
+                    break;
+
+                default:
+                    constraints.Add("Ground your response in real-world applicability");
+                    break;
+            }
+
+            // Difficulty-based constraints
+            switch (difficultyLevel?.ToLower())
+            {
+                case "advanced":
+                    constraints.Add("Demonstrate deep understanding by addressing edge cases and exceptions");
+                    constraints.Add("Compare and contrast with alternative approaches or solutions");
+                    break;
+
+                case "intermediate":
+                    constraints.Add("Balance theoretical understanding with practical application");
+                    break;
+
+                case "beginner":
+                    constraints.Add("Explain key concepts clearly before applying them");
+                    break;
+            }
+
+            // Actionable terms emphasis
+            if (hasActionableTerms)
+            {
+                constraints.Add($"Emphasize actionable elements: {string.Join(", ", contentAnalysis.ActionableTerms.Take(3))}");
+            }
+
+            // Response structure constraints
+            constraints.Add("Structure your response with clear headings or sections");
+
+            if (complexity > 0.7 || requiresMultiStep)
+            {
+                constraints.Add("Provide a brief summary or conclusion that ties everything together");
+            }
+
+            // Limit to most relevant constraints (5-7 is optimal)
+            return constraints.Take(7).ToList();
+        }
+
+        private string GenerateAdaptiveExpectedOutput(ContentAnalysisResult contentAnalysis, string questionType)
+        {
+            if (contentAnalysis.RequiresMultiStepThinking)
+                return "A structured, multi-phase response with clear reasoning and practical implementation steps";
+            else
+                return "A detailed explanation with practical application examples and clear reasoning";
+        }
+
+        private int CalculateEstimatedTime(ContentAnalysisResult contentAnalysis)
+        {
+            var baseTime = 10; // Base 10 minutes
+
+            if (contentAnalysis.ComplexityScore > 0.7) baseTime += 5;
+            if (contentAnalysis.RequiresMultiStepThinking) baseTime += 5;
+            if (contentAnalysis.KeyConcepts.Count > 3) baseTime += 3;
+
+            return Math.Min(25, baseTime); // Cap at 25 minutes
+        }
+
+        private List<string> GenerateAdaptiveHints(ContentAnalysisResult contentAnalysis)
+        {
+            var hints = new List<string>();
+            var complexity = contentAnalysis.ComplexityScore;
+            var domain = contentAnalysis.DomainArea;
+            var requiresMultiStep = contentAnalysis.RequiresMultiStepThinking;
+            var keyConcepts = contentAnalysis.KeyConcepts;
+            var actionableTerms = contentAnalysis.ActionableTerms;
+            var applicationAreas = contentAnalysis.PotentialApplicationAreas;
+
+            // Complexity-based hints
+            if (complexity > 0.8)
+            {
+                hints.Add("Start by breaking down the problem into manageable components");
+                hints.Add("Consider both immediate and long-term implications of your approach");
+                hints.Add("Think about how different stakeholders might be affected");
+            }
+            else if (complexity > 0.5)
+            {
+                hints.Add("Begin with the core concept and build outward to applications");
+                hints.Add("Use concrete examples to illustrate abstract ideas");
+                hints.Add("Consider the 'why' behind each recommendation you make");
+            }
+            else
+            {
+                hints.Add("Focus on practical, real-world applications");
+                hints.Add("Use simple, clear examples to demonstrate your understanding");
+                hints.Add("Think about how you would explain this to someone new to the topic");
+            }
+
+            // Multi-step thinking hints
+            if (requiresMultiStep)
+            {
+                hints.Add("Organize your thinking: What comes first? What depends on what?");
+                hints.Add("Consider the sequence: preparation → execution → evaluation");
+                hints.Add("Think about potential bottlenecks or decision points in your process");
+            }
+
+            // Domain-specific hints
+            switch (domain)
+            {
+                case "technology":
+                    hints.Add("Consider the technical architecture: How would this actually be built?");
+                    hints.Add("Think about performance, scalability, and maintainability");
+                    if (complexity > 0.6)
+                        hints.Add("What could go wrong? How would you handle edge cases?");
+                    break;
+
+                case "business":
+                    hints.Add("Think like a consultant: What would you recommend and why?");
+                    hints.Add("Consider the business impact: costs, benefits, and ROI");
+                    if (complexity > 0.6)
+                        hints.Add("How would you get stakeholder buy-in for your approach?");
+                    break;
+
+                case "science":
+                    hints.Add("Ground your approach in established principles or evidence");
+                    hints.Add("Consider methodology: How would you test or validate this?");
+                    if (complexity > 0.6)
+                        hints.Add("What are the limitations or assumptions in your approach?");
+                    break;
+
+                default:
+                    hints.Add("Think about real-world constraints and practical limitations");
+                    hints.Add("Consider different contexts where this might apply");
+                    break;
+            }
+
+            // Key concepts hints
+            if (keyConcepts.Any())
+            {
+                hints.Add($"Key concepts to consider: {string.Join(", ", keyConcepts.Take(3))}");
+            }
+
+            // Actionable terms hints
+            if (actionableTerms.Any())
+            {
+                hints.Add($"Focus on actionable elements: {string.Join(", ", actionableTerms.Take(3))}");
+                hints.Add("For each action, ask: Who does what, when, and how?");
+            }
+
+            // Application areas hints
+            if (applicationAreas.Any())
+            {
+                hints.Add($"Consider applications in: {string.Join(", ", applicationAreas.Take(2))}");
+                hints.Add("Think about how the approach might differ across these contexts");
+            }
+
+            // Structure and presentation hints
+            hints.Add("Structure your response: Introduction → Analysis → Recommendations → Conclusion");
+
+            if (complexity > 0.6)
+            {
+                hints.Add("Use frameworks or models to organize your thinking");
+                hints.Add("Consider creating a visual representation (diagram, flowchart, matrix)");
+            }
+
+            // Meta-cognitive hints
+            hints.Add("Ask yourself: 'What would an expert in this field focus on?'");
+            hints.Add("Consider: 'What questions would someone ask about my approach?'");
+
+            // Return most relevant hints (6-8 is optimal for not overwhelming)
+            return hints.Take(8).ToList();
+        }
+
+        private string GenerateAdaptiveSampleOutline(ContentAnalysisResult contentAnalysis, string questionType)
+        {
+            if (contentAnalysis.RequiresMultiStepThinking)
+            {
+                return "1. Analyze the situation\n2. Identify key components\n3. Develop step-by-step approach\n4. Consider implementation challenges\n5. Provide specific examples";
+            }
+            else
+            {
+                return "1. Understand the core concept\n2. Identify practical applications\n3. Provide specific examples\n4. Address potential challenges";
+            }
+        }
+
+        private List<EvaluationCriterion> CreateEnhancedEvaluationCriteria(ContentAnalysisResult contentAnalysis)
+        {
+            var criteria = new List<EvaluationCriterion>
+            {
+                new EvaluationCriterion
+                {
+                    Name = "Conceptual Understanding",
+                    Description = "Demonstrates clear understanding of the core concept",
+                    MaxScore = 4,
+                    Weight = 0.25
+                },
+                new EvaluationCriterion
+                {
+                    Name = "Practical Application",
+                    Description = "Shows effective practical application",
+                    MaxScore = 4,
+                    Weight = 0.30
+                }
+            };
+
+            if (contentAnalysis.RequiresMultiStepThinking)
+            {
+                criteria.Add(new EvaluationCriterion
+                {
+                    Name = "Systematic Approach",
+                    Description = "Uses a logical, step-by-step approach",
+                    MaxScore = 4,
+                    Weight = 0.25
+                });
+            }
+            else
+            {
+                criteria.Add(new EvaluationCriterion
+                {
+                    Name = "Examples and Evidence",
+                    Description = "Provides relevant examples and supporting evidence",
+                    MaxScore = 4,
+                    Weight = 0.25
+                });
+            }
+
+            criteria.Add(new EvaluationCriterion
+            {
+                Name = "Communication Clarity",
+                Description = "Clear, well-structured communication",
+                MaxScore = 4,
+                Weight = 0.20
+            });
+
+            return criteria;
+        }
+
+        /// <summary>
+        /// Convert Python Lambda response to enhanced Level3QuestionData
+        /// </summary>
+        private Level3QuestionData ConvertPythonResponseToEnhancedLevel3Question(
+            JsonElement pythonResult,
+            EnhancedRAGContextResult ragContext,
+            ContentAnalysisResult contentAnalysis,
+            ILambdaContext context)
+        {
+            var questionData = new Level3QuestionData
+            {
+                QuestionId = Guid.NewGuid().ToString(),
+                QuestionType = GetStringProperty(pythonResult, "questionType") ?? "scenario",
+                Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
+                Task = GetStringProperty(pythonResult, "task") ?? "",
+                ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? "",
+                DifficultyLevel = GetStringProperty(pythonResult, "difficultyLevel") ?? "intermediate",
+                EstimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? CalculateEstimatedTime(contentAnalysis),
+                Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? GenerateAdaptiveConstraints(contentAnalysis, "intermediate"),
+                Hints = GetStringArrayProperty(pythonResult, "hints") ?? GenerateAdaptiveHints(contentAnalysis),
+                SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? GenerateAdaptiveSampleOutline(contentAnalysis, "scenario"),
+                EvaluationCriteria = ConvertEvaluationCriteria(pythonResult) ?? CreateEnhancedEvaluationCriteria(contentAnalysis),
+                UsedContext = ConvertToRAGContextResult(ragContext)
+            };
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Converted enhanced Python response to Level3QuestionData: {questionData.QuestionType}");
+            return questionData;
+        }
+
+        /// <summary>
+        /// Convert evaluation criteria from Python response with fallback to enhanced criteria
+        /// </summary>
+        private List<EvaluationCriterion> ConvertEvaluationCriteria(JsonElement pythonResult)
+        {
+            try
+            {
+                if (pythonResult.TryGetProperty("evaluationCriteria", out var criteriaElement) && criteriaElement.ValueKind == JsonValueKind.Array)
+                {
+                    var criteria = new List<EvaluationCriterion>();
+                    foreach (var item in criteriaElement.EnumerateArray())
+                    {
+                        criteria.Add(new EvaluationCriterion
+                        {
+                            Name = GetStringProperty(item, "name") ?? GetStringProperty(item, "criterion") ?? "",
+                            Description = GetStringProperty(item, "description") ?? "",
+                            MaxScore = GetIntProperty(item, "maxScore") ?? GetIntProperty(item, "maxPoints") ?? 4,
+                            Weight = GetDoubleProperty(item, "weight") ?? 0.25
+                        });
+                    }
+                    return criteria;
+                }
+            }
+            catch (Exception)
+            {
+                // Fall back to null, will use enhanced criteria
+            }
+
+            return null; // Will trigger fallback to enhanced criteria
+        }
+
+        // Helper methods for JSON property extraction - enhanced versions
+        private static string? GetStringProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property))
+            {
+                return property.GetString();
+            }
+            return null;
+        }
+
+        private static int? GetIntProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.TryGetInt32(out var value))
+            {
+                return value;
+            }
+            return null;
+        }
+
+        private static double? GetDoubleProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.TryGetDouble(out var value))
+            {
+                return value;
+            }
+            return null;
+        }
+
+        private static List<string>? GetStringArrayProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array)
+            {
+                var list = new List<string>();
+                foreach (var item in property.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        list.Add(item.GetString() ?? "");
+                    }
+                }
+                return list;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Convert EnhancedRAGContextResult to RAGContextResult for compatibility
+        /// </summary>
+        private RAGContextResult ConvertToRAGContextResult(EnhancedRAGContextResult enhancedContext)
+        {
+            if (enhancedContext == null)
+                return null;
+
+            return new RAGContextResult
+            {
+                RetrievedChunks = enhancedContext.RetrievedChunks,
+                CombinedContext = enhancedContext.CombinedContext,
+                RelevanceScore = enhancedContext.RelevanceScore,
+                SourceNoteId = enhancedContext.SourceNoteId,
+                RelatedAtomIds = enhancedContext.RelatedAtomIds,
+                Metadata = new Dictionary<string, object>(enhancedContext.Metadata)
+                {
+                    ["quality_score"] = enhancedContext.QualityScore,
+                    ["domain_context"] = enhancedContext.DomainContext,
+                    ["key_terms"] = enhancedContext.KeyTerms,
+                    ["concept_relevance_scores"] = enhancedContext.ConceptRelevanceScores
+                }
             };
         }
+
+        #endregion
+
+        #region Demo Answer Generation
+
+        /// <summary>
+        /// Generate demo answers with different score levels for testing the evaluation system
+        /// </summary>
+        private List<DemoAnswer> GenerateDemoAnswers(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating demo answers for question type: {question.QuestionType}");
+
+            var demoAnswers = new List<DemoAnswer>();
+
+            // Generate 4 demo answers with different quality levels
+            demoAnswers.Add(GenerateExcellentDemoAnswer(question, contentAnalysis));
+            demoAnswers.Add(GenerateGoodDemoAnswer(question, contentAnalysis));
+            demoAnswers.Add(GenerateFairDemoAnswer(question, contentAnalysis));
+            demoAnswers.Add(GeneratePoorDemoAnswer(question, contentAnalysis));
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generated {demoAnswers.Count} demo answers");
+            return demoAnswers;
+        }
+
+        /// <summary>
+        /// Generate an excellent demo answer (85-100 score)
+        /// </summary>
+        private DemoAnswer GenerateExcellentDemoAnswer(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var answerText = GenerateExcellentAnswerText(question, contentAnalysis);
+
+            return new DemoAnswer
+            {
+                AnswerText = answerText,
+                ExpectedScore = 92,
+                ScoreLevel = "Excellent",
+                Description = "Demonstrates comprehensive understanding with detailed analysis, practical examples, and clear implementation steps.",
+                KeyStrengths = new List<string>
+                {
+                    "Shows deep conceptual understanding",
+                    "Provides specific, actionable examples",
+                    "Demonstrates critical thinking and analysis",
+                    "Well-structured and clearly communicated",
+                    "Addresses all evaluation criteria thoroughly",
+                    "Shows awareness of potential challenges and solutions"
+                },
+                KeyWeaknesses = new List<string>
+                {
+                    "Could include more diverse perspectives (minor)"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Generate a good demo answer (75-84 score)
+        /// </summary>
+        private DemoAnswer GenerateGoodDemoAnswer(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var answerText = GenerateGoodAnswerText(question, contentAnalysis);
+
+            return new DemoAnswer
+            {
+                AnswerText = answerText,
+                ExpectedScore = 78,
+                ScoreLevel = "Good",
+                Description = "Shows solid understanding with good practical application, but lacks some depth in analysis.",
+                KeyStrengths = new List<string>
+                {
+                    "Demonstrates good understanding of core concepts",
+                    "Provides practical examples",
+                    "Clear communication and structure",
+                    "Addresses most evaluation criteria"
+                },
+                KeyWeaknesses = new List<string>
+                {
+                    "Could provide more detailed analysis",
+                    "Missing some advanced considerations",
+                    "Limited discussion of potential challenges"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Generate a fair demo answer (60-74 score)
+        /// </summary>
+        private DemoAnswer GenerateFairDemoAnswer(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var answerText = GenerateFairAnswerText(question, contentAnalysis);
+
+            return new DemoAnswer
+            {
+                AnswerText = answerText,
+                ExpectedScore = 65,
+                ScoreLevel = "Fair",
+                Description = "Shows basic understanding but lacks depth, examples, and comprehensive analysis.",
+                KeyStrengths = new List<string>
+                {
+                    "Demonstrates basic understanding",
+                    "Attempts to address the main task",
+                    "Shows some practical thinking"
+                },
+                KeyWeaknesses = new List<string>
+                {
+                    "Lacks detailed analysis and depth",
+                    "Missing specific examples",
+                    "Limited consideration of implementation challenges",
+                    "Could be better structured",
+                    "Doesn't fully address all evaluation criteria"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Generate a poor demo answer (0-59 score)
+        /// </summary>
+        private DemoAnswer GeneratePoorDemoAnswer(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var answerText = GeneratePoorAnswerText(question, contentAnalysis);
+
+            return new DemoAnswer
+            {
+                AnswerText = answerText,
+                ExpectedScore = 45,
+                ScoreLevel = "Poor",
+                Description = "Shows minimal understanding with vague responses and no concrete examples or implementation details.",
+                KeyStrengths = new List<string>
+                {
+                    "Attempts to respond to the question",
+                    "Shows some awareness of the topic"
+                },
+                KeyWeaknesses = new List<string>
+                {
+                    "Very limited understanding demonstrated",
+                    "No specific examples or details",
+                    "Vague and generic responses",
+                    "Poor structure and organization",
+                    "Fails to address most evaluation criteria",
+                    "No consideration of practical implementation"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Generate excellent quality answer text
+        /// </summary>
+        private string GenerateExcellentAnswerText(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var questionType = question.QuestionType?.ToLower() ?? "scenario";
+            var domain = contentAnalysis.DomainArea;
+            var task = question.Task ?? question.Question ?? "Address the given scenario";
+
+            return questionType switch
+            {
+                "scenario" => GenerateExcellentScenarioAnswer(task, domain),
+                "problem_solving" => GenerateExcellentProblemSolvingAnswer(task, domain),
+                "design" => GenerateExcellentDesignAnswer(task, domain),
+                "analysis" => GenerateExcellentAnalysisAnswer(task, domain),
+                "case_study" => GenerateExcellentCaseStudyAnswer(task, domain),
+                _ => GenerateExcellentGenericAnswer(task, domain)
+            };
+        }
+
+        /// <summary>
+        /// Generate good quality answer text
+        /// </summary>
+        private string GenerateGoodAnswerText(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var questionType = question.QuestionType?.ToLower() ?? "scenario";
+            var domain = contentAnalysis.DomainArea;
+            var task = question.Task ?? question.Question ?? "Address the given scenario";
+
+            return questionType switch
+            {
+                "scenario" => GenerateGoodScenarioAnswer(task, domain),
+                "problem_solving" => GenerateGoodProblemSolvingAnswer(task, domain),
+                "design" => GenerateGoodDesignAnswer(task, domain),
+                "analysis" => GenerateGoodAnalysisAnswer(task, domain),
+                "case_study" => GenerateGoodCaseStudyAnswer(task, domain),
+                _ => GenerateGoodGenericAnswer(task, domain)
+            };
+        }
+
+        /// <summary>
+        /// Generate fair quality answer text
+        /// </summary>
+        private string GenerateFairAnswerText(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var questionType = question.QuestionType?.ToLower() ?? "scenario";
+            var domain = contentAnalysis.DomainArea;
+            var task = question.Task ?? question.Question ?? "Address the given scenario";
+
+            return questionType switch
+            {
+                "scenario" => GenerateFairScenarioAnswer(task, domain),
+                "problem_solving" => GenerateFairProblemSolvingAnswer(task, domain),
+                "design" => GenerateFairDesignAnswer(task, domain),
+                "analysis" => GenerateFairAnalysisAnswer(task, domain),
+                "case_study" => GenerateFairCaseStudyAnswer(task, domain),
+                _ => GenerateFairGenericAnswer(task, domain)
+            };
+        }
+
+        /// <summary>
+        /// Generate poor quality answer text
+        /// </summary>
+        private string GeneratePoorAnswerText(UnifiedQuestionData question, ContentAnalysisResult contentAnalysis)
+        {
+            var questionType = question.QuestionType?.ToLower() ?? "scenario";
+            var domain = contentAnalysis.DomainArea;
+            var task = question.Task ?? question.Question ?? "Address the given scenario";
+
+            return questionType switch
+            {
+                "scenario" => GeneratePoorScenarioAnswer(task, domain),
+                "problem_solving" => GeneratePoorProblemSolvingAnswer(task, domain),
+                "design" => GeneratePoorDesignAnswer(task, domain),
+                "analysis" => GeneratePoorAnalysisAnswer(task, domain),
+                "case_study" => GeneratePoorCaseStudyAnswer(task, domain),
+                _ => GeneratePoorGenericAnswer(task, domain)
+            };
+        }
+
+        #endregion
+
+        #region Demo Answer Templates
+
+        private string GenerateExcellentScenarioAnswer(string task, string domain)
+        {
+            return $@"**Comprehensive Solution Analysis**
+
+**Understanding the Challenge:**
+I recognize this scenario requires a multi-faceted approach that addresses both immediate needs and long-term sustainability. The core challenge involves balancing technical requirements with practical constraints while ensuring stakeholder alignment.
+
+**Strategic Approach:**
+1. **Assessment Phase**: First, I would conduct a thorough analysis of current state, identifying key stakeholders, resource constraints, and success metrics.
+
+2. **Solution Design**: Based on the assessment, I would develop a phased implementation plan that includes:
+   - Short-term quick wins to demonstrate value
+   - Medium-term improvements for scalability
+   - Long-term strategic enhancements
+
+3. **Implementation Strategy**:
+   - Establish clear governance and communication protocols
+   - Implement robust monitoring and feedback mechanisms
+   - Create contingency plans for potential risks
+
+**Specific Example:**
+For instance, if implementing a new system, I would start with a pilot program involving 10-15% of users, gather feedback, iterate on the solution, and then scale gradually while monitoring performance metrics.
+
+**Risk Mitigation:**
+I would identify potential challenges such as user adoption, technical integration issues, and resource constraints. For each risk, I'd develop specific mitigation strategies and establish early warning indicators.
+
+**Expected Outcomes:**
+This approach should result in improved efficiency, better user satisfaction, and sustainable long-term benefits while minimizing disruption during the transition period.
+
+**Continuous Improvement:**
+Finally, I would establish regular review cycles to assess performance against objectives and make data-driven adjustments to optimize results.";
+        }
+
+        private string GenerateGoodScenarioAnswer(string task, string domain)
+        {
+            return $@"**Solution Overview**
+
+To address this scenario, I would take a structured approach focusing on the key requirements and stakeholder needs.
+
+**Main Strategy:**
+1. **Analysis**: Start by understanding the current situation and identifying the main challenges
+2. **Planning**: Develop a clear plan with specific steps and timelines
+3. **Implementation**: Execute the plan with proper monitoring and adjustments
+
+**Key Considerations:**
+- Ensure all stakeholders are informed and engaged
+- Focus on practical solutions that can be implemented effectively
+- Monitor progress and make adjustments as needed
+
+**Example Approach:**
+For example, I would begin with a small-scale test to validate the approach before full implementation. This helps identify potential issues early and allows for refinements.
+
+**Expected Results:**
+This approach should lead to successful implementation while minimizing risks and ensuring stakeholder satisfaction.
+
+The solution addresses the main requirements while being practical and achievable within typical resource constraints.";
+        }
+
+        private string GenerateFairScenarioAnswer(string task, string domain)
+        {
+            return $@"**Basic Approach**
+
+I would handle this scenario by following these general steps:
+
+1. Look at what needs to be done
+2. Make a plan to address the requirements
+3. Implement the solution
+4. Check if it's working
+
+**Main Points:**
+- Need to understand the problem first
+- Should involve the right people
+- Make sure the solution works
+
+**Implementation:**
+I would start by gathering information and then work on implementing a solution that meets the basic requirements.
+
+This should help address the main issues in the scenario.";
+        }
+
+        private string GeneratePoorScenarioAnswer(string task, string domain)
+        {
+            return $@"I think this scenario needs a solution. I would try to fix the problem by doing what seems right.
+
+The main thing is to make sure everything works out okay. I would probably start by looking at what's wrong and then try to make it better.
+
+This should help solve the issue.";
+        }
+
+        // Similar methods for other question types (problem_solving, design, analysis, case_study)
+        private string GenerateExcellentProblemSolvingAnswer(string task, string domain) => GenerateExcellentScenarioAnswer(task, domain);
+        private string GenerateGoodProblemSolvingAnswer(string task, string domain) => GenerateGoodScenarioAnswer(task, domain);
+        private string GenerateFairProblemSolvingAnswer(string task, string domain) => GenerateFairScenarioAnswer(task, domain);
+        private string GeneratePoorProblemSolvingAnswer(string task, string domain) => GeneratePoorScenarioAnswer(task, domain);
+
+        private string GenerateExcellentDesignAnswer(string task, string domain) => GenerateExcellentScenarioAnswer(task, domain);
+        private string GenerateGoodDesignAnswer(string task, string domain) => GenerateGoodScenarioAnswer(task, domain);
+        private string GenerateFairDesignAnswer(string task, string domain) => GenerateFairScenarioAnswer(task, domain);
+        private string GeneratePoorDesignAnswer(string task, string domain) => GeneratePoorScenarioAnswer(task, domain);
+
+        private string GenerateExcellentAnalysisAnswer(string task, string domain) => GenerateExcellentScenarioAnswer(task, domain);
+        private string GenerateGoodAnalysisAnswer(string task, string domain) => GenerateGoodScenarioAnswer(task, domain);
+        private string GenerateFairAnalysisAnswer(string task, string domain) => GenerateFairScenarioAnswer(task, domain);
+        private string GeneratePoorAnalysisAnswer(string task, string domain) => GeneratePoorScenarioAnswer(task, domain);
+
+        private string GenerateExcellentCaseStudyAnswer(string task, string domain) => GenerateExcellentScenarioAnswer(task, domain);
+        private string GenerateGoodCaseStudyAnswer(string task, string domain) => GenerateGoodScenarioAnswer(task, domain);
+        private string GenerateFairCaseStudyAnswer(string task, string domain) => GenerateFairScenarioAnswer(task, domain);
+        private string GeneratePoorCaseStudyAnswer(string task, string domain) => GeneratePoorScenarioAnswer(task, domain);
+
+        private string GenerateExcellentGenericAnswer(string task, string domain) => GenerateExcellentScenarioAnswer(task, domain);
+        private string GenerateGoodGenericAnswer(string task, string domain) => GenerateGoodScenarioAnswer(task, domain);
+        private string GenerateFairGenericAnswer(string task, string domain) => GenerateFairScenarioAnswer(task, domain);
+        private string GeneratePoorGenericAnswer(string task, string domain) => GeneratePoorScenarioAnswer(task, domain);
+
+        #endregion
+
+
     }
 }

@@ -2,11 +2,12 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, Target, Crown, ArrowRight } from 'lucide-react';
-import { useUnifiedSession, UnifiedQuestionData } from '@/hooks/useUnifiedSession';
+import { Brain, ArrowLeft, CheckCircle, XCircle, Target } from 'lucide-react';
+import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 import { Level2SessionOrchestrator } from '@/components/review/level2';
+import { Level3SessionOrchestrator } from '@/components/review/level3';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
 
@@ -395,8 +396,33 @@ export default function UnifiedSessionPage() {
           />
         )}
 
-        {/* Handle Level 1 and Level 3 rendering with sidebar layout */}
-        {currentQuestion && currentAtom && !isWaitingForQuestionTypeSelection && currentQuestion.level !== 2 && (
+        {/* Handle Level 3 rendering - full width */}
+        {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion)) && !isWaitingForQuestionTypeSelection && (
+          <Level3SessionOrchestrator
+            state={{
+              isLoading: isSubmitting || !currentQuestion,
+              error: error || null,
+              currentAtom: currentAtom,
+              currentQuestion: currentQuestion,
+              userAnswer: userAnswer,
+              hasAnswered: hasAnswered,
+              feedback: feedback,
+              showFeedback: hasAnswered && !!feedback,
+              isSubmitting: isSubmitting,
+              ragContextLoading: false // TODO: Add RAG context loading state
+            }}
+            atomIndex={0} // TODO: Get actual atom index
+            totalAtoms={1} // TODO: Get actual total atoms
+            onAnswerChange={setUserAnswer}
+            onSubmitAnswer={submitAnswer}
+            onContinueAfterFeedback={continueAfterSuccess}
+            onBackToReview={() => router.push('/reviews')}
+            onEndSession={() => router.push('/reviews')}
+          />
+        )}
+
+        {/* Handle Level 1 rendering with sidebar layout */}
+        {currentQuestion && currentAtom && !isWaitingForQuestionTypeSelection && currentQuestion.level === 1 && (
           <div className="flex gap-6">
             {/* Sidebar for Level 1 question type selection (after question is generated) */}
             {currentQuestion.level === 1 && (
@@ -436,69 +462,6 @@ export default function UnifiedSessionPage() {
 
             {/* Main question area */}
             <div className="flex-1 space-y-6">
-            {/* Feedback display - only for Level 3 and above */}
-            {feedback && currentQuestion && currentQuestion.level === 3 && (
-              <div className={`p-4 rounded-lg border ${
-                feedback.isCorrect
-                  ? 'bg-green-50 border-green-200'
-                  : 'bg-red-50 border-red-200'
-              }`}>
-                <div className="flex items-center space-x-2 mb-2">
-                  {feedback.isCorrect ? (
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-600" />
-                  )}
-                  <span className={`font-medium ${
-                    feedback.isCorrect ? 'text-green-800' : 'text-red-800'
-                  }`}>
-                    Score: {feedback.score}% - {feedback.evaluationLevel}
-                  </span>
-                </div>
-                <p className={`text-sm ${
-                  feedback.isCorrect ? 'text-green-700' : 'text-red-700'
-                }`}>
-                  {feedback.feedback}
-                </p>
-                {feedback.explanation && (
-                  <p className="text-sm text-gray-600 mt-2">
-                    {feedback.explanation}
-                  </p>
-                )}
-
-                {/* Action buttons */}
-                <div className="mt-4 flex space-x-3">
-                  {feedback.isCorrect ? (
-                    <button
-                      onClick={continueAfterSuccess}
-                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium"
-                    >
-                      Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => {
-                          retryCurrentLevel();
-                          setQuestionTypesLocked(false);
-                        }}
-                        className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium"
-                      >
-                        Try Again ({getCurrentAttemptNumber() - 1}/{getMaxAttempts()} attempts used)
-                      </button>
-                      {getCurrentAttemptNumber() > getMaxAttempts() && (
-                        <button
-                          onClick={continueAfterSuccess}
-                          className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors font-medium"
-                        >
-                          Continue Anyway
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
 
             {/* Level-specific question rendering - embedded logic */}
             {/* Level 1 loading state */}
@@ -606,6 +569,17 @@ export default function UnifiedSessionPage() {
                       </div>
                     </div>
 
+                    {/* Action buttons for Level 1 - Only show Continue button when correct */}
+                    {feedback.isCorrect && (
+                      <div className="mt-4 flex space-x-3">
+                        <button
+                          onClick={continueAfterSuccess}
+                          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
+                        >
+                          <span>🎉 Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
+                        </button>
+                      </div>
+                    )}
                     
                     {/* Show options only when max attempts reached */}
                     {!feedback.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (
@@ -631,34 +605,12 @@ export default function UnifiedSessionPage() {
                     )}
                   </div>
                 )}
-
-                {/* Action buttons for Level 1 - Outside feedback container */}
-                {feedback && feedback.isCorrect && (
-                  <div className="mt-4 flex justify-center">
-                    <button
-                      onClick={continueAfterSuccess}
-                      className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
-                    >
-                      <ArrowRight className="w-4 h-4" />
-                      <span>Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 
 
 
-            {currentQuestion && currentQuestion.level === 3 && (
-              <UnifiedLevel3QuestionRenderer
-                question={currentQuestion}
-                userAnswer={userAnswer}
-                setUserAnswer={setUserAnswer}
-                hasAnswered={hasAnswered}
-                onSubmitAnswer={submitAnswer}
-                isLoading={isSubmitting}
-              />
-            )}
+
             </div>
           </div>
         )}
@@ -674,126 +626,3 @@ export default function UnifiedSessionPage() {
 
 
 
-
-// Unified Level 3 Question Renderer - embedded from Level3QuestionDisplay
-interface UnifiedLevel3Props {
-  question: UnifiedQuestionData;
-  userAnswer: string;
-  setUserAnswer: (answer: string) => void;
-  hasAnswered: boolean;
-  onSubmitAnswer: () => void;
-  isLoading: boolean;
-}
-
-function UnifiedLevel3QuestionRenderer({
-  question,
-  userAnswer,
-  setUserAnswer,
-  hasAnswered,
-  onSubmitAnswer,
-  isLoading
-}: UnifiedLevel3Props) {
-  const minWords = 100;
-  const wordCount = userAnswer.trim().split(/\s+/).filter(word => word.length > 0).length;
-  const isValidLength = wordCount >= minWords;
-
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-      <div className="flex items-center space-x-2 mb-4">
-        <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-          <Crown className="w-4 h-4 text-purple-600" />
-        </div>
-        <h3 className="text-lg font-semibold text-gray-900">Level 3 - Application</h3>
-        <div className="ml-auto text-sm text-gray-500">
-          {question.difficultyLevel} • {question.estimatedTimeMinutes} min
-        </div>
-      </div>
-
-      {/* Scenario */}
-      {question.scenario && (
-        <div className="mb-6 p-4 bg-purple-50 border border-purple-200 rounded-lg">
-          <h4 className="font-medium text-purple-900 mb-2">Scenario</h4>
-          <p className="text-purple-800 text-sm leading-relaxed">
-            {question.scenario}
-          </p>
-        </div>
-      )}
-
-      {/* Task */}
-      <div className="mb-6">
-        <h4 className="text-lg font-medium text-gray-900 mb-4">
-          {question.task || question.question}
-        </h4>
-      </div>
-
-      {/* Constraints */}
-      {question.constraints && question.constraints.length > 0 && (
-        <div className="mb-6 p-4 bg-orange-50 border border-orange-200 rounded-lg">
-          <h4 className="font-medium text-orange-900 mb-2">Constraints</h4>
-          <ul className="text-orange-800 text-sm space-y-1">
-            {question.constraints.map((constraint, index) => (
-              <li key={index}>• {constraint}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Expected Output */}
-      {question.expectedOutput && (
-        <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <h4 className="font-medium text-blue-900 mb-2">Expected Output</h4>
-          <p className="text-blue-800 text-sm leading-relaxed">
-            {question.expectedOutput}
-          </p>
-        </div>
-      )}
-
-      {/* Evaluation Criteria */}
-      {question.evaluationCriteria && question.evaluationCriteria.length > 0 && (
-        <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-lg">
-          <h4 className="font-medium text-gray-900 mb-3">Evaluation Criteria</h4>
-          <div className="space-y-2">
-            {question.evaluationCriteria.map((criterion, index) => (
-              <div key={index} className="flex justify-between items-center">
-                <div>
-                  <span className="font-medium text-gray-900">{criterion.criterion}</span>
-                  <p className="text-sm text-gray-600">{criterion.description}</p>
-                </div>
-                <span className="text-sm text-gray-500">{criterion.maxPoints} pts</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Answer Input */}
-      <div className="mb-6">
-        <textarea
-          value={userAnswer}
-          onChange={(e) => setUserAnswer(e.target.value)}
-          disabled={hasAnswered || isLoading}
-          placeholder="Provide a comprehensive solution that demonstrates practical application..."
-          className="w-full h-64 p-4 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-
-        {/* Word count */}
-        <div className="flex justify-between items-center mt-2 text-sm">
-          <div className={`${wordCount >= minWords ? 'text-green-600' : 'text-gray-500'}`}>
-            Words: {wordCount} / {minWords} minimum
-          </div>
-          <div className="text-gray-500">
-            Estimated time: {question.estimatedTimeMinutes} minutes
-          </div>
-        </div>
-      </div>
-
-      <button
-        onClick={onSubmitAnswer}
-        disabled={!isValidLength || hasAnswered || isLoading}
-        className="w-full px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {isLoading ? 'Submitting...' : 'Submit Application'}
-      </button>
-    </div>
-  );
-}

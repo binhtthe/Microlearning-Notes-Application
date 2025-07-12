@@ -194,37 +194,86 @@ def evaluate_criteria(user_response: str, criteria: List[Dict[str, Any]], atom_c
     return criterion_scores
 
 def calculate_criterion_score(user_response: str, criterion: Dict[str, Any], atom_content: str, question_type: str) -> int:
-    """Calculate score for a specific criterion"""
-    
+    """Enhanced criterion scoring that better understands user intentions and response quality"""
+
     name = criterion.get('name', '').lower()
     max_score = criterion.get('max_score', 4)
-    
-    # Basic scoring based on response length and content
+
+    # Enhanced response analysis
     word_count = len(re.findall(r'\b\w+\b', user_response.lower()))
-    
+    sentence_count = len(re.findall(r'[.!?]+', user_response))
+    paragraph_count = len([p for p in user_response.split('\n\n') if p.strip()])
+
+    # Analyze response structure and depth
+    structure_score = analyze_response_structure_quality(user_response)
+    depth_score = analyze_conceptual_depth(user_response, atom_content)
+
     if name.find('understanding') != -1 or name.find('conceptual') != -1:
-        # Score based on concept mention and explanation depth
-        concept_mentions = user_response.lower().count(atom_content.lower())
-        explanation_depth = min(word_count / 50, 4)  # 50 words per point
-        score = min(max_score, int((concept_mentions * 2 + explanation_depth) / 2))
-        
+        # Enhanced conceptual understanding evaluation
+        concept_integration = evaluate_concept_integration(user_response, atom_content)
+        explanation_quality = evaluate_explanation_quality(user_response)
+        theoretical_grounding = evaluate_theoretical_grounding(user_response, atom_content)
+
+        # Weighted scoring for understanding
+        score = min(max_score, int(
+            (concept_integration * 0.4 +
+             explanation_quality * 0.3 +
+             theoretical_grounding * 0.2 +
+             structure_score * 0.1) * max_score
+        ))
+
     elif name.find('application') != -1 or name.find('practical') != -1:
-        # Score based on practical terms and implementation details
-        practical_terms = ['implement', 'solution', 'approach', 'method', 'strategy', 'plan', 'step']
-        practical_count = sum(1 for term in practical_terms if term in user_response.lower())
-        score = min(max_score, max(1, int(practical_count * 0.8 + word_count / 75)))
-        
+        # Enhanced practical application evaluation
+        implementation_detail = evaluate_implementation_details(user_response)
+        feasibility_assessment = evaluate_solution_feasibility(user_response)
+        real_world_consideration = evaluate_real_world_factors(user_response)
+
+        # Weighted scoring for application
+        score = min(max_score, int(
+            (implementation_detail * 0.4 +
+             feasibility_assessment * 0.3 +
+             real_world_consideration * 0.2 +
+             depth_score * 0.1) * max_score
+        ))
+
     elif name.find('analysis') != -1:
-        # Score based on analytical depth and structure
-        analytical_terms = ['analyze', 'evaluate', 'assess', 'examine', 'consider', 'compare']
-        analytical_count = sum(1 for term in analytical_terms if term in user_response.lower())
-        score = min(max_score, max(1, int(analytical_count * 0.7 + word_count / 60)))
-        
+        # Enhanced analytical thinking evaluation
+        analytical_depth = evaluate_analytical_depth(user_response)
+        evidence_usage = evaluate_evidence_and_reasoning(user_response)
+        critical_thinking = evaluate_critical_thinking(user_response)
+
+        # Weighted scoring for analysis
+        score = min(max_score, int(
+            (analytical_depth * 0.4 +
+             evidence_usage * 0.3 +
+             critical_thinking * 0.2 +
+             structure_score * 0.1) * max_score
+        ))
+
+    elif name.find('communication') != -1 or name.find('clarity') != -1:
+        # Communication and clarity evaluation
+        clarity_score = evaluate_communication_clarity(user_response)
+        organization_score = evaluate_response_organization(user_response)
+
+        score = min(max_score, int(
+            (clarity_score * 0.5 +
+             organization_score * 0.3 +
+             structure_score * 0.2) * max_score
+        ))
+
     else:
-        # Default scoring based on response quality
-        score = min(max_score, max(1, int(word_count / 40)))
-    
-    return score
+        # Enhanced default scoring considering multiple factors
+        content_quality = evaluate_content_quality(user_response, atom_content)
+        response_completeness = evaluate_response_completeness(user_response, question_type)
+
+        score = min(max_score, int(
+            (content_quality * 0.5 +
+             response_completeness * 0.3 +
+             depth_score * 0.2) * max_score
+        ))
+
+    # Ensure minimum score of 1 for substantial responses
+    return max(1 if word_count > 20 else 0, score)
 
 def calculate_overall_score(criterion_scores: List[Dict[str, Any]]) -> int:
     """Calculate overall score from criterion scores"""
@@ -382,6 +431,213 @@ def calculate_practical_feasibility(user_response: str) -> float:
     practical_terms = ['implement', 'solution', 'approach', 'method', 'strategy', 'plan', 'step', 'process', 'procedure']
     found_terms = sum(1 for term in practical_terms if term in user_response.lower())
     return min(1.0, found_terms / 4.0)
+
+# Enhanced evaluation helper functions for better user intention understanding
+
+def analyze_response_structure_quality(user_response: str) -> float:
+    """Analyze the structural quality of the response"""
+    paragraphs = [p.strip() for p in user_response.split('\n\n') if p.strip()]
+    sentences = re.findall(r'[.!?]+', user_response)
+
+    # Check for logical structure
+    structure_indicators = ['first', 'second', 'third', 'finally', 'in conclusion', 'therefore', 'however', 'furthermore']
+    structure_count = sum(1 for indicator in structure_indicators if indicator in user_response.lower())
+
+    # Score based on organization
+    paragraph_score = min(1.0, len(paragraphs) / 3.0)  # Optimal 3+ paragraphs
+    sentence_score = min(1.0, len(sentences) / 8.0)    # Optimal 8+ sentences
+    structure_score = min(1.0, structure_count / 3.0)  # Good use of transitions
+
+    return (paragraph_score + sentence_score + structure_score) / 3.0
+
+def analyze_conceptual_depth(user_response: str, atom_content: str) -> float:
+    """Analyze the conceptual depth of the response"""
+    # Look for depth indicators
+    depth_terms = ['because', 'therefore', 'consequently', 'as a result', 'this leads to', 'which means', 'due to']
+    depth_count = sum(1 for term in depth_terms if term in user_response.lower())
+
+    # Check for concept elaboration
+    concept_words = atom_content.lower().split()[:5]  # Key concept words
+    elaboration_count = sum(1 for word in concept_words if user_response.lower().count(word) > 1)
+
+    depth_score = min(1.0, depth_count / 3.0)
+    elaboration_score = min(1.0, elaboration_count / 2.0)
+
+    return (depth_score + elaboration_score) / 2.0
+
+def evaluate_concept_integration(user_response: str, atom_content: str) -> float:
+    """Evaluate how well concepts are integrated into the response"""
+    concept_words = [word for word in atom_content.lower().split() if len(word) > 3][:5]
+
+    # Check for meaningful concept usage (not just mention)
+    meaningful_usage = 0
+    for word in concept_words:
+        if word in user_response.lower():
+            # Check if used in context (surrounded by explanation)
+            word_positions = [m.start() for m in re.finditer(word, user_response.lower())]
+            for pos in word_positions:
+                context_before = user_response[max(0, pos-50):pos].strip()
+                context_after = user_response[pos+len(word):pos+len(word)+50].strip()
+                if len(context_before) > 10 and len(context_after) > 10:
+                    meaningful_usage += 1
+                    break
+
+    return min(1.0, meaningful_usage / max(1, len(concept_words)))
+
+def evaluate_explanation_quality(user_response: str) -> float:
+    """Evaluate the quality of explanations provided"""
+    explanation_indicators = ['explain', 'because', 'reason', 'why', 'how', 'what', 'when', 'where']
+    explanation_count = sum(1 for indicator in explanation_indicators if indicator in user_response.lower())
+
+    # Check for examples and illustrations
+    example_indicators = ['example', 'instance', 'such as', 'for example', 'like', 'including']
+    example_count = sum(1 for indicator in example_indicators if indicator in user_response.lower())
+
+    explanation_score = min(1.0, explanation_count / 4.0)
+    example_score = min(1.0, example_count / 2.0)
+
+    return (explanation_score + example_score) / 2.0
+
+def evaluate_theoretical_grounding(user_response: str, atom_content: str) -> float:
+    """Evaluate theoretical grounding and understanding"""
+    theory_terms = ['theory', 'principle', 'concept', 'framework', 'model', 'approach', 'methodology']
+    theory_count = sum(1 for term in theory_terms if term in user_response.lower())
+
+    # Check for proper terminology usage
+    word_count = len(user_response.split())
+    terminology_density = theory_count / max(1, word_count / 50)  # Terms per 50 words
+
+    return min(1.0, terminology_density)
+
+def evaluate_implementation_details(user_response: str) -> float:
+    """Evaluate the level of implementation detail provided"""
+    implementation_terms = ['step', 'phase', 'stage', 'process', 'procedure', 'method', 'technique', 'tool']
+    implementation_count = sum(1 for term in implementation_terms if term in user_response.lower())
+
+    # Check for specific details
+    detail_indicators = ['specific', 'detailed', 'exactly', 'precisely', 'particular', 'concrete']
+    detail_count = sum(1 for indicator in detail_indicators if indicator in user_response.lower())
+
+    implementation_score = min(1.0, implementation_count / 4.0)
+    detail_score = min(1.0, detail_count / 2.0)
+
+    return (implementation_score + detail_score) / 2.0
+
+def evaluate_solution_feasibility(user_response: str) -> float:
+    """Evaluate the feasibility of proposed solutions"""
+    feasibility_terms = ['realistic', 'practical', 'achievable', 'feasible', 'viable', 'workable']
+    constraint_terms = ['budget', 'time', 'resource', 'limitation', 'constraint', 'challenge']
+
+    feasibility_count = sum(1 for term in feasibility_terms if term in user_response.lower())
+    constraint_count = sum(1 for term in constraint_terms if term in user_response.lower())
+
+    feasibility_score = min(1.0, feasibility_count / 2.0)
+    constraint_awareness = min(1.0, constraint_count / 2.0)
+
+    return (feasibility_score + constraint_awareness) / 2.0
+
+def evaluate_real_world_factors(user_response: str) -> float:
+    """Evaluate consideration of real-world factors"""
+    real_world_terms = ['stakeholder', 'user', 'customer', 'business', 'organization', 'team', 'management']
+    context_terms = ['environment', 'situation', 'context', 'setting', 'circumstances', 'conditions']
+
+    real_world_count = sum(1 for term in real_world_terms if term in user_response.lower())
+    context_count = sum(1 for term in context_terms if term in user_response.lower())
+
+    return min(1.0, (real_world_count + context_count) / 4.0)
+
+def evaluate_analytical_depth(user_response: str) -> float:
+    """Evaluate the depth of analytical thinking"""
+    analytical_terms = ['analyze', 'evaluate', 'assess', 'examine', 'investigate', 'explore', 'consider']
+    comparison_terms = ['compare', 'contrast', 'versus', 'alternative', 'option', 'choice']
+
+    analytical_count = sum(1 for term in analytical_terms if term in user_response.lower())
+    comparison_count = sum(1 for term in comparison_terms if term in user_response.lower())
+
+    analytical_score = min(1.0, analytical_count / 3.0)
+    comparison_score = min(1.0, comparison_count / 2.0)
+
+    return (analytical_score + comparison_score) / 2.0
+
+def evaluate_evidence_and_reasoning(user_response: str) -> float:
+    """Evaluate use of evidence and reasoning"""
+    evidence_terms = ['evidence', 'data', 'research', 'study', 'finding', 'result', 'proof']
+    reasoning_terms = ['because', 'therefore', 'thus', 'hence', 'consequently', 'as a result']
+
+    evidence_count = sum(1 for term in evidence_terms if term in user_response.lower())
+    reasoning_count = sum(1 for term in reasoning_terms if term in user_response.lower())
+
+    evidence_score = min(1.0, evidence_count / 2.0)
+    reasoning_score = min(1.0, reasoning_count / 3.0)
+
+    return (evidence_score + reasoning_score) / 2.0
+
+def evaluate_critical_thinking(user_response: str) -> float:
+    """Evaluate critical thinking indicators"""
+    critical_terms = ['however', 'although', 'despite', 'nevertheless', 'on the other hand', 'alternatively']
+    questioning_terms = ['why', 'what if', 'how', 'question', 'challenge', 'assumption']
+
+    critical_count = sum(1 for term in critical_terms if term in user_response.lower())
+    questioning_count = sum(1 for term in questioning_terms if term in user_response.lower())
+
+    return min(1.0, (critical_count + questioning_count) / 4.0)
+
+def evaluate_communication_clarity(user_response: str) -> float:
+    """Evaluate communication clarity"""
+    sentences = re.findall(r'[.!?]+', user_response)
+    words = user_response.split()
+
+    # Average sentence length (optimal: 15-20 words)
+    avg_sentence_length = len(words) / max(1, len(sentences))
+    length_score = 1.0 if 10 <= avg_sentence_length <= 25 else 0.5
+
+    # Check for clear language
+    clear_terms = ['clear', 'obvious', 'evident', 'apparent', 'straightforward', 'simple']
+    clarity_count = sum(1 for term in clear_terms if term in user_response.lower())
+    clarity_score = min(1.0, clarity_count / 2.0)
+
+    return (length_score + clarity_score) / 2.0
+
+def evaluate_response_organization(user_response: str) -> float:
+    """Evaluate response organization"""
+    organization_terms = ['first', 'second', 'third', 'next', 'then', 'finally', 'conclusion']
+    organization_count = sum(1 for term in organization_terms if term in user_response.lower())
+
+    # Check for numbered or bulleted lists
+    list_patterns = re.findall(r'[1-9]\.|•|\*|\-', user_response)
+    list_score = min(1.0, len(list_patterns) / 3.0)
+
+    organization_score = min(1.0, organization_count / 3.0)
+
+    return (organization_score + list_score) / 2.0
+
+def evaluate_content_quality(user_response: str, atom_content: str) -> float:
+    """Evaluate overall content quality"""
+    word_count = len(user_response.split())
+
+    # Length appropriateness (optimal: 200-800 words for Level 3)
+    length_score = 1.0 if 150 <= word_count <= 1000 else 0.7 if word_count >= 100 else 0.3
+
+    # Relevance to atom content
+    atom_words = [word.lower() for word in atom_content.split() if len(word) > 3][:5]
+    relevance_count = sum(1 for word in atom_words if word in user_response.lower())
+    relevance_score = min(1.0, relevance_count / max(1, len(atom_words)))
+
+    return (length_score + relevance_score) / 2.0
+
+def evaluate_response_completeness(user_response: str, question_type: str) -> float:
+    """Evaluate response completeness based on question type"""
+    completeness_indicators = {
+        'scenario': ['situation', 'solution', 'implementation', 'outcome'],
+        'problem_solving': ['problem', 'analysis', 'solution', 'implementation'],
+        'design': ['requirements', 'design', 'specifications', 'testing'],
+        'analysis': ['data', 'analysis', 'findings', 'recommendations']
+    }
+
+    expected_elements = completeness_indicators.get(question_type, completeness_indicators['scenario'])
+    found_elements = sum(1 for element in expected_elements if element in user_response.lower())
+
+    return found_elements / len(expected_elements)
 
 def calculate_readability_score(word_count: int, sentence_count: int) -> float:
     """Calculate readability score"""

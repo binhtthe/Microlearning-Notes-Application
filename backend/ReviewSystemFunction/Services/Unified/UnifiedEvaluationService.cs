@@ -607,28 +607,70 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Call Level 3 evaluation API - copied from Level3EvaluationService
+        /// Enhanced Level 3 evaluation API call with sophisticated analysis
         /// </summary>
         private async Task<AIEvaluationResponse> CallLevel3EvaluationApiAsync(
             UnifiedQuestionData question,
             string userResponse,
             ILambdaContext context)
         {
-            // Simplified implementation - would call actual Level 3 evaluation API
-            return new AIEvaluationResponse
+            try
             {
-                Strengths = new List<string> { "Shows understanding of the concept" },
-                Improvements = new List<string> { "Could provide more specific examples" },
-                NextSteps = new List<string> { "Practice applying the concept in different scenarios" },
-                ConfidenceScore = 0.8,
-                CriterionScores = new Dictionary<string, double>
+                if (string.IsNullOrEmpty(_level3EvaluationApiUrl))
                 {
-                    ["Understanding"] = 0.8,
-                    ["Application"] = 0.7,
-                    ["Examples"] = 0.6,
-                    ["Clarity"] = 0.75
+                    context.Logger.LogWarning($"[UnifiedEval] Level 3 evaluation API URL not configured, using enhanced fallback");
+                    return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
                 }
-            };
+
+                // Prepare enhanced evaluation request
+                var requestData = new
+                {
+                    user_response = userResponse,
+                    question_data = new
+                    {
+                        scenario = question.Scenario,
+                        task = question.Task,
+                        constraints = question.Constraints,
+                        expected_output = question.ExpectedOutput,
+                        evaluation_criteria = question.EvaluationCriteria.Select(c => new
+                        {
+                            name = c.Name,
+                            description = c.Description,
+                            max_score = c.MaxScore,
+                            weight = c.Weight
+                        }).ToList(),
+                        difficulty_level = question.DifficultyLevel,
+                        question_type = question.QuestionType
+                    },
+                    analysis_depth = "comprehensive",
+                    include_competency_mapping = true,
+                    include_improvement_suggestions = true,
+                    context_metadata = question.Metadata
+                };
+
+                var jsonContent = JsonConvert.SerializeObject(requestData);
+                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+                context.Logger.LogInformation($"[UnifiedEval] Calling enhanced Level 3 evaluation API");
+
+                var response = await _httpClient.PostAsync(_level3EvaluationApiUrl, content);
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    context.Logger.LogError($"[UnifiedEval] Level 3 evaluation API error: {response.StatusCode} - {responseContent}");
+                    return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
+                }
+
+                // Parse enhanced response
+                var apiResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+                return ParseEnhancedEvaluationResponse(apiResult, question, context);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error calling Level 3 evaluation API: {ex.Message}");
+                return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
+            }
         }
 
         /// <summary>
@@ -1445,6 +1487,583 @@ Respond in JSON format:
             };
         }
 
+        #region Enhanced Level 3 Evaluation Methods
+
+        /// <summary>
+        /// Generate enhanced Level 3 evaluation fallback with sophisticated analysis
+        /// </summary>
+        private AIEvaluationResponse GenerateEnhancedLevel3EvaluationFallback(
+            UnifiedQuestionData question,
+            string userResponse,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedEval] Generating enhanced Level 3 evaluation fallback");
+
+            // Perform comprehensive response analysis
+            var responseAnalysis = AnalyzeResponseStructure(userResponse);
+            var competencyAnalysis = AnalyzeCompetencyDemonstration(userResponse, question);
+            var criterionAnalysis = AnalyzeCriterionFulfillment(userResponse, question.EvaluationCriteria);
+
+            // Generate sophisticated criterion scores
+            var criterionScores = new Dictionary<string, double>();
+            var strengths = new List<string>();
+            var improvements = new List<string>();
+
+            foreach (var criterion in question.EvaluationCriteria)
+            {
+                var score = CalculateEnhancedCriterionScore(criterion, userResponse, responseAnalysis, competencyAnalysis);
+                criterionScores[criterion.Name] = score;
+
+                // Generate criterion-specific feedback
+                var (strength, improvement) = GenerateCriterionFeedback(criterion, score, userResponse);
+                if (!string.IsNullOrEmpty(strength)) strengths.Add(strength);
+                if (!string.IsNullOrEmpty(improvement)) improvements.Add(improvement);
+            }
+
+            // Generate next steps based on analysis
+            var nextSteps = GeneratePersonalizedNextSteps(criterionScores, competencyAnalysis, question);
+
+            // Calculate confidence score based on analysis quality
+            var confidenceScore = CalculateEvaluationConfidence(responseAnalysis, competencyAnalysis);
+
+            return new AIEvaluationResponse
+            {
+                Strengths = strengths,
+                Improvements = improvements,
+                NextSteps = nextSteps,
+                ConfidenceScore = confidenceScore,
+                CriterionScores = criterionScores,
+                CompetencyMapping = competencyAnalysis,
+                DetailedAnalysis = new Dictionary<string, object>
+                {
+                    ["response_analysis"] = responseAnalysis,
+                    ["competency_analysis"] = competencyAnalysis,
+                    ["criterion_analysis"] = criterionAnalysis,
+                    ["evaluation_method"] = "enhanced_fallback"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Parse enhanced evaluation response from API
+        /// </summary>
+        private AIEvaluationResponse ParseEnhancedEvaluationResponse(
+            JsonElement apiResult,
+            UnifiedQuestionData question,
+            ILambdaContext context)
+        {
+            var response = new AIEvaluationResponse();
+
+            // Parse criterion scores
+            if (apiResult.TryGetProperty("criterion_scores", out var scoresElement))
+            {
+                response.CriterionScores = new Dictionary<string, double>();
+                foreach (var score in scoresElement.EnumerateObject())
+                {
+                    if (score.Value.TryGetDouble(out var scoreValue))
+                    {
+                        response.CriterionScores[score.Name] = scoreValue;
+                    }
+                }
+            }
+
+            // Parse strengths
+            if (apiResult.TryGetProperty("strengths", out var strengthsElement) && strengthsElement.ValueKind == JsonValueKind.Array)
+            {
+                response.Strengths = strengthsElement.EnumerateArray()
+                    .Where(s => s.ValueKind == JsonValueKind.String)
+                    .Select(s => s.GetString() ?? "")
+                    .Where(s => !string.IsNullOrEmpty(s))
+                    .ToList();
+            }
+
+            // Parse improvements
+            if (apiResult.TryGetProperty("improvements", out var improvementsElement) && improvementsElement.ValueKind == JsonValueKind.Array)
+            {
+                response.Improvements = improvementsElement.EnumerateArray()
+                    .Where(i => i.ValueKind == JsonValueKind.String)
+                    .Select(i => i.GetString() ?? "")
+                    .Where(i => !string.IsNullOrEmpty(i))
+                    .ToList();
+            }
+
+            // Parse next steps
+            if (apiResult.TryGetProperty("next_steps", out var nextStepsElement) && nextStepsElement.ValueKind == JsonValueKind.Array)
+            {
+                response.NextSteps = nextStepsElement.EnumerateArray()
+                    .Where(n => n.ValueKind == JsonValueKind.String)
+                    .Select(n => n.GetString() ?? "")
+                    .Where(n => !string.IsNullOrEmpty(n))
+                    .ToList();
+            }
+
+            // Parse confidence score
+            if (apiResult.TryGetProperty("confidence_score", out var confidenceElement) && confidenceElement.TryGetDouble(out var confidence))
+            {
+                response.ConfidenceScore = confidence;
+            }
+            else
+            {
+                response.ConfidenceScore = 0.8; // Default confidence
+            }
+
+            // Parse competency mapping if available
+            if (apiResult.TryGetProperty("competency_mapping", out var competencyElement))
+            {
+                response.CompetencyMapping = ParseCompetencyMapping(competencyElement);
+            }
+
+            context.Logger.LogInformation($"[UnifiedEval] Parsed enhanced evaluation response with {response.CriterionScores.Count} criteria");
+            return response;
+        }
+
+        /// <summary>
+        /// Analyze competency demonstration in the response
+        /// </summary>
+        private Dictionary<string, object> AnalyzeCompetencyDemonstration(string userResponse, UnifiedQuestionData question)
+        {
+            var competencies = new Dictionary<string, object>();
+
+            // Analyze different competency dimensions
+            competencies["conceptual_understanding"] = AnalyzeConceptualUnderstanding(userResponse, question);
+            competencies["practical_application"] = AnalyzePracticalApplication(userResponse, question);
+            competencies["critical_thinking"] = AnalyzeCriticalThinking(userResponse);
+            competencies["communication_clarity"] = AnalyzeCommunicationClarity(userResponse);
+            competencies["problem_solving"] = AnalyzeProblemSolving(userResponse, question);
+            competencies["creativity_innovation"] = AnalyzeCreativityInnovation(userResponse);
+
+            return competencies;
+        }
+
+        /// <summary>
+        /// Calculate enhanced criterion score with multiple factors
+        /// </summary>
+        private double CalculateEnhancedCriterionScore(
+            EvaluationCriterion criterion,
+            string userResponse,
+            ResponseAnalysis responseAnalysis,
+            Dictionary<string, object> competencyAnalysis)
+        {
+            var baseScore = 0.5; // Start with 50%
+            var criterionName = criterion.Name.ToLower();
+
+            // Adjust score based on criterion type and response quality
+            if (criterionName.Contains("understanding") || criterionName.Contains("conceptual"))
+            {
+                var understanding = (double)(competencyAnalysis["conceptual_understanding"] ?? 0.5);
+                baseScore = understanding;
+            }
+            else if (criterionName.Contains("application") || criterionName.Contains("practical"))
+            {
+                var application = (double)(competencyAnalysis["practical_application"] ?? 0.5);
+                baseScore = application;
+            }
+            else if (criterionName.Contains("clarity") || criterionName.Contains("communication"))
+            {
+                var clarity = (double)(competencyAnalysis["communication_clarity"] ?? 0.5);
+                baseScore = clarity;
+            }
+            else if (criterionName.Contains("critical") || criterionName.Contains("analysis"))
+            {
+                var criticalThinking = (double)(competencyAnalysis["critical_thinking"] ?? 0.5);
+                baseScore = criticalThinking;
+            }
+
+            // Apply response quality modifiers
+            var qualityModifier = CalculateQualityModifier(responseAnalysis);
+            var finalScore = Math.Max(0.0, Math.Min(1.0, baseScore * qualityModifier));
+
+            return finalScore;
+        }
+
+        /// <summary>
+        /// Generate criterion-specific feedback
+        /// </summary>
+        private (string strength, string improvement) GenerateCriterionFeedback(
+            EvaluationCriterion criterion,
+            double score,
+            string userResponse)
+        {
+            var criterionName = criterion.Name.ToLower();
+            string strength = null;
+            string improvement = null;
+
+            if (score >= 0.8)
+            {
+                strength = $"Excellent {criterion.Name.ToLower()}: You demonstrate solid grasp of the underlying concepts";
+            }
+            else if (score >= 0.6)
+            {
+                strength = $"Good {criterion.Name.ToLower()}: You show good practical application skills";
+            }
+
+            if (score < 0.7)
+            {
+                improvement = $"Improve {criterion.Name.ToLower()}: Focus on strengthening this skill through targeted practice";
+            }
+
+            return (strength, improvement);
+        }
+
+        /// <summary>
+        /// Generate personalized next steps based on analysis
+        /// </summary>
+        private List<string> GeneratePersonalizedNextSteps(
+            Dictionary<string, double> criterionScores,
+            Dictionary<string, object> competencyAnalysis,
+            UnifiedQuestionData question)
+        {
+            var nextSteps = new List<string>();
+
+            // Identify weakest areas
+            if (criterionScores.Any())
+            {
+                var weakestCriterion = criterionScores.OrderBy(kvp => kvp.Value).First();
+                var strongestCriterion = criterionScores.OrderByDescending(kvp => kvp.Value).First();
+
+                // Generate targeted next steps
+                if (weakestCriterion.Value < 0.6)
+                {
+                    nextSteps.Add($"Focus on improving {weakestCriterion.Key.ToLower()}: Practice with case studies and real-world scenarios");
+                }
+
+                if (strongestCriterion.Value >= 0.8)
+                {
+                    nextSteps.Add($"Leverage your strength in {strongestCriterion.Key.ToLower()}: Use your skills to tackle more complex problems");
+                }
+            }
+
+            // Add general next steps based on question type
+            var questionType = question.QuestionType?.ToLower() ?? "general";
+            if (questionType.Contains("scenario"))
+            {
+                nextSteps.Add("Practice with similar scenarios");
+            }
+            else if (questionType.Contains("problem"))
+            {
+                nextSteps.Add("Study problem-solving methodologies");
+            }
+            else
+            {
+                nextSteps.Add("Continue practicing application skills");
+            }
+
+            return nextSteps.Take(4).ToList(); // Limit to 4 most relevant steps
+        }
+
+        /// <summary>
+        /// Calculate evaluation confidence based on analysis quality
+        /// </summary>
+        private double CalculateEvaluationConfidence(
+            ResponseAnalysis responseAnalysis,
+            Dictionary<string, object> competencyAnalysis)
+        {
+            var baseConfidence = 0.7;
+
+            // Adjust based on response length and structure
+            if (responseAnalysis.WordCount >= 100) baseConfidence += 0.1;
+            if (responseAnalysis.StructureQuality >= 70) baseConfidence += 0.1;
+            if (responseAnalysis.LogicalFlow >= 70) baseConfidence += 0.1;
+
+            return Math.Max(0.5, Math.Min(1.0, baseConfidence));
+        }
+
+        /// <summary>
+        /// Analyze conceptual understanding demonstrated in response
+        /// </summary>
+        private double AnalyzeConceptualUnderstanding(string userResponse, UnifiedQuestionData question)
+        {
+            var score = 0.5; // Base score
+
+            // Check for explanation depth
+            if (userResponse.Contains("because") || userResponse.Contains("therefore") || userResponse.Contains("due to"))
+                score += 0.2;
+
+            // Check for theoretical grounding
+            if (userResponse.Contains("principle") || userResponse.Contains("theory") || userResponse.Contains("concept"))
+                score += 0.2;
+
+            // Check response length for depth
+            if (userResponse.Length > 200)
+                score += 0.1;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Analyze practical application demonstrated in response
+        /// </summary>
+        private double AnalyzePracticalApplication(string userResponse, UnifiedQuestionData question)
+        {
+            var score = 0.4; // Base score
+
+            // Check for action-oriented language
+            var actionWords = new[] { "implement", "apply", "execute", "develop", "create", "build", "design", "establish" };
+            var actionCount = actionWords.Count(word => userResponse.ToLower().Contains(word));
+            score += Math.Min(0.3, actionCount * 0.1);
+
+            // Check for specific examples
+            if (userResponse.Contains("example") || userResponse.Contains("instance") || userResponse.Contains("case"))
+                score += 0.2;
+
+            // Check for practical considerations
+            if (userResponse.Contains("resource") || userResponse.Contains("budget") || userResponse.Contains("timeline"))
+                score += 0.1;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Analyze critical thinking demonstrated in response
+        /// </summary>
+        private double AnalyzeCriticalThinking(string userResponse)
+        {
+            var score = 0.4; // Base score
+
+            // Check for analysis indicators
+            var analysisWords = new[] { "analyze", "evaluate", "assess", "consider", "examine", "compare", "contrast" };
+            var analysisCount = analysisWords.Count(word => userResponse.ToLower().Contains(word));
+            score += Math.Min(0.3, analysisCount * 0.1);
+
+            // Check for multiple perspectives
+            if (userResponse.Contains("however") || userResponse.Contains("alternatively") || userResponse.Contains("on the other hand"))
+                score += 0.2;
+
+            // Check for questioning or uncertainty acknowledgment
+            if (userResponse.Contains("might") || userResponse.Contains("could") || userResponse.Contains("potential"))
+                score += 0.1;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Analyze communication clarity in response
+        /// </summary>
+        private double AnalyzeCommunicationClarity(string userResponse)
+        {
+            var score = 0.5; // Base score
+
+            // Check for clear transitions
+            var transitionWords = new[] { "first", "second", "next", "then", "finally", "in conclusion", "therefore" };
+            var transitionCount = transitionWords.Count(word => userResponse.ToLower().Contains(word));
+            score += Math.Min(0.2, transitionCount * 0.05);
+
+            // Check for conciseness vs completeness balance
+            var words = userResponse.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length >= 50 && words.Length <= 300)
+                score += 0.2;
+
+            // Penalize for excessive length without structure
+            if (words.Length > 500)
+                score -= 0.1;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Analyze problem-solving approach in response
+        /// </summary>
+        private double AnalyzeProblemSolving(string userResponse, UnifiedQuestionData question)
+        {
+            var score = 0.4; // Base score
+
+            // Check for problem identification
+            if (userResponse.Contains("problem") || userResponse.Contains("challenge") || userResponse.Contains("issue"))
+                score += 0.2;
+
+            // Check for solution-oriented language
+            var solutionWords = new[] { "solution", "solve", "resolve", "address", "tackle", "approach" };
+            var solutionCount = solutionWords.Count(word => userResponse.ToLower().Contains(word));
+            score += Math.Min(0.3, solutionCount * 0.1);
+
+            // Check for consideration of alternatives
+            if (userResponse.Contains("alternative") || userResponse.Contains("option") || userResponse.Contains("approach"))
+                score += 0.1;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Analyze creativity and innovation in response
+        /// </summary>
+        private double AnalyzeCreativityInnovation(string userResponse)
+        {
+            var score = 0.3; // Base score (creativity is harder to detect automatically)
+
+            // Check for innovative language
+            var innovativeWords = new[] { "innovative", "creative", "novel", "unique", "original", "breakthrough" };
+            var innovativeCount = innovativeWords.Count(word => userResponse.ToLower().Contains(word));
+            score += Math.Min(0.3, innovativeCount * 0.1);
+
+            // Check for out-of-the-box thinking indicators
+            if (userResponse.Contains("unconventional") || userResponse.Contains("different approach") || userResponse.Contains("new way"))
+                score += 0.2;
+
+            // Check for combination of ideas
+            if (userResponse.Contains("combine") || userResponse.Contains("integrate") || userResponse.Contains("merge"))
+                score += 0.2;
+
+            return Math.Max(0.0, Math.Min(1.0, score));
+        }
+
+        /// <summary>
+        /// Calculate quality modifier based on response analysis
+        /// </summary>
+        private double CalculateQualityModifier(ResponseAnalysis responseAnalysis)
+        {
+            var modifier = 1.0;
+
+            // Length modifier
+            if (responseAnalysis.WordCount < 50) modifier *= 0.8;
+            else if (responseAnalysis.WordCount > 300) modifier *= 1.1;
+
+            // Structure quality modifier
+            modifier *= (responseAnalysis.StructureQuality / 100.0) * 0.2 + 0.8;
+
+            // Readability modifier
+            modifier *= (responseAnalysis.ReadabilityScore / 100.0) * 0.1 + 0.9;
+
+            return Math.Max(0.5, Math.Min(1.5, modifier));
+        }
+
+        /// <summary>
+        /// Parse competency mapping from API response
+        /// </summary>
+        private Dictionary<string, object> ParseCompetencyMapping(JsonElement competencyElement)
+        {
+            var mapping = new Dictionary<string, object>();
+
+            foreach (var competency in competencyElement.EnumerateObject())
+            {
+                if (competency.Value.TryGetDouble(out var score))
+                {
+                    mapping[competency.Name] = score;
+                }
+                else if (competency.Value.ValueKind == JsonValueKind.Object)
+                {
+                    var nestedMapping = new Dictionary<string, object>();
+                    foreach (var nested in competency.Value.EnumerateObject())
+                    {
+                        if (nested.Value.TryGetDouble(out var nestedScore))
+                        {
+                            nestedMapping[nested.Name] = nestedScore;
+                        }
+                    }
+                    mapping[competency.Name] = nestedMapping;
+                }
+            }
+
+            return mapping;
+        }
+
+        /// <summary>
+        /// Analyze criterion fulfillment with detailed scoring
+        /// </summary>
+        private Dictionary<string, object> AnalyzeCriterionFulfillment(string userResponse, List<EvaluationCriterion> criteria)
+        {
+            var analysis = new Dictionary<string, object>();
+
+            foreach (var criterion in criteria)
+            {
+                var fulfillment = new Dictionary<string, object>
+                {
+                    ["criterion_name"] = criterion.Name,
+                    ["description"] = criterion.Description,
+                    ["evidence_found"] = FindEvidenceForCriterion(userResponse, criterion),
+                    ["missing_elements"] = FindMissingElements(userResponse, criterion),
+                    ["quality_indicators"] = AssessQualityIndicators(userResponse, criterion),
+                    ["improvement_potential"] = AssessImprovementPotential(userResponse, criterion)
+                };
+
+                analysis[criterion.Name] = fulfillment;
+            }
+
+            return analysis;
+        }
+
+        /// <summary>
+        /// Find evidence for specific criterion in response
+        /// </summary>
+        private List<string> FindEvidenceForCriterion(string userResponse, EvaluationCriterion criterion)
+        {
+            var evidence = new List<string>();
+            var criterionName = criterion.Name.ToLower();
+
+            // Look for evidence based on criterion type
+            if (criterionName.Contains("understanding"))
+            {
+                if (userResponse.Contains("because") || userResponse.Contains("therefore"))
+                    evidence.Add("Shows causal reasoning");
+                if (userResponse.Contains("concept") || userResponse.Contains("principle"))
+                    evidence.Add("References key concepts");
+            }
+            else if (criterionName.Contains("application"))
+            {
+                if (userResponse.Contains("implement") || userResponse.Contains("apply"))
+                    evidence.Add("Uses action-oriented language");
+                if (userResponse.Contains("example") || userResponse.Contains("case"))
+                    evidence.Add("Provides concrete examples");
+            }
+
+            return evidence;
+        }
+
+        /// <summary>
+        /// Find missing elements for criterion
+        /// </summary>
+        private List<string> FindMissingElements(string userResponse, EvaluationCriterion criterion)
+        {
+            var missing = new List<string>();
+            var criterionName = criterion.Name.ToLower();
+
+            if (criterionName.Contains("understanding") && !userResponse.Contains("because") && !userResponse.Contains("therefore"))
+                missing.Add("Lacks explanatory reasoning");
+
+            if (criterionName.Contains("application") && !userResponse.Contains("example") && !userResponse.Contains("case"))
+                missing.Add("Needs concrete examples");
+
+            return missing;
+        }
+
+        /// <summary>
+        /// Assess quality indicators for criterion
+        /// </summary>
+        private Dictionary<string, double> AssessQualityIndicators(string userResponse, EvaluationCriterion criterion)
+        {
+            var indicators = new Dictionary<string, double>();
+            var criterionName = criterion.Name.ToLower();
+
+            if (criterionName.Contains("understanding"))
+            {
+                indicators["depth"] = userResponse.Length > 200 ? 0.8 : 0.5;
+                indicators["accuracy"] = userResponse.Contains("principle") ? 0.9 : 0.6;
+            }
+            else if (criterionName.Contains("application"))
+            {
+                indicators["practicality"] = userResponse.Contains("implement") ? 0.8 : 0.5;
+                indicators["specificity"] = userResponse.Contains("example") ? 0.9 : 0.4;
+            }
+
+            return indicators;
+        }
+
+        /// <summary>
+        /// Assess improvement potential for criterion
+        /// </summary>
+        private string AssessImprovementPotential(string userResponse, EvaluationCriterion criterion)
+        {
+            var criterionName = criterion.Name.ToLower();
+
+            if (criterionName.Contains("understanding"))
+                return userResponse.Length > 100 ? "High - good foundation to build upon" : "Medium - needs more depth";
+            else if (criterionName.Contains("application"))
+                return userResponse.Contains("example") ? "High - shows practical thinking" : "Medium - needs more examples";
+            else
+                return "Medium - room for development";
+        }
+
+        #endregion
+
         #endregion
     }
 
@@ -1469,6 +2088,13 @@ Respond in JSON format:
         public List<string> NextSteps { get; set; } = new List<string>();
         public double ConfidenceScore { get; set; }
         public Dictionary<string, double> CriterionScores { get; set; } = new Dictionary<string, double>();
+
+        // Enhanced properties for sophisticated evaluation
+        public Dictionary<string, object> CompetencyMapping { get; set; } = new Dictionary<string, object>();
+        public Dictionary<string, object> DetailedAnalysis { get; set; } = new Dictionary<string, object>();
+        public List<string> EvidenceFound { get; set; } = new List<string>();
+        public List<string> MissingElements { get; set; } = new List<string>();
+        public Dictionary<string, double> QualityIndicators { get; set; } = new Dictionary<string, double>();
     }
 
     #region Level 2 Data Structures - Integrated from Original Level2 Services
@@ -1524,8 +2150,6 @@ Respond in JSON format:
         public List<string> MissingConcepts { get; set; } = new List<string>();
     }
 
-    #endregion
-
     /// <summary>
     /// Enhanced feedback structure for detailed evaluation results
     /// </summary>
@@ -1537,4 +2161,7 @@ Respond in JSON format:
         public List<string> AreasForImprovement { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
     }
+
+
+    #endregion
 }

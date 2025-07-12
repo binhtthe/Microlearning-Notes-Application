@@ -166,43 +166,106 @@ def generate_scenario(atom_content: str, context: str, question_type: str, indus
     
     industry_context = random.choice(industry_contexts.get(industry_focus, industry_contexts['general']))
     
+    # Enhanced scenario generation with more realistic context
     if question_type == 'scenario':
         role = random.choice(template['roles'])
         stakeholder = random.choice(template['stakeholders'])
-        return f"You are working as a {role} specializing in {industry_context}. A {stakeholder} approaches you with a challenge that requires applying your knowledge of '{atom_content}' to develop an effective solution."
-    
+        urgency = random.choice(['urgent', 'critical', 'high-priority', 'time-sensitive'])
+        impact = random.choice(['significant business impact', 'affects multiple departments', 'influences customer satisfaction', 'impacts company reputation'])
+
+        scenario = f"You are working as a senior {role} specializing in {industry_context}. A {stakeholder} approaches you with a {urgency} challenge that has {impact}. The situation requires deep application of '{atom_content}' principles to develop an effective, practical solution."
+
+        if include_real_world:
+            constraints = random.choice([
+                "You have limited budget and a 6-week deadline.",
+                "Multiple stakeholders have conflicting priorities.",
+                "The solution must comply with industry regulations.",
+                "You're working with a distributed team across time zones."
+            ])
+            scenario += f" Additional complexity: {constraints}"
+
+        return scenario
+
     elif question_type == 'problem_solving':
         organization = random.choice(template['organizations'])
-        return f"A {organization} working in {industry_context} is facing a complex problem that requires applying '{atom_content}' principles to find an effective solution."
-    
+        problem_severity = random.choice(['recurring', 'escalating', 'complex', 'multi-faceted'])
+        business_context = random.choice(['competitive pressure', 'operational inefficiency', 'customer complaints', 'regulatory changes'])
+
+        scenario = f"A {organization} working in {industry_context} is facing a {problem_severity} problem caused by {business_context}. Previous attempts to solve this have failed. You must apply '{atom_content}' principles systematically to identify root causes and implement a sustainable solution."
+
+        if include_real_world:
+            scenario += f" The solution must be cost-effective and implementable within existing organizational constraints."
+
+        return scenario
+
     elif question_type == 'design':
         system_type = random.choice(template['system_types'])
-        return f"You need to design a {system_type} for {industry_context} that incorporates '{atom_content}' to meet specific requirements and constraints."
-    
+        design_challenge = random.choice(['innovative', 'scalable', 'user-friendly', 'cost-effective'])
+        target_outcome = random.choice(['improve efficiency', 'enhance user experience', 'reduce costs', 'increase reliability'])
+
+        scenario = f"You need to design a {design_challenge} {system_type} for {industry_context} that incorporates '{atom_content}' to {target_outcome}. The design must balance theoretical best practices with practical implementation realities."
+
+        if include_real_world:
+            scenario += f" Consider technical limitations, budget constraints, and user adoption challenges."
+
+        return scenario
+
     elif question_type == 'analysis':
         situation_type = random.choice(template['situation_types'])
-        return f"You are asked to analyze a {situation_type} in {industry_context} involving '{atom_content}' and provide insights and recommendations."
-    
+        analysis_depth = random.choice(['comprehensive', 'strategic', 'data-driven', 'multi-perspective'])
+        decision_context = random.choice(['investment decision', 'policy change', 'strategic planning', 'risk assessment'])
+
+        scenario = f"You are asked to conduct a {analysis_depth} analysis of a {situation_type} in {industry_context} involving '{atom_content}'. Your analysis will inform a critical {decision_context} and must provide actionable insights backed by solid reasoning."
+
+        if include_real_world:
+            scenario += f" Consider both quantitative data and qualitative factors in your analysis."
+
+        return scenario
+
     else:
-        return f"Apply your knowledge of '{atom_content}' to solve a real-world challenge in {industry_context}."
+        return f"Apply your knowledge of '{atom_content}' to solve a complex, real-world challenge in {industry_context} that requires both theoretical understanding and practical implementation skills."
 
 def generate_task(atom_content: str, question_type: str, multi_step: bool) -> str:
     """Generate the specific task for the question"""
     
+    # Enhanced task templates with more specific, actionable requirements
     task_templates = {
-        'scenario': "Analyze the situation and provide a comprehensive solution that demonstrates your understanding of {concept}.",
-        'problem_solving': "Design a step-by-step solution to address this problem effectively using {concept}.",
-        'design': "Create a detailed design that incorporates {concept} and addresses all requirements.",
-        'analysis': "Conduct a thorough analysis and present your findings with actionable recommendations."
+        'scenario': [
+            "Analyze the situation and develop a comprehensive solution strategy. Your response should include: (1) Problem diagnosis using {concept} principles, (2) Solution design with implementation steps, (3) Risk assessment and mitigation strategies, (4) Success metrics and evaluation criteria.",
+            "Provide a detailed action plan demonstrating mastery of {concept}. Include: (1) Stakeholder analysis, (2) Resource requirements and timeline, (3) Implementation phases with milestones, (4) Contingency planning for obstacles.",
+            "Develop a strategic approach applying {concept} for immediate and long-term objectives. Cover: (1) Current state assessment, (2) Future state vision, (3) Transformation roadmap, (4) Change management considerations."
+        ],
+        'problem_solving': [
+            "Design a systematic solution using {concept} principles. Include: (1) Root cause analysis with evidence, (2) Alternative solution evaluation, (3) Recommended solution with implementation plan, (4) Success measurement strategy.",
+            "Develop a comprehensive problem-solving framework based on {concept}. Address: (1) Problem definition and scope, (2) Stakeholder impact analysis, (3) Solution design with cost-benefit analysis, (4) Implementation timeline.",
+            "Create a robust solution preventing problem recurrence. Include: (1) Systematic diagnosis using {concept}, (2) Multi-option solution comparison, (3) Implementation with risk mitigation, (4) Continuous improvement mechanisms."
+        ],
+        'design': [
+            "Design an innovative solution incorporating {concept}. Include: (1) Requirements analysis and user needs, (2) Conceptual design with {concept} integration, (3) Detailed specifications, (4) Testing and validation approach.",
+            "Create a comprehensive design framework based on {concept}. Address: (1) Design objectives and success criteria, (2) Technical architecture, (3) User experience design, (4) Scalability and maintenance considerations.",
+            "Develop a practical design balancing {concept} best practices with constraints. Include: (1) Design rationale, (2) Implementation specifications, (3) Integration strategy, (4) Performance optimization."
+        ],
+        'analysis': [
+            "Conduct comprehensive analysis using {concept} as framework. Include: (1) Data collection methodology, (2) Systematic analysis using {concept}, (3) Key findings with evidence, (4) Strategic recommendations with priorities.",
+            "Perform thorough evaluation demonstrating {concept} understanding. Address: (1) Current situation assessment, (2) Gap analysis and opportunities, (3) Impact and risk evaluation, (4) Actionable recommendations.",
+            "Analyze from multiple perspectives using {concept}. Include: (1) Stakeholder and impact assessment, (2) Trend analysis and projections, (3) Comparative analysis with benchmarks, (4) Strategic insights and decisions."
+        ]
     }
-    
-    base_task = task_templates.get(question_type, task_templates['scenario'])
-    task = base_task.format(concept=atom_content)
-    
+
+    # Select appropriate template randomly for variety
+    templates = task_templates.get(question_type, task_templates['scenario'])
+    base_task = random.choice(templates).format(concept=atom_content)
+
+    # Add multi-step structure if requested
     if multi_step:
-        task += " Break down your approach into clear, sequential steps with rationale for each step."
-    
-    return task
+        multi_step_additions = [
+            " Structure your response in clear phases: (Phase 1) Analysis and Planning, (Phase 2) Solution Development, (Phase 3) Implementation Strategy, (Phase 4) Evaluation and Optimization.",
+            " Organize your approach into distinct stages: (Stage 1) Assessment and Requirements, (Stage 2) Design and Development, (Stage 3) Testing and Validation, (Stage 4) Deployment and Monitoring.",
+            " Break down your solution into components: (Component 1) Strategic Foundation, (Component 2) Tactical Implementation, (Component 3) Operational Excellence, (Component 4) Continuous Improvement."
+        ]
+        base_task += random.choice(multi_step_additions)
+
+    return base_task
 
 def generate_constraints(question_type: str, difficulty_level: str) -> List[str]:
     """Generate realistic constraints for the question"""

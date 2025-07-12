@@ -60,6 +60,19 @@ namespace Common.Models
     }
 
     /// <summary>
+    /// Demo answer for testing Level 3 evaluation system
+    /// </summary>
+    public class DemoAnswer
+    {
+        public string AnswerText { get; set; }
+        public int ExpectedScore { get; set; } // 0-100
+        public string ScoreLevel { get; set; } // "Excellent", "Good", "Fair", "Poor"
+        public string Description { get; set; } // What makes this answer achieve this score
+        public List<string> KeyStrengths { get; set; } = new List<string>();
+        public List<string> KeyWeaknesses { get; set; } = new List<string>();
+    }
+
+    /// <summary>
     /// Unified attempt data that works for all 3 levels
     /// Consolidates Level1/2/3 specific attempt models
     /// </summary>
@@ -112,7 +125,10 @@ namespace Common.Models
         public int EstimatedTimeMinutes { get; set; }
         public string SampleAnswerOutline { get; set; }
         public RAGContextResult UsedContext { get; set; }
-        
+
+        // Demo answers for testing (Level 3 only) - not stored in database
+        public List<DemoAnswer> DemoAnswers { get; set; } = new List<DemoAnswer>();
+
         // Common metadata
         public DateTime GeneratedAt { get; set; }
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
