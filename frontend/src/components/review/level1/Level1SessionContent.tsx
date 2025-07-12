@@ -410,17 +410,6 @@ export function Level1SessionContent() {
                           {isSubmitting ? 'Submitting...' : 'Submit Answer'}
                         </button>
                       )}
-
-                      {/* Continue to Level 2 button - shows when answer is correct */}
-                      {hasAnswered && feedback?.isCorrect && (
-                        <button
-                          onClick={() => router.push('/reviews/unified/sessions?level=2')}
-                          className="bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
-                        >
-                          <ArrowRight className="w-4 h-4" />
-                          <span>Continue to Level 2</span>
-                        </button>
-                      )}
                       {hasAnswered && !feedback?.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (
                         <div className="flex flex-col space-y-2">
                           <div className="text-sm text-red-600 font-medium text-center">

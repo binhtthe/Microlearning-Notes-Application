@@ -842,6 +842,7 @@ namespace ReviewSystemFunction.Services.Unified
                 CombinedContext = atomContent,
                 SourceNoteId = noteId,
                 RelevanceScore = 0.8,
+                QualityScore = 0.6, // Default quality score
                 RetrievedChunks = new List<ContextChunk>(),
                 RelatedAtomIds = new List<string>(),
                 Metadata = new Dictionary<string, object>()
@@ -859,8 +860,7 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context)
         {
             // Simplified implementation - would call actual Level 3 API
-            var questionTypes = new[] { "scenario", "problem_solving", "design", "analysis" };
-            var selectedType = questionTypes.FirstOrDefault(t => t != lastQuestionType) ?? questionTypes[0];
+            var selectedType = "application"; // Level 3 only uses application type
 
             return new Level3QuestionData
             {
@@ -1525,7 +1525,7 @@ namespace ReviewSystemFunction.Services.Unified
             var questionData = new Level3QuestionData
             {
                 QuestionId = Guid.NewGuid().ToString(),
-                QuestionType = GetStringProperty(pythonResult, "questionType") ?? "scenario",
+                QuestionType = GetStringProperty(pythonResult, "questionType") ?? "application",
                 Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
                 Task = GetStringProperty(pythonResult, "task") ?? "",
                 ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? "",
@@ -1631,11 +1631,11 @@ namespace ReviewSystemFunction.Services.Unified
                 RetrievedChunks = enhancedContext.RetrievedChunks,
                 CombinedContext = enhancedContext.CombinedContext,
                 RelevanceScore = enhancedContext.RelevanceScore,
+                QualityScore = enhancedContext.QualityScore, // Map the quality score directly
                 SourceNoteId = enhancedContext.SourceNoteId,
                 RelatedAtomIds = enhancedContext.RelatedAtomIds,
                 Metadata = new Dictionary<string, object>(enhancedContext.Metadata)
                 {
-                    ["quality_score"] = enhancedContext.QualityScore,
                     ["domain_context"] = enhancedContext.DomainContext,
                     ["key_terms"] = enhancedContext.KeyTerms,
                     ["concept_relevance_scores"] = enhancedContext.ConceptRelevanceScores

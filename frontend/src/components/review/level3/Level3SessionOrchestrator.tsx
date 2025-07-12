@@ -120,29 +120,7 @@ export function Level3SessionOrchestrator({
   // Main session interface
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Progress Header */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <h1 className="text-lg font-semibold text-gray-900">Level 3 Review</h1>
-            <span className="text-sm text-gray-500">
-              Atom {atomIndex + 1} of {totalAtoms}
-            </span>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-2">
-              <div className="w-2 h-2 bg-purple-600 rounded-full"></div>
-              <span className="text-sm font-medium text-purple-600">Application Level</span>
-            </div>
-            <button
-              onClick={onEndSession}
-              className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
-            >
-              End Session
-            </button>
-          </div>
-        </div>
-      </div>
+
 
       {/* Main Content */}
       <div className="min-h-[calc(100vh-200px)]">
@@ -187,20 +165,7 @@ export function Level3SessionOrchestrator({
         </div>
       </div>
 
-      {/* Footer */}
-      <div className="bg-white border-t border-gray-200 px-4 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <button
-            onClick={onBackToReview}
-            className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
-          >
-            ← Back to Review Dashboard
-          </button>
-          <div className="text-xs text-gray-400">
-            Level 3: Real-world Application
-          </div>
-        </div>
-      </div>
+
     </div>
   );
 }

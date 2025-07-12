@@ -56,8 +56,8 @@ namespace Common.Models
         public int MaxCharacters { get; set; } = 2000; // Longer responses for application level
         public int MinWords { get; set; } = 100; // Minimum word count for application responses
         public bool UseAIEvaluation { get; set; } = true;
-        public string PreferredQuestionType { get; set; } = "scenario"; // scenario, problem_solving, design, analysis
-        public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+        public string PreferredQuestionType { get; set; } = "application"; // Only application type for Level 3
+        public List<string> DisabledQuestionTypes { get; set; } = new List<string>(); // Not used - kept for compatibility
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ namespace Common.Models
         [JsonPropertyName("atomId")]
         public string AtomId { get; set; }
         [JsonPropertyName("questionType")]
-        public string QuestionType { get; set; } // scenario, problem_solving, design, analysis, comparison, evaluation
+        public string QuestionType { get; set; } // application - intelligent content-driven questions
         [JsonPropertyName("scenario")]
         public string Scenario { get; set; } // Real-world context/situation
         [JsonPropertyName("task")]
@@ -164,6 +164,7 @@ namespace Common.Models
         public List<ContextChunk> RetrievedChunks { get; set; } = new List<ContextChunk>();
         public string CombinedContext { get; set; }
         public double RelevanceScore { get; set; }
+        public double QualityScore { get; set; } // Quality score for context (0.0 to 1.0)
         public string SourceNoteId { get; set; }
         public List<string> RelatedAtomIds { get; set; } = new List<string>();
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
@@ -208,7 +209,7 @@ namespace Common.Models
         public string LastQuestionType { get; set; }
         public List<string> PreferredQuestionTypes { get; set; } = new List<string>
         {
-            "scenario", "problem_solving", "design", "analysis", "comparison", "evaluation"
+            "application" // Only application type for Level 3
         };
         public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
         public string DifficultyLevel { get; set; } = "intermediate"; // beginner, intermediate, advanced

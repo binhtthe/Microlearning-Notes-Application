@@ -627,17 +627,15 @@ def evaluate_content_quality(user_response: str, atom_content: str) -> float:
 
 def evaluate_response_completeness(user_response: str, question_type: str) -> float:
     """Evaluate response completeness based on question type"""
-    completeness_indicators = {
-        'scenario': ['situation', 'solution', 'implementation', 'outcome'],
-        'problem_solving': ['problem', 'analysis', 'solution', 'implementation'],
-        'design': ['requirements', 'design', 'specifications', 'testing'],
-        'analysis': ['data', 'analysis', 'findings', 'recommendations']
-    }
+    # For application questions, look for comprehensive application elements
+    if question_type == 'application':
+        completeness_indicators = ['concept', 'explanation', 'example', 'application', 'reasoning', 'implication']
+    else:
+        # Fallback for any legacy question types
+        completeness_indicators = ['concept', 'explanation', 'example', 'application']
 
-    expected_elements = completeness_indicators.get(question_type, completeness_indicators['scenario'])
-    found_elements = sum(1 for element in expected_elements if element in user_response.lower())
-
-    return found_elements / len(expected_elements)
+    found_elements = sum(1 for element in completeness_indicators if element in user_response.lower())
+    return found_elements / len(completeness_indicators)
 
 def calculate_readability_score(word_count: int, sentence_count: int) -> float:
     """Calculate readability score"""

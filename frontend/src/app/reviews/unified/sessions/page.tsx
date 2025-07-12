@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -67,6 +67,14 @@ export default function UnifiedSessionPage() {
       generateLevel2Question();
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel2Question]);
+
+  // Generate Level 3 question if missing
+  React.useEffect(() => {
+    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting) {
+      console.log('🚀 Frontend: Triggering Level 3 question generation for atom:', currentAtom.atomId);
+      generateLevel3Question();
+    }
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel3Question]);
 
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
@@ -255,12 +263,10 @@ export default function UnifiedSessionPage() {
                   <p className="text-sm font-medium text-gray-900 truncate max-w-48">
                     {currentAtom.title}
                   </p>
-                  <div className="flex items-center space-x-3 text-xs text-gray-600">
+                  <div className="flex items-center justify-center space-x-3 text-xs text-gray-600">
                     <span>Level {currentAtom?.currentLevel || 1}</span>
                     <span>•</span>
-                    <span>Attempt 1/3</span>
-                    <span>•</span>
-                    <span>Active</span>
+                    <span className="text-orange-600">Active</span>
                   </div>
                 </div>
               </div>
@@ -271,7 +277,12 @@ export default function UnifiedSessionPage() {
               {/* Progress Indicator */}
               <div className="hidden sm:flex items-center space-x-2 text-sm text-gray-600">
                 <Brain className="w-4 h-4 text-primary" />
-                <span>1 / 1</span>
+                <span>
+                  {sessionMetrics ? 
+                    `${sessionMetrics.completedAtoms + 1} / ${sessionMetrics.totalAtoms}` : 
+                    '1 / 1'
+                  }
+                </span>
               </div>
 
               {/* Session Info */}
@@ -310,7 +321,6 @@ export default function UnifiedSessionPage() {
               </div>
               <div className="flex items-center space-x-4 text-xs text-gray-600">
                 <span>Level {currentAtom?.currentLevel || 1}</span>
-                <span>Attempt 1/3</span>
                 <span>Active</span>
               </div>
             </div>
@@ -575,7 +585,8 @@ export default function UnifiedSessionPage() {
                           onClick={continueAfterSuccess}
                           className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
                         >
-                          <span>🎉 Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
+                          <ArrowRight className="w-4 h-4" />
+                          <span>Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
                         </button>
                       </div>
                     )}

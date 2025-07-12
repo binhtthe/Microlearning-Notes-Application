@@ -563,22 +563,24 @@ namespace ReviewSystemFunction.Services.Unified
                         break;
 
                     case 3:
-                        // Level 3: Dynamic question type selection for variety
+                        // Level 3: Application questions with RAG context
                         // Must use Python function backend\Level3QuestionGenerationFunction
-                        // Get last question type from the most recent Level 3 attempt
-                        var lastLevel3QuestionType = GetLastLevel3QuestionType(currentAtom);
-                        actualQuestionType = DetermineLevel3QuestionType(lastLevel3QuestionType, context);
+
+                        // Retrieve RAG context from the note
+                        var ragContext = await RetrieveRAGContextForAtom(currentAtom, context);
 
                         var level3Request = new Level3QuestionRequest
                         {
                             AtomContent = currentAtom.Content,
-                            Context = currentAtom.Content,
-                            QuestionType = actualQuestionType,
+                            Context = ragContext.CombinedContext,
+                            QuestionType = "application", // Only one type: application
                             DifficultyLevel = "intermediate",
-                            IndustryFocus = "general",
+                            IndustryFocus = "auto", // Let Python function determine from content
                             IncludeRealWorld = true,
                             MultiStep = false
                         };
+
+                        context.Logger.LogInformation($"[UnifiedReview] Level 3 RAG context quality: {ragContext.QualityScore:F2}, length: {ragContext.CombinedContext.Length}");
                         pythonResponse = await _pythonLambdaQuestionService.GenerateLevel3QuestionAsync(level3Request, context);
                         break;
 
@@ -2093,40 +2095,139 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedReview] Successfully populated note titles for all atoms");
         }
 
+
+
         /// <summary>
-        /// Get the last Level 3 question type from the most recent attempt
+        /// Retrieve RAG context for an atom from its source note
         /// </summary>
-        private string GetLastLevel3QuestionType(UnifiedAtomProgress atom)
+        private async Task<RAGContextResult> RetrieveRAGContextForAtom(UnifiedAtomProgress atom, ILambdaContext context)
         {
-            // Get the most recent Level 3 attempt
-            var lastAttempt = atom.Level3Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
-            return lastAttempt?.QuestionType;
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Retrieving RAG context for atom: {atom.AtomId} from note: {atom.NoteId}");
+
+                // Get the full note content
+                var note = await _noteRepository.GetByIdAsync(atom.NoteId);
+                if (note == null)
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] Note not found: {atom.NoteId}");
+                    return CreateFallbackRAGContext(atom.Content);
+                }
+
+                // Find the atom's position in the note and extract surrounding context
+                var noteContent = note.Content ?? "";
+                var atomPosition = noteContent.IndexOf(atom.Content, StringComparison.OrdinalIgnoreCase);
+
+                string combinedContext;
+                if (atomPosition >= 0)
+                {
+                    // Extract context around the atom (500 chars before and after)
+                    var contextStart = Math.Max(0, atomPosition - 500);
+                    var contextEnd = Math.Min(noteContent.Length, atomPosition + atom.Content.Length + 500);
+                    var surroundingContext = noteContent.Substring(contextStart, contextEnd - contextStart);
+
+                    combinedContext = $"Note Context:\n{surroundingContext}\n\nAtom Content:\n{atom.Content}";
+                    context.Logger.LogInformation($"[UnifiedReview] Found atom at position {atomPosition} in note, extracted {surroundingContext.Length} chars of context");
+                }
+                else
+                {
+                    // Atom not found in exact text, use full note as context
+                    combinedContext = $"Full Note Content:\n{noteContent}\n\nAtom Content:\n{atom.Content}";
+                    context.Logger.LogInformation($"[UnifiedReview] Atom not found in exact text, using full note content ({noteContent.Length} chars)");
+                }
+
+                return new RAGContextResult
+                {
+                    CombinedContext = combinedContext,
+                    SourceNoteId = atom.NoteId,
+                    RelevanceScore = atomPosition >= 0 ? 0.9 : 0.6,
+                    QualityScore = Math.Min(1.0, combinedContext.Length / 1000.0), // Quality based on context length
+                    RetrievedChunks = new List<ContextChunk>(),
+                    RelatedAtomIds = new List<string>(),
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["atom_position"] = atomPosition,
+                        ["context_length"] = combinedContext.Length,
+                        ["note_title"] = note.Title ?? "Untitled",
+                        ["retrieval_method"] = "position_based"
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error retrieving RAG context: {ex.Message}");
+                return CreateFallbackRAGContext(atom.Content);
+            }
         }
 
         /// <summary>
-        /// Determine Level 3 question type with variety (similar to Level 2's approach but with rotation)
-        /// Level 3 uses: scenario, problem_solving, design, analysis, case_study
+        /// Create fallback RAG context when retrieval fails
         /// </summary>
-        private string DetermineLevel3QuestionType(string lastQuestionType, ILambdaContext context)
+        private RAGContextResult CreateFallbackRAGContext(string atomContent)
         {
-            // Available Level 3 question types
-            var availableTypes = new[] { "scenario", "problem_solving", "design", "analysis", "case_study" };
-
-            // Filter out last question type to ensure variety (like Level 2 does)
-            var candidateTypes = availableTypes.Where(t => t != lastQuestionType).ToArray();
-
-            // If no candidates (shouldn't happen), use all types
-            if (!candidateTypes.Any())
+            return new RAGContextResult
             {
-                candidateTypes = availableTypes;
+                CombinedContext = $"Atom Content: {atomContent}",
+                SourceNoteId = "",
+                RelevanceScore = 0.3,
+                QualityScore = 0.3,
+                RetrievedChunks = new List<ContextChunk>(),
+                RelatedAtomIds = new List<string>(),
+                Metadata = new Dictionary<string, object>
+                {
+                    ["fallback"] = true,
+                    ["retrieval_method"] = "fallback"
+                }
+            };
+        }
+
+        /// <summary>
+        /// Determine industry focus based on atom content domain
+        /// </summary>
+        private string DetermineIndustryFocus(string atomContent, ILambdaContext context)
+        {
+            var content = atomContent.ToLower();
+
+            // Science/Biology keywords
+            if (content.Contains("species") || content.Contains("evolution") || content.Contains("organism") ||
+                content.Contains("biological") || content.Contains("genetic") || content.Contains("ecosystem") ||
+                content.Contains("cell") || content.Contains("molecular") || content.Contains("scientific") ||
+                content.Contains("research") || content.Contains("experiment") || content.Contains("hypothesis"))
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Detected science domain for Level 3 question");
+                return "science";
             }
 
-            // Select randomly from candidates for variety
-            var selectedType = candidateTypes[new Random().Next(candidateTypes.Length)];
+            // Technology keywords
+            if (content.Contains("software") || content.Contains("algorithm") || content.Contains("data") ||
+                content.Contains("system") || content.Contains("programming") || content.Contains("digital") ||
+                content.Contains("technology") || content.Contains("computer") || content.Contains("network"))
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Detected tech domain for Level 3 question");
+                return "tech";
+            }
 
-            context.Logger.LogInformation($"[UnifiedReview] Level 3 question type selected: {selectedType} (avoiding: {lastQuestionType ?? "none"})");
+            // Business keywords
+            if (content.Contains("business") || content.Contains("management") || content.Contains("strategy") ||
+                content.Contains("market") || content.Contains("customer") || content.Contains("organization") ||
+                content.Contains("leadership") || content.Contains("finance") || content.Contains("operations"))
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Detected business domain for Level 3 question");
+                return "business";
+            }
 
-            return selectedType;
+            context.Logger.LogInformation($"[UnifiedReview] Using general domain for Level 3 question");
+            return "general";
+        }
+
+        /// <summary>
+        /// Get Level 3 question type - always returns "application"
+        /// Level 3 only uses application-type questions
+        /// </summary>
+        private string GetLevel3QuestionType(ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Level 3 question type: application (content-driven)");
+            return "application";
         }
     }
 }
