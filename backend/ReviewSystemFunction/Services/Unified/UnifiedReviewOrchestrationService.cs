@@ -563,13 +563,15 @@ namespace ReviewSystemFunction.Services.Unified
                         break;
 
                     case 3:
-                        // Level 3: Always application type
-                        actualQuestionType = "application";
+                        // Level 3: Dynamic question type selection for variety
+                        // Get last question type from the most recent Level 3 attempt
+                        var lastLevel3QuestionType = GetLastLevel3QuestionType(currentAtom);
+                        actualQuestionType = DetermineLevel3QuestionType(lastLevel3QuestionType, context);
                         var level3Request = new Level3QuestionRequest
                         {
                             AtomContent = currentAtom.Content,
                             Context = currentAtom.Content,
-                            QuestionType = "application",
+                            QuestionType = actualQuestionType,
                             DifficultyLevel = "intermediate",
                             IndustryFocus = "general",
                             IncludeRealWorld = true,
@@ -2089,6 +2091,42 @@ namespace ReviewSystemFunction.Services.Unified
             }
 
             context.Logger.LogInformation($"[UnifiedReview] Successfully populated note titles for all atoms");
+        }
+
+        /// <summary>
+        /// Get the last Level 3 question type from the most recent attempt
+        /// </summary>
+        private string GetLastLevel3QuestionType(UnifiedAtomProgress atom)
+        {
+            // Get the most recent Level 3 attempt
+            var lastAttempt = atom.Level3Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+            return lastAttempt?.QuestionType;
+        }
+
+        /// <summary>
+        /// Determine Level 3 question type with variety (similar to Level 2's approach but with rotation)
+        /// Level 3 uses: scenario, problem_solving, design, analysis, case_study
+        /// </summary>
+        private string DetermineLevel3QuestionType(string lastQuestionType, ILambdaContext context)
+        {
+            // Available Level 3 question types
+            var availableTypes = new[] { "scenario", "problem_solving", "design", "analysis", "case_study" };
+
+            // Filter out last question type to ensure variety (like Level 2 does)
+            var candidateTypes = availableTypes.Where(t => t != lastQuestionType).ToArray();
+
+            // If no candidates (shouldn't happen), use all types
+            if (!candidateTypes.Any())
+            {
+                candidateTypes = availableTypes;
+            }
+
+            // Select randomly from candidates for variety
+            var selectedType = candidateTypes[new Random().Next(candidateTypes.Length)];
+
+            context.Logger.LogInformation($"[UnifiedReview] Level 3 question type selected: {selectedType} (avoiding: {lastQuestionType ?? "none"})");
+
+            return selectedType;
         }
     }
 }
