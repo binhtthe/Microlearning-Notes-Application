@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
 import { Level3ContextDisplay } from './Level3ContextDisplay';
-import { AlertCircle, Clock, FileText, Target, Lightbulb } from 'lucide-react';
+import { AlertCircle, Clock, FileText, Target, Lightbulb, BookOpen, ChevronDown, CheckCircle } from 'lucide-react';
 
 interface Level3QuestionDisplayProps {
   question: UnifiedQuestionData;
@@ -11,6 +11,7 @@ interface Level3QuestionDisplayProps {
   onSubmit: () => void;
   isSubmitting: boolean;
   hasAnswered: boolean;
+  hideContext?: boolean;
 }
 
 // Validation function for Level 3 answers
@@ -51,7 +52,8 @@ export function Level3QuestionDisplay({
   onAnswerChange,
   onSubmit,
   isSubmitting,
-  hasAnswered
+  hasAnswered,
+  hideContext = false
 }: Level3QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
 
@@ -80,69 +82,134 @@ export function Level3QuestionDisplay({
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex items-center space-x-2 mb-2">
-          <Target className="w-5 h-5 text-purple-600" />
-          <h1 className="text-xl font-bold text-gray-900">Level 3: Application</h1>
-          <span className="text-sm bg-purple-100 text-purple-800 px-2 py-1 rounded-full font-medium">
-            Real-world Application
-          </span>
+    <div className="space-y-3">
+      {/* Vivid Professional Header */}
+      <div className="bg-gradient-to-r from-purple-600 to-indigo-600 border-l-4 border-purple-800 shadow-lg">
+        <div className="px-4 py-3">
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <div className="flex items-center space-x-2 mb-2">
+                <div className="w-6 h-6 bg-white/20 rounded-md flex items-center justify-center">
+                  <Target className="w-4 h-4 text-white" />
+                </div>
+                <div>
+                  <h1 className="text-lg font-bold text-white">Level 3: Application</h1>
+                  <p className="text-xs text-purple-100">Real-world Problem Solving</p>
+                </div>
+              </div>
+              <p className="text-sm text-purple-100 leading-relaxed max-w-2xl">
+                Apply knowledge to solve practical problems. Demonstrate how concepts translate into real-world solutions.
+              </p>
+            </div>
+            <div className="flex flex-col items-end space-y-1">
+              <div className="px-2 py-1 bg-white/20 text-white text-xs font-medium rounded-md">
+                Application
+              </div>
+              <div className="flex items-center space-x-3 text-xs text-purple-100">
+                <span className="flex items-center space-x-1">
+                  <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
+                  <span>Ready</span>
+                </span>
+                <span className="flex items-center space-x-1">
+                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse"></div>
+                  <span>Active</span>
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
-        <p className="text-sm text-gray-600">
-          Apply your knowledge to solve a practical problem or scenario.
-        </p>
       </div>
 
-      {/* RAG Context Display */}
-      <Level3ContextDisplay 
-        context={mockContext}
-        atomContent={currentAtom?.content || ''}
-        isLoading={false}
-      />
+      {/* Compact Mobile Context Display */}
+      {hideContext && (
+        <div className="lg:hidden mb-3">
+          <div className="bg-white border border-gray-200 rounded-lg shadow-sm">
+            <details className="group">
+              <summary className="flex items-center justify-between cursor-pointer list-none p-3 hover:bg-gray-50 transition-colors">
+                <div className="flex items-center space-x-2">
+                  <div className="w-5 h-5 bg-gray-100 rounded-md flex items-center justify-center">
+                    <BookOpen className="w-3 h-3 text-gray-600" />
+                  </div>
+                  <span className="font-medium text-gray-900 text-sm">Reference Context</span>
+                  <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-md">
+                    85%
+                  </span>
+                </div>
+                <ChevronDown className="w-4 h-4 text-gray-500 group-open:rotate-180 transition-transform" />
+              </summary>
+              <div className="px-3 pb-3">
+                <div className="pt-2 border-t border-gray-200">
+                  <Level3ContextDisplay
+                    context={mockContext}
+                    atomContent={currentAtom?.content || ''}
+                    isLoading={false}
+                    isCompact={true}
+                  />
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      )}
 
-      {/* Question Content */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        {/* Scenario Section */}
+      {/* Compact Question Content */}
+      <div className="space-y-3">
+        {/* Vivid Scenario Section */}
         {question.scenario && (
-          <div className="mb-6">
-            <div className="flex items-center space-x-2 mb-3">
-              <FileText className="w-5 h-5 text-blue-600" />
-              <h3 className="font-semibold text-gray-900">Scenario</h3>
+          <div className="bg-white border border-blue-200 rounded-lg shadow-md">
+            <div className="px-4 py-2 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-cyan-50">
+              <div className="flex items-center space-x-2">
+                <FileText className="w-3 h-3 text-blue-600" />
+                <h3 className="font-medium text-blue-900 text-sm">Scenario</h3>
+                <div className="ml-auto px-2 py-0.5 bg-blue-500 text-white text-xs font-medium rounded-md">
+                  Context
+                </div>
+              </div>
             </div>
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <p className="text-gray-700 leading-relaxed">{question.scenario}</p>
+            <div className="p-4 bg-gradient-to-br from-blue-50/30 to-white">
+              <p className="text-sm text-blue-900 leading-relaxed m-0">
+                {question.scenario}
+              </p>
             </div>
           </div>
         )}
 
-        {/* Task Section */}
-        <div className="mb-6">
-          <div className="flex items-center space-x-2 mb-3">
-            <Target className="w-5 h-5 text-green-600" />
-            <h3 className="font-semibold text-gray-900">Your Task</h3>
+        {/* Vivid Task Section */}
+        <div className="bg-white border border-emerald-200 rounded-lg shadow-md">
+          <div className="px-4 py-2 border-b border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50">
+            <div className="flex items-center space-x-2">
+              <Target className="w-3 h-3 text-emerald-600" />
+              <h3 className="font-medium text-emerald-900 text-sm">Your Task</h3>
+              <div className="ml-auto px-2 py-0.5 bg-emerald-500 text-white text-xs font-medium rounded-md">
+                Required
+              </div>
+            </div>
           </div>
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <p className="text-gray-700 leading-relaxed font-medium">
+          <div className="p-4 bg-gradient-to-br from-emerald-50/30 to-white">
+            <p className="text-sm text-emerald-900 leading-relaxed font-medium m-0">
               {question.task || question.question}
             </p>
           </div>
         </div>
 
-        {/* Constraints/Requirements */}
+        {/* Vivid Constraints/Requirements */}
         {question.constraints && question.constraints.length > 0 && (
-          <div className="mb-6">
-            <div className="flex items-center space-x-2 mb-3">
-              <AlertCircle className="w-5 h-5 text-orange-600" />
-              <h3 className="font-semibold text-gray-900">Requirements & Constraints</h3>
+          <div className="bg-white border border-orange-200 rounded-lg shadow-md">
+            <div className="px-4 py-2 border-b border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50">
+              <div className="flex items-center space-x-2">
+                <AlertCircle className="w-3 h-3 text-orange-600" />
+                <h3 className="font-medium text-orange-900 text-sm">Requirements & Constraints</h3>
+                <div className="ml-auto px-2 py-0.5 bg-orange-500 text-white text-xs font-medium rounded-md">
+                  Important
+                </div>
+              </div>
             </div>
-            <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
+            <div className="p-4 bg-gradient-to-br from-orange-50/30 to-white">
               <ul className="space-y-2">
                 {question.constraints.map((constraint, index) => (
-                  <li key={index} className="flex items-start space-x-2 text-gray-700">
-                    <span className="w-1.5 h-1.5 bg-orange-400 rounded-full mt-2 flex-shrink-0"></span>
-                    <span>{constraint}</span>
+                  <li key={index} className="flex items-start space-x-2">
+                    <span className="w-1 h-1 bg-orange-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                    <span className="text-sm text-orange-900 leading-relaxed">{constraint}</span>
                   </li>
                 ))}
               </ul>
@@ -150,89 +217,193 @@ export function Level3QuestionDisplay({
           </div>
         )}
 
-        {/* Expected Output Guidance */}
+        {/* Vivid Expected Output Guidance */}
         {question.expectedOutput && (
-          <div className="mb-6">
-            <div className="flex items-center space-x-2 mb-3">
-              <Lightbulb className="w-5 h-5 text-yellow-600" />
-              <h3 className="font-semibold text-gray-900">Expected Output</h3>
+          <div className="bg-white border border-purple-200 rounded-lg shadow-md">
+            <div className="px-4 py-2 border-b border-purple-200 bg-gradient-to-r from-purple-50 to-violet-50">
+              <div className="flex items-center space-x-2">
+                <Lightbulb className="w-3 h-3 text-purple-600" />
+                <h3 className="font-medium text-purple-900 text-sm">Expected Output</h3>
+                <div className="ml-auto px-2 py-0.5 bg-purple-500 text-white text-xs font-medium rounded-md">
+                  Guidance
+                </div>
+              </div>
             </div>
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-              <p className="text-gray-700 leading-relaxed">{question.expectedOutput}</p>
+            <div className="p-4 bg-gradient-to-br from-purple-50/30 to-white">
+              <p className="text-sm text-purple-900 leading-relaxed m-0">{question.expectedOutput}</p>
             </div>
           </div>
         )}
       </div>
 
-      {/* Answer Input Section */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center space-x-2 mb-4">
-          <FileText className="w-5 h-5 text-gray-600" />
-          <h3 className="font-semibold text-gray-900">Your Response</h3>
-        </div>
-
-        <textarea
-          value={userAnswer}
-          onChange={(e) => onAnswerChange(e.target.value)}
-          placeholder="Provide a detailed response that addresses the scenario and task. Consider the context from your notes and explain your reasoning step by step..."
-          className="w-full h-48 p-4 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-          disabled={hasAnswered || isSubmitting}
-        />
-
-        {/* Answer Statistics */}
-        <div className="flex items-center justify-between mt-3 text-sm text-gray-600">
-          <div className="flex items-center space-x-4">
-            <span>Words: {validation.wordCount}</span>
-            <span>Characters: {validation.characterCount}</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <Clock className="w-4 h-4" />
-            <span>Take your time to think through the application</span>
-          </div>
-        </div>
-
-        {/* Validation Messages */}
-        {validation.errors.length > 0 && (
-          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <div className="flex items-center space-x-2 mb-2">
-              <AlertCircle className="w-4 h-4 text-red-600" />
-              <span className="text-sm font-medium text-red-800">Please address these issues:</span>
+      {/* Vivid Answer Input Section */}
+      <div className="bg-white border border-indigo-200 rounded-lg shadow-lg">
+        <div className="px-4 py-2 border-b border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <FileText className="w-3 h-3 text-indigo-600" />
+              <h3 className="font-medium text-indigo-900 text-sm">Your Response</h3>
+              {userAnswer.length > 0 && (
+                <div className="flex items-center space-x-1 ml-3">
+                  <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-pulse"></div>
+                  <span className="text-xs text-indigo-600 font-medium">Analyzing</span>
+                </div>
+              )}
             </div>
-            <ul className="space-y-1">
-              {validation.errors.map((error, index) => (
-                <li key={index} className="text-sm text-red-700">• {error}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {validation.warnings.length > 0 && validation.errors.length === 0 && (
-          <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <div className="flex items-center space-x-2 mb-2">
-              <Lightbulb className="w-4 h-4 text-yellow-600" />
-              <span className="text-sm font-medium text-yellow-800">Suggestions:</span>
+            <div className="flex items-center space-x-2 text-xs text-indigo-700">
+              <span className={`font-medium px-2 py-0.5 rounded-md ${
+                validation.wordCount < 50
+                  ? 'text-orange-700 bg-orange-100'
+                  : 'text-green-700 bg-green-100'
+              }`}>
+                {validation.wordCount}w
+              </span>
+              <span className="text-indigo-400">|</span>
+              <span>100+ rec</span>
+              <span className="text-indigo-400">|</span>
+              <span>{validation.characterCount}/2000</span>
             </div>
-            <ul className="space-y-1">
-              {validation.warnings.map((warning, index) => (
-                <li key={index} className="text-sm text-yellow-700">• {warning}</li>
-              ))}
-            </ul>
           </div>
-        )}
+        </div>
+        <div className="p-4 bg-gradient-to-br from-indigo-50/20 to-white">
 
-        {/* Submit Button */}
-        <div className="mt-6 flex justify-end">
-          <button
-            onClick={handleSubmit}
-            disabled={!validation.isValid || isSubmitting || hasAnswered}
-            className={`px-6 py-3 rounded-lg font-medium transition-colors ${
-              validation.isValid && !isSubmitting && !hasAnswered
-                ? 'bg-purple-600 text-white hover:bg-purple-700'
-                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-            }`}
-          >
-            {isSubmitting ? 'Evaluating...' : hasAnswered ? 'Submitted' : 'Submit Response'}
-          </button>
+          {/* Compact Text Area */}
+          <div className="relative">
+            <textarea
+              value={userAnswer}
+              onChange={(e) => onAnswerChange(e.target.value)}
+              disabled={isSubmitting || hasAnswered}
+              placeholder="Provide a comprehensive response addressing the scenario. Structure your answer with clear reasoning, reference context, and demonstrate practical application. Consider constraints and explain your approach..."
+              className={`w-full h-40 p-3 border rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
+                isSubmitting || hasAnswered
+                  ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
+                  : userAnswer.length > 0
+                  ? 'bg-white text-indigo-900 border-indigo-400 ring-2 ring-indigo-200 shadow-md'
+                  : 'bg-indigo-50/30 text-gray-900 border-indigo-300 hover:border-indigo-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:bg-white shadow-sm'
+              }`}
+              maxLength={2000}
+            />
+
+            {/* Compact character count */}
+            <div className="absolute bottom-1 right-1 text-xs text-gray-400 bg-white/90 px-1 py-0.5 rounded text-xs">
+              {validation.characterCount}/2000
+            </div>
+          </div>
+
+          {/* Compact Validation Messages
+          {validation.errors.length > 0 && (
+            <div className="mt-3 p-3 bg-red-50 border-l-4 border-red-400 rounded-r-lg">
+              <div className="flex items-start space-x-2">
+                <AlertCircle className="w-3 h-3 text-red-600 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-xs font-medium text-red-800 mb-1">Issues:</p>
+                  <ul className="text-xs text-red-700 space-y-1">
+                    {validation.errors.map((error, index) => (
+                      <li key={index} className="flex items-start space-x-1">
+                        <span className="w-1 h-1 bg-red-500 rounded-full mt-1 flex-shrink-0"></span>
+                        <span>{error}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )} */}
+
+          {validation.warnings.length > 0 && validation.errors.length === 0 && (
+            <div className="mt-3 p-3 bg-amber-50 border-l-4 border-amber-400 rounded-r-lg">
+              <div className="flex items-start space-x-2">
+                <Lightbulb className="w-3 h-3 text-amber-600 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-xs font-medium text-amber-800 mb-1">Suggestions:</p>
+                  <ul className="text-xs text-amber-700 space-y-1">
+                    {validation.warnings.map((warning, index) => (
+                      <li key={index} className="flex items-start space-x-1">
+                        <span className="w-1 h-1 bg-amber-500 rounded-full mt-1 flex-shrink-0"></span>
+                        <span>{warning}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {validation.isValid && userAnswer.length > 0 && (
+            <div className="mt-3 p-3 bg-green-50 border-l-4 border-green-400 rounded-r-lg">
+              <div className="flex items-center space-x-2">
+                <CheckCircle className="w-3 h-3 text-green-600" />
+                <p className="text-xs text-green-700 font-medium">
+                  Ready for submission.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Validation Messages */}
+          {validation.errors.length > 0 && (
+            <div className="mt-3 p-3 bg-red-50 border border-red-100 rounded-md">
+              <div className="flex items-center space-x-2 mb-2">
+                <AlertCircle className="w-4 h-4 text-red-500" />
+                <span className="text-xs font-medium text-red-700">Please address these issues:</span>
+              </div>
+              <ul className="space-y-1">
+                {validation.errors.map((error, index) => (
+                  <li key={index} className="text-xs text-red-600 flex items-start space-x-2">
+                    <span className="w-1 h-1 bg-red-400 rounded-full mt-1.5 flex-shrink-0"></span>
+                    <span>{error}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {validation.warnings.length > 0 && validation.errors.length === 0 && (
+            <div className="mt-3 p-3 bg-amber-50 border border-amber-100 rounded-md">
+              <div className="flex items-center space-x-2 mb-2">
+                <Lightbulb className="w-4 h-4 text-amber-500" />
+                <span className="text-xs font-medium text-amber-700">Suggestions:</span>
+              </div>
+              <ul className="space-y-1">
+                {validation.warnings.map((warning, index) => (
+                  <li key={index} className="text-xs text-amber-600 flex items-start space-x-2">
+                    <span className="w-1 h-1 bg-amber-400 rounded-full mt-1.5 flex-shrink-0"></span>
+                    <span>{warning}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Compact Submit Button */}
+          <div className="flex justify-end mt-4">
+            <button
+              onClick={handleSubmit}
+              disabled={isSubmitting || !validation.isValid || hasAnswered}
+              className={`px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center space-x-2 text-sm ${
+                isSubmitting || !validation.isValid || hasAnswered
+                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
+                  : 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 shadow-lg hover:shadow-xl transform hover:scale-105 border border-indigo-600'
+              }`}
+            >
+              {isSubmitting ? (
+                <>
+                  <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Evaluating...</span>
+                </>
+              ) : hasAnswered ? (
+                <>
+                  <CheckCircle className="w-3 h-3" />
+                  <span>Submitted</span>
+                </>
+              ) : (
+                <>
+                  <Target className="w-3 h-3" />
+                  <span>Submit</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
