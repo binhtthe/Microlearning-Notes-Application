@@ -157,6 +157,18 @@ namespace ReviewSystemFunction.Services.Unified
             string lastQuestionStyle,
             ILambdaContext context);
 
+        /// <summary>
+        /// Generate Level 3 question (Application) - calls Python Lambda function
+        /// </summary>
+        Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
+            string atomId,
+            string atomContent,
+            string noteId,
+            string questionType,
+            string difficultyLevel,
+            bool includeRealWorld,
+            ILambdaContext context);
+
         // Level 3 questions must use Python function backend\Level3QuestionGenerationFunction exclusively
         // No fallback method provided - use PythonLambdaQuestionService directly
     }

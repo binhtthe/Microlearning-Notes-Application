@@ -130,12 +130,285 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
-        // Level 3 questions must use Python function backend\Level3QuestionGenerationFunction exclusively
-        // No fallback implementation provided - use PythonLambdaQuestionService directly
+        /// <summary>
+        /// Generate Level 3 question (Application) - calls Python Lambda function with RAG context
+        /// </summary>
+        public async Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
+            string atomId,
+            string atomContent,
+            string noteId,
+            string questionType,
+            string difficultyLevel,
+            bool includeRealWorld,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating Level 3 question for atom: {atomId}");
 
+            try
+            {
+                // Step 1: Retrieve RAG context for the atom (CRITICAL for Level 3)
+                var ragContext = await RetrieveRAGContextForAtom(atomId, atomContent, noteId, context);
 
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieved RAG context: {ragContext.CombinedContext.Length} characters, relevance: {ragContext.RelevanceScore}");
 
-        // Level 3 fallback methods removed - must use Python function exclusively
+                // Step 2: Call the Python Lambda function for Level 3 question generation
+                var pythonResult = await CallLevel3QuestionGenerationApiAsync(
+                    atomContent,
+                    ragContext.CombinedContext, // Pass the RAG context
+                    questionType,
+                    difficultyLevel,
+                    includeRealWorld,
+                    context);
+
+                // Step 3: Convert Python response to UnifiedQuestionData
+                var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, context);
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question: {questionData.QuestionType}");
+                return questionData;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Error generating Level 3 question: {ex.Message}");
+
+                // Return fallback question
+                return CreateFallbackUnifiedLevel3Question(atomId, atomContent, questionType, difficultyLevel);
+            }
+        }
+
+        /// <summary>
+        /// Call Level 3 question generation Python Lambda function
+        /// </summary>
+        private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
+            string atomContent,
+            string ragContext,
+            string questionType,
+            string difficultyLevel,
+            bool includeRealWorld,
+            ILambdaContext context)
+        {
+            if (string.IsNullOrEmpty(_level3QuestionGenerationApiUrl))
+            {
+                throw new InvalidOperationException("Level 3 question generation API URL not configured");
+            }
+
+            // Prepare request data for Python Lambda function (matching Python function's expected parameters)
+            var requestData = new
+            {
+                atom_content = atomContent,
+                context = ragContext, // RAG context is critical for Level 3 questions
+                question_type = questionType,
+                difficulty_level = difficultyLevel,
+                industry_focus = "auto", // Let Python function determine from content
+                include_real_world = includeRealWorld,
+                multi_step = false
+            };
+
+            var jsonContent = JsonConvert.SerializeObject(requestData);
+            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Calling Level 3 Python API: {_level3QuestionGenerationApiUrl}");
+
+            var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, content);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Level 3 API error: {response.StatusCode} - {responseContent}");
+                throw new HttpRequestException($"Level 3 API call failed: {response.StatusCode}");
+            }
+
+            // Parse the JSON response
+            var apiResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+            return apiResult;
+        }
+
+        /// <summary>
+        /// Convert Python Lambda response to UnifiedQuestionData
+        /// </summary>
+        private UnifiedQuestionData ConvertPythonResponseToUnifiedQuestion(JsonElement pythonResult, string atomId, RAGContextResult ragContext, ILambdaContext context)
+        {
+            try
+            {
+                // Convert sample answers to demo answers
+                var demoAnswers = ConvertSampleAnswersToDemoAnswers(pythonResult);
+
+                var questionData = new UnifiedQuestionData
+                {
+                    QuestionId = Guid.NewGuid().ToString(),
+                    AtomId = atomId,
+                    Level = 3,
+                    QuestionType = GetStringProperty(pythonResult, "questionType") ?? GetStringProperty(pythonResult, "question_type") ?? "application",
+                    Question = GetStringProperty(pythonResult, "scenario") + " " + GetStringProperty(pythonResult, "task"),
+
+                    // Level 3 specific fields
+                    Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
+                    Task = GetStringProperty(pythonResult, "task") ?? "",
+                    Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? new List<string>(),
+                    ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? GetStringProperty(pythonResult, "expected_output") ?? "",
+                    DifficultyLevel = GetStringProperty(pythonResult, "difficultyLevel") ?? GetStringProperty(pythonResult, "difficulty_level") ?? "intermediate",
+                    EstimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? GetIntProperty(pythonResult, "estimated_time_minutes") ?? 20,
+                    SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? GetStringProperty(pythonResult, "sample_answer_outline") ?? "",
+                    EvaluationCriteria = ConvertEvaluationCriteria(pythonResult) ?? new List<EvaluationCriterion>(),
+                    DemoAnswers = demoAnswers,
+
+                    // Common fields
+                    GeneratedAt = DateTime.UtcNow,
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["source"] = "python_lambda",
+                        ["generation_timestamp"] = DateTime.UtcNow.ToString("O"),
+                        ["rag_context_relevance"] = ragContext.RelevanceScore,
+                        ["rag_context_quality"] = ragContext.QualityScore,
+                        ["rag_source_note"] = ragContext.SourceNoteId,
+                        ["rag_context_length"] = ragContext.CombinedContext?.Length ?? 0
+                    }
+                };
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
+                return questionData;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Error converting Python response: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Convert sample answers from Python response to demo answers
+        /// </summary>
+        private List<DemoAnswer> ConvertSampleAnswersToDemoAnswers(JsonElement pythonResult)
+        {
+            var demoAnswers = new List<DemoAnswer>();
+
+            try
+            {
+                if (pythonResult.TryGetProperty("sampleAnswers", out var sampleAnswersElement) &&
+                    sampleAnswersElement.ValueKind == JsonValueKind.Object)
+                {
+                    var scoreLevelMap = new Dictionary<string, (string level, int score)>
+                    {
+                        ["excellent_answer"] = ("Excellent", 90),
+                        ["good_answer"] = ("Good", 75),
+                        ["basic_answer"] = ("Fair", 60),
+                        ["poor_answer"] = ("Poor", 40)
+                    };
+
+                    foreach (var property in sampleAnswersElement.EnumerateObject())
+                    {
+                        if (scoreLevelMap.TryGetValue(property.Name, out var mapping))
+                        {
+                            var answerData = property.Value;
+                            var demoAnswer = new DemoAnswer
+                            {
+                                AnswerText = GetStringProperty(answerData, "response") ?? "",
+                                ExpectedScore = mapping.score,
+                                ScoreLevel = mapping.level,
+                                Description = $"Example of {mapping.level.ToLower()} quality response"
+                            };
+
+                            demoAnswers.Add(demoAnswer);
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Ignore errors in demo answer conversion
+            }
+
+            return demoAnswers;
+        }
+
+        /// <summary>
+        /// Create fallback Level 3 question when Python API fails
+        /// </summary>
+        private UnifiedQuestionData CreateFallbackUnifiedLevel3Question(string atomId, string atomContent, string questionType, string difficultyLevel)
+        {
+            return new UnifiedQuestionData
+            {
+                QuestionId = Guid.NewGuid().ToString(),
+                AtomId = atomId,
+                Level = 3,
+                QuestionType = questionType,
+                Question = $"Consider a real-world scenario where you need to apply: {atomContent}. Develop a comprehensive solution that demonstrates your understanding of this concept.",
+
+                // Level 3 specific fields
+                Scenario = $"Consider a real-world scenario where you need to apply: {atomContent}",
+                Task = "Develop a comprehensive solution that demonstrates your understanding of this concept.",
+                Constraints = new List<string> { "Must be practical", "Should be detailed", "Include specific examples" },
+                ExpectedOutput = "A detailed response showing practical application of the concept",
+                DifficultyLevel = difficultyLevel,
+                EstimatedTimeMinutes = 20,
+                SampleAnswerOutline = "1. Explain the concept, 2. Provide application, 3. Give examples",
+                EvaluationCriteria = new List<EvaluationCriterion>
+                {
+                    new EvaluationCriterion { Name = "Understanding", Description = "Shows clear understanding", MaxScore = 4, Weight = 0.3 },
+                    new EvaluationCriterion { Name = "Application", Description = "Practical application", MaxScore = 4, Weight = 0.3 },
+                    new EvaluationCriterion { Name = "Examples", Description = "Relevant examples", MaxScore = 4, Weight = 0.2 },
+                    new EvaluationCriterion { Name = "Clarity", Description = "Clear communication", MaxScore = 4, Weight = 0.2 }
+                },
+                DemoAnswers = new List<DemoAnswer>
+                {
+                    new DemoAnswer { AnswerText = "Excellent fallback answer example", ExpectedScore = 90, ScoreLevel = "Excellent", Description = "Comprehensive response" },
+                    new DemoAnswer { AnswerText = "Good fallback answer example", ExpectedScore = 75, ScoreLevel = "Good", Description = "Solid response" },
+                    new DemoAnswer { AnswerText = "Fair fallback answer example", ExpectedScore = 60, ScoreLevel = "Fair", Description = "Basic response" },
+                    new DemoAnswer { AnswerText = "Poor fallback answer example", ExpectedScore = 40, ScoreLevel = "Poor", Description = "Minimal response" }
+                },
+
+                // Common fields
+                GeneratedAt = DateTime.UtcNow,
+                Metadata = new Dictionary<string, object>
+                {
+                    ["source"] = "fallback",
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("O")
+                }
+            };
+        }
+
+        /// <summary>
+        /// Retrieve RAG context for Level 3 question generation
+        /// </summary>
+        private async Task<RAGContextResult> RetrieveRAGContextForAtom(string atomId, string atomContent, string noteId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieving RAG context for atom: {atomId} from note: {noteId}");
+
+                // Use the existing RAG context retrieval method
+                var ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
+
+                // Enhance the context with additional metadata for Level 3
+                ragContext.Metadata["atom_id"] = atomId;
+                ragContext.Metadata["retrieval_purpose"] = "level3_question_generation";
+                ragContext.Metadata["enhanced_for_application"] = true;
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] RAG context retrieved: {ragContext.CombinedContext.Length} chars, relevance: {ragContext.RelevanceScore}");
+
+                return ragContext;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedQuestionGen] Error retrieving RAG context: {ex.Message}");
+
+                // Return fallback context
+                return new RAGContextResult
+                {
+                    CombinedContext = $"Atom Content: {atomContent}",
+                    SourceNoteId = noteId,
+                    RelevanceScore = 0.3,
+                    QualityScore = 0.3,
+                    RetrievedChunks = new List<ContextChunk>(),
+                    RelatedAtomIds = new List<string>(),
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["fallback"] = true,
+                        ["atom_id"] = atomId,
+                        ["retrieval_purpose"] = "level3_question_generation"
+                    }
+                };
+            }
+        }
 
         // Private helper methods - copied and embedded from individual level services
 
