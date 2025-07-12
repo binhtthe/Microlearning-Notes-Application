@@ -2,6 +2,12 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Level 3 Question Generation Function for Atom Learning App
 
+Parameters:
+  OpenAIApiKey:
+    Type: String
+    Description: OpenAI API Key for question generation
+    NoEcho: true
+
 Globals:
   Function:
     Timeout: 30
@@ -20,6 +26,7 @@ Resources:
       Environment:
         Variables:
           LOG_LEVEL: INFO
+          OPENAI_API_KEY: !Ref OpenAIApiKey
       Events:
         Level3QuestionGenerationApi:
           Type: HttpApi

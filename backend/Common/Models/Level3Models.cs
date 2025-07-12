@@ -136,10 +136,33 @@ namespace Common.Models
         public List<string> Hints { get; set; } = new List<string>();
         [JsonPropertyName("sampleAnswerOutline")]
         public string SampleAnswerOutline { get; set; } // Guide for what a good answer looks like
+        [JsonPropertyName("sampleAnswers")]
+        public Dictionary<string, SampleAnswer> SampleAnswers { get; set; } = new Dictionary<string, SampleAnswer>(); // Sample answers for developer testing
         [JsonPropertyName("usedContext")]
         public RAGContextResult UsedContext { get; set; } // Context that was used to generate the question
         [JsonPropertyName("metadata")]
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+    }
+
+    /// <summary>
+    /// Sample answer for developer testing and calibration
+    /// </summary>
+    public class SampleAnswer
+    {
+        [JsonPropertyName("score")]
+        public int Score { get; set; } // 1-4 quality score
+
+        [JsonPropertyName("response")]
+        public string Response { get; set; } // The actual sample response text
+
+        [JsonPropertyName("strengths")]
+        public List<string> Strengths { get; set; } = new List<string>(); // What makes this answer good
+
+        [JsonPropertyName("weaknesses")]
+        public List<string> Weaknesses { get; set; } = new List<string>(); // What could be improved
+
+        [JsonPropertyName("scoreBreakdown")]
+        public Dictionary<string, int> ScoreBreakdown { get; set; } = new Dictionary<string, int>(); // Score per criterion
     }
 
     /// <summary>

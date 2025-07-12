@@ -1534,6 +1534,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? GenerateAdaptiveConstraints(contentAnalysis, "intermediate"),
                 Hints = GetStringArrayProperty(pythonResult, "hints") ?? GenerateAdaptiveHints(contentAnalysis),
                 SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? GenerateAdaptiveSampleOutline(contentAnalysis, "scenario"),
+                SampleAnswers = ConvertSampleAnswers(pythonResult),
                 EvaluationCriteria = ConvertEvaluationCriteria(pythonResult) ?? CreateEnhancedEvaluationCriteria(contentAnalysis),
                 UsedContext = ConvertToRAGContextResult(ragContext)
             };
@@ -1571,6 +1572,73 @@ namespace ReviewSystemFunction.Services.Unified
             }
 
             return null; // Will trigger fallback to enhanced criteria
+        }
+
+        /// <summary>
+        /// Convert sample answers from Python response
+        /// </summary>
+        private Dictionary<string, SampleAnswer> ConvertSampleAnswers(JsonElement pythonResult)
+        {
+            var sampleAnswers = new Dictionary<string, SampleAnswer>();
+
+            try
+            {
+                if (pythonResult.TryGetProperty("sampleAnswers", out var sampleAnswersElement) &&
+                    sampleAnswersElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in sampleAnswersElement.EnumerateObject())
+                    {
+                        var answerData = property.Value;
+                        var sampleAnswer = new SampleAnswer
+                        {
+                            Score = GetIntProperty(answerData, "score") ?? 0,
+                            Response = GetStringProperty(answerData, "response") ?? "",
+                            Strengths = GetStringArrayProperty(answerData, "strengths") ?? new List<string>(),
+                            Weaknesses = GetStringArrayProperty(answerData, "weaknesses") ?? new List<string>(),
+                            ScoreBreakdown = ConvertScoreBreakdown(answerData)
+                        };
+
+                        sampleAnswers[property.Name] = sampleAnswer;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Log error but don't fail the entire question generation
+                // Sample answers are for developer testing, not critical for functionality
+                Console.WriteLine($"Error converting sample answers: {ex.Message}");
+            }
+
+            return sampleAnswers;
+        }
+
+        /// <summary>
+        /// Convert score breakdown from Python response
+        /// </summary>
+        private Dictionary<string, int> ConvertScoreBreakdown(JsonElement answerData)
+        {
+            var scoreBreakdown = new Dictionary<string, int>();
+
+            try
+            {
+                if (answerData.TryGetProperty("scoreBreakdown", out var breakdownElement) &&
+                    breakdownElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in breakdownElement.EnumerateObject())
+                    {
+                        if (property.Value.TryGetInt32(out var score))
+                        {
+                            scoreBreakdown[property.Name] = score;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Ignore errors in score breakdown conversion
+            }
+
+            return scoreBreakdown;
         }
 
         // Helper methods for JSON property extraction - enhanced versions

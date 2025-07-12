@@ -31,6 +31,13 @@ def lambda_handler(event, context):
         criteria = request_data.get('criteria', [])
         question_type = request_data.get('question_type', 'scenario')
         difficulty_level = request_data.get('difficulty_level', 'intermediate')
+
+        # Extract question data if provided in new format
+        question_data = request_data.get('question_data', {})
+        if question_data:
+            criteria = question_data.get('evaluation_criteria', criteria)
+            question_type = question_data.get('question_type', question_type)
+            difficulty_level = question_data.get('difficulty_level', difficulty_level)
         
         logger.info(f"Evaluating {question_type} response with {len(user_response)} characters")
         
