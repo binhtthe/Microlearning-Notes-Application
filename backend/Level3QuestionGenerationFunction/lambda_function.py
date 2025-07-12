@@ -3,14 +3,14 @@ import logging
 import os
 from datetime import datetime
 from typing import Dict, Any, List
-import openai
-# test
+from openai import OpenAI
+
 # Set up logging
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-# Set OpenAI API key
-openai.api_key = os.environ.get('OPENAI_API_KEY')
+# Initialize OpenAI client
+client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
 
 def lambda_handler(event, context):
     """
@@ -201,7 +201,7 @@ Each sample answer should be realistic (not just descriptions) and demonstrate t
 Generate a sophisticated, context-rich question with realistic sample answers now:"""
 
     try:
-        response = openai.ChatCompletion.create(
+        response = client.chat.completions.create(
             model="gpt-4",
             messages=[
                 {"role": "system", "content": "You are an expert educational content creator who creates engaging, realistic application questions."},
