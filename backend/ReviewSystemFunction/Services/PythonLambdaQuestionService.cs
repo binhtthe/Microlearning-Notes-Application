@@ -173,7 +173,7 @@ namespace ReviewSystemFunction.Services
                     Success = true,
                     QuestionData = questionData,
                     QuestionType = request.QuestionType, // Use the dynamic question type from request
-                    CorrectAnswer = GetStringProperty(questionData, "sampleAnswerOutline") ?? GetStringProperty(questionData, "sample_answer_outline"),
+                    CorrectAnswer = GetStringProperty(questionData, "expectedOutput") ?? GetStringProperty(questionData, "sampleAnswerOutline") ?? GetStringProperty(questionData, "sample_answer_outline") ?? "No specific correct answer - evaluated based on criteria",
                     QuestionText = GetStringProperty(questionData, "scenario") + " " + GetStringProperty(questionData, "task"),
                     QuestionId = Guid.NewGuid().ToString()
                 };

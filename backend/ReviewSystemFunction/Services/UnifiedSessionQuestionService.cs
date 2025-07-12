@@ -39,18 +39,18 @@ namespace ReviewSystemFunction.Services
 
                 var item = new Dictionary<string, AttributeValue>
                 {
-                    ["SessionId"] = new AttributeValue { S = question.SessionId },
+                    ["SessionId"] = new AttributeValue { S = question.SessionId ?? "unknown" },
                     ["AtomId_Level"] = new AttributeValue { S = atomIdLevel },
-                    ["AtomId"] = new AttributeValue { S = question.AtomId },
+                    ["AtomId"] = new AttributeValue { S = question.AtomId ?? "unknown" },
                     ["Level"] = new AttributeValue { N = question.Level.ToString() },
-                    ["QuestionId"] = new AttributeValue { S = question.QuestionId },
-                    ["QuestionType"] = new AttributeValue { S = question.QuestionType },
-                    ["QuestionContent"] = new AttributeValue { S = question.QuestionContent },
-                    ["CorrectAnswer"] = new AttributeValue { S = question.CorrectAnswer },
-                    ["QuestionData"] = new AttributeValue { S = question.QuestionData },
+                    ["QuestionId"] = new AttributeValue { S = question.QuestionId ?? Guid.NewGuid().ToString() },
+                    ["QuestionType"] = new AttributeValue { S = question.QuestionType ?? "unknown" },
+                    ["QuestionContent"] = new AttributeValue { S = question.QuestionContent ?? "No content" },
+                    ["CorrectAnswer"] = new AttributeValue { S = question.CorrectAnswer ?? "No specific answer" },
+                    ["QuestionData"] = new AttributeValue { S = question.QuestionData ?? "{}" },
                     ["GeneratedAt"] = new AttributeValue { S = question.GeneratedAt.ToString("O") },
-                    ["UserId"] = new AttributeValue { S = question.UserId },
-                    ["GeneratedBy"] = new AttributeValue { S = question.GeneratedBy },
+                    ["UserId"] = new AttributeValue { S = question.UserId ?? "unknown" },
+                    ["GeneratedBy"] = new AttributeValue { S = question.GeneratedBy ?? "unknown" },
                     ["TTL"] = new AttributeValue { N = question.TTL.ToString() },
                     ["IsAnswered"] = new AttributeValue { BOOL = question.IsAnswered }
                 };
