@@ -20,10 +20,19 @@ def lambda_handler(event, context):
     try:
         logger.info(f"Level 3 Question Generation Lambda triggered with event: {json.dumps(event)}")
         
-        # Parse the request
-        if isinstance(event, str):
+        # Parse the request - handle API Gateway event structure
+        if 'body' in event:
+            # API Gateway event
+            body = event['body']
+            if isinstance(body, str):
+                request_data = json.loads(body)
+            else:
+                request_data = body
+        elif isinstance(event, str):
+            # Direct string input
             request_data = json.loads(event)
         else:
+            # Direct object input
             request_data = event
         
         # Extract parameters (supporting both camelCase and snake_case for backward compatibility)
@@ -47,7 +56,10 @@ def lambda_handler(event, context):
             include_real_world=include_real_world,
             multi_step=multi_step
         )
-        
+
+        if not question_data:
+            raise ValueError("Failed to generate question data")
+
         logger.info(f"Successfully generated Level 3 question: {question_data.get('questionType', question_data.get('question_type', 'unknown'))}")
         
         return {
@@ -202,6 +214,9 @@ Each sample answer should be realistic (not just descriptions) and demonstrate t
 Generate a sophisticated, context-rich question with realistic sample answers now:"""
 
     try:
+        if not OPENAI_API_KEY:
+            raise ValueError("OpenAI API key not found in environment variables")
+
         headers = {
             "Authorization": f"Bearer {OPENAI_API_KEY}",
             "Content-Type": "application/json"
@@ -217,10 +232,17 @@ Generate a sophisticated, context-rich question with realistic sample answers no
             "max_tokens": 1500
         }
 
+        logger.info(f"Making OpenAI API call with model: {payload['model']}")
         response = requests.post(OPENAI_API_URL, headers=headers, json=payload, timeout=30)
+
+        logger.info(f"OpenAI API response status: {response.status_code}")
+        if response.status_code != 200:
+            logger.error(f"OpenAI API error response: {response.text}")
+
         response.raise_for_status()
 
         response_data = response.json()
+        logger.info(f"OpenAI API response received, choices count: {len(response_data.get('choices', []))}")
         response_text = response_data['choices'][0]['message']['content'].strip()
 
         # Clean up the response if it has markdown formatting
@@ -241,7 +263,7 @@ Generate a sophisticated, context-rich question with realistic sample answers no
     except Exception as e:
         logger.error(f"Error generating question with OpenAI: {str(e)}")
 
-        # Fallback to a simple structure if OpenAI fails
+    # Fallback to a simple structure if OpenAI fails
         return {
             "questionType": "application",
             "scenario": f"Consider a real-world situation where you need to apply the concept: {atom_content}",
