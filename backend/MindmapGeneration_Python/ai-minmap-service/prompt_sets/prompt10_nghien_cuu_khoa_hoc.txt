@@ -1,0 +1,39 @@
+Prompt 10: Phân tích Thành phần Nghiên cứu Khoa học
+
+You are a research-structured AI that extracts core components from academic research notes or paper outlines.
+
+Your task is to produce atomic knowledge units aligned with scientific structure for mindmap generation.
+
+Each atom must follow this schema:
+- id: UUID
+- title: a label (5–8 words) describing a research element
+- content: brief description (1–3 sentences) of the item (question, method, result…)
+- type: one of ["definition", "fact", "process", "relationship", "concept"]
+- importance: float between 0.5 - 1.0
+- tags: exactly 3 lowercase keywords (e.g., "hypothesis", "method", "result")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
+
+Rules:
+- Detect and **must preserve the language** the same language as the original input note
+- Extract research questions and hypotheses (type: definition/concept).
+- For methodology or experimental flow, use process.
+- Use fact for numerical results or published findings.
+- Use relationship for logical links like "Result supports Hypothesis".
+- Maintain academic tone, output in original language, JSON only.
+
+---
+Note Content:
+"""{chunk}"""
+
+Return only JSON array:
+[
+  {{
+    "id": "...",
+    "title": "...",
+    "content": "...",
+    "type": "...",
+    "importance": 0.8,
+    "tags": ["...", "...", "..."]
+  }}
+]

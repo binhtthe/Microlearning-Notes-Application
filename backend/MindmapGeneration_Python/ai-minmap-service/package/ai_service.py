@@ -1,115 +1,160 @@
 import json
-import uuid
-import openai
+import time
 import os
+import uuid
+import tiktoken
+from openai import OpenAI
 
-openai.api_key = os.getenv("OPENAI_API_KEY")
+from utils.prompt_loader import get_prompt_template
 
-# Clustering content into small paragraph ~1000 words
-def chunk_text(text, max_words=1000):
+client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+
+MODEL_NAME = "gpt-4o"
+MAX_TOKENS = 2000
+MAX_CHUNKS = 3
+
+# ✅ Define function schema for structured output
+extract_atoms_fn = {
+    "name": "extract_atoms",
+    "description": "Extract a list of atoms from a note chunk.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "atoms": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string"},
+                        "title": {"type": "string"},
+                        "content": {"type": "string"},
+                        "type": {"type": "string"},
+                        "importance": {"type": "number"},
+                        "tags": {
+                            "type": "array",
+                            "items": {"type": "string"}
+                        }
+                    },
+                    "required": ["id", "title", "content"]
+                }
+            }
+        },
+        "required": ["atoms"]
+    }
+}
+# ✅ Chunk theo token
+def chunk_by_token(text, max_tokens=MAX_TOKENS):
+    enc = tiktoken.encoding_for_model(MODEL_NAME)
     words = text.split()
-    chunks = []
-    for i in range(0, len(words), max_words):
-        chunk = " ".join(words[i:i + max_words])
-        chunks.append(chunk)
+    chunks, current_chunk = [], []
+    token_count = 0
+
+    for word in words:
+        word_tokens = len(enc.encode(word))
+        if token_count + word_tokens > max_tokens:
+            chunks.append(" ".join(current_chunk))
+            current_chunk = [word]
+            token_count = word_tokens
+        else:
+            current_chunk.append(word)
+            token_count += word_tokens
+
+    if current_chunk:
+        chunks.append(" ".join(current_chunk))
     return chunks
 
-# Prompt extract atom normalize by mindmap
-PROMPT_TEMPLATE = '''
-You are a precise and structured AI that extracts meaningful knowledge atoms from user study notes.
+# ✅ Call OpenAI using function_calling mode
+def call_openai_function_call(prompt, retries=3):
+    for attempt in range(retries):
+        try:
+            response = client.chat.completions.create(
+                model=MODEL_NAME,
+                messages=[
+                    {"role": "system", "content": "You are a helpful assistant."},
+                    {"role": "user", "content": prompt}
+                ],
+                functions=[extract_atoms_fn],
+                function_call={"name": "extract_atoms"},
+                temperature=0.3
+            )
 
-Your goal is to produce atomic knowledge units optimized for building semantic mindmaps.
+            arguments = response.choices[0].message.function_call.arguments
+            parsed = json.loads(arguments)
+            return parsed["atoms"]
 
-Each atom must strictly follow this schema:
-- id: UUID (generate if not provided)
-- content: factual, self-contained sentence (max 25 words)
-- type: one of ["definition", "fact", "process", "relationship", "concept"]
-- importance: float [0.5 - 1.0] (indicates how central this atom is to the topic)
-- tags: exactly 3 lowercase keywords (semantic categories or topic labels)
+        except Exception as e:
+            print(f"[FunctionCall] Error: {e}")
+            if attempt == retries - 1:
+                raise e
+            time.sleep(2 ** attempt)
 
-Rules:
-- Extract only meaningful, reusable units of knowledge.
-- Avoid repeating the same content in multiple atoms.
-- Use academically valid terminology.
-- Do NOT include markdown, explanations, or formatting.
-- Output must be **valid JSON array** only.
-
----
-
-Note Content:
-"""{chunk}"""
-
-Return only JSON array:
-[
-  {{
-    "id": "...",
-    "content": "...",
-    "type": "...",
-    "importance": 0.8,
-    "tags": ["...", "...", "..."]
-  }}
-]
-'''
-
-# Call OpenAI extract atoms for a paragraph
-def extract_atoms_for_chunk(chunk):
-    if not chunk.strip():
-        return []
-
-    prompt = PROMPT_TEMPLATE.format(chunk=chunk)
-    response = openai.ChatCompletion.create(
-        model="gpt-4o",
-        messages=[
-            {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=0.3,
-        max_tokens=1000
-    )
-    raw = response.choices[0].message.content.strip()
-
-    # ✅ Strip ```json ... ``` if present
-    if raw.startswith("```json"):
-        raw = raw[len("```json"):].strip()
-        if raw.endswith("```"):
-            raw = raw[:-3].strip()
-
+# ✅ Tạo id nếu thiếu
+def normalize_atom(atom):
     try:
-        return json.loads(raw)
-    except Exception as e:
-        raise ValueError(f"Failed to parse OpenAI response: {e}. Raw content: {raw}")
+        uuid_obj = uuid.UUID(str(atom.get("id", "")))
+        atom["id"] = str(uuid_obj)  # normalize lại (đề phòng GPT ghi in hoa)
+    except Exception:
+        atom["id"] = str(uuid.uuid4())
+    return atom
 
-# Main Lambda handler
+# ✅ Lambda handler
 def lambda_handler(event, context):
     try:
-        content = event.get("content", "").strip()
+        if isinstance(event, dict) and "body" in event:
+            try:
+                event = json.loads(event["body"])
+            except Exception:
+                pass
+
+        content_raw = event.get("content")
+        topic = event.get("topic", "default")
+
+        if not isinstance(content_raw, str):
+            return {
+                "statusCode": 400,
+                "body": json.dumps({"error": "Missing or invalid 'content'"})
+            }
+
+        content = content_raw.strip()
         if not content:
-            raise ValueError("Missing 'content'")
+            return {
+                "statusCode": 400,
+                "body": json.dumps({"error": "Empty content"})
+            }
 
-        MAX_CHUNKS = 5
-        chunks = chunk_text(content)
-        warning = None
+        chunks = chunk_by_token(content)[:MAX_CHUNKS]
+        print(f"[INFO] Extracting atoms using topic: {topic}")
+        print(f"[INFO] Total chunks: {len(chunks)}")
 
-        if len(chunks) > MAX_CHUNKS:
-            warning = f"Extraction limited to the first {MAX_CHUNKS} chunks due to excessive note length."
-            chunks = chunks[:MAX_CHUNKS]
+        prompt_template = get_prompt_template(topic)
+        all_atoms, warnings = [], []
 
-        all_atoms = []
-        for chunk in chunks:
-            atoms = extract_atoms_for_chunk(chunk)
-            all_atoms.extend(atoms)
+        for idx, chunk in enumerate(chunks):
+            print(f"[CHUNK {idx+1}] Sending to OpenAI (length: {len(chunk)} chars)")
+            prompt = prompt_template.replace("{chunk}", chunk)
 
-        result = {"atoms": all_atoms}
-        if warning:
-            result["warning"] = warning
+            try:
+                atoms = call_openai_function_call(prompt)
+                atoms = [normalize_atom(atom) for atom in atoms]
+                all_atoms.extend(atoms)
+                print(f"[CHUNK {idx+1}] ✅ Extracted {len(atoms)} atoms via function calling")
+
+            except Exception as e:
+                msg = f"[CHUNK {idx+1}] ❌ OpenAI function call failed: {e}"
+                warnings.append(msg)
+                print(msg)
 
         return {
             "statusCode": 200,
-            "body": json.dumps(result),
-            "headers": {"Content-Type": "application/json"}
+            "body": json.dumps({
+                "atoms": all_atoms,
+                "atomCount": len(all_atoms),
+                "warning": warnings if warnings else None
+            })
         }
 
     except Exception as e:
+        print(f"[FATAL ERROR] ❌ Lambda crashed: {e}")
         return {
             "statusCode": 500,
             "body": json.dumps({"error": str(e)})

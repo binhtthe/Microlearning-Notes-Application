@@ -79,7 +79,7 @@ export default function MindmapModal({
       toast.info("🧠 Đang tạo mindmap...");
 
       const pollInterval = 3000;
-      const maxAttempts = 40;
+      const maxAttempts = 60;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         console.log(`🌀 Poll attempt ${attempt}`);

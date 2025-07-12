@@ -1,67 +1,91 @@
-import openai
 import os
 import json
-import time
+from openai import OpenAI
 
-openai.api_key = os.getenv("OPENAI_API_KEY")
+# Khởi tạo client OpenAI theo SDK mới
+client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
-MODEL_NAME = "gpt-4o"
+VALID_TOPICS = [
+    "science.concept", "science.process", "science.research",
+    "social.relation", "social.history",
+    "project.structure", "planning.goal", "planning.resource",
+    "language.vocab", "psychology.development",
+    "literature.analysis", "case_study.analysis"
+]
 
-def call_openai(prompt, retries=3):
-    for attempt in range(retries):
-        try:
-            response = openai.ChatCompletion.create(
-                model=MODEL_NAME,
-                messages=[
-                    {"role": "system", "content": "You are a helpful assistant."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.0,
-                max_tokens=10
+def call_openai(prompt, model="gpt-4o"):
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a topic classifier for academic notes. "
+                "Only return one of the valid topic labels. No explanation."
             )
-            return response.choices[0].message.content.strip().lower()
-        except Exception as e:
-            if attempt == retries - 1:
-                raise e
-            time.sleep(2 ** attempt)
+        },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ]
+
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0,
+            max_tokens=20
+        )
+        return response.choices[0].message.content.strip()
+    except Exception as e:
+        print("Error in OpenAI classification:", e)
+        return "default"
 
 def classify_topic(text):
     classification_prompt = f"""
-Đoạn văn sau thuộc lĩnh vực học thuật nào? Chỉ trả lời đúng 1 từ trong các nhãn sau:
-[science, social_science, project, planning, other]
+Given the following academic note, identify the most appropriate topic category. 
+Only return ONE of the following valid labels (exact match, no explanation):
 
-Input:
+[science.concept, science.process, science.research, social.relation, social.history, 
+project.structure, planning.goal, planning.resource, language.vocab, psychology.development, 
+literature.analysis, case_study.analysis]
+
+Text:
 \"\"\"{text[:1000]}\"\"\"
 
 Output:
 """
-    try:
-        topic = call_openai(classification_prompt)
-        if topic not in ["science", "social_science", "project", "planning", "other"]:
-            return "other"
-        return topic
-    except:
-        return "other"
+    topic = call_openai(classification_prompt)
+    if topic not in VALID_TOPICS:
+        return "default"
+    return topic
 
 def lambda_handler(event, context):
-    try:
-        content = event.get("content")
-        if not content or not isinstance(content, str):
+    body = event.get("body")
+    if not body:
+        return {
+            "statusCode": 400,
+            "body": json.dumps({"error": "Missing or empty body"})
+        }
+
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except json.JSONDecodeError:
             return {
                 "statusCode": 400,
-                "body": json.dumps({"error": "Missing or invalid 'content' field"})
+                "body": json.dumps({"error": "Body is not valid JSON"})
             }
 
-        topic = classify_topic(content)
-
+    note = body.get("content")
+    if not note:
         return {
-            "statusCode": 200,
-            "body": json.dumps({"topic": topic}),
-            "headers": {"Content-Type": "application/json"}
+            "statusCode": 400,
+            "body": json.dumps({"error": "Missing 'content' in body"})
         }
 
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "body": json.dumps({"error": str(e)})
-        }
+    topic = classify_topic(note)
+
+    return {
+        "statusCode": 200,
+        "body": json.dumps({"topic": topic})
+    }

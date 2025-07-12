@@ -1,0 +1,15 @@
+{
+  "science.concept": "prompt1_khoa_hoc_khai_niem_dinh_nghia.txt",
+  "science.process": "prompt2_khoa_hoc_quy_trinh_hien_tuong.txt",
+  "social.relation": "prompt3_xa_hoi_khai_niem_moi_quan_he.txt",
+  "social.history": "prompt4_xa_hoi_su_kien_tien_trinh.txt",
+  "project.structure": "prompt5_du_an_cau_truc_nhiem_vu.txt",
+  "planning.goal": "prompt6_ke_hoach_muc_tieu_hanh_dong.txt",
+  "planning.resource": "prompt7_ke_hoach_nguon_luc_yeu_cau.txt",
+  "language.vocab": "prompt8_ngoai_ngu_tu_vung_ngu_phap.txt",
+  "psychology.development": "prompt9_tam_ly_phat_trien_ban_than.txt",
+  "science.research": "prompt10_nghien_cuu_khoa_hoc.txt",
+  "literature.analysis": "prompt11_phan_tich_van_ban_doc_hieu.txt",
+  "case_study.analysis": "prompt12_case_study_phan_tich_van_de.txt",
+  "default": "prompt1_khoa_hoc_khai_niem_dinh_nghia.txt"
+}
