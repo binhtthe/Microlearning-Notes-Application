@@ -47,7 +47,7 @@ def lambda_handler(event, context):
             multi_step=multi_step
         )
         
-        logger.info(f"Successfully generated Level 3 question: {question_data['question_type']}")
+        logger.info(f"Successfully generated Level 3 question: {question_data.get('questionType', question_data.get('question_type', 'unknown'))}")
         
         return {
             'statusCode': 200,
@@ -89,7 +89,7 @@ def generate_level3_question(
     # Generate question using OpenAI
     question_data = generate_question_with_openai(atom_content, context, difficulty_level)
 
-    logger.info(f"Generated question type: {question_data['question_type']}")
+    logger.info(f"Generated question type: {question_data.get('questionType', question_data.get('question_type', 'unknown'))}")
 
     return question_data
 
