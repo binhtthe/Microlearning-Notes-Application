@@ -158,5 +158,6 @@ export function useCreateNote() {
     setIsNoteSaved,
     setContentChanged,
     setSavedNoteId,
+    setWordCount, // <-- thêm dòng này
   };
 }

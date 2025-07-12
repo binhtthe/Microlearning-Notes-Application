@@ -7,9 +7,16 @@ import LinkExtension from "@tiptap/extension-link";
 import UnderlineExtension from "@tiptap/extension-underline";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from '@tiptap/extension-image';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
 import "@/styles/tiptap.css";
 import MarkdownIt from "markdown-it";
 import { Menu } from "lucide-react";
+import { MoreVertical, Plus, Minus } from 'lucide-react';
+import { useRef } from "react";
+import { Editor } from '@tiptap/core';
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -17,6 +24,7 @@ import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 import { AutoSaveStatusIndicator } from "@/components/notes/AutoSaveStatusIndicator";
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { AtomConfigSidebar } from "@/components/atoms/AtomConfigSidebar";
+import ImportModal from "@/components/notes/ImportModal";
 
 // Hooks
 import { useAtomAutoSave } from "@/hooks/useAtomAutoSave";
@@ -113,6 +121,313 @@ function CreateAtomHeader({
   );
 }
 
+// Helper to sanitize HTML for Tiptap (remove class/style, unwrap span)
+function sanitizeHtmlForTiptap(html: string): string {
+  // Remove all class and style attributes
+  html = html.replace(/<(\w+)([^>]*)>/g, (match, tag) => `<${tag}>`);
+  // Unwrap <span> tags but keep their content
+  html = html.replace(/<span[^>]*>([\s\S]*?)<\/span>/gi, '$1');
+  // Remove outer <div> if it wraps everything
+  html = html.trim();
+  if (html.startsWith('<div>') && html.endsWith('</div>')) {
+    html = html.slice(5, -6);
+  }
+  return html;
+}
+
+// Helper to extract only the inner HTML of <body>
+function extractBodyInnerHTML(html: string): string {
+  const match = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  return match ? match[1] : html;
+}
+
+// TableFloatingMenu and TableMenuButton copied from notes create page
+function TableFloatingMenu({ editor }: { editor: Editor | null }) {
+  const [hoveredCell, setHoveredCell] = useState<HTMLElement | null>(null);
+  const [rowIconPos, setRowIconPos] = useState<{top: number, left: number} | null>(null);
+  const [colIconPos, setColIconPos] = useState<{top: number, left: number} | null>(null);
+  const [showRowMenu, setShowRowMenu] = useState(false);
+  const [showColMenu, setShowColMenu] = useState(false);
+  const [rowMenuCoords, setRowMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
+  const [colMenuCoords, setColMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
+  const rowIconRef = useRef<HTMLDivElement>(null);
+  const colIconRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [isHoveringRowIcon, setIsHoveringRowIcon] = useState(false);
+  const [isHoveringColIcon, setIsHoveringColIcon] = useState(false);
+  const [isHoveringMenu, setIsHoveringMenu] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const handleMouseMove = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        (rowIconRef.current && rowIconRef.current.contains(target)) ||
+        (colIconRef.current && colIconRef.current.contains(target)) ||
+        (menuRef.current && menuRef.current.contains(target))
+      ) {
+        return;
+      }
+      const cell = target.closest('td,th');
+      if (cell && editor && editor.view.dom.contains(cell)) {
+        setHoveredCell(cell as HTMLElement);
+        const table = cell.closest('table');
+        if (table && cell.parentElement) {
+          // Cast for correct types
+          const rowElement = cell.parentElement as HTMLTableRowElement;
+          const cellElement = cell as HTMLTableCellElement;
+          // Lấy cell đầu của hàng đang hover
+          const rowCell = table.rows[rowElement.rowIndex]?.cells[0];
+          // Lấy cell cùng cột với ô đang hover ở hàng đầu tiên
+          const colCell = table.rows[0]?.cells[cellElement.cellIndex];
+          if (rowCell) {
+            const rect = rowCell.getBoundingClientRect();
+            setRowIconPos({
+              top: rect.top + window.scrollY + rect.height / 2 - 90,
+              left: rect.left + window.scrollX - 35,
+            });
+          } else {
+            setRowIconPos(null);
+          }
+          if (colCell) {
+            const rect = colCell.getBoundingClientRect();
+            setColIconPos({
+              top: rect.top + window.scrollY - 100,
+              left: rect.left + window.scrollX + rect.width / 2 - 14,
+            });
+          } else {
+            setColIconPos(null);
+          }
+        }
+      } else {
+        setHoveredCell(null);
+        setRowIconPos(null);
+        setColIconPos(null);
+      }
+    };
+    document.addEventListener('mousemove', handleMouseMove);
+    return () => document.removeEventListener('mousemove', handleMouseMove);
+  }, [editor]);
+  useEffect(() => {
+    setShowRowMenu(false);
+    setShowColMenu(false);
+  }, [hoveredCell]);
+  const handleRowIconClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (rowIconRef.current) {
+      const rect = rowIconRef.current.getBoundingClientRect();
+      setRowMenuCoords({
+        top: rect.top - 30,
+        left: rect.left + window.scrollX + rect.width / 2 - 20,
+      });
+      setShowRowMenu(true);
+    }
+  };
+  const handleColIconClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (colIconRef.current) {
+      const rect = colIconRef.current.getBoundingClientRect();
+      setColMenuCoords({
+        top: rect.top -30,
+        left: rect.left + window.scrollX + rect.width / 2 - 60,
+      });
+      setShowColMenu(true);
+    }
+  };
+  const handleRowIconMouseEnter = () => setIsHoveringRowIcon(true);
+  const handleRowIconMouseLeave = () => setIsHoveringRowIcon(false);
+  const handleColIconMouseEnter = () => setIsHoveringColIcon(true);
+  const handleColIconMouseLeave = () => setIsHoveringColIcon(false);
+  useEffect(() => {
+    if (!hoveredCell && !isHoveringRowIcon && !isHoveringColIcon && !isHoveringMenu) {
+      setHoveredCell(null);
+      setRowIconPos(null);
+      setColIconPos(null);
+      setShowRowMenu(false);
+      setShowColMenu(false);
+    }
+  }, [hoveredCell, isHoveringRowIcon, isHoveringColIcon, isHoveringMenu]);
+  useEffect(() => {
+    if (!showRowMenu && !showColMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (
+        menuRef.current && !menuRef.current.contains(e.target as Node) &&
+        (!rowIconRef.current || !rowIconRef.current.contains(e.target as Node)) &&
+        (!colIconRef.current || !colIconRef.current.contains(e.target as Node))
+      ) {
+        setShowRowMenu(false);
+        setShowColMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [showRowMenu, showColMenu]);
+  return (
+    <>
+      {rowIconPos && (
+        <div
+          ref={rowIconRef}
+          style={{
+            position: 'absolute',
+            top: rowIconPos.top,
+            left: rowIconPos.left,
+            zIndex: 200,
+            background: 'transparent',
+            borderRadius: '50%',
+            width: 50,
+            height: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            marginLeft: -8,
+          }}
+          onClick={handleRowIconClick}
+          onMouseEnter={handleRowIconMouseEnter}
+          onMouseLeave={handleRowIconMouseLeave}
+        >
+          <MoreVertical size={18} color="#6366f1" />
+        </div>
+      )}
+      {colIconPos && (
+        <div
+          ref={colIconRef}
+          style={{
+            position: 'absolute',
+            top: colIconPos.top,
+            left: colIconPos.left,
+            zIndex: 200,
+            background: 'transparent',
+            borderRadius: '50%',
+            width: 50,
+            height: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            marginTop: -8,
+          }}
+          onClick={handleColIconClick}
+          onMouseEnter={handleColIconMouseEnter}
+          onMouseLeave={handleColIconMouseLeave}
+        >
+          <MoreVertical size={18} color="#6366f1" />
+        </div>
+      )}
+      {showRowMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'absolute',
+            top: rowMenuCoords.top,
+            left: rowMenuCoords.left,
+            zIndex: 210,
+            background: '#fff',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+            padding: '0 0 8px 0',
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 140,
+            marginTop: 0,
+          }}
+          onMouseEnter={() => setIsHoveringMenu(true)}
+          onMouseLeave={() => setIsHoveringMenu(false)}
+        >
+          {[
+            { onClick: () => { editor?.chain().focus().addRowBefore().run(); setShowRowMenu(false); }, title: 'Add row above', content: (<><Plus size={16}/> Add row above</>) },
+            { onClick: () => { editor?.chain().focus().addRowAfter().run(); setShowRowMenu(false); }, title: 'Add row below', content: (<><Plus size={16}/> Add row below</>) },
+            { onClick: () => { editor?.chain().focus().deleteRow().run(); setShowRowMenu(false); }, title: 'Delete row', content: (<><Minus size={16}/> Delete row</>) },
+          ].map((item, i, arr) => (
+            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+              {item.content}
+            </TableMenuButton>
+          ))}
+        </div>
+      )}
+      {showColMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'absolute',
+            top: colMenuCoords.top,
+            left: colMenuCoords.left,
+            zIndex: 210,
+            background: '#fff',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+            padding: '0 0 8px 0',
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 140,
+            marginTop: 0,
+          }}
+          onMouseEnter={() => setIsHoveringMenu(true)}
+          onMouseLeave={() => setIsHoveringMenu(false)}
+        >
+          {[
+            { onClick: () => { editor?.chain().focus().addColumnBefore().run(); setShowColMenu(false); }, title: 'Add column left', content: (<><Plus size={16}/> Add column left</>) },
+            { onClick: () => { editor?.chain().focus().addColumnAfter().run(); setShowColMenu(false); }, title: 'Add column right', content: (<><Plus size={16}/> Add column right</>) },
+            { onClick: () => { editor?.chain().focus().deleteColumn().run(); setShowColMenu(false); }, title: 'Delete column', content: (<><Minus size={16}/> Delete column</>) },
+          ].map((item, i, arr) => (
+            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+              {item.content}
+            </TableMenuButton>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+interface TableMenuButtonProps {
+  onClick: () => void;
+  title: string;
+  children: React.ReactNode;
+  isLast: boolean;
+}
+function TableMenuButton({ onClick, title, children, isLast }: TableMenuButtonProps) {
+  return (
+    <>
+      <button
+        onClick={onClick}
+        title={title}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          background: 'transparent',
+          border: 'none',
+          borderRadius: 6,
+          padding: '10px 18px',
+          fontSize: 15,
+          fontWeight: 400,
+          color: '#222',
+          cursor: 'pointer',
+          transition: 'background 0.15s, color 0.15s',
+          justifyContent: 'flex-start',
+          width: '100%',
+        }}
+        onMouseOver={e => {
+          e.currentTarget.style.background = '#f3f4f6';
+          e.currentTarget.style.color = '#1e293b';
+        }}
+        onMouseOut={e => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#222';
+        }}
+      >
+        {children}
+      </button>
+      {!isLast && (
+        <div style={{
+          height: 1,
+          background: '#eee',
+          margin: '0 10px',
+        }} />
+      )}
+    </>
+  );
+}
+
 function CreateAtomPage() {
   // Notification system
   const {
@@ -141,6 +456,7 @@ function CreateAtomPage() {
   const [googleAccessToken, setGoogleAccessToken] = useState("");
   const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
   const SCOPES = "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -191,6 +507,13 @@ function CreateAtomPage() {
         placeholder: "Type your atom content here...",
       }),
       Image,
+      Table.configure({
+        resizable: true,
+        HTMLAttributes: { class: 'tiptap-table' },
+      }),
+      TableRow,
+      TableCell,
+      TableHeader,
     ],
     content: '',
     editorProps: {
@@ -207,9 +530,12 @@ function CreateAtomPage() {
     },
     onUpdate: ({ editor }) => {
       const text = editor.getText();
-      setEditorContent(text);
-      setWordCount(text.split(/\s+/).filter(word => word.length > 0).length);
+      const html = editor.getHTML();
+      setEditorContent(html);
+      setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
       setContentChanged(true);
+      // If you have updateContentState for atoms, call it here
+      // If you want to clear extracted atoms, add logic here
     },
   });
 
@@ -290,6 +616,20 @@ function CreateAtomPage() {
 
   const handleSourceNoteChange = (newSourceNoteId: string | null) => {
     setSourceNoteId(newSourceNoteId);
+    setContentChanged(true);
+  };
+
+  // Hàm xử lý khi import thành công
+  const handleImportSuccess = (content: string, format: string) => {
+    if (!editor) return;
+    let htmlToSet = content;
+    if (format === "html") {
+      let bodyContent = extractBodyInnerHTML(content);
+      bodyContent = sanitizeHtmlForTiptap(bodyContent);
+      htmlToSet = bodyContent;
+    }
+    editor.commands.setContent(htmlToSet);
+    setEditorContent(htmlToSet);
     setContentChanged(true);
   };
 
@@ -439,6 +779,12 @@ function CreateAtomPage() {
         <SlideOutMenu
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
+          onImportClick={() => setShowImportModal(true)}
+          onExportClick={() => setShowExportModal(true)}
+          onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
+          onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
+          canUndo={!!editor?.can().undo()}
+          canRedo={!!editor?.can().redo()}
         />
 
         {/* Main Content Area */}
@@ -449,6 +795,7 @@ function CreateAtomPage() {
               {/* Atom Content Area */}
               <div className="relative">
                 <EditorContent editor={editor} className="tiptap-editor" />
+                {editor && <TableFloatingMenu editor={editor} />}
               </div>
 
               {/* Bottom Toolbar */}
@@ -479,6 +826,9 @@ function CreateAtomPage() {
 
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}
+      {showImportModal && (
+        <ImportModal open={showImportModal} onClose={() => setShowImportModal(false)} onImportSuccess={handleImportSuccess} />
+      )}
     </div>
   );
 }
