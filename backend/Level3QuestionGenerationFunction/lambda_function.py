@@ -25,14 +25,14 @@ def lambda_handler(event, context):
         else:
             request_data = event
         
-        # Extract parameters
-        atom_content = request_data.get('atom_content', '')
+        # Extract parameters (supporting both camelCase and snake_case for backward compatibility)
+        atom_content = request_data.get('atomContent', request_data.get('atom_content', ''))
         context_data = request_data.get('context', '')
-        question_type = request_data.get('question_type', 'application')
-        difficulty_level = request_data.get('difficulty_level', 'intermediate')
-        industry_focus = request_data.get('industry_focus', 'auto')
-        include_real_world = request_data.get('include_real_world', True)
-        multi_step = request_data.get('multi_step', False)
+        question_type = request_data.get('questionType', request_data.get('question_type', 'application'))
+        difficulty_level = request_data.get('difficultyLevel', request_data.get('difficulty_level', 'intermediate'))
+        industry_focus = request_data.get('industryFocus', request_data.get('industry_focus', 'auto'))
+        include_real_world = request_data.get('includeRealWorld', request_data.get('include_real_world', True))
+        multi_step = request_data.get('multiStep', request_data.get('multi_step', False))
         
         logger.info(f"Generating Level 3 question for atom: {atom_content[:50]}...")
         
@@ -119,57 +119,57 @@ ENHANCED REQUIREMENTS:
 
 RESPONSE FORMAT (JSON):
 {{
-  "question_type": "application",
+  "questionType": "application",
   "scenario": "A compelling, realistic scenario that naturally requires the core concept. Should be professionally authentic and engaging (3-4 sentences)",
   "task": "Clear, sophisticated instructions for what the student needs to accomplish. Should require analysis, synthesis, and application (2-3 sentences)",
   "constraints": ["Specific technical requirement 1", "Specific analytical requirement 2", "Specific practical requirement 3", "Specific deliverable requirement 4"],
-  "expected_output": "Detailed description of what a comprehensive response should include, with specific components and depth expected",
-  "evaluation_criteria": [
-    {{"name": "Conceptual Mastery", "description": "Demonstrates deep understanding and accurate application of the core concept", "max_score": 4, "weight": 0.25}},
-    {{"name": "Analytical Thinking", "description": "Shows sophisticated analysis, synthesis, and problem-solving approach", "max_score": 4, "weight": 0.25}},
-    {{"name": "Practical Application", "description": "Effectively translates theory into realistic, actionable solutions", "max_score": 4, "weight": 0.25}},
-    {{"name": "Professional Communication", "description": "Provides clear reasoning, specific examples, and well-structured recommendations", "max_score": 4, "weight": 0.25}}
+  "expectedOutput": "Detailed description of what a comprehensive response should include, with specific components and depth expected",
+  "evaluationCriteria": [
+    {{"name": "Conceptual Mastery", "description": "Demonstrates deep understanding and accurate application of the core concept", "maxScore": 4, "weight": 0.25}},
+    {{"name": "Analytical Thinking", "description": "Shows sophisticated analysis, synthesis, and problem-solving approach", "maxScore": 4, "weight": 0.25}},
+    {{"name": "Practical Application", "description": "Effectively translates theory into realistic, actionable solutions", "maxScore": 4, "weight": 0.25}},
+    {{"name": "Professional Communication", "description": "Provides clear reasoning, specific examples, and well-structured recommendations", "maxScore": 4, "weight": 0.25}}
   ],
-  "difficulty_level": "{difficulty_level}",
-  "estimated_time_minutes": 20,
+  "difficultyLevel": "{difficulty_level}",
+  "estimatedTimeMinutes": 20,
   "hints": [
     "Strategic hint 1 that guides deep thinking about the core concept and its implications",
     "Strategic hint 2 that suggests sophisticated approaches to the scenario",
     "Strategic hint 3 that points toward specific examples or applications from the context",
     "Strategic hint 4 that helps with advanced analysis, trade-offs, or implementation considerations"
   ],
-  "sample_answer_outline": "Detailed outline of what a strong, comprehensive answer would cover, including key components and depth of analysis expected",
-  "sample_answers": {{
-    "excellent_answer": {{
+  "sampleAnswerOutline": "Detailed outline of what a strong, comprehensive answer would cover, including key components and depth of analysis expected",
+  "sampleAnswers": {{
+    "excellentAnswer": {{
       "score": 4,
       "response": "A comprehensive, well-structured response that demonstrates mastery of the concept with sophisticated analysis and practical application",
       "strengths": ["Clear conceptual understanding", "Sophisticated analysis", "Practical solutions", "Professional communication"],
-      "score_breakdown": {{"conceptual_mastery": 4, "analytical_thinking": 4, "practical_application": 4, "professional_communication": 4}}
+      "scoreBreakdown": {{"conceptualMastery": 4, "analyticalThinking": 4, "practicalApplication": 4, "professionalCommunication": 4}}
     }},
-    "good_answer": {{
+    "goodAnswer": {{
       "score": 3,
       "response": "A solid response that shows good understanding with some analysis and practical application, but may lack depth in some areas",
       "strengths": ["Good understanding", "Some analysis", "Practical elements"],
       "weaknesses": ["Could be more detailed", "Analysis could be deeper"],
-      "score_breakdown": {{"conceptual_mastery": 3, "analytical_thinking": 3, "practical_application": 3, "professional_communication": 3}}
+      "scoreBreakdown": {{"conceptualMastery": 3, "analyticalThinking": 3, "practicalApplication": 3, "professionalCommunication": 3}}
     }},
-    "basic_answer": {{
+    "basicAnswer": {{
       "score": 2,
       "response": "A basic response that shows understanding of the concept but limited application and analysis",
       "strengths": ["Shows basic understanding"],
       "weaknesses": ["Limited analysis", "Superficial application", "Lacks depth"],
-      "score_breakdown": {{"conceptual_mastery": 2, "analytical_thinking": 2, "practical_application": 2, "professional_communication": 2}}
+      "scoreBreakdown": {{"conceptualMastery": 2, "analyticalThinking": 2, "practicalApplication": 2, "professionalCommunication": 2}}
     }},
-    "poor_answer": {{
+    "poorAnswer": {{
       "score": 1,
       "response": "A response that shows minimal understanding with little to no practical application or analysis",
       "weaknesses": ["Poor understanding", "No real analysis", "Impractical suggestions", "Poor communication"],
-      "score_breakdown": {{"conceptual_mastery": 1, "analytical_thinking": 1, "practical_application": 1, "professional_communication": 1}}
+      "scoreBreakdown": {{"conceptualMastery": 1, "analyticalThinking": 1, "practicalApplication": 1, "professionalCommunication": 1}}
     }}
   }},
   "metadata": {{
-    "generation_method": "openai_enhanced_prompt_with_samples",
-    "generation_timestamp": "{datetime.utcnow().isoformat()}Z"
+    "generationMethod": "openai_enhanced_prompt_with_samples",
+    "generationTimestamp": "{datetime.utcnow().isoformat()}Z"
   }}
 }}
 
@@ -230,22 +230,22 @@ Generate a sophisticated, context-rich question with realistic sample answers no
 
         # Fallback to a simple structure if OpenAI fails
         return {
-            "question_type": "application",
+            "questionType": "application",
             "scenario": f"Consider a real-world situation where you need to apply the concept: {atom_content}",
             "task": "Explain how you would apply this concept and provide specific examples.",
             "constraints": ["Be specific and practical", "Use concrete examples", "Explain your reasoning"],
-            "expected_output": "A detailed response demonstrating practical application",
-            "evaluation_criteria": [
-                {"name": "Understanding", "description": "Shows clear understanding", "max_score": 4, "weight": 0.5},
-                {"name": "Application", "description": "Practical application", "max_score": 4, "weight": 0.5}
+            "expectedOutput": "A detailed response demonstrating practical application",
+            "evaluationCriteria": [
+                {"name": "Understanding", "description": "Shows clear understanding", "maxScore": 4, "weight": 0.5},
+                {"name": "Application", "description": "Practical application", "maxScore": 4, "weight": 0.5}
             ],
-            "difficulty_level": difficulty_level,
-            "estimated_time_minutes": 15,
+            "difficultyLevel": difficulty_level,
+            "estimatedTimeMinutes": 15,
             "hints": ["Think about practical applications", "Consider real-world examples", "Explain your reasoning clearly"],
-            "sample_answer_outline": "1. Explain the concept 2. Apply to scenario 3. Provide examples",
+            "sampleAnswerOutline": "1. Explain the concept 2. Apply to scenario 3. Provide examples",
             "metadata": {
-                "generation_method": "fallback_simple",
-                "generation_timestamp": datetime.utcnow().isoformat() + 'Z',
+                "generationMethod": "fallback_simple",
+                "generationTimestamp": datetime.utcnow().isoformat() + 'Z',
                 "error": str(e)
             }
         }

@@ -23,21 +23,21 @@ def lambda_handler(event, context):
         else:
             request_data = event
             
-        # Extract required parameters
+        # Extract required parameters (supporting both camelCase and snake_case for backward compatibility)
         question = request_data.get('question', '')
-        user_response = request_data.get('user_response', '')
-        atom_content = request_data.get('atom_content', '')
+        user_response = request_data.get('userResponse', request_data.get('user_response', ''))
+        atom_content = request_data.get('atomContent', request_data.get('atom_content', ''))
         context = request_data.get('context', '')
         criteria = request_data.get('criteria', [])
-        question_type = request_data.get('question_type', 'scenario')
-        difficulty_level = request_data.get('difficulty_level', 'intermediate')
+        question_type = request_data.get('questionType', request_data.get('question_type', 'scenario'))
+        difficulty_level = request_data.get('difficultyLevel', request_data.get('difficulty_level', 'intermediate'))
 
         # Extract question data if provided in new format
-        question_data = request_data.get('question_data', {})
+        question_data = request_data.get('questionData', request_data.get('question_data', {}))
         if question_data:
-            criteria = question_data.get('evaluation_criteria', criteria)
-            question_type = question_data.get('question_type', question_type)
-            difficulty_level = question_data.get('difficulty_level', difficulty_level)
+            criteria = question_data.get('evaluationCriteria', question_data.get('evaluation_criteria', criteria))
+            question_type = question_data.get('questionType', question_data.get('question_type', question_type))
+            difficulty_level = question_data.get('difficultyLevel', question_data.get('difficulty_level', difficulty_level))
         
         logger.info(f"Evaluating {question_type} response with {len(user_response)} characters")
         
@@ -52,7 +52,7 @@ def lambda_handler(event, context):
             difficulty_level=difficulty_level
         )
         
-        logger.info(f"Evaluation complete - Score: {evaluation_result['overall_score']}, Level: {evaluation_result['evaluation_level']}")
+        logger.info(f"Evaluation complete - Score: {evaluation_result['overallScore']}, Level: {evaluation_result['evaluationLevel']}")
         
         return {
             'statusCode': 200,
@@ -114,19 +114,19 @@ def evaluate_level3_response(
     next_steps = generate_next_steps(evaluation_level, improvements)
     
     return {
-        'overall_score': overall_score,
-        'evaluation_level': evaluation_level,
+        'overallScore': overall_score,
+        'evaluationLevel': evaluation_level,
         'feedback': feedback,
-        'detailed_feedback': detailed_feedback,
-        'criterion_scores': criterion_scores,
+        'detailedFeedback': detailed_feedback,
+        'criterionScores': criterion_scores,
         'analysis': response_analysis,
-        'confidence_score': 0.8,  # Static confidence for template-based evaluation
+        'confidenceScore': 0.8,  # Static confidence for template-based evaluation
         'strengths': strengths,
         'improvements': improvements,
-        'next_steps': next_steps,
-        'concept_coverage': calculate_concept_coverage(user_response, atom_content),
-        'identified_concepts': extract_concepts(user_response),
-        'missing_concepts': identify_missing_concepts(user_response, atom_content)
+        'nextSteps': next_steps,
+        'conceptCoverage': calculate_concept_coverage(user_response, atom_content),
+        'identifiedConcepts': extract_concepts(user_response),
+        'missingConcepts': identify_missing_concepts(user_response, atom_content)
     }
 
 def analyze_response_structure(user_response: str) -> Dict[str, Any]:
@@ -134,14 +134,14 @@ def analyze_response_structure(user_response: str) -> Dict[str, Any]:
     
     if not user_response or not user_response.strip():
         return {
-            'word_count': 0,
-            'character_count': 0,
-            'sentence_count': 0,
-            'paragraph_count': 0,
-            'structure_quality': 0.0,
-            'logical_flow': 0.0,
-            'practical_feasibility': 0.0,
-            'readability_score': 0.0
+            'wordCount': 0,
+            'characterCount': 0,
+            'sentenceCount': 0,
+            'paragraphCount': 0,
+            'structureQuality': 0.0,
+            'logicalFlow': 0.0,
+            'practicalFeasibility': 0.0,
+            'readabilityScore': 0.0
         }
     
     # Basic metrics
@@ -160,14 +160,14 @@ def analyze_response_structure(user_response: str) -> Dict[str, Any]:
     readability_score = calculate_readability_score(word_count, sentence_count)
     
     return {
-        'word_count': word_count,
-        'character_count': len(user_response),
-        'sentence_count': sentence_count,
-        'paragraph_count': paragraph_count,
-        'structure_quality': structure_quality,
-        'logical_flow': logical_flow,
-        'practical_feasibility': practical_feasibility,
-        'readability_score': readability_score
+        'wordCount': word_count,
+        'characterCount': len(user_response),
+        'sentenceCount': sentence_count,
+        'paragraphCount': paragraph_count,
+        'structureQuality': structure_quality,
+        'logicalFlow': logical_flow,
+        'practicalFeasibility': practical_feasibility,
+        'readabilityScore': readability_score
     }
 
 def evaluate_criteria(user_response: str, criteria: List[Dict[str, Any]], atom_content: str, question_type: str) -> List[Dict[str, Any]]:
@@ -178,7 +178,7 @@ def evaluate_criteria(user_response: str, criteria: List[Dict[str, Any]], atom_c
     for criterion in criteria:
         name = criterion.get('name', '')
         weight = criterion.get('weight', 0.25)
-        max_score = criterion.get('max_score', 4)
+        max_score = criterion.get('maxScore', criterion.get('max_score', 4))
         
         # Calculate score based on criterion type
         score = calculate_criterion_score(user_response, criterion, atom_content, question_type)
@@ -188,14 +188,14 @@ def evaluate_criteria(user_response: str, criteria: List[Dict[str, Any]], atom_c
         feedback = generate_criterion_feedback(score, max_score, name)
         
         criterion_scores.append({
-            'criterion_name': name,
+            'criterionName': name,
             'score': score,
-            'weighted_score': weighted_score,
+            'weightedScore': weighted_score,
             'weight': weight,
             'feedback': feedback,
             'met': score >= (max_score * 0.6),  # 60% threshold
-            'evidence_found': find_evidence(user_response, criterion),
-            'missing_elements': find_missing_elements(user_response, criterion)
+            'evidenceFound': find_evidence(user_response, criterion),
+            'missingElements': find_missing_elements(user_response, criterion)
         })
     
     return criterion_scores
@@ -204,7 +204,7 @@ def calculate_criterion_score(user_response: str, criterion: Dict[str, Any], ato
     """Enhanced criterion scoring that better understands user intentions and response quality"""
 
     name = criterion.get('name', '').lower()
-    max_score = criterion.get('max_score', 4)
+    max_score = criterion.get('maxScore', criterion.get('max_score', 4))
 
     # Enhanced response analysis
     word_count = len(re.findall(r'\b\w+\b', user_response.lower()))
@@ -323,7 +323,7 @@ def generate_feedback(evaluation_level: str, criterion_scores: List[Dict[str, An
     base_feedback = feedback_templates.get(evaluation_level, "Your response has been evaluated.")
     
     # Add specific observations
-    word_count = response_analysis.get('word_count', 0)
+    word_count = response_analysis.get('wordCount', 0)
     if word_count < 50:
         base_feedback += " Consider providing more detailed explanations."
     elif word_count > 300:
@@ -337,8 +337,8 @@ def generate_detailed_feedback(criterion_scores: List[Dict[str, Any]], response_
     feedback_parts = []
     
     # Response analysis feedback
-    word_count = response_analysis.get('word_count', 0)
-    structure_quality = response_analysis.get('structure_quality', 0)
+    word_count = response_analysis.get('wordCount', 0)
+    structure_quality = response_analysis.get('structureQuality', 0)
     
     feedback_parts.append(f"Response Analysis: {word_count} words")
     
@@ -362,16 +362,16 @@ def identify_strengths(criterion_scores: List[Dict[str, Any]], response_analysis
     # Check for high-scoring criteria
     for criterion in criterion_scores:
         if criterion['score'] >= 3:  # Good performance
-            strengths.append(f"Strong {criterion['criterion_name'].lower()}")
+            strengths.append(f"Strong {criterion['criterionName'].lower()}")
     
     # Check response quality
-    if response_analysis.get('word_count', 0) >= 150:
+    if response_analysis.get('wordCount', 0) >= 150:
         strengths.append("Comprehensive response length")
-    
-    if response_analysis.get('structure_quality', 0) > 0.7:
+
+    if response_analysis.get('structureQuality', 0) > 0.7:
         strengths.append("Well-organized structure")
-    
-    if response_analysis.get('practical_feasibility', 0) > 0.6:
+
+    if response_analysis.get('practicalFeasibility', 0) > 0.6:
         strengths.append("Practical and implementable ideas")
     
     return strengths[:3]  # Limit to top 3 strengths
@@ -384,16 +384,16 @@ def identify_improvements(criterion_scores: List[Dict[str, Any]], response_analy
     # Check for low-scoring criteria
     for criterion in criterion_scores:
         if criterion['score'] < 2:  # Poor performance
-            improvements.append(f"Improve {criterion['criterion_name'].lower()}")
+            improvements.append(f"Improve {criterion['criterionName'].lower()}")
     
     # Check response quality issues
-    if response_analysis.get('word_count', 0) < 100:
+    if response_analysis.get('wordCount', 0) < 100:
         improvements.append("Provide more detailed explanations")
-    
-    if response_analysis.get('structure_quality', 0) < 0.5:
+
+    if response_analysis.get('structureQuality', 0) < 0.5:
         improvements.append("Better organize your response")
-    
-    if response_analysis.get('practical_feasibility', 0) < 0.4:
+
+    if response_analysis.get('practicalFeasibility', 0) < 0.4:
         improvements.append("Include more practical implementation details")
     
     return improvements[:3]  # Limit to top 3 improvements
