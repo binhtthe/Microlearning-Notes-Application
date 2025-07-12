@@ -1,7 +1,7 @@
 # Requirements for Level 3 Question Generation Lambda Function
 
-# OpenAI API for question generation
-openai==1.11.0
+# HTTP requests for OpenAI API calls
+requests==2.31.0
 
 # Standard library modules used:
 # - json (for JSON parsing and serialization)

@@ -1,16 +1,17 @@
 import json
 import logging
 import os
+import requests
 from datetime import datetime
 from typing import Dict, Any, List
-from openai import OpenAI
 
 # Set up logging
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-# Initialize OpenAI client
-client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
+# OpenAI API configuration
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
 
 def lambda_handler(event, context):
     """
@@ -201,18 +202,26 @@ Each sample answer should be realistic (not just descriptions) and demonstrate t
 Generate a sophisticated, context-rich question with realistic sample answers now:"""
 
     try:
-        response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[
+        headers = {
+            "Authorization": f"Bearer {OPENAI_API_KEY}",
+            "Content-Type": "application/json"
+        }
+
+        payload = {
+            "model": "gpt-4",
+            "messages": [
                 {"role": "system", "content": "You are an expert educational content creator who creates engaging, realistic application questions."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.7,
-            max_tokens=1500
-        )
+            "temperature": 0.7,
+            "max_tokens": 1500
+        }
 
-        # Parse the JSON response
-        response_text = response.choices[0].message.content.strip()
+        response = requests.post(OPENAI_API_URL, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+
+        response_data = response.json()
+        response_text = response_data['choices'][0]['message']['content'].strip()
 
         # Clean up the response if it has markdown formatting
         if response_text.startswith("```json"):
@@ -225,6 +234,10 @@ Generate a sophisticated, context-rich question with realistic sample answers no
         logger.info(f"Successfully generated question with OpenAI")
         return question_data
 
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error calling OpenAI API: {str(e)}")
+    except json.JSONDecodeError as e:
+        logger.error(f"Error parsing OpenAI response: {str(e)}")
     except Exception as e:
         logger.error(f"Error generating question with OpenAI: {str(e)}")
 
