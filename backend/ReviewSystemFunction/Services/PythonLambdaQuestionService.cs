@@ -172,7 +172,7 @@ namespace ReviewSystemFunction.Services
                 {
                     Success = true,
                     QuestionData = questionData,
-                    QuestionType = "application", // Level 3 is always application type
+                    QuestionType = request.QuestionType, // Use the dynamic question type from request
                     CorrectAnswer = GetStringProperty(questionData, "sampleAnswerOutline") ?? GetStringProperty(questionData, "sample_answer_outline"),
                     QuestionText = GetStringProperty(questionData, "scenario") + " " + GetStringProperty(questionData, "task"),
                     QuestionId = Guid.NewGuid().ToString()

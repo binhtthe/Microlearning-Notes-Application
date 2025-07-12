@@ -669,6 +669,53 @@ export function useUnifiedSession(sessionId?: string) {
     }
   }, [state.currentAtom, state.sessionId]);
 
+  // Generate Level 3 question (uses Python function exclusively)
+  const generateLevel3Question = useCallback(async () => {
+    if (!state.currentAtom || !state.sessionId) return;
+
+    setState(prev => ({
+      ...prev,
+      isSubmitting: true,
+      feedback: null,
+      hasAnswered: false,
+      userAnswer: '',
+      showFlashcardBack: false
+    }));
+
+    try {
+      // Call the backend question generation endpoint for Level 3
+      const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
+        atomId: state.currentAtom.atomId,
+        level: 3,
+        questionType: 'application' // Level 3 uses dynamic question type selection in backend
+      });
+
+      const newQuestion = sessionResponse.currentQuestion;
+
+      console.log('✅ Generated Level 3 question:', {
+        questionId: newQuestion?.questionId,
+        questionType: newQuestion?.questionType,
+        atomId: state.currentAtom.atomId
+      });
+
+      // Update state with the generated question
+      setState(prev => ({
+        ...prev,
+        currentQuestion: newQuestion,
+        isSubmitting: false,
+        responseStartTime: Date.now()
+      }));
+
+    } catch (error) {
+      console.error('Failed to generate Level 3 question:', error);
+      setState(prev => ({
+        ...prev,
+        isSubmitting: false,
+        error: 'Failed to generate Level 3 question'
+      }));
+    }
+  }, [state.currentAtom, state.sessionId]);
+
   // Continue to next level or next atom after successful answer
   const continueAfterSuccess = useCallback(() => {
     setState(prev => {
@@ -742,6 +789,7 @@ export function useUnifiedSession(sessionId?: string) {
     regenerateQuestion,
     generateLevel1Question,
     generateLevel2Question,
+    generateLevel3Question,
     continueAfterSuccess,
     retryCurrentLevel,
 

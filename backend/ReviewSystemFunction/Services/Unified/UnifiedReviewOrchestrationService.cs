@@ -564,9 +564,11 @@ namespace ReviewSystemFunction.Services.Unified
 
                     case 3:
                         // Level 3: Dynamic question type selection for variety
+                        // Must use Python function backend\Level3QuestionGenerationFunction
                         // Get last question type from the most recent Level 3 attempt
                         var lastLevel3QuestionType = GetLastLevel3QuestionType(currentAtom);
                         actualQuestionType = DetermineLevel3QuestionType(lastLevel3QuestionType, context);
+
                         var level3Request = new Level3QuestionRequest
                         {
                             AtomContent = currentAtom.Content,
@@ -1571,7 +1573,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate unified question for any level - delegates to appropriate service
+        /// Generate unified question for Level 1 and 2 only - Level 3 must use Python function exclusively
         /// </summary>
         public async Task<UnifiedQuestionData> GenerateUnifiedQuestionAsync(
             string atomId,
@@ -1598,12 +1600,10 @@ namespace ReviewSystemFunction.Services.Unified
                             atomId, atomContent, lastQuestionType, context);
 
                     case 3:
-                        return await _questionGenerationService.GenerateLevel3QuestionAsync(
-                            atomId, atomContent, noteId, lastQuestionType,
-                            settings.PreferredDifficultyLevel, settings.UseRAGContext, context);
+                        throw new InvalidOperationException("Level 3 questions must use Python function backend\\Level3QuestionGenerationFunction exclusively. No fallback allowed.");
 
                     default:
-                        throw new ArgumentException($"Invalid level: {level}");
+                        throw new ArgumentException($"Unsupported level: {level}");
                 }
             }
             catch (Exception ex)

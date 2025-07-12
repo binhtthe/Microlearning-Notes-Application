@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, Target } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -42,9 +42,9 @@ export default function UnifiedSessionPage() {
     setShowFlashcardBack,
     generateLevel1Question,
     generateLevel2Question,
+    generateLevel3Question,
 
     continueAfterSuccess,
-    retryCurrentLevel,
     getCurrentAttemptNumber,
     getMaxAttempts
   } = useUnifiedSession(sessionId);
@@ -125,8 +125,6 @@ export default function UnifiedSessionPage() {
   // Lock question types after question is generated for Level 1, unlock after incorrect answer
   React.useEffect(() => {
     if (currentQuestion && currentQuestion.level === 1) {
-      const currentAttempt = getCurrentAttemptNumber();
-
       // When user submits answer and gets it wrong, clear selection and unlock for retry
       if (feedback && !feedback.isCorrect && hasAnswered) {
         setQuestionTypesLocked(false);
@@ -418,6 +416,7 @@ export default function UnifiedSessionPage() {
             onContinueAfterFeedback={continueAfterSuccess}
             onBackToReview={() => router.push('/reviews')}
             onEndSession={() => router.push('/reviews')}
+            onGenerateLevel3Question={generateLevel3Question}
           />
         )}
 

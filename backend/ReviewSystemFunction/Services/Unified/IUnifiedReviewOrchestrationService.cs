@@ -67,8 +67,8 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
-        /// Generate a question for any level (1, 2, or 3) for the specified atom
-        /// Embeds all level-specific question generation logic
+        /// Generate a question for Level 1 and 2 only - Level 3 must use Python function exclusively
+        /// Embeds level-specific question generation logic for Level 1 and 2
         /// </summary>
         Task<UnifiedQuestionData> GenerateUnifiedQuestionAsync(
             string atomId,
@@ -157,17 +157,8 @@ namespace ReviewSystemFunction.Services.Unified
             string lastQuestionStyle,
             ILambdaContext context);
 
-        /// <summary>
-        /// Generate Level 3 question (Application) - embedded from Level3QuestionGenerationService
-        /// </summary>
-        Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
-            string atomId,
-            string atomContent,
-            string noteId,
-            string lastQuestionType,
-            string difficultyLevel,
-            bool useRAGContext,
-            ILambdaContext context);
+        // Level 3 questions must use Python function backend\Level3QuestionGenerationFunction exclusively
+        // No fallback method provided - use PythonLambdaQuestionService directly
     }
 
     /// <summary>
