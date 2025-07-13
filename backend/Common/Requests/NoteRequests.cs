@@ -134,4 +134,10 @@ namespace Common.Requests
     {
         public string UserId { get; set; }
     }
+
+    public class ShareNoteRequest
+    {
+        [Required]
+        public string NoteId { get; set; }
+    }
 }

@@ -84,18 +84,18 @@ namespace NoteManagementFunction.Services
         {
             Console.WriteLine($"[DEBUG] NoteService.GetNotesAsync called with userId: {userId}");
             Console.WriteLine($"[DEBUG] Request details - Page: {request.Page}, PageSize: {request.PageSize}, IncludeArchived: {request.IncludeArchived}");
-            
+
             var notes = await _noteRepository.GetPaginatedAsync(
-                userId, 
-                request.Page, 
-                request.PageSize, 
-                request.SortBy, 
-                request.SortOrder, 
+                userId,
+                request.Page,
+                request.PageSize,
+                request.SortBy,
+                request.SortOrder,
                 request.IncludeArchived
             );
 
             Console.WriteLine($"[DEBUG] Repository returned {notes.Count} notes");
-            
+
             var totalCount = await _noteRepository.GetCountAsync(userId, request.IncludeArchived);
             Console.WriteLine($"[DEBUG] Total count from repository: {totalCount}");
 
@@ -107,9 +107,9 @@ namespace NoteManagementFunction.Services
                 PageSize = request.PageSize,
                 TotalPages = (int)Math.Ceiling((double)totalCount / request.PageSize)
             };
-            
+
             Console.WriteLine($"[DEBUG] Final response - NotesCount: {response.Notes.Count}, TotalCount: {response.TotalCount}");
-            
+
             return response;
         }
 
@@ -117,10 +117,10 @@ namespace NoteManagementFunction.Services
         {
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
-            
+
             // Filter out deleted notes
             var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
-            
+
             // Map to response objects
             return activeNotes.Select(MapToResponse).ToList();
         }
@@ -129,21 +129,21 @@ namespace NoteManagementFunction.Services
         {
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
-            
+
             // Filter out deleted notes
             var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
-            
+
             // Create response list
             var noteResponses = new List<NoteResponse>();
-            
+
             // For each note, get its atoms and add to the response
             foreach (var note in activeNotes)
             {
                 var noteResponse = MapToResponse(note);
-                
+
                 // Get atoms for this note
                 var atoms = await atomRepository.GetByNoteIdAsync(note.NoteId);
-                
+
                 // Add atoms to the note response
                 noteResponse.Atoms = atoms.Select(atom => new AtomResponse
                 {
@@ -164,10 +164,10 @@ namespace NoteManagementFunction.Services
                     UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                     IsArchived = atom.IsArchived
                 }).ToList();
-                
+
                 noteResponses.Add(noteResponse);
             }
-            
+
             return noteResponses;
         }
 
@@ -175,17 +175,17 @@ namespace NoteManagementFunction.Services
         {
             // Get all notes for the user (with includeArchived parameter)
             var notes = await _noteRepository.GetByUserIdAsync(userId, includeArchived);
-            
+
             // Filter out deleted notes
             var activeNotes = notes.Where(n => !n.IsDeleted).ToList();
-            
+
             // Sort by UpdatedAt first (if available and not default), then by CreatedAt
             // Both in descending order (newest first)
             var sortedNotes = activeNotes
                 .OrderByDescending(n => n.UpdatedAt != default ? n.UpdatedAt : n.CreatedAt)
                 .ThenByDescending(n => n.CreatedAt)
                 .ToList();
-            
+
             // Map to response objects
             return sortedNotes.Select(MapToResponse).ToList();
         }
@@ -252,9 +252,9 @@ namespace NoteManagementFunction.Services
         public async Task<NoteListResponse> SearchNotesAsync(SearchNotesRequest request, string userId)
         {
             var notes = await _noteRepository.SearchAsync(
-                userId, 
-                request.Query, 
-                request.IncludeContent, 
+                userId,
+                request.Query,
+                request.IncludeContent,
                 request.IncludeArchived
             );
 
@@ -423,11 +423,11 @@ namespace NoteManagementFunction.Services
 
             var wordCount = CountWords(content);
             var sentenceCount = content.Split('.', '!', '?').Length;
-            
+
             // Basic quality metrics
             var avgWordsPerSentence = sentenceCount > 0 ? (double)wordCount / sentenceCount : 0;
             var hasStructure = content.Contains('\n') || content.Contains('#');
-            
+
             var score = Math.Min(1.0, (avgWordsPerSentence / 20.0) + (hasStructure ? 0.2 : 0));
             return Math.Round(score, 2);
         }
@@ -442,7 +442,7 @@ namespace NoteManagementFunction.Services
             // Assume every 10 words contains 1 meaningful concept
             var estimatedConcepts = wordCount / 10.0;
             var density = Math.Min(1.0, estimatedConcepts / wordCount);
-            
+
             return Math.Round(density, 2);
         }
 
@@ -480,7 +480,7 @@ namespace NoteManagementFunction.Services
 
             note.IsDeleted = false;
             note.DeletedAt = null;
-            
+
             var updatedNote = await _noteRepository.UpdateAsync(note);
             await _luceneSearchService.IndexNoteAsync(updatedNote);
 
@@ -498,7 +498,7 @@ namespace NoteManagementFunction.Services
                     }
                 }
             }
-            
+
             return updatedNote != null;
         }
 
@@ -549,8 +549,50 @@ namespace NoteManagementFunction.Services
             {
                 await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
             }
-            
+
             return result;
         }
+
+        public async Task<string> ShareNoteAsync(string noteId, string userId)
+        {
+            var note = await _noteRepository.GetByIdAsync("5957198f-9074-46bb-ba40-2ce07daeed6a", "beb5c062-79bc-473e-9568-499735948688");
+            if (note == null || note.UserId != userId)
+                return string.Empty;
+
+            Console.WriteLine($"[DEBUG] Updating note: NoteId={note.NoteId}, UserId={note.UserId}, PublicId={note.PublicId}, IsPublic={note.IsPublic}");
+            if (!note.IsPublic || string.IsNullOrEmpty(note.PublicId))
+            {
+                note.IsPublic = true;
+                note.PublicId = Guid.NewGuid().ToString();
+                note.UpdatedAt = DateTime.UtcNow;
+                await _noteRepository.UpdateAsync(note);
+            }
+            Console.WriteLine($"[SHARE] NoteId={note.NoteId}, PublicId={note.PublicId}, IsPublic={note.IsPublic}, UpdatedAt={note.UpdatedAt}");
+
+            return note.PublicId;
+        }
+
+        public async Task<(NoteResponse, List<AtomResponse>)?> GetNoteByPublicIdAsync(string publicId)
+        {
+            var note = await _noteRepository.GetByPublicIdAsync(publicId);
+            if (note == null || !note.IsPublic || note.IsDeleted)
+                return null;
+
+            var atoms = await _atomRepository.GetByNoteIdAsync(note.NoteId);
+            var atomResponses = atoms
+                .Where(a => !a.IsDeleted)
+                .Select(a => new AtomResponse
+                {
+                    AtomId = a.AtomId,
+                    NoteId = a.NoteId,
+                    Title = a.Title,
+                    Content = a.Content,
+                    ParentAtomId = a.ParentAtomId,
+                    ChildAtomIds = a.ChildAtomIds ?? new List<string>()
+                })
+                .ToList();
+
+            return (MapToResponse(note), atomResponses);
+        }
     }
-} 
+}

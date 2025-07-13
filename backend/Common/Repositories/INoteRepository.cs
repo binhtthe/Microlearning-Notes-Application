@@ -22,5 +22,6 @@ namespace Common.Repositories
         Task<int> GetCountAsync(string userId, bool includeArchived = false);
         Task<List<string>> GetAllTagsAsync(string userId);
         Task<List<string>> GetAllTagsAsync();
+        Task<Note?> GetByPublicIdAsync(string publicId);
     }
 }

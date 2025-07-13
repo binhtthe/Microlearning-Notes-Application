@@ -16,12 +16,14 @@ import {
   ExternalLink,
   Clock,
   ArrowLeft,
+  Share2
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/progress";
 import MindmapModal from "@/components/notes/MindmapModal";
+import { toast } from "react-toastify";
 
 interface NoteData {
   noteId: string;
@@ -67,7 +69,9 @@ export default function NoteDetailPage() {
   const { noteId } = useParams();
   const [noteData, setNoteData] = useState<NoteData | null>(null);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
-  
+  const [isSharing, setIsSharing] = useState(false);
+  const [shareLink, setShareLink] = useState<string | null>(null);
+
   useEffect(() => {
     const fetchNote = async () => {
       try {
@@ -80,6 +84,25 @@ export default function NoteDetailPage() {
 
     if (noteId) fetchNote();
   }, [noteId]);
+
+  const handleShare = async () => {
+    if (!noteData?.noteId) return;
+    setIsSharing(true);
+    try {
+      const res = await axiosInstance.post("/share-note", { noteId: noteData.noteId });
+      const id = res.data.data.publicId;
+      const url = `${window.location.origin}/public/${id}`;
+      await navigator.clipboard.writeText(url);
+      setShareLink(url);
+      toast.success("🔗 Link chia sẻ đã được sao chép!");
+    } catch (error) {
+      console.error("❌ Share failed:", error);
+      toast.error("Không thể chia sẻ note");
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
 
   if (!noteData) return <div className="text-center py-10">Loading...</div>;
 
@@ -284,6 +307,21 @@ export default function NoteDetailPage() {
                     </div>
                     <span className="text-sm">View Mindmap</span>
                   </Button>
+                  <Button
+                    onClick={handleShare}
+                    disabled={isSharing}
+                    variant="secondary"
+                    className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    {isSharing ? "Đang chia sẻ..." : "Chia sẻ Note"}
+                  </Button> 
+
+                  {shareLink && (
+                    <p className="text-xs text-green-600 mt-1 text-center break-all">
+                      Link: <a href={shareLink} className="underline" target="_blank">{shareLink}</a>
+                    </p>
+                  )}
                   {noteData.isArchived && (
                     <Badge
                       variant="secondary"

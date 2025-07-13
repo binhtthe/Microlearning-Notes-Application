@@ -60,5 +60,10 @@ namespace Common.Models
 
         [DynamoDBProperty]
         public DateTime? DeletedAt { get; set; }
+        [DynamoDBProperty]
+        public string? PublicId { get; set; }
+
+        [DynamoDBProperty]
+        public bool IsPublic { get; set; }
     }
 }

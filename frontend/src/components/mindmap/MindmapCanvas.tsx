@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 import { Graph, Node, Edge } from "@antv/x6";
 import { Selection } from "@antv/x6-plugin-selection";
 // import { toast } from "react-toastify";
@@ -16,6 +22,7 @@ interface MindmapCanvasProps {
   onNodeEdit?: (node: Atom, mode: "edit" | "create" | "delete") => void;
   onGraphReady?: (graph: Graph) => void;
   onNodeUpdated?: () => void;
+  readOnly?: boolean;
 }
 
 export default function MindmapCanvas({
@@ -24,6 +31,7 @@ export default function MindmapCanvas({
   onNodeClick,
   onNodeEdit,
   onGraphReady,
+  readOnly = false,
 }: //   onNodeUpdated,
 MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -37,18 +45,18 @@ MindmapCanvasProps) {
   const [exportCrop, setExportCrop] = useState(true);
 
   const levelColors = useMemo(
-  () => [
-    "#FFB7C3",
-    "#A0D2EB",
-    "#B0F2B6",
-    "#FFF5BA",
-    "#C3B1E1",
-    "#FFDAC1",
-    "#E2F0CB",
-    "#CDE7F0",
-  ],
-  []
-);
+    () => [
+      "#FFB7C3",
+      "#A0D2EB",
+      "#B0F2B6",
+      "#FFF5BA",
+      "#C3B1E1",
+      "#FFDAC1",
+      "#E2F0CB",
+      "#CDE7F0",
+    ],
+    []
+  );
 
   const buildTree = useCallback(() => {
     const map: Record<string, Atom & { children: Atom[] }> = {};
@@ -66,106 +74,111 @@ MindmapCanvasProps) {
     return root;
   }, [atoms]);
 
-  const radialLayoutRecursive = useCallback((
-  node: Atom & { children?: Atom[] },
-  centerX: number,
-  centerY: number,
-  radius: number,
-  level: number,
-  angleStart: number,
-  angleEnd: number,
-  nodes: Node.Metadata[],
-  edges: Edge.Metadata[]
-) => {
-  const angleMid = (angleStart + angleEnd) / 2;
-  const x = centerX + radius * Math.cos(angleMid);
-  const y = centerY + radius * Math.sin(angleMid);
+  const radialLayoutRecursive = useCallback(
+    (
+      node: Atom & { children?: Atom[] },
+      centerX: number,
+      centerY: number,
+      radius: number,
+      level: number,
+      angleStart: number,
+      angleEnd: number,
+      nodes: Node.Metadata[],
+      edges: Edge.Metadata[]
+    ) => {
+      const angleMid = (angleStart + angleEnd) / 2;
+      const x = centerX + radius * Math.cos(angleMid);
+      const y = centerY + radius * Math.sin(angleMid);
 
-  const saved = savedPositionsRef.current[node.atomId];
-  const finalX = saved?.x ?? x;
-  const finalY = saved?.y ?? y;
-  const fill = levelColors[level % levelColors.length];
+      const saved = savedPositionsRef.current[node.atomId];
+      const finalX = saved?.x ?? x;
+      const finalY = saved?.y ?? y;
+      const fill = levelColors[level % levelColors.length];
 
-  const approxCharWidth = 7.5;
-  const padding = 32;
-  const rawWidth = node.title.length * approxCharWidth + padding;
-  const finalWidth = Math.min(Math.max(rawWidth, 80), 360);
+      const approxCharWidth = 7.5;
+      const padding = 32;
+      const rawWidth = node.title.length * approxCharWidth + padding;
+      const finalWidth = Math.min(Math.max(rawWidth, 80), 360);
 
-  nodes.push({
-    id: node.atomId,
-    x: finalX,
-    y: finalY,
-    shape: "rect",
-    label: node.title,
-    data: node,
-    size: { width: finalWidth, height: 50 },
-    attrs: {
-      body: {
-        fill,
-        stroke: node.atomId === selectedNodeId ? "#FF8800" : "#999999",
-        strokeWidth: 2,
-        rx: 12,
-        ry: 12,
-      },
-      label: {
-        text: node.title,
-        fontSize: 13,
-        fontWeight: "bold",
-        fill: "#000",
-        textVerticalAnchor: "middle",
-        refX: "50%",
-        refY: "50%",
-        textAnchor: "middle",
-      },
-    },
-  });
-
-  const children = node.children ?? [];
-  const anglePadding = 0.1;
-  const totalAngle = angleEnd - angleStart;
-  const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
-  const angleStep = adjustedAngle / Math.max(children.length, 1);
-
-  children.forEach((child, index) => {
-    const childAngleStart = angleStart + index * angleStep;
-    const childAngleEnd = childAngleStart + angleStep;
-
-    const edgeColor = levelColors[level % levelColors.length];
-    edges.push({
-      source: node.atomId,
-      target: child.atomId,
-      connector: { name: "smooth" },
-      zIndex: 0,
-      attrs: {
-        line: {
-          stroke: edgeColor,
-          strokeWidth: 2,
-          targetMarker: null,
+      nodes.push({
+        id: node.atomId,
+        x: finalX,
+        y: finalY,
+        shape: "rect",
+        label: node.title,
+        data: node,
+        size: { width: finalWidth, height: 50 },
+        attrs: {
+          body: {
+            fill,
+            stroke: node.atomId === selectedNodeId ? "#FF8800" : "#999999",
+            strokeWidth: 2,
+            rx: 12,
+            ry: 12,
+          },
+          label: {
+            text: node.title,
+            fontSize: 13,
+            fontWeight: "bold",
+            fill: "#000",
+            textVerticalAnchor: "middle",
+            refX: "50%",
+            refY: "50%",
+            textAnchor: "middle",
+          },
         },
-      },
-    });
+      });
 
-    radialLayoutRecursive(
-      child,
-      centerX,
-      centerY,
-      radius + 160,
-      level + 1,
-      childAngleStart,
-      childAngleEnd,
-      nodes,
-      edges
-    );
-  });
-}, [levelColors, selectedNodeId]);
+      const children = node.children ?? [];
+      const anglePadding = 0.1;
+      const totalAngle = angleEnd - angleStart;
+      const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
+      const angleStep = adjustedAngle / Math.max(children.length, 1);
 
+      children.forEach((child, index) => {
+        const childAngleStart = angleStart + index * angleStep;
+        const childAngleEnd = childAngleStart + angleStep;
 
-  const runLayout = useCallback((root: Atom & { children?: Atom[] }) => {
-    const nodes: Node.Metadata[] = [];
-    const edges: Edge.Metadata[] = [];
-    radialLayoutRecursive(root, 400, 300, 0, 0, 0, 2 * Math.PI, nodes, edges);
-    return { nodes, edges };
-  }, [radialLayoutRecursive]);
+        const edgeColor = levelColors[level % levelColors.length];
+        edges.push({
+          source: node.atomId,
+          target: child.atomId,
+          connector: { name: "smooth" },
+          zIndex: 0,
+          attrs: {
+            line: {
+              stroke: edgeColor,
+              strokeWidth: 2,
+              targetMarker: null,
+            },
+          },
+        });
+
+        radialLayoutRecursive(
+          child,
+          centerX,
+          centerY,
+          radius + 160,
+          level + 1,
+          childAngleStart,
+          childAngleEnd,
+          nodes,
+          edges
+        );
+      });
+    },
+    [levelColors, selectedNodeId]
+  );
+
+  const runLayout = useCallback(
+    (root: Atom & { children?: Atom[] }) => {
+      const nodes: Node.Metadata[] = [];
+      const edges: Edge.Metadata[] = [];
+      radialLayoutRecursive(root, 400, 300, 0, 0, 0, 2 * Math.PI, nodes, edges);
+      return { nodes, edges };
+    },
+    [radialLayoutRecursive]
+  );
 
   const handleExportImage = () => {
     const graph = graphRef.current;
@@ -182,8 +195,8 @@ MindmapCanvasProps) {
       const bbox = graph.getContentBBox();
       const padding = 100;
 
-    //   const x = bbox.x - padding;
-    //   const y = bbox.y - padding;
+      //   const x = bbox.x - padding;
+      //   const y = bbox.y - padding;
       const width = bbox.width + padding * 6;
       const height = bbox.height + padding * 6;
       const centerOffsetX = (width - bbox.width) / 2;
@@ -264,7 +277,7 @@ MindmapCanvasProps) {
       mousewheel: { enabled: true, modifiers: ["ctrl", "meta"] },
       background: { color: theme === "dark" ? "#0e0e11" : "#f9f9f9" },
       connecting: { allowBlank: false },
-      interacting: { nodeMovable: true },
+      interacting: { nodeMovable: !readOnly },
     });
 
     graphRef.current = graph;
@@ -399,64 +412,77 @@ MindmapCanvasProps) {
     //   }
     // });
 
-    graph.on("node:contextmenu", ({ e, node }) => {
-      e.preventDefault();
-      document.getElementById("context-menu")?.remove();
-      const menu = document.createElement("div");
-      menu.id = "context-menu";
-      menu.style.position = "fixed";
-      menu.style.left = `${e.clientX}px`;
-      menu.style.top = `${e.clientY}px`;
-      menu.style.background = "#fff";
-      menu.style.border = "1px solid #ccc";
-      menu.style.padding = "8px";
-      menu.style.borderRadius = "6px";
-      menu.style.boxShadow = "0 2px 6px rgba(0,0,0,0.2)";
-      menu.style.zIndex = "1000";
-      menu.innerHTML = `
+    if (!readOnly) {
+      graph.on("node:contextmenu", ({ e, node }) => {
+        e.preventDefault();
+        document.getElementById("context-menu")?.remove();
+        const menu = document.createElement("div");
+        menu.id = "context-menu";
+        menu.style.position = "fixed";
+        menu.style.left = `${e.clientX}px`;
+        menu.style.top = `${e.clientY}px`;
+        menu.style.background = "#fff";
+        menu.style.border = "1px solid #ccc";
+        menu.style.padding = "8px";
+        menu.style.borderRadius = "6px";
+        menu.style.boxShadow = "0 2px 6px rgba(0,0,0,0.2)";
+        menu.style.zIndex = "1000";
+        menu.innerHTML = `
         <div style="padding: 4px 8px; cursor: pointer;" id="edit-node">✏️ Sửa node</div>
         <div style="padding: 4px 8px; cursor: pointer;" id="add-child">➕ Thêm node con</div>
         <div style="padding: 4px 8px; cursor: pointer;" id="delete-node">🗑 Xoá node</div>
       `;
-      document.body.appendChild(menu);
+        document.body.appendChild(menu);
 
-      const removeMenu = () => {
-        document.getElementById("context-menu")?.remove();
-        document.removeEventListener("click", removeMenu);
-      };
-      document.addEventListener("click", removeMenu);
-
-      const nodeData = node.getData<Atom>();
-      document.getElementById("edit-node")?.addEventListener("click", () => {
-        onNodeClick?.(nodeData);
-        onNodeEdit?.(nodeData, "edit");
-        removeMenu();
-      });
-
-      document.getElementById("add-child")?.addEventListener("click", () => {
-        const raw = node.getData<Atom>();
-        const atomId = raw?.atomId ?? node.id;
-
-        const childNode: Atom = {
-          atomId: "",
-          title: "",
-          content: "",
-          parentAtomId: atomId,
-          noteId: raw.noteId,
-          childAtomIds: [],
+        const removeMenu = () => {
+          document.getElementById("context-menu")?.remove();
+          document.removeEventListener("click", removeMenu);
         };
-        onNodeClick?.(childNode);
-        onNodeEdit?.(childNode, "create");
-        removeMenu();
-      });
+        document.addEventListener("click", removeMenu);
 
-      document.getElementById("delete-node")?.addEventListener("click", () => {
-        onNodeClick?.(nodeData);
-        onNodeEdit?.(nodeData, "edit");
-        removeMenu();
+        const nodeData = node.getData<Atom>();
+        document.getElementById("edit-node")?.addEventListener("click", () => {
+          onNodeClick?.(nodeData);
+          onNodeEdit?.(nodeData, "edit");
+          removeMenu();
+        });
+
+        document.getElementById("add-child")?.addEventListener("click", () => {
+          const raw = node.getData<Atom>();
+          const atomId = raw?.atomId ?? node.id;
+
+          const childNode: Atom = {
+            atomId: "",
+            title: "",
+            content: "",
+            parentAtomId: atomId,
+            noteId: raw.noteId,
+            childAtomIds: [],
+          };
+          onNodeClick?.(childNode);
+          onNodeEdit?.(childNode, "create");
+          removeMenu();
+        });
+
+        document
+          .getElementById("delete-node")
+          ?.addEventListener("click", () => {
+            onNodeClick?.(nodeData);
+            onNodeEdit?.(nodeData, "edit");
+            removeMenu();
+          });
       });
-    });
-  }, [atoms, theme, onGraphReady, onNodeClick, onNodeEdit, buildTree, runLayout]);
+    }
+  }, [
+    atoms,
+    theme,
+    onGraphReady,
+    onNodeClick,
+    onNodeEdit,
+    buildTree,
+    runLayout,
+    readOnly,
+  ]);
 
   return (
     <>
@@ -465,34 +491,38 @@ MindmapCanvasProps) {
         className={theme === "dark" ? "dark" : ""}
         style={{ width: "100%", height: "100%" }}
       />
-      <div className="absolute top-16 right-4 z-50 bg-white dark:bg-neutral-900 border rounded shadow px-4 py-3 space-y-2 text-sm">
-        <div className="flex gap-2 items-center">
-          <label className="dark:text-white">Định dạng:</label>
-          <select
-            value={exportFormat}
-            onChange={(e) => setExportFormat(e.target.value as "png" | "svg")}
-            className="dark:text-white border px-2 py-1 rounded"
+      {!readOnly && (
+        <div className="absolute top-16 right-4 z-50 bg-white dark:bg-neutral-900 border rounded shadow px-4 py-3 space-y-2 text-sm">
+          <div className="flex gap-2 items-center">
+            <label className="dark:text-white">Định dạng:</label>
+            <select
+              value={exportFormat}
+              onChange={(e) => setExportFormat(e.target.value as "png" | "svg")}
+              className="dark:text-white border px-2 py-1 rounded"
+            >
+              <option value="png">PNG</option>
+              <option value="svg">SVG</option>
+            </select>
+          </div>
+          <div className="flex gap-2 items-center">
+            <input
+              type="checkbox"
+              id="crop"
+              checked={exportCrop}
+              onChange={() => setExportCrop((prev) => !prev)}
+            />
+            <label className="dark:text-white" htmlFor="crop">
+              Chỉ vùng mindmap
+            </label>
+          </div>
+          <button
+            onClick={handleExportImage}
+            className="bg-green-500 text-white px-4 py-1 rounded hover:bg-green-600 w-full"
           >
-            <option value="png">PNG</option>
-            <option value="svg">SVG</option>
-          </select>
+            📸 Export
+          </button>
         </div>
-        <div className="flex gap-2 items-center">
-          <input
-            type="checkbox"
-            id="crop"
-            checked={exportCrop}
-            onChange={() => setExportCrop((prev) => !prev)}
-          />
-          <label className="dark:text-white" htmlFor="crop">Chỉ vùng mindmap</label>
-        </div>
-        <button
-          onClick={handleExportImage}
-          className="bg-green-500 text-white px-4 py-1 rounded hover:bg-green-600 w-full"
-        >
-          📸 Export
-        </button>
-      </div>
+      )}
     </>
   );
 }

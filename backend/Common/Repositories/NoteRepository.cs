@@ -344,7 +344,9 @@ namespace Common.Repositories
                 "QualityScore = :qualityScore",
                 "KnowledgeDensity = :knowledgeDensity",
                 "WordCount = :wordCount",
-                "AtomCount = :atomCount"
+                "AtomCount = :atomCount",
+                "IsPublic = :isPublic",
+                "PublicId = :publicId"
             };
 
             var removeExpressions = new List<string>();
@@ -358,7 +360,9 @@ namespace Common.Repositories
                 [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
                 [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
                 [":wordCount"] = new AttributeValue { N = note.WordCount.ToString() },
-                [":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() }
+                [":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() },
+                [":isPublic"] = new AttributeValue { BOOL = note.IsPublic },
+                [":publicId"] = new AttributeValue { S = note.PublicId ?? "" }
             };
 
             var expressionAttributeNames = new Dictionary<string, string>
@@ -709,6 +713,35 @@ namespace Common.Repositories
             return allTags.ToList();
         }
 
+        public async Task<Note?> GetByPublicIdAsync(string publicId)
+        {
+            Console.WriteLine($"[DEBUG] GetByPublicIdAsync called with publicId: {publicId}");
+
+            var request = new QueryRequest
+            {
+                TableName = _tableName,
+                IndexName = "PublicId-index",
+                KeyConditionExpression = "PublicId = :val",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    { ":val", new AttributeValue { S = publicId } }
+                },
+                Limit = 1
+            };
+
+            var response = await _dynamoDb.QueryAsync(request);
+
+            if (response.Items.Count == 0)
+            {
+                Console.WriteLine($"[WARNING] No note found with publicId: {publicId}");
+                return null;
+            }
+
+            var note = MapFromDynamoDb(response.Items[0]);
+            Console.WriteLine($"[DEBUG] Successfully fetched public note: {note.NoteId}");
+            return note;
+        }
+
         public async Task<List<string>> GetAllTagsAsync()
         {
             var notes = await SearchAsync("", true, true); // Get all non-deleted notes
@@ -824,7 +857,9 @@ namespace Common.Repositories
                     KnowledgeDensity = GetNumericValue("KnowledgeDensity", 0.0),
                     WordCount = GetIntValue("WordCount", 0),
                     AtomCount = GetIntValue("AtomCount", 0),
-                    Mindmap = GetStringValue("Mindmap", null)
+                    Mindmap = GetStringValue("Mindmap", null),
+                    IsPublic = GetBoolValue("IsPublic", false),
+                    PublicId = GetStringValue("PublicId", null)
                 };
 
                 Console.WriteLine($"[DEBUG] Successfully mapped note: {note.NoteId}");

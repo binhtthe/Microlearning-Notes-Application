@@ -9,11 +9,9 @@ using Common.Repositories;
 using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
-using System.Text.Json;
 using Common.Requests;
 
-  using Amazon.Lambda.Core;
-  [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
+[assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
 //test
 //test
@@ -27,14 +25,10 @@ namespace NoteManagementFunction
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
         private readonly TextExtractionService _textExtractionService;
-        
 
         public Function()
         {
-            
-
-            
-            var dynamoDb = new AmazonDynamoDBClient();
+             var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
@@ -135,6 +129,11 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/extract-text-from-document") => await new ExtractTextFromDocumentHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/export") => await new ExportNoteHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportNoteRequest>(request.Body), context),
                     "POST" when path.EndsWith("/notes/export-to-google-docs") => await new ExportToGoogleDocsHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportToGoogleDocsRequest>(request.Body), context),
+                    
+                    // Share note
+                    "POST" when path.EndsWith("/share-note") => await new ShareNoteHandler(_noteService, context).HandleAsync(request),
+                    // Access public note 
+                    "GET" when path.StartsWith("/public/") => await new GetPublicNoteHandler(_noteService, context).HandleAsync(request),
 
                     // Trash bin endpoints
                     "POST" when path.EndsWith("/notes/soft-delete") => await new SoftDeleteNoteHandler(_noteService).HandleAsync(request),
