@@ -641,9 +641,9 @@ export default function AtomDetailPage() {
                             <div className="w-1.5 h-1.5 bg-[var(--primary)] rounded-full"></div>
                             <span className="text-xs font-medium text-[var(--primary)] uppercase tracking-wide">Content</span>
                           </div>
-                          <div className="prose max-w-none text-[var(--foreground)] leading-relaxed">
-                            {atom.content}
-                          </div>
+                          <div className="prose max-w-none text-[var(--foreground)] leading-relaxed"
+                            dangerouslySetInnerHTML={{ __html: atom.content }}
+                          ></div>
                         </div>
                       </div>
                     </div>

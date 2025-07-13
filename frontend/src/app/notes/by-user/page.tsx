@@ -51,8 +51,9 @@ export default function NotesListPage() {
   const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string>('All');
-  const [tags, setTags] = useState<string[]>([]);
+  // Xóa các state liên quan đến tag filter
+  // const [selectedTag, setSelectedTag] = useState<string>('All');
+  // const [tags, setTags] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
@@ -117,7 +118,7 @@ export default function NotesListPage() {
  
       setNotes(sorted);
       setFilteredNotes(sorted);
-      extractTags(sorted);
+      // Xóa fetchNotesWithTagFilter và extractTags
     } catch (error) {
       console.error('Failed to fetch notes', error);
       toast.error('Failed to fetch notes');
@@ -126,72 +127,7 @@ export default function NotesListPage() {
     }
   }, []);
 
-  // New function to fetch notes with tag filter
-  const fetchNotesWithTagFilter = useCallback(async (tag: string) => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        console.warn('No token found');
-        return;
-      }
-
-      // Extract userId from token
-      let userId = '';
-      try {
-        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || '';
-      } catch {
-        console.warn('Could not extract userId from token, using token as userId');
-        userId = token;
-      }
- 
-      if (!userId) {
-        console.warn('No userId found in token');
-        return;
-      }
- 
-      const res = await axios.post(`${API_URL}/notes/by-user`, {
-        userId: userId,
-        includeArchived: false,
-        tag: tag // Add tag filter to backend request
-      }, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
- 
-      // The backend returns data directly as an array, not nested in a Notes property
-      const notes = res.data?.data || [];
- 
-      if (!Array.isArray(notes)) {
-        console.error('Unexpected response format:', res.data);
-        return;
-      }
- 
-      const mapped = notes.map((note: ApiNote) => ({
-        id: note.noteId,
-        title: note.title,
-        preview: htmlToText(note.content),
-        isArchived: note.isArchived,
-        createdAt: note.createdAt,
-        tags: note.tags
-      }));
- 
-      const sorted = mapped.sort((a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
- 
-      setFilteredNotes(sorted);
-      // Keep the original tags list - don't extract from filtered results
-      // The dropdown should always show all available tags
-    } catch (error) {
-      console.error('Failed to fetch notes with tag filter', error);
-      toast.error('Failed to fetch notes with tag filter');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Xóa fetchNotesWithTagFilter và extractTags
 
 
   useEffect(() => {
@@ -209,13 +145,7 @@ export default function NotesListPage() {
   }, [searchTimeout]);
 
 
-  const extractTags = (notes: Note[]) => {
-    const tagSet = new Set<string>();
-    notes.forEach((note) => {
-      note.tags?.forEach((tag) => tagSet.add(tag));
-    });
-    setTags(Array.from(tagSet));
-  };
+  // Xóa extractTags
 
 
   const handleArchiveToggle = (noteId: string) => {
@@ -385,16 +315,7 @@ export default function NotesListPage() {
   };
 
 
-  // Tag filter handler (dropdown style) - now calls backend
-  const handleTagFilterDropdown = (tag: string) => {
-    setSelectedTag(tag);
-    setCurrentPage(1);
-    if (tag === 'All') {
-      fetchNotes(); // Fetch all notes
-    } else {
-      fetchNotesWithTagFilter(tag); // Fetch notes filtered by tag from backend
-    }
-  };
+  // Xóa handleTagFilterDropdown
 
 
   const indexOfLastNote = currentPage * notesPerPage;
@@ -441,22 +362,7 @@ export default function NotesListPage() {
               <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
             </div>
             {/* Tag filter dropdown giống atoms/all */}
-            {tags.length > 0 && (
-              <div className="flex flex-row items-center gap-2">
-                <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
-                <select
-                  id="tag-filter"
-                  className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-                  value={selectedTag}
-                  onChange={e => handleTagFilterDropdown(e.target.value)}
-                >
-                  <option value="All">All</option>
-                  {tags.map(tag => (
-                    <option key={tag} value={tag}>{tag}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Xóa dropdown filter tag trong JSX */}
           </div>
           {/* Notes list + Pagination */}
           <div className="flex-1 flex flex-col min-h-0">

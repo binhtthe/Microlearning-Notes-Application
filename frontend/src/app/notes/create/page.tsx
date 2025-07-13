@@ -380,6 +380,8 @@ function CreateNotePage() {
     isEditingTitle,
     wordCount,
     savedNoteId,
+    isSavingNote, // thêm dòng này để lấy isNoteSaved
+    isNoteSaved, // thêm dòng này để lấy trạng thái đã lưu
     hasContent,
     contentChanged,
     handleTitleClick,
@@ -489,7 +491,7 @@ function CreateNotePage() {
       const html = editor.getHTML();
       setEditorContent(html);
       setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
-      updateContentState(text, false, isAllSaved, hasExtractedCurrentContent);
+      updateContentState(text, isNoteSaved, isAllSaved, hasExtractedCurrentContent); // truyền đúng trạng thái isNoteSaved
       setContentChanged(true); // Đảm bảo auto-save luôn kích hoạt khi thay đổi HTML
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {

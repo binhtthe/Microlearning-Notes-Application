@@ -263,7 +263,7 @@ export default function RecycleBinPage() {
           ))}
         </div>
         <h3 className="text-base font-semibold text-[var(--foreground)] mb-1 truncate">{atom.title}</h3>
-        <p className="text-sm text-[var(--muted)] line-clamp-2">{atom.content}</p>
+        <p className="text-sm text-[var(--muted)] line-clamp-2">{htmlToText(atom.content)}</p>
         <div className="text-xs text-[var(--foreground-secondary)] mt-1">
           <span>Created: {createdDate}</span>
           {atom.level && <span>Level: {atom.level}</span>}

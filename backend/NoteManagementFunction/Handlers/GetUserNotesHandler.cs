@@ -17,8 +17,7 @@ namespace NoteManagementFunction.Handlers
         public bool SortByTime { get; set; } = false;
         public bool IncludeAtoms { get; set; } = true;
         public bool IncludeArchived { get; set; } = false;
-        // Add tag filter
-        public string Tag { get; set; } // Optional: filter notes by tag
+        // public string Tag { get; set; } // Xóa trường này
     }
 
     public class GetUserNotesHandler
@@ -104,12 +103,12 @@ namespace NoteManagementFunction.Handlers
                     notes = await _noteService.GetNotesByUserIdAsync(userId, includeArchived);
                 }
                 
-                // Filter by tag if provided
-                if (!string.IsNullOrWhiteSpace(getUserNotesRequest.Tag))
-                {
-                    var tagFilter = getUserNotesRequest.Tag.Trim().ToLowerInvariant();
-                    notes = notes.Where(n => n.Tags != null && n.Tags.Any(t => t != null && t.ToLowerInvariant().Contains(tagFilter))).ToList();
-                }
+                // Xóa filter by tag nếu có
+                // if (!string.IsNullOrWhiteSpace(getUserNotesRequest.Tag))
+                // {
+                //     var tagFilter = getUserNotesRequest.Tag.Trim().ToLowerInvariant();
+                //     notes = notes.Where(n => n.Tags != null && n.Tags.Any(t => t != null && t.ToLowerInvariant().Contains(tagFilter))).ToList();
+                // }
                 
                 Console.WriteLine($"[DEBUG] Retrieved {notes.Count} notes for user {userId}");
                 
