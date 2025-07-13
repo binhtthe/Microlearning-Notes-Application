@@ -30,10 +30,15 @@ def lambda_handler(event, context):
         content = request_data.get('context', '')
         content_source = request_data.get('contentSource', 'unknown')
 
+        # Debug logging to see what we're receiving
+        logger.info(f"Received parameters: context length={len(content)}, contentSource={content_source}")
+        logger.info(f"Available keys in request: {list(request_data.keys())}")
+
         # Also check alternative parameter names for backward compatibility
         if not content:
             content = request_data.get('atomContent', request_data.get('atom_content', ''))
             content_source = 'atom_content' if content else 'unknown'
+            logger.info(f"Using fallback content: length={len(content)}, source={content_source}")
 
         difficulty_level = request_data.get('difficultyLevel', request_data.get('difficulty_level', 'intermediate'))
         question_type = request_data.get('questionType', request_data.get('question_type', 'application'))
@@ -48,8 +53,11 @@ def lambda_handler(event, context):
 
         # Validate that we have content to work with
         if not content or not content.strip():
-            logger.error(f"No content available for Level 3 question generation. Received content: '{content}', content_source: '{content_source}'")
+            logger.error(f"No content available for Level 3 question generation")
+            logger.error(f"Received content: '{content}' (length: {len(content)})")
+            logger.error(f"Content source: '{content_source}'")
             logger.error(f"Request data keys: {list(request_data.keys())}")
+            logger.error(f"Full request data: {json.dumps(request_data, indent=2)}")
             return {
                 'statusCode': 400,
                 'headers': {
