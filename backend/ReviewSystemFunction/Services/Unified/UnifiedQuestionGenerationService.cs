@@ -195,16 +195,16 @@ namespace ReviewSystemFunction.Services.Unified
             // Fallback: If atom content is empty, use it anyway (Python Lambda will handle)
             context.Logger.LogInformation($"[UnifiedQuestionGen] Level 3 atom content length: {atomContent?.Length ?? 0}, RAG context length: {ragContext?.Length ?? 0}");
 
-            // Prepare request data for Python Lambda function (matching Python function's expected parameters)
+            // Prepare request data for Python Lambda function (using camelCase for consistency)
             var requestData = new
             {
-                atom_content = atomContent, // Use atom content as-is
+                atomContent = atomContent, // Use atom content as-is
                 context = ragContext, // RAG context is passed separately - Python Lambda will use RAG+atom as primary, atom-only as fallback
-                question_type = questionType,
-                difficulty_level = difficultyLevel,
-                industry_focus = "auto", // Let Python function determine from content
-                include_real_world = includeRealWorld,
-                multi_step = false
+                questionType = questionType,
+                difficultyLevel = difficultyLevel,
+                industryFocus = "auto", // Let Python function determine from content
+                includeRealWorld = includeRealWorld,
+                multiStep = false
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);

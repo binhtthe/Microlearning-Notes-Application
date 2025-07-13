@@ -25,13 +25,19 @@ def lambda_handler(event, context):
         else:
             request_data = event
             
-        # Extract required parameters
+        # Extract required parameters (using camelCase for consistency with C#)
         atom_content = request_data.get('atomContent', '')
         context = request_data.get('context', '')
         difficulty_level = request_data.get('difficultyLevel', 'intermediate')
+        question_type = request_data.get('questionType', 'application')
+        industry_focus = request_data.get('industryFocus', 'auto')
+        include_real_world = request_data.get('includeRealWorld', True)
+        multi_step = request_data.get('multiStep', False)
 
         logger.info(f"Atom content length: {len(atom_content)} characters")
         logger.info(f"RAG context length: {len(context)} characters")
+        logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
+        logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
 
         # Determine content strategy: Primary = RAG + atom, Fallback = atom only
         has_rag_context = context and context.strip()
@@ -67,7 +73,15 @@ def lambda_handler(event, context):
         logger.info(f"Final content length: {len(content_for_question)} characters")
 
         # Generate question using OpenAI
-        question_data = generate_question_with_openai(content_for_question, content_strategy, difficulty_level)
+        question_data = generate_question_with_openai(
+            content_for_question,
+            content_strategy,
+            difficulty_level,
+            question_type,
+            industry_focus,
+            include_real_world,
+            multi_step
+        )
         
         logger.info(f"Generated question successfully")
         
@@ -94,25 +108,39 @@ def lambda_handler(event, context):
             })
         }
 
-def generate_question_with_openai(content: str, content_strategy: str, difficulty_level: str) -> dict:
+def generate_question_with_openai(
+    content: str,
+    content_strategy: str,
+    difficulty_level: str,
+    question_type: str = "application",
+    industry_focus: str = "auto",
+    include_real_world: bool = True,
+    multi_step: bool = False
+) -> dict:
     """
     Generate a Level 3 application question using OpenAI with a focused prompt
     """
     
     if not OPENAI_API_KEY:
         logger.error("OpenAI API key not configured")
-        return create_fallback_question(content, difficulty_level)
+        return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
 
     try:
-        # Create a simple, effective prompt for Level 3 application questions
-        prompt = f"""Create a Level 3 application question that requires students to apply knowledge in real-world scenarios.
+        # Create a dynamic prompt based on parameters
+        real_world_requirement = "realistic, professional scenario" if include_real_world else "theoretical scenario"
+        step_requirement = "multi-step solution with clear phases" if multi_step else "comprehensive solution"
+        industry_context = f"in the {industry_focus} industry" if industry_focus != "auto" else "in a relevant professional context"
+
+        prompt = f"""Create a Level 3 {question_type} question that requires students to apply knowledge in practical scenarios.
 
 LEARNING CONTENT ({content_strategy}):
 {content}
 
 REQUIREMENTS:
-- Create a realistic scenario requiring deep application of the learning content
+- Create a {real_world_requirement} requiring deep application of the learning content
+- Design for {industry_context}
 - Include clear task instructions for what the student needs to accomplish
+- Provide a {step_requirement}
 - Provide 2-3 practical constraints or requirements
 - Describe what a good response should include
 - Appropriate for {difficulty_level} level students
@@ -131,7 +159,21 @@ RESPONSE FORMAT (JSON):
     "Hint about the core concept",
     "Hint about practical application",
     "Hint about analysis approach"
-  ]
+  ],
+  "sampleAnswers": {{
+    "excellentAnswer": {{
+      "response": "Example of excellent quality response",
+      "score": 90
+    }},
+    "goodAnswer": {{
+      "response": "Example of good quality response",
+      "score": 75
+    }},
+    "basicAnswer": {{
+      "response": "Example of basic quality response",
+      "score": 60
+    }}
+  }}
 }}
 
 Create a realistic, professional scenario that requires deep application of the learning content. Return only valid JSON format."""
@@ -175,34 +217,61 @@ Create a realistic, professional scenario that requires deep application of the 
                 return question_data
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse OpenAI JSON response: {e}")
-                return create_fallback_question(content, difficulty_level)
+                return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
         else:
             logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
-            return create_fallback_question(content, difficulty_level)
+            return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
 
     except Exception as e:
         logger.error(f"OpenAI request failed: {e}")
-        return create_fallback_question(content, difficulty_level)
+        return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
 
-def create_fallback_question(content: str, difficulty_level: str) -> dict:
+def create_fallback_question(
+    content: str,
+    difficulty_level: str,
+    question_type: str = "application",
+    include_real_world: bool = True,
+    multi_step: bool = False
+) -> dict:
     """
     Create a simple fallback question when OpenAI is not available
     """
+    scenario_type = "real-world project" if include_real_world else "theoretical scenario"
+    task_approach = "multi-step approach with clear phases" if multi_step else "comprehensive solution"
+
     return {
-        "questionType": "application",
-        "scenario": f"You are working on a project that requires applying the learning content: {content[:100]}...",
-        "task": "Analyze how you would apply this content to solve a real-world problem in your field.",
+        "questionType": question_type,
+        "scenario": f"You are working on a {scenario_type} that requires applying the learning content: {content[:100]}...",
+        "task": f"Develop a {task_approach} to apply this content to solve the problem in your field.",
         "constraints": [
             "Consider practical limitations and resources",
             "Provide specific implementation steps",
-            "Address potential challenges"
+            "Address potential challenges and solutions"
         ],
         "expectedOutput": "A detailed analysis showing understanding and practical application of the content",
         "difficultyLevel": difficulty_level,
         "estimatedTimeMinutes": 15,
         "hints": [
-            "Think about real-world applications of this content",
-            "Consider step-by-step implementation",
-            "Address practical challenges and solutions"
-        ]
+            "Think about practical applications of this content",
+            "Consider step-by-step implementation approach",
+            "Address challenges and provide solutions"
+        ],
+        "sampleAnswers": {
+            "excellentAnswer": {
+                "response": f"An excellent response would demonstrate deep understanding of the content and provide comprehensive, well-structured analysis with specific examples and practical implementation details.",
+                "score": 90
+            },
+            "goodAnswer": {
+                "response": f"A good response would show solid understanding with practical examples and clear implementation steps, though may lack some depth or detail.",
+                "score": 75
+            },
+            "basicAnswer": {
+                "response": f"A basic response would demonstrate fundamental understanding but with limited examples and superficial analysis.",
+                "score": 60
+            }
+        },
+        "metadata": {
+            "source": "fallback",
+            "generatedAt": datetime.utcnow().isoformat() + "Z"
+        }
     }
