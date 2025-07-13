@@ -570,9 +570,16 @@ namespace ReviewSystemFunction.Services.Unified
                         // Retrieve RAG context from the note
                         var ragContext = await RetrieveRAGContextForAtom(currentAtom, context);
 
+                        // Ensure we have atom content - use RAG context as fallback if atom content is empty
+                        var atomContentForLevel3 = !string.IsNullOrWhiteSpace(currentAtom.Content)
+                            ? currentAtom.Content
+                            : ragContext.CombinedContext;
+
+                        context.Logger.LogInformation($"[UnifiedReview] Level 3 atom content length: {atomContentForLevel3?.Length ?? 0}, RAG context length: {ragContext.CombinedContext?.Length ?? 0}");
+
                         var level3Request = new Level3QuestionRequest
                         {
-                            AtomContent = currentAtom.Content,
+                            AtomContent = atomContentForLevel3,
                             Context = ragContext.CombinedContext,
                             QuestionType = "application", // Only one type: application
                             DifficultyLevel = "intermediate",
@@ -2188,7 +2195,15 @@ namespace ReviewSystemFunction.Services.Unified
                 else
                 {
                     // Atom not found in exact text, use full note as context
-                    combinedContext = $"Full Note Content:\n{noteContent}\n\nAtom Content:\n{atom.Content}";
+                    // Only append atom content if it's not empty and different from note content
+                    if (!string.IsNullOrWhiteSpace(atom.Content) && !noteContent.Contains(atom.Content))
+                    {
+                        combinedContext = $"Full Note Content:\n{noteContent}\n\nAtom Content:\n{atom.Content}";
+                    }
+                    else
+                    {
+                        combinedContext = $"Full Note Content:\n{noteContent}";
+                    }
                     context.Logger.LogInformation($"[UnifiedReview] Atom not found in exact text, using full note content ({noteContent.Length} chars)");
                 }
 
@@ -2221,9 +2236,14 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private RAGContextResult CreateFallbackRAGContext(string atomContent)
         {
+            // Ensure we have some content for the fallback
+            var fallbackContent = !string.IsNullOrWhiteSpace(atomContent)
+                ? $"Atom Content: {atomContent}"
+                : "No specific content available. Please generate a general application question.";
+
             return new RAGContextResult
             {
-                CombinedContext = $"Atom Content: {atomContent}",
+                CombinedContext = fallbackContent,
                 SourceNoteId = "",
                 RelevanceScore = 0.3,
                 QualityScore = 0.3,
@@ -2232,7 +2252,8 @@ namespace ReviewSystemFunction.Services.Unified
                 Metadata = new Dictionary<string, object>
                 {
                     ["fallback"] = true,
-                    ["retrieval_method"] = "fallback"
+                    ["retrieval_method"] = "fallback",
+                    ["has_atom_content"] = !string.IsNullOrWhiteSpace(atomContent)
                 }
             };
         }
