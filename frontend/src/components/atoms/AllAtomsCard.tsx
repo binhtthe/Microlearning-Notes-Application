@@ -4,6 +4,15 @@ import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/u
 import { atomService } from '@/services/atomService'
 import { getCurrentUserId } from '@/utils/auth'
 import { useState } from 'react'
+// Helper to convert HTML to plain text
+function htmlToText(html: string) {
+  if (typeof window !== "undefined") {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    return div.textContent || div.innerText || "";
+  }
+  return html.replace(/<[^>]+>/g, "");
+}
 
 interface AllAtomsCardProps {
   atom: {
@@ -177,7 +186,7 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
           {atom.title}
         </h3>
         <p className="text-sm text-[var(--foreground-secondary)] line-clamp-2 mb-3">
-          {atom.preview}
+          {atom.preview ? atom.preview : htmlToText(atom.content)}
         </p>
         <div className="flex items-center space-x-1 text-xs text-[var(--muted)]">
           <BookOpen className="w-3 h-3" />

@@ -78,6 +78,15 @@ function ImportanceIndicator({ level }: { level: number }) {
   );
 }
 
+// Helper to convert HTML to plain text
+function htmlToText(html: string) {
+  if (typeof window !== "undefined") {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    return div.textContent || div.innerText || "";
+  }
+  return html.replace(/<[^>]+>/g, "");
+}
 
 
 export default function AtomCard({ 
@@ -176,7 +185,7 @@ export default function AtomCard({
               {atom.title}
             </div>
             <div className="text-[var(--foreground)]">
-              {atom.content}
+              {htmlToText(atom.content)}
             </div>
           </>
         )}

@@ -458,7 +458,7 @@ export default function AllAtomsPage() {
 
             {/* Atoms Grid */}
             {!loading && !isSearching && filteredAtoms.length > 0 && (
-              <AllAtomsGrid atoms={currentAtoms.map(atom => ({ ...atom, content: htmlToText(atom.content) }))} onDelete={handleDeleteRequest} />
+              <AllAtomsGrid atoms={currentAtoms.map(atom => ({ ...atom, content: htmlToText(atom.content), preview: htmlToText(atom.content) }))} onDelete={handleDeleteRequest} />
             )}
 
             {/* Pagination Controls */}
