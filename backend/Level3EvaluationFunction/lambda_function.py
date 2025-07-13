@@ -23,21 +23,21 @@ def lambda_handler(event, context):
         else:
             request_data = event
             
-        # Extract required parameters (supporting both camelCase and snake_case for backward compatibility)
+        # Extract required parameters (camelCase format)
         question = request_data.get('question', '')
-        user_response = request_data.get('userResponse', request_data.get('user_response', ''))
-        atom_content = request_data.get('atomContent', request_data.get('atom_content', ''))
+        user_response = request_data.get('userResponse', '')
+        atom_content = request_data.get('atomContent', '')
         context = request_data.get('context', '')
         criteria = request_data.get('criteria', [])
-        question_type = request_data.get('questionType', request_data.get('question_type', 'scenario'))
-        difficulty_level = request_data.get('difficultyLevel', request_data.get('difficulty_level', 'intermediate'))
+        question_type = request_data.get('questionType', 'scenario')
+        difficulty_level = request_data.get('difficultyLevel', 'intermediate')
 
         # Extract question data if provided in new format
-        question_data = request_data.get('questionData', request_data.get('question_data', {}))
+        question_data = request_data.get('questionData', {})
         if question_data:
-            criteria = question_data.get('evaluationCriteria', question_data.get('evaluation_criteria', criteria))
-            question_type = question_data.get('questionType', question_data.get('question_type', question_type))
-            difficulty_level = question_data.get('difficultyLevel', question_data.get('difficulty_level', difficulty_level))
+            criteria = question_data.get('evaluationCriteria', criteria)
+            question_type = question_data.get('questionType', question_type)
+            difficulty_level = question_data.get('difficultyLevel', difficulty_level)
         
         logger.info(f"Evaluating {question_type} response with {len(user_response)} characters")
         
@@ -178,7 +178,7 @@ def evaluate_criteria(user_response: str, criteria: List[Dict[str, Any]], atom_c
     for criterion in criteria:
         name = criterion.get('name', '')
         weight = criterion.get('weight', 0.25)
-        max_score = criterion.get('maxScore', criterion.get('max_score', 4))
+        max_score = criterion.get('maxScore', 4)
         
         # Calculate score based on criterion type
         score = calculate_criterion_score(user_response, criterion, atom_content, question_type)
@@ -204,7 +204,7 @@ def calculate_criterion_score(user_response: str, criterion: Dict[str, Any], ato
     """Enhanced criterion scoring that better understands user intentions and response quality"""
 
     name = criterion.get('name', '').lower()
-    max_score = criterion.get('maxScore', criterion.get('max_score', 4))
+    max_score = criterion.get('maxScore', 4)
 
     # Enhanced response analysis
     word_count = len(re.findall(r'\b\w+\b', user_response.lower()))
@@ -288,7 +288,7 @@ def calculate_overall_score(criterion_scores: List[Dict[str, Any]]) -> int:
     if not criterion_scores:
         return 0
     
-    total_weighted_score = sum(score['weighted_score'] for score in criterion_scores)
+    total_weighted_score = sum(score['weightedScore'] for score in criterion_scores)
     total_weight = sum(score['weight'] for score in criterion_scores)
     
     if total_weight == 0:
@@ -350,7 +350,7 @@ def generate_detailed_feedback(criterion_scores: List[Dict[str, Any]], response_
     # Criterion-specific feedback
     for criterion in criterion_scores:
         if not criterion['met']:
-            feedback_parts.append(f"• {criterion['criterion_name']}: {criterion['feedback']}")
+            feedback_parts.append(f"• {criterion['criterionName']}: {criterion['feedback']}")
     
     return "\n".join(feedback_parts)
 

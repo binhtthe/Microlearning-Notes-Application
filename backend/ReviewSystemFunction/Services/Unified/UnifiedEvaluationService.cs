@@ -622,39 +622,55 @@ namespace ReviewSystemFunction.Services.Unified
                     return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
                 }
 
-                // Prepare enhanced evaluation request
+                // Prepare enhanced evaluation request - camelCase format for Level3EvaluationFunction
                 var requestData = new
                 {
-                    user_response = userResponse,
-                    question_data = new
+                    userResponse = userResponse,
+                    question = question.Task ?? question.Scenario ?? "Analyze the given concept and provide a comprehensive response.",
+                    atomContent = question.AtomContent ?? "",
+                    context = question.AtomContent ?? question.Scenario ?? "",
+                    criteria = question.EvaluationCriteria.Select(c => new
+                    {
+                        name = c.Name,
+                        description = c.Description,
+                        maxScore = c.MaxScore,
+                        weight = c.Weight
+                    }).ToList(),
+                    questionType = question.QuestionType ?? "application",
+                    difficultyLevel = question.DifficultyLevel ?? "intermediate",
+                    questionData = new
                     {
                         scenario = question.Scenario,
                         task = question.Task,
                         constraints = question.Constraints,
-                        expected_output = question.ExpectedOutput,
-                        evaluation_criteria = question.EvaluationCriteria.Select(c => new
+                        expectedOutput = question.ExpectedOutput,
+                        evaluationCriteria = question.EvaluationCriteria.Select(c => new
                         {
                             name = c.Name,
                             description = c.Description,
-                            max_score = c.MaxScore,
+                            maxScore = c.MaxScore,
                             weight = c.Weight
                         }).ToList(),
-                        difficulty_level = question.DifficultyLevel,
-                        question_type = question.QuestionType
+                        difficultyLevel = question.DifficultyLevel,
+                        questionType = question.QuestionType
                     },
-                    analysis_depth = "comprehensive",
-                    include_competency_mapping = true,
-                    include_improvement_suggestions = true,
-                    context_metadata = question.Metadata
+                    analysisDepth = "comprehensive",
+                    includeCompetencyMapping = true,
+                    includeImprovementSuggestions = true,
+                    contextMetadata = question.Metadata
                 };
 
                 var jsonContent = JsonConvert.SerializeObject(requestData);
                 var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
                 context.Logger.LogInformation($"[UnifiedEval] Calling enhanced Level 3 evaluation API");
+                context.Logger.LogInformation($"[UnifiedEval] Request payload: {jsonContent}");
 
                 var response = await _httpClient.PostAsync(_level3EvaluationApiUrl, content);
                 var responseContent = await response.Content.ReadAsStringAsync();
+
+                context.Logger.LogInformation($"[UnifiedEval] Level 3 API response status: {response.StatusCode}");
+                context.Logger.LogInformation($"[UnifiedEval] Level 3 API response: {responseContent}");
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -1554,15 +1570,67 @@ Respond in JSON format:
         {
             var response = new AIEvaluationResponse();
 
-            // Parse criterion scores
-            if (apiResult.TryGetProperty("criterion_scores", out var scoresElement))
+            // Parse main evaluation fields from Python Level3EvaluationFunction
+            if (apiResult.TryGetProperty("overallScore", out var overallScoreElement) &&
+                overallScoreElement.TryGetInt32(out var overallScore))
+            {
+                response.OverallScore = overallScore;
+            }
+
+            if (apiResult.TryGetProperty("evaluationLevel", out var evaluationLevelElement))
+            {
+                response.EvaluationLevel = evaluationLevelElement.GetString() ?? "";
+            }
+
+            if (apiResult.TryGetProperty("feedback", out var feedbackElement))
+            {
+                response.Feedback = feedbackElement.GetString() ?? "";
+            }
+
+            if (apiResult.TryGetProperty("detailedFeedback", out var detailedFeedbackElement))
+            {
+                response.DetailedFeedback = detailedFeedbackElement.GetString() ?? "";
+            }
+
+            // Parse criterion scores (camelCase format)
+            if (apiResult.TryGetProperty("criterionScores", out var scoresElement))
             {
                 response.CriterionScores = new Dictionary<string, double>();
-                foreach (var score in scoresElement.EnumerateObject())
+
+                if (scoresElement.ValueKind == JsonValueKind.Array)
                 {
-                    if (score.Value.TryGetDouble(out var scoreValue))
+                    // Handle array format from Python function
+                    foreach (var scoreItem in scoresElement.EnumerateArray())
                     {
-                        response.CriterionScores[score.Name] = scoreValue;
+                        if (scoreItem.TryGetProperty("criterionName", out var nameElement) &&
+                            scoreItem.TryGetProperty("score", out var scoreValueElement) &&
+                            scoreValueElement.TryGetDouble(out var scoreValue))
+                        {
+                            var name = nameElement.GetString() ?? "";
+                            if (!string.IsNullOrEmpty(name))
+                            {
+                                // Python function returns actual score (0-maxScore), normalize to 0-1 for C# processing
+                                var maxScore = 4.0; // Default max score
+                                if (scoreItem.TryGetProperty("maxScore", out var maxScoreElement) &&
+                                    maxScoreElement.TryGetDouble(out var maxScoreValue))
+                                {
+                                    maxScore = maxScoreValue;
+                                }
+                                var normalizedScore = maxScore > 0 ? scoreValue / maxScore : 0;
+                                response.CriterionScores[name] = normalizedScore;
+                            }
+                        }
+                    }
+                }
+                else if (scoresElement.ValueKind == JsonValueKind.Object)
+                {
+                    // Handle object format
+                    foreach (var score in scoresElement.EnumerateObject())
+                    {
+                        if (score.Value.TryGetDouble(out var scoreValue))
+                        {
+                            response.CriterionScores[score.Name] = scoreValue;
+                        }
                     }
                 }
             }
@@ -1587,8 +1655,9 @@ Respond in JSON format:
                     .ToList();
             }
 
-            // Parse next steps
-            if (apiResult.TryGetProperty("next_steps", out var nextStepsElement) && nextStepsElement.ValueKind == JsonValueKind.Array)
+            // Parse next steps (camelCase format)
+            if (apiResult.TryGetProperty("nextSteps", out var nextStepsElement) &&
+                nextStepsElement.ValueKind == JsonValueKind.Array)
             {
                 response.NextSteps = nextStepsElement.EnumerateArray()
                     .Where(n => n.ValueKind == JsonValueKind.String)
@@ -1597,8 +1666,9 @@ Respond in JSON format:
                     .ToList();
             }
 
-            // Parse confidence score
-            if (apiResult.TryGetProperty("confidence_score", out var confidenceElement) && confidenceElement.TryGetDouble(out var confidence))
+            // Parse confidence score (camelCase format)
+            if (apiResult.TryGetProperty("confidenceScore", out var confidenceElement) &&
+                confidenceElement.TryGetDouble(out var confidence))
             {
                 response.ConfidenceScore = confidence;
             }
@@ -1607,14 +1677,88 @@ Respond in JSON format:
                 response.ConfidenceScore = 0.8; // Default confidence
             }
 
-            // Parse competency mapping if available
-            if (apiResult.TryGetProperty("competency_mapping", out var competencyElement))
+            // Parse competency mapping if available (camelCase format)
+            if (apiResult.TryGetProperty("competencyMapping", out var competencyElement))
             {
                 response.CompetencyMapping = ParseCompetencyMapping(competencyElement);
             }
 
-            context.Logger.LogInformation($"[UnifiedEval] Parsed enhanced evaluation response with {response.CriterionScores.Count} criteria");
+            // Parse additional analysis fields from Python function
+            if (apiResult.TryGetProperty("analysis", out var analysisElement))
+            {
+                response.DetailedAnalysis["responseAnalysis"] = ParseJsonElementToDictionary(analysisElement);
+            }
+
+            if (apiResult.TryGetProperty("conceptCoverage", out var conceptCoverageElement) &&
+                conceptCoverageElement.TryGetDouble(out var conceptCoverage))
+            {
+                response.DetailedAnalysis["conceptCoverage"] = conceptCoverage;
+            }
+
+            if (apiResult.TryGetProperty("identifiedConcepts", out var identifiedConceptsElement) &&
+                identifiedConceptsElement.ValueKind == JsonValueKind.Array)
+            {
+                var concepts = identifiedConceptsElement.EnumerateArray()
+                    .Where(c => c.ValueKind == JsonValueKind.String)
+                    .Select(c => c.GetString() ?? "")
+                    .Where(c => !string.IsNullOrEmpty(c))
+                    .ToList();
+                response.DetailedAnalysis["identifiedConcepts"] = concepts;
+            }
+
+            if (apiResult.TryGetProperty("missingConcepts", out var missingConceptsElement) &&
+                missingConceptsElement.ValueKind == JsonValueKind.Array)
+            {
+                var missingConcepts = missingConceptsElement.EnumerateArray()
+                    .Where(c => c.ValueKind == JsonValueKind.String)
+                    .Select(c => c.GetString() ?? "")
+                    .Where(c => !string.IsNullOrEmpty(c))
+                    .ToList();
+                response.DetailedAnalysis["missingConcepts"] = missingConcepts;
+            }
+
+            context.Logger.LogInformation($"[UnifiedEval] Parsed enhanced evaluation response - Score: {response.OverallScore}, Level: {response.EvaluationLevel}, Criteria: {response.CriterionScores.Count}");
             return response;
+        }
+
+        /// <summary>
+        /// Helper method to parse JsonElement to Dictionary
+        /// </summary>
+        private Dictionary<string, object> ParseJsonElementToDictionary(JsonElement element)
+        {
+            var result = new Dictionary<string, object>();
+
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in element.EnumerateObject())
+                {
+                    switch (property.Value.ValueKind)
+                    {
+                        case JsonValueKind.String:
+                            result[property.Name] = property.Value.GetString() ?? "";
+                            break;
+                        case JsonValueKind.Number:
+                            if (property.Value.TryGetDouble(out var doubleValue))
+                                result[property.Name] = doubleValue;
+                            break;
+                        case JsonValueKind.True:
+                        case JsonValueKind.False:
+                            result[property.Name] = property.Value.GetBoolean();
+                            break;
+                        case JsonValueKind.Array:
+                            var arrayItems = property.Value.EnumerateArray()
+                                .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString())
+                                .ToList();
+                            result[property.Name] = arrayItems;
+                            break;
+                        default:
+                            result[property.Name] = property.Value.ToString();
+                            break;
+                    }
+                }
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -2083,6 +2227,13 @@ Respond in JSON format:
 
     public class AIEvaluationResponse
     {
+        // Main evaluation results from Level3EvaluationFunction
+        public int OverallScore { get; set; }
+        public string EvaluationLevel { get; set; } = "";
+        public string Feedback { get; set; } = "";
+        public string DetailedFeedback { get; set; } = "";
+
+        // Additional evaluation details
         public List<string> Strengths { get; set; } = new List<string>();
         public List<string> Improvements { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
