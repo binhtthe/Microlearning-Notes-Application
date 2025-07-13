@@ -555,19 +555,17 @@ namespace NoteManagementFunction.Services
 
         public async Task<string> ShareNoteAsync(string noteId, string userId)
         {
-            var note = await _noteRepository.GetByIdAsync("5957198f-9074-46bb-ba40-2ce07daeed6a", "beb5c062-79bc-473e-9568-499735948688");
+            var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null || note.UserId != userId)
                 return string.Empty;
 
-            Console.WriteLine($"[DEBUG] Updating note: NoteId={note.NoteId}, UserId={note.UserId}, PublicId={note.PublicId}, IsPublic={note.IsPublic}");
-            if (!note.IsPublic || string.IsNullOrEmpty(note.PublicId))
-            {
-                note.IsPublic = true;
-                note.PublicId = Guid.NewGuid().ToString();
-                note.UpdatedAt = DateTime.UtcNow;
-                await _noteRepository.UpdateAsync(note);
-            }
-            Console.WriteLine($"[SHARE] NoteId={note.NoteId}, PublicId={note.PublicId}, IsPublic={note.IsPublic}, UpdatedAt={note.UpdatedAt}");
+            note.IsPublic = true;
+            note.PublicId = Guid.NewGuid().ToString(); 
+            note.UpdatedAt = DateTime.UtcNow;
+
+            await _noteRepository.UpdateAsync(note);
+
+            Console.WriteLine($"[SHARE] NoteId={note.NoteId}, NewPublicId={note.PublicId}, IsPublic={note.IsPublic}, UpdatedAt={note.UpdatedAt}");
 
             return note.PublicId;
         }
