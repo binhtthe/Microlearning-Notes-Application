@@ -25,29 +25,30 @@ def lambda_handler(event, context):
         else:
             request_data = event
             
-        # Extract required parameters (using camelCase for consistency with C#)
-        context = request_data.get('context', '')
-        difficulty_level = request_data.get('difficultyLevel', 'intermediate')
-        question_type = request_data.get('questionType', 'application')
-        industry_focus = request_data.get('industryFocus', 'auto')
-        include_real_world = request_data.get('includeRealWorld', True)
-        multi_step = request_data.get('multiStep', False)
+        # Extract required parameters (supporting both old and new parameter names for compatibility)
+        # The C# service sends either RAG context or atom content as 'context'
+        content = request_data.get('context', '')
+        content_source = request_data.get('contentSource', 'unknown')
 
-        logger.info(f"RAG context length: {len(context)} characters")
+        # Also check alternative parameter names for backward compatibility
+        if not content:
+            content = request_data.get('atomContent', request_data.get('atom_content', ''))
+            content_source = 'atom_content' if content else 'unknown'
+
+        difficulty_level = request_data.get('difficultyLevel', request_data.get('difficulty_level', 'intermediate'))
+        question_type = request_data.get('questionType', request_data.get('question_type', 'application'))
+        industry_focus = request_data.get('industryFocus', request_data.get('industry_focus', 'auto'))
+        include_real_world = request_data.get('includeRealWorld', request_data.get('include_real_world', True))
+        multi_step = request_data.get('multiStep', request_data.get('multi_step', False))
+
+        logger.info(f"Content source: {content_source}")
+        logger.info(f"Content length: {len(content)} characters")
         logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
         logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
 
-        # Only use RAG context - if it's not available, report error
-        has_rag_context = context and context.strip()
-
-        if has_rag_context:
-            # Use RAG context only
-            content_for_question = context
-            content_strategy = "RAG context"
-            logger.info(f"Using RAG context for question generation: {len(content_for_question)} characters")
-        else:
-            # No RAG context available - report error
-            logger.error("No RAG context available for Level 3 question generation")
+        # Validate that we have content to work with
+        if not content or not content.strip():
+            logger.error("No content available for Level 3 question generation")
             return {
                 'statusCode': 400,
                 'headers': {
@@ -55,10 +56,24 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Origin': '*'
                 },
                 'body': json.dumps({
-                    'error': 'Missing RAG context',
-                    'message': 'RAG context is required for Level 3 question generation. Please ensure the note content is properly indexed.'
+                    'error': 'Missing content',
+                    'message': 'Content is required for Level 3 question generation. Please ensure either RAG context or atom content is provided.'
                 })
             }
+
+        # Determine content strategy based on what we received
+        if content_source == 'rag_context':
+            content_strategy = "Enhanced RAG context from user's note"
+            logger.info(f"Using RAG context for question generation: {len(content)} characters")
+        elif content_source == 'atom_only':
+            content_strategy = "Atom content only (note unavailable)"
+            logger.info(f"Using atom content only for question generation: {len(content)} characters")
+        else:
+            content_strategy = "Content provided (source unknown)"
+            logger.info(f"Using provided content for question generation: {len(content)} characters")
+
+        # Use the content for question generation
+        content_for_question = content
 
         logger.info(f"Using content strategy: {content_strategy}")
         logger.info(f"Final content length: {len(content_for_question)} characters")
@@ -66,7 +81,7 @@ def lambda_handler(event, context):
         # Generate question using OpenAI
         question_data = generate_question_with_openai(
             content_for_question,
-            content_strategy,
+            content_source,
             difficulty_level,
             question_type,
             industry_focus,
@@ -101,7 +116,7 @@ def lambda_handler(event, context):
 
 def generate_question_with_openai(
     content: str,
-    content_strategy: str,
+    content_source: str,
     difficulty_level: str,
     question_type: str = "application",
     industry_focus: str = "auto",
@@ -114,7 +129,7 @@ def generate_question_with_openai(
     
     if not OPENAI_API_KEY:
         logger.error("OpenAI API key not configured")
-        return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
+        return create_fallback_question(content, difficulty_level, content_source, question_type, include_real_world, multi_step)
 
     try:
         # Create a dynamic prompt based on parameters
@@ -208,18 +223,19 @@ Create a realistic, professional scenario that requires deep application of the 
                 return question_data
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse OpenAI JSON response: {e}")
-                return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
+                return create_fallback_question(content, difficulty_level, content_source, question_type, include_real_world, multi_step)
         else:
             logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
-            return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
+            return create_fallback_question(content, difficulty_level, content_source, question_type, include_real_world, multi_step)
 
     except Exception as e:
         logger.error(f"OpenAI request failed: {e}")
-        return create_fallback_question(content, difficulty_level, question_type, include_real_world, multi_step)
+        return create_fallback_question(content, difficulty_level, content_source, question_type, include_real_world, multi_step)
 
 def create_fallback_question(
     content: str,
     difficulty_level: str,
+    content_source: str = "unknown",
     question_type: str = "application",
     include_real_world: bool = True,
     multi_step: bool = False
@@ -230,9 +246,20 @@ def create_fallback_question(
     scenario_type = "real-world project" if include_real_world else "theoretical scenario"
     task_approach = "multi-step approach with clear phases" if multi_step else "comprehensive solution"
 
+    # Adjust scenario based on content source
+    if content_source == "rag_context":
+        content_description = "the knowledge from your notes"
+        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
+    elif content_source == "atom_only":
+        content_description = "this concept"
+        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
+    else:
+        content_description = "the provided knowledge"
+        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
+
     return {
         "questionType": question_type,
-        "scenario": f"You are working on a {scenario_type} that requires applying the knowledge from your notes: {content[:100]}...",
+        "scenario": f"{scenario_intro} {content[:100]}...",
         "task": f"Develop a {task_approach} to apply this knowledge to solve the problem in your field.",
         "constraints": [
             "Consider practical limitations and resources",

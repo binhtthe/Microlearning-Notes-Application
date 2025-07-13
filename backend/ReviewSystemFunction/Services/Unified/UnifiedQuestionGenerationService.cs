@@ -3,16 +3,33 @@ using Common.Models;
 using Common.Responses;
 using Common.Helpers;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Unified
 {
+    /// <summary>
+    /// OpenAI analysis result for RAG context extraction across any field/domain
+    /// </summary>
+    public class OpenAIRAGAnalysis
+    {
+        public string DetectedField { get; set; }
+        public List<string> KeyConcepts { get; set; }
+        public List<string> RelevantSections { get; set; }
+        public List<ContextChunk> RelevantChunks { get; set; }
+        public double RelevanceScore { get; set; }
+        public double QualityScore { get; set; }
+        public string Summary { get; set; }
+        public Dictionary<string, object> FieldSpecificData { get; set; }
+    }
+
     /// <summary>
     /// Unified question generation service that embeds all level-specific logic
     /// Copies and consolidates logic from Level1/2/3QuestionGenerationService
@@ -146,24 +163,44 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Step 1: Retrieve RAG context for the atom (CRITICAL for Level 3)
-                var ragContext = await RetrieveRAGContextForAtom(atomId, atomContent, noteId, context);
+                // Step 1: Try to get RAG context from the note
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Attempting to retrieve RAG context for atom: {atomId} from note: {noteId}");
+                var ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
 
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieved RAG context: {ragContext.CombinedContext.Length} characters, relevance: {ragContext.RelevanceScore}");
+                // Step 2: Determine what content to send to Level3QuestionGenerationFunction
+                string contentToSend;
+                string contentSource;
 
-                // Step 2: Call the Python Lambda function for Level 3 question generation
+                if (!string.IsNullOrEmpty(ragContext.CombinedContext) &&
+                    ragContext.RelevanceScore > 0.3 &&
+                    !ragContext.Metadata.ContainsKey("fallback"))
+                {
+                    // RAG worked - send the enhanced context to Python Lambda
+                    contentToSend = ragContext.CombinedContext;
+                    contentSource = "rag_context";
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using RAG context: {contentToSend.Length} chars, relevance: {ragContext.RelevanceScore:F2}");
+                }
+                else
+                {
+                    // RAG failed or note has no content - send atom content only to Python Lambda
+                    contentToSend = atomContent;
+                    contentSource = "atom_only";
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] RAG unavailable, using atom content only: {contentToSend.Length} chars");
+                }
+
+                // Step 3: Send the determined content to Level3QuestionGenerationFunction
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
-                    atomContent,
-                    ragContext.CombinedContext, // Pass the RAG context
+                    contentToSend, // Either RAG context or atom content
+                    contentSource,
                     questionType,
                     difficultyLevel,
                     includeRealWorld,
                     context);
 
-                // Step 3: Convert Python response to UnifiedQuestionData
+                // Step 4: Convert Python response to UnifiedQuestionData
                 var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, context);
 
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question: {questionData.QuestionType}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question using {contentSource}: {questionData.QuestionType}");
                 return questionData;
             }
             catch (Exception ex)
@@ -179,8 +216,8 @@ namespace ReviewSystemFunction.Services.Unified
         /// Call Level 3 question generation Python Lambda function
         /// </summary>
         private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
-            string atomContent,
-            string ragContext,
+            string content,
+            string contentSource,
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
@@ -191,24 +228,26 @@ namespace ReviewSystemFunction.Services.Unified
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
-            // Level 3 uses RAG context exclusively for better question quality
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Level 3 RAG context length: {ragContext?.Length ?? 0}");
+            // Send content to Level3QuestionGenerationFunction (either RAG context or atom content)
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: {content.Length} chars");
 
             // Prepare request data for Python Lambda function (using camelCase for consistency)
-            // Send both old and new parameter names for backward compatibility during deployment
             var requestData = new
             {
-                // New camelCase parameters
-                context = ragContext, // RAG context is the primary source for Level 3 questions
+                // Primary content (either RAG context or atom content)
+                context = content,
+                contentSource = contentSource, // Indicates whether this is RAG context or atom content
+
+                // Question generation parameters
                 questionType = questionType,
                 difficultyLevel = difficultyLevel,
                 industryFocus = "auto", // Let Python function determine from content
                 includeRealWorld = includeRealWorld,
                 multiStep = false,
 
-                // Backward compatibility - old parameter names (can be removed after Python deployment)
-                atomContent = ragContext, // Send RAG context as atomContent for backward compatibility
-                atom_content = ragContext, // Also send as snake_case for old deployed function
+                // Backward compatibility - send content as multiple parameter names
+                atomContent = content,
+                atom_content = content,
                 difficulty_level = difficultyLevel,
                 question_type = questionType,
                 industry_focus = "auto",
@@ -217,12 +256,12 @@ namespace ReviewSystemFunction.Services.Unified
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+            var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
             context.Logger.LogInformation($"[UnifiedQuestionGen] Calling Level 3 Python API: {_level3QuestionGenerationApiUrl}");
             context.Logger.LogInformation($"[UnifiedQuestionGen] Request payload: {jsonContent}");
 
-            var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, content);
+            var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, httpContent);
             var responseContent = await response.Content.ReadAsStringAsync();
 
             if (!response.IsSuccessStatusCode)
@@ -1107,30 +1146,656 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Retrieve RAG context - copied from Level3QuestionGenerationService
+        /// Retrieve RAG context using OpenAI-powered semantic analysis for any field/domain
         /// </summary>
         private async Task<RAGContextResult> RetrieveRAGContextAsync(
             string atomContent,
             string noteId,
             ILambdaContext context)
         {
-            // Simplified RAG context retrieval
-            // In full implementation, this would call the RAG service
+            try
+            {
+                context.Logger.LogInformation($"[RAG] Starting OpenAI-powered context retrieval for noteId: {noteId}");
+
+                // Step 1: Get the full note content from database
+                var noteContent = await GetNoteContentAsync(noteId, context);
+                if (string.IsNullOrEmpty(noteContent))
+                {
+                    context.Logger.LogWarning($"[RAG] No note content found for noteId: {noteId}");
+                    return CreateFallbackRAGContext(atomContent, noteId);
+                }
+
+                // Step 2: Use OpenAI to analyze content and extract relevant context
+                var openAIAnalysis = await PerformOpenAIContextAnalysis(atomContent, noteContent, context);
+
+                if (openAIAnalysis == null)
+                {
+                    context.Logger.LogWarning($"[RAG] OpenAI analysis failed, using fallback");
+                    return await PerformFallbackRAGAnalysis(atomContent, noteContent, noteId, context);
+                }
+
+                // Step 3: Build enhanced context from OpenAI analysis
+                var combinedContext = BuildEnhancedContext(atomContent, openAIAnalysis, noteContent);
+
+                context.Logger.LogInformation($"[RAG] OpenAI-enhanced context: {combinedContext.Length} chars, relevance: {openAIAnalysis.RelevanceScore:F2}");
+
+                return new RAGContextResult
+                {
+                    CombinedContext = combinedContext,
+                    SourceNoteId = noteId,
+                    RelevanceScore = openAIAnalysis.RelevanceScore,
+                    QualityScore = openAIAnalysis.QualityScore,
+                    RetrievedChunks = openAIAnalysis.RelevantChunks,
+                    RelatedAtomIds = new List<string>(),
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["retrieval_method"] = "openai_semantic",
+                        ["field_detected"] = openAIAnalysis.DetectedField,
+                        ["key_concepts"] = openAIAnalysis.KeyConcepts,
+                        ["relevant_sections"] = openAIAnalysis.RelevantSections?.Count ?? 0,
+                        ["note_content_length"] = noteContent.Length,
+                        ["openai_model"] = "gpt-4",
+                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error in OpenAI context retrieval: {ex.Message}");
+                return CreateFallbackRAGContext(atomContent, noteId);
+            }
+        }
+
+        /// <summary>
+        /// Get note content from database
+        /// </summary>
+        private async Task<string> GetNoteContentAsync(string noteId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[RAG] Retrieving note content for noteId: {noteId}");
+
+                // TODO: Implement actual database call to get note content
+                // This should be replaced with your actual note repository/service call
+                // Example:
+                // var noteService = new NoteService();
+                // var note = await noteService.GetNoteByIdAsync(noteId);
+                // return note?.Content ?? "";
+
+                context.Logger.LogWarning($"[RAG] Note content retrieval not implemented - using empty content");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error retrieving note content: {ex.Message}");
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// Perform OpenAI-powered context analysis for any field/domain
+        /// </summary>
+        private async Task<OpenAIRAGAnalysis> PerformOpenAIContextAnalysis(
+            string atomContent,
+            string noteContent,
+            ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[RAG] Starting OpenAI context analysis");
+
+                // Get OpenAI API key from environment
+                var openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+                if (string.IsNullOrEmpty(openAIApiKey))
+                {
+                    context.Logger.LogWarning($"[RAG] OpenAI API key not configured");
+                    return null;
+                }
+
+                // Prepare OpenAI prompt for context analysis
+                var analysisPrompt = CreateRAGAnalysisPrompt(atomContent, noteContent);
+
+                // Call OpenAI API
+                var openAIResponse = await CallOpenAIForRAGAnalysis(analysisPrompt, openAIApiKey, context);
+
+                if (openAIResponse == null)
+                {
+                    context.Logger.LogWarning($"[RAG] OpenAI API call failed");
+                    return null;
+                }
+
+                // Parse OpenAI response into structured analysis
+                var analysis = ParseOpenAIRAGResponse(openAIResponse, noteContent, context);
+
+                context.Logger.LogInformation($"[RAG] OpenAI detected field: {analysis?.DetectedField}, concepts: {analysis?.KeyConcepts?.Count ?? 0}");
+
+                return analysis;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error in OpenAI context analysis: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Create OpenAI prompt for RAG context analysis
+        /// </summary>
+        private string CreateRAGAnalysisPrompt(string atomContent, string noteContent)
+        {
+            return $@"
+You are an expert content analyst. Analyze the relationship between a specific learning concept (atom) and a larger note content to extract the most relevant context for educational question generation.
+
+ATOM CONTENT (specific concept):
+{atomContent}
+
+NOTE CONTENT (full context):
+{noteContent}
+
+Please analyze and provide a JSON response with the following structure:
+{{
+  ""detectedField"": ""The academic/professional field (e.g., biology, computer science, medicine, business, etc.)"",
+  ""keyConcepts"": [""list"", ""of"", ""key"", ""concepts"", ""related"", ""to"", ""the"", ""atom""],
+  ""relevantSections"": [""Most relevant sections from the note that relate to the atom""],
+  ""relevanceScore"": 0.95,
+  ""qualityScore"": 0.88,
+  ""summary"": ""Brief summary of how the atom relates to the broader note context"",
+  ""fieldSpecificTerms"": [""domain-specific"", ""terminology"", ""found""]
+}}
+
+ANALYSIS REQUIREMENTS:
+1. Identify the academic/professional field automatically
+2. Extract key concepts that are semantically related to the atom
+3. Find the most relevant sections from the note that provide context for the atom
+4. Score relevance (0-1) based on how well the note content relates to the atom
+5. Score quality (0-1) based on the richness and educational value of the context
+6. Identify field-specific terminology that would enhance question generation
+
+Focus on finding content that would help create better educational questions about the atom concept.
+";
+        }
+
+        /// <summary>
+        /// Call OpenAI API for RAG analysis
+        /// </summary>
+        private async Task<string> CallOpenAIForRAGAnalysis(string prompt, string apiKey, ILambdaContext context)
+        {
+            try
+            {
+                var requestBody = new
+                {
+                    model = "gpt-4",
+                    messages = new[]
+                    {
+                        new { role = "system", content = "You are an expert educational content analyst specializing in extracting relevant context for learning materials across all academic and professional fields." },
+                        new { role = "user", content = prompt }
+                    },
+                    max_tokens = 1500,
+                    temperature = 0.3
+                };
+
+                var jsonContent = JsonConvert.SerializeObject(requestBody);
+                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+                _httpClient.DefaultRequestHeaders.Clear();
+                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+
+                var response = await _httpClient.PostAsync("https://api.openai.com/v1/chat/completions", content);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseContent = await response.Content.ReadAsStringAsync();
+                    var responseJson = JObject.Parse(responseContent);
+                    var messageContent = responseJson["choices"]?[0]?["message"]?["content"]?.ToString();
+
+                    context.Logger.LogInformation($"[RAG] OpenAI API call successful");
+                    return messageContent;
+                }
+                else
+                {
+                    context.Logger.LogError($"[RAG] OpenAI API error: {response.StatusCode} - {await response.Content.ReadAsStringAsync()}");
+                    return null;
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] OpenAI API call failed: {ex.Message}");
+                return null;
+            }
+        }
+
+
+
+        /// <summary>
+        /// Parse OpenAI response into structured RAG analysis
+        /// </summary>
+        private OpenAIRAGAnalysis ParseOpenAIRAGResponse(string openAIResponse, string noteContent, ILambdaContext context)
+        {
+            try
+            {
+                // Extract JSON from OpenAI response (it might be wrapped in markdown)
+                var jsonStart = openAIResponse.IndexOf('{');
+                var jsonEnd = openAIResponse.LastIndexOf('}');
+
+                if (jsonStart == -1 || jsonEnd == -1)
+                {
+                    context.Logger.LogWarning($"[RAG] Could not find JSON in OpenAI response");
+                    return null;
+                }
+
+                var jsonContent = openAIResponse.Substring(jsonStart, jsonEnd - jsonStart + 1);
+                var analysisData = JObject.Parse(jsonContent);
+
+                var analysis = new OpenAIRAGAnalysis
+                {
+                    DetectedField = analysisData["detectedField"]?.ToString() ?? "general",
+                    KeyConcepts = analysisData["keyConcepts"]?.ToObject<List<string>>() ?? new List<string>(),
+                    RelevantSections = analysisData["relevantSections"]?.ToObject<List<string>>() ?? new List<string>(),
+                    RelevanceScore = analysisData["relevanceScore"]?.ToObject<double>() ?? 0.5,
+                    QualityScore = analysisData["qualityScore"]?.ToObject<double>() ?? 0.5,
+                    Summary = analysisData["summary"]?.ToString() ?? "",
+                    FieldSpecificData = new Dictionary<string, object>()
+                };
+
+                // Convert relevant sections to context chunks
+                analysis.RelevantChunks = CreateContextChunksFromSections(analysis.RelevantSections, noteContent);
+
+                // Add field-specific terms if available
+                var fieldTerms = analysisData["fieldSpecificTerms"]?.ToObject<List<string>>();
+                if (fieldTerms != null)
+                {
+                    analysis.FieldSpecificData["fieldSpecificTerms"] = fieldTerms;
+                }
+
+                context.Logger.LogInformation($"[RAG] Parsed OpenAI analysis: {analysis.DetectedField} field, {analysis.KeyConcepts.Count} concepts");
+                return analysis;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error parsing OpenAI response: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Create context chunks from relevant sections identified by OpenAI
+        /// </summary>
+        private List<ContextChunk> CreateContextChunksFromSections(List<string> relevantSections, string noteContent)
+        {
+            var chunks = new List<ContextChunk>();
+
+            for (int i = 0; i < relevantSections.Count; i++)
+            {
+                var section = relevantSections[i];
+                if (string.IsNullOrWhiteSpace(section)) continue;
+
+                chunks.Add(new ContextChunk
+                {
+                    ChunkId = $"openai_section_{i}",
+                    Content = section.Trim(),
+                    RelevanceScore = 1.0 - (i * 0.1), // Decrease relevance for later sections
+                    SourceNoteId = "",
+                    ChunkType = "openai_identified",
+                    StartPosition = 0,
+                    EndPosition = section.Length,
+                    Metadata = new Dictionary<string, object>
+                    {
+                        ["source"] = "openai_analysis",
+                        ["section_index"] = i,
+                        ["word_count"] = section.Split(' ').Length
+                    }
+                });
+            }
+
+            return chunks;
+        }
+
+        /// <summary>
+        /// Build enhanced context from OpenAI analysis
+        /// </summary>
+        private string BuildEnhancedContext(string atomContent, OpenAIRAGAnalysis analysis, string noteContent)
+        {
+            var contextBuilder = new List<string>();
+
+            // Start with the atom content
+            contextBuilder.Add($"Primary Concept: {atomContent}");
+
+            // Add field context
+            if (!string.IsNullOrEmpty(analysis.DetectedField))
+            {
+                contextBuilder.Add($"\nField: {analysis.DetectedField}");
+            }
+
+            // Add key concepts
+            if (analysis.KeyConcepts?.Any() == true)
+            {
+                contextBuilder.Add($"\nKey Concepts: {string.Join(", ", analysis.KeyConcepts)}");
+            }
+
+            // Add relevant sections
+            if (analysis.RelevantSections?.Any() == true)
+            {
+                contextBuilder.Add("\nRelevant Context from Note:");
+                for (int i = 0; i < analysis.RelevantSections.Count; i++)
+                {
+                    contextBuilder.Add($"\n{i + 1}. {analysis.RelevantSections[i]}");
+                }
+            }
+
+            // Add summary if available
+            if (!string.IsNullOrEmpty(analysis.Summary))
+            {
+                contextBuilder.Add($"\nContext Summary: {analysis.Summary}");
+            }
+
+            var combinedContext = string.Join("\n", contextBuilder);
+
+            // Ensure context is not too long (limit to ~2500 characters for API efficiency)
+            if (combinedContext.Length > 2500)
+            {
+                combinedContext = combinedContext.Substring(0, 2497) + "...";
+            }
+
+            return combinedContext;
+        }
+
+        /// <summary>
+        /// Perform fallback RAG analysis when OpenAI is not available
+        /// </summary>
+        private async Task<RAGContextResult> PerformFallbackRAGAnalysis(
+            string atomContent,
+            string noteContent,
+            string noteId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[RAG] Performing fallback analysis");
+
+            // Use simple keyword matching as fallback
+            var keyTerms = ExtractKeyTerms(atomContent);
+            var contextChunks = await PerformEnhancedSemanticSearch(atomContent, noteContent, noteId, keyTerms, context);
+            var rankedChunks = RankContextChunks(contextChunks, atomContent, keyTerms);
+            var combinedContext = CombineContextChunks(rankedChunks, atomContent, noteContent);
+
+            var relevanceScore = CalculateRelevanceScore(combinedContext, atomContent, keyTerms);
+            var qualityScore = CalculateQualityScore(combinedContext, contextChunks.Count, noteContent.Length);
+
             return new RAGContextResult
             {
-                CombinedContext = atomContent,
+                CombinedContext = combinedContext,
                 SourceNoteId = noteId,
-                RelevanceScore = 0.8,
-                QualityScore = 0.6, // Default quality score
-                RetrievedChunks = new List<ContextChunk>(),
+                RelevanceScore = relevanceScore,
+                QualityScore = qualityScore,
+                RetrievedChunks = rankedChunks,
                 RelatedAtomIds = new List<string>(),
-                Metadata = new Dictionary<string, object>()
+                Metadata = new Dictionary<string, object>
+                {
+                    ["retrieval_method"] = "fallback_semantic",
+                    ["fallback_reason"] = "openai_unavailable",
+                    ["key_terms"] = keyTerms,
+                    ["chunks_found"] = contextChunks.Count,
+                    ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                }
             };
+        }
+
+
+
+        /// <summary>
+        /// Perform enhanced semantic search to find relevant context chunks
+        /// </summary>
+        private async Task<List<ContextChunk>> PerformEnhancedSemanticSearch(
+            string atomContent,
+            string noteContent,
+            string noteId,
+            List<string> keyTerms,
+            ILambdaContext context)
+        {
+            var chunks = new List<ContextChunk>();
+
+            try
+            {
+                context.Logger.LogInformation($"[RAG] Performing semantic search with {keyTerms.Count} key terms");
+
+                // Split note content into paragraphs/sections
+                var sections = SplitNoteIntoSections(noteContent);
+
+                // Score each section based on relevance to atom content and key terms
+                for (int i = 0; i < sections.Count; i++)
+                {
+                    var section = sections[i];
+                    if (string.IsNullOrWhiteSpace(section) || section.Length < 50) continue;
+
+                    var relevanceScore = CalculateSectionRelevance(section, atomContent, keyTerms);
+
+                    if (relevanceScore > 0.3) // Only include relevant sections
+                    {
+                        chunks.Add(new ContextChunk
+                        {
+                            ChunkId = $"section_{i}",
+                            Content = section.Trim(),
+                            RelevanceScore = relevanceScore,
+                            SourceNoteId = noteId,
+                            ChunkType = "paragraph",
+                            StartPosition = i * 100,
+                            EndPosition = (i + 1) * 100,
+                            Metadata = new Dictionary<string, object>
+                            {
+                                ["section_index"] = i,
+                                ["word_count"] = section.Split(' ').Length,
+                                ["contains_key_terms"] = GetMatchingKeyTerms(section, keyTerms)
+                            }
+                        });
+                    }
+                }
+
+                context.Logger.LogInformation($"[RAG] Found {chunks.Count} relevant sections");
+                return chunks.OrderByDescending(c => c.RelevanceScore).ToList();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[RAG] Error in semantic search: {ex.Message}");
+                return chunks;
+            }
         }
 
         /// <summary>
         /// Call Level 3 question generation API - copied from Level3QuestionGenerationService
         /// </summary>
+        /// <summary>
+        /// Split note content into logical sections for analysis
+        /// </summary>
+        private List<string> SplitNoteIntoSections(string noteContent)
+        {
+            var sections = new List<string>();
+
+            // Split by headers (## or #) and paragraphs
+            var lines = noteContent.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var currentSection = new List<string>();
+
+            foreach (var line in lines)
+            {
+                var trimmedLine = line.Trim();
+
+                // Start new section on headers
+                if (trimmedLine.StartsWith("#") && currentSection.Count > 0)
+                {
+                    sections.Add(string.Join("\n", currentSection));
+                    currentSection.Clear();
+                }
+
+                if (!string.IsNullOrWhiteSpace(trimmedLine))
+                {
+                    currentSection.Add(trimmedLine);
+                }
+
+                // Also split on empty lines for paragraph breaks
+                if (string.IsNullOrWhiteSpace(trimmedLine) && currentSection.Count > 3)
+                {
+                    sections.Add(string.Join("\n", currentSection));
+                    currentSection.Clear();
+                }
+            }
+
+            // Add final section
+            if (currentSection.Count > 0)
+            {
+                sections.Add(string.Join("\n", currentSection));
+            }
+
+            return sections.Where(s => s.Length > 50).ToList(); // Filter out very short sections
+        }
+
+        /// <summary>
+        /// Calculate relevance score between a section and atom content
+        /// </summary>
+        private double CalculateSectionRelevance(string section, string atomContent, List<string> keyTerms)
+        {
+            var sectionLower = section.ToLower();
+            var atomLower = atomContent.ToLower();
+
+            double score = 0.0;
+
+            // 1. Direct text similarity (simple word overlap)
+            var atomWords = atomLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var sectionWords = sectionLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var commonWords = atomWords.Intersect(sectionWords).Count();
+            var wordSimilarity = (double)commonWords / Math.Max(atomWords.Length, 1);
+            score += wordSimilarity * 0.4;
+
+            // 2. Key term matches
+            var matchingTerms = keyTerms.Count(term => sectionLower.Contains(term.ToLower()));
+            var termScore = (double)matchingTerms / Math.Max(keyTerms.Count, 1);
+            score += termScore * 0.6;
+
+            // 3. Bonus for exact phrase matches
+            if (sectionLower.Contains(atomLower))
+            {
+                score += 0.3;
+            }
+
+            return Math.Min(1.0, score);
+        }
+
+        /// <summary>
+        /// Get matching key terms in a section
+        /// </summary>
+        private List<string> GetMatchingKeyTerms(string section, List<string> keyTerms)
+        {
+            var sectionLower = section.ToLower();
+            return keyTerms.Where(term => sectionLower.Contains(term.ToLower())).ToList();
+        }
+
+        /// <summary>
+        /// Rank context chunks by relevance and quality
+        /// </summary>
+        private List<ContextChunk> RankContextChunks(List<ContextChunk> chunks, string atomContent, List<string> keyTerms)
+        {
+            return chunks
+                .OrderByDescending(c => c.RelevanceScore)
+                .ThenByDescending(c => c.Content.Length)
+                .Take(5) // Limit to top 5 chunks
+                .ToList();
+        }
+
+        /// <summary>
+        /// Combine context chunks into a coherent context string
+        /// </summary>
+        private string CombineContextChunks(List<ContextChunk> chunks, string atomContent, string fullNoteContent)
+        {
+            if (!chunks.Any())
+            {
+                return atomContent; // Fallback to atom content
+            }
+
+            var contextBuilder = new List<string>();
+
+            // Add atom content as primary context
+            contextBuilder.Add($"Primary Concept: {atomContent}");
+
+            // Add relevant sections from note
+            contextBuilder.Add("\nRelated Information from Note:");
+
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                var chunk = chunks[i];
+                contextBuilder.Add($"\n{i + 1}. {chunk.Content}");
+            }
+
+            var combinedContext = string.Join("\n", contextBuilder);
+
+            // Ensure context is not too long (limit to ~2000 characters for API efficiency)
+            if (combinedContext.Length > 2000)
+            {
+                combinedContext = combinedContext.Substring(0, 1997) + "...";
+            }
+
+            return combinedContext;
+        }
+
+        /// <summary>
+        /// Calculate overall relevance score for the combined context
+        /// </summary>
+        private double CalculateRelevanceScore(string combinedContext, string atomContent, List<string> keyTerms)
+        {
+            var contextLower = combinedContext.ToLower();
+            var atomLower = atomContent.ToLower();
+
+            // Base score from key term coverage
+            var matchingTerms = keyTerms.Count(term => contextLower.Contains(term.ToLower()));
+            var baseScore = (double)matchingTerms / Math.Max(keyTerms.Count, 1);
+
+            // Bonus for context length (more context generally better)
+            var lengthBonus = Math.Min(0.2, combinedContext.Length / 10000.0);
+
+            // Bonus if context contains atom content
+            var atomBonus = contextLower.Contains(atomLower) ? 0.1 : 0.0;
+
+            return Math.Min(1.0, baseScore + lengthBonus + atomBonus);
+        }
+
+        /// <summary>
+        /// Calculate quality score based on context richness and diversity
+        /// </summary>
+        private double CalculateQualityScore(string combinedContext, int chunksUsed, int originalNoteLength)
+        {
+            // Base quality from context length relative to original
+            var lengthRatio = (double)combinedContext.Length / Math.Max(originalNoteLength, 1);
+            var lengthScore = Math.Min(0.5, lengthRatio * 2); // Cap at 0.5
+
+            // Quality from number of chunks (diversity)
+            var diversityScore = Math.Min(0.3, chunksUsed * 0.1);
+
+            // Quality from word variety
+            var words = combinedContext.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var uniqueWords = words.Distinct().Count();
+            var varietyScore = Math.Min(0.2, (double)uniqueWords / Math.Max(words.Length, 1));
+
+            return lengthScore + diversityScore + varietyScore;
+        }
+
+        /// <summary>
+        /// Create fallback RAG context when enhanced retrieval fails
+        /// </summary>
+        private RAGContextResult CreateFallbackRAGContext(string atomContent, string noteId)
+        {
+            return new RAGContextResult
+            {
+                CombinedContext = $"Primary Concept: {atomContent}\n\nNote: Enhanced context retrieval was not available. The system will generate questions based on the atom content alone. For richer questions, ensure note content is properly indexed and accessible.",
+                SourceNoteId = noteId,
+                RelevanceScore = 0.3,
+                QualityScore = 0.2,
+                RetrievedChunks = new List<ContextChunk>(),
+                RelatedAtomIds = new List<string>(),
+                Metadata = new Dictionary<string, object>
+                {
+                    ["fallback"] = true,
+                    ["fallback_reason"] = "note_content_unavailable",
+                    ["retrieval_method"] = "atom_only",
+                    ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+                }
+            };
+        }
+
         private async Task<Level3QuestionData> CallLevel3QuestionGenerationApiAsync(
             string atomContent,
             RAGContextResult ragContext,
