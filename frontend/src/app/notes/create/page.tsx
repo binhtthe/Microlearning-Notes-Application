@@ -380,7 +380,6 @@ function CreateNotePage() {
     isEditingTitle,
     wordCount,
     savedNoteId,
-    isSavingNote, // thêm dòng này để lấy isNoteSaved
     isNoteSaved, // thêm dòng này để lấy trạng thái đã lưu
     hasContent,
     contentChanged,
