@@ -986,11 +986,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             var requestData = new
             {
-                atom_id = atomId,
-                atom_content = atomContent,
-                last_question_type = lastQuestionType,
-                preferred_question_types = preferredTypes ?? new List<string>(),
-                avoid_repetition = true
+                atomId = atomId,
+                content = atomContent,
+                lastQuestionType = lastQuestionType,
+                preferredQuestionTypes = preferredTypes ?? new List<string>(),
+                avoidRepetition = true
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);

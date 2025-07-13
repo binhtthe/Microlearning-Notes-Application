@@ -705,7 +705,10 @@ namespace ReviewSystemFunction.Services.Unified
                 // Parse additional fields based on level
                 if (level == 1 && pythonResponse.QuestionData != null)
                 {
-                    var questionElement = (JsonElement)pythonResponse.QuestionData;
+                    // Convert the anonymous type to JSON string first, then parse as JsonElement
+                    var questionDataJson = JsonHelper.Serialize(pythonResponse.QuestionData);
+                    var questionElement = JsonHelper.Deserialize<JsonElement>(questionDataJson);
+
                     if (questionElement.TryGetProperty("options", out var optionsElement))
                     {
                         unifiedQuestion.Options = JsonHelper.Deserialize<List<string>>(optionsElement.GetRawText());
