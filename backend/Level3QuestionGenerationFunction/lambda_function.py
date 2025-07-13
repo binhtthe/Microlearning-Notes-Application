@@ -161,42 +161,57 @@ def generate_question_with_openai(
         step_requirement = "multi-step solution with clear phases" if multi_step else "comprehensive solution"
         industry_context = f"in the {industry_focus} industry" if industry_focus != "auto" else "in a relevant professional context"
 
-        prompt = f"""Create a Level 3 {question_type} question that requires students to apply knowledge in practical scenarios.
+        prompt = f"""You are an expert educational designer creating profound, meaningful Level 3 application questions that challenge students to think deeply and apply knowledge in realistic contexts.
 
 LEARNING CONTENT ({content_strategy}):
 {content}
 
-REQUIREMENTS:
-- Create a {real_world_requirement} requiring deep application of the learning content
-- Design for {industry_context}
-- Include clear task instructions for what the student needs to accomplish
-- Provide a {step_requirement}
-- Provide 2-3 practical constraints or requirements
-- Describe what a good response should include
+ANALYSIS TASK:
+1. Identify the core concept and its key principles
+2. Extract the most important contextual information that enriches understanding
+3. Find real-world applications where this knowledge creates significant value
+4. Design a scenario that requires deep thinking, not just recall
+
+QUESTION DESIGN PRINCIPLES:
+- Create a {real_world_requirement} that feels authentic and important
+- Design for {industry_context} where this knowledge makes a real difference
+- Require students to synthesize, analyze, and apply - not just describe
+- Include specific, meaningful constraints that mirror real-world limitations
+- Challenge students to think like professionals in the field
 - Appropriate for {difficulty_level} level students
 - Completion time: 15-20 minutes
+
+CONTEXT INTEGRATION:
+- If the content mentions specific examples, build upon them meaningfully
+- If there are related concepts (like convergent evolution), weave them into the scenario
+- Create connections between the core concept and broader implications
+- Make the question feel personally relevant and intellectually stimulating
 
 RESPONSE FORMAT (JSON):
 {{
   "questionType": "application",
-  "scenario": "A realistic scenario requiring the learning content (2-3 sentences)",
-  "task": "Clear instructions for what the student needs to accomplish (1-2 sentences)",
-  "constraints": ["Requirement 1", "Requirement 2", "Requirement 3"],
-  "expectedOutput": "Description of what a good response should include",
+  "scenario": "A compelling, specific scenario that feels authentic and important. Should establish clear context, stakeholders, and why this matters. (3-4 sentences)",
+  "task": "Precise, actionable instructions that require deep thinking and application. Should specify deliverables and success criteria. (2-3 sentences)",
+  "constraints": [
+    "Specific, realistic limitation that adds complexity",
+    "Resource or time constraint that mirrors real-world conditions",
+    "Technical or practical requirement that requires deeper understanding"
+  ],
+  "expectedOutput": "Detailed description of what constitutes an excellent response, including key elements, depth of analysis, and practical considerations",
   "difficultyLevel": "{difficulty_level}",
   "estimatedTimeMinutes": 15,
   "hints": [
-    "Hint about the core concept",
-    "Hint about practical application",
-    "Hint about analysis approach"
+    "Strategic hint that guides thinking about the core concept's application",
+    "Practical hint about implementation or methodology",
+    "Analytical hint about evaluation or optimization"
   ],
   "sampleAnswers": {{
     "excellentAnswer": {{
-      "response": "Example of excellent quality response",
+      "response": "Detailed example showing sophisticated understanding and practical application",
       "score": 90
     }},
     "goodAnswer": {{
-      "response": "Example of good quality response",
+      "response": "Solid example showing good understanding with room for deeper analysis",
       "score": 75
     }},
     "basicAnswer": {{
@@ -265,38 +280,70 @@ def create_fallback_question(
     multi_step: bool = False
 ) -> dict:
     """
-    Create a simple fallback question when OpenAI is not available
+    Create a meaningful fallback question when OpenAI is not available
     """
-    scenario_type = "real-world project" if include_real_world else "theoretical scenario"
-    task_approach = "multi-step approach with clear phases" if multi_step else "comprehensive solution"
 
-    # Adjust scenario based on content source
-    if content_source == "rag_context":
-        content_description = "the knowledge from your notes"
-        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
-    elif content_source == "atom_only":
-        content_description = "this concept"
-        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
+    # Extract key information from content
+    lines = content.split('\n')
+    primary_concept = ""
+    field = ""
+    key_concepts = []
+
+    for line in lines:
+        if line.startswith("Primary Concept:"):
+            primary_concept = line.replace("Primary Concept:", "").strip()
+        elif line.startswith("Field:"):
+            field = line.replace("Field:", "").strip()
+        elif line.startswith("Key Concepts:"):
+            concepts_text = line.replace("Key Concepts:", "").strip()
+            key_concepts = [c.strip() for c in concepts_text.split(',')]
+
+    # Create meaningful scenario based on content
+    if field.lower() == "biology" and "echolocation" in primary_concept.lower():
+        if "convergent evolution" in content.lower():
+            scenario = f"""You are a research biologist leading a comparative study on convergent evolution. Your team has been tasked with investigating how {primary_concept.lower()} evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development. Your findings will be presented to an international conference on evolutionary biology."""
+
+            task = f"""Design a comprehensive research methodology that: 1) Compares the mechanisms underlying {primary_concept.lower()} across species, 2) Analyzes the environmental factors that led to this convergent solution, and 3) Proposes how this understanding could inspire technological innovations."""
+
+            constraints = [
+                "Must include both genetic and behavioral analysis methods",
+                "Research timeline limited to 18 months with a $500K budget",
+                "Results must be applicable to bio-inspired engineering applications"
+            ]
+        else:
+            scenario = f"""You are a bioengineering consultant working with a robotics company developing autonomous underwater vehicles. The team wants to implement {primary_concept.lower()} principles for navigation in murky water conditions where traditional sensors fail. This technology could revolutionize underwater exploration and marine research."""
+
+            task = f"""Develop a bio-inspired navigation system that applies the principles of {primary_concept.lower()}. Your solution must address signal processing, environmental adaptation, and real-time decision making."""
+
+            constraints = [
+                "System must work in zero-visibility conditions",
+                "Power consumption limited to 50W maximum",
+                "Must distinguish between biological and artificial objects"
+            ]
     else:
-        content_description = "the provided knowledge"
-        scenario_intro = f"You are working on a {scenario_type} that requires applying {content_description}:"
+        # Generic but improved fallback
+        scenario = f"""You are a specialist consultant brought in to solve a complex challenge that requires deep understanding of {primary_concept.lower()}. The project has high stakes and your expertise in this area is critical for success."""
+
+        task = f"""Develop a comprehensive solution that demonstrates mastery of {primary_concept.lower()} and its practical applications."""
+
+        constraints = [
+            "Must consider real-world limitations and constraints",
+            "Solution should be implementable with current technology",
+            "Must address potential risks and mitigation strategies"
+        ]
 
     return {
         "questionType": question_type,
-        "scenario": f"{scenario_intro} {content[:100]}...",
-        "task": f"Develop a {task_approach} to apply this knowledge to solve the problem in your field.",
-        "constraints": [
-            "Consider practical limitations and resources",
-            "Provide specific implementation steps",
-            "Address potential challenges and solutions"
-        ],
-        "expectedOutput": "A detailed analysis showing understanding and practical application of the content",
+        "scenario": scenario,
+        "task": task,
+        "constraints": constraints,
+        "expectedOutput": f"A detailed solution demonstrating deep understanding of {primary_concept.lower()}, practical implementation steps, analysis of challenges, and innovative applications of the underlying principles",
         "difficultyLevel": difficulty_level,
         "estimatedTimeMinutes": 15,
         "hints": [
-            "Think about practical applications of this content",
-            "Consider step-by-step implementation approach",
-            "Address challenges and provide solutions"
+            f"Consider the fundamental principles behind {primary_concept.lower()} and how they apply to your scenario",
+            "Think about the practical challenges and how professionals in this field would approach them",
+            "Analyze both the technical and broader implications of your solution"
         ],
         "sampleAnswers": {
             "excellentAnswer": {
