@@ -1215,15 +1215,21 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 context.Logger.LogInformation($"[RAG] Retrieving note content for noteId: {noteId}");
 
-                // TODO: Implement actual database call to get note content
-                // This should be replaced with your actual note repository/service call
-                // Example:
-                // var noteService = new NoteService();
-                // var note = await noteService.GetNoteByIdAsync(noteId);
-                // return note?.Content ?? "";
+                // Use the existing note repository to get note content
+                var dynamoDbClient = new Amazon.DynamoDBv2.AmazonDynamoDBClient();
+                var noteRepository = new Common.Repositories.NoteRepository(dynamoDbClient);
+                var note = await noteRepository.GetByIdAsync(noteId);
 
-                context.Logger.LogWarning($"[RAG] Note content retrieval not implemented - using empty content");
-                return "";
+                if (note != null && !string.IsNullOrEmpty(note.Content))
+                {
+                    context.Logger.LogInformation($"[RAG] Retrieved note content: {note.Content.Length} characters");
+                    return note.Content;
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[RAG] Note not found or has no content for noteId: {noteId}");
+                    return "";
+                }
             }
             catch (Exception ex)
             {

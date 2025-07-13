@@ -48,7 +48,8 @@ def lambda_handler(event, context):
 
         # Validate that we have content to work with
         if not content or not content.strip():
-            logger.error("No content available for Level 3 question generation")
+            logger.error(f"No content available for Level 3 question generation. Received content: '{content}', content_source: '{content_source}'")
+            logger.error(f"Request data keys: {list(request_data.keys())}")
             return {
                 'statusCode': 400,
                 'headers': {
@@ -57,7 +58,7 @@ def lambda_handler(event, context):
                 },
                 'body': json.dumps({
                     'error': 'Missing content',
-                    'message': 'Content is required for Level 3 question generation. Please ensure either RAG context or atom content is provided.'
+                    'message': f'Content is required for Level 3 question generation. Received content: "{content}", source: "{content_source}". Please ensure either RAG context or atom content is provided.'
                 })
             }
 
