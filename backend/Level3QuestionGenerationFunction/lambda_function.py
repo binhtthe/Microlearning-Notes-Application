@@ -19,10 +19,25 @@ def lambda_handler(event, context):
     try:
         logger.info("Level 3 Question Generation - Processing request")
         
-        # Parse the request
-        if isinstance(event, str):
+        # Parse the request - handle API Gateway event format
+        logger.info(f"Event keys: {list(event.keys())}")
+
+        if 'body' in event:
+            # API Gateway event format
+            logger.info(f"API Gateway event detected, body type: {type(event.get('body'))}")
+            if isinstance(event.get('body'), str):
+                logger.info(f"Parsing JSON body of length: {len(event['body'])}")
+                request_data = json.loads(event['body'])
+            else:
+                logger.info("Using body directly as dict")
+                request_data = event.get('body', {})
+        elif isinstance(event, str):
+            # Direct JSON string
+            logger.info("Direct JSON string detected")
             request_data = json.loads(event)
         else:
+            # Direct dict
+            logger.info("Direct dict detected")
             request_data = event
             
         # Extract required parameters (supporting both old and new parameter names for compatibility)
