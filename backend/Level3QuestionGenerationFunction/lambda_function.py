@@ -26,7 +26,6 @@ def lambda_handler(event, context):
             request_data = event
             
         # Extract required parameters (using camelCase for consistency with C#)
-        atom_content = request_data.get('atomContent', '')
         context = request_data.get('context', '')
         difficulty_level = request_data.get('difficultyLevel', 'intermediate')
         question_type = request_data.get('questionType', 'application')
@@ -34,29 +33,21 @@ def lambda_handler(event, context):
         include_real_world = request_data.get('includeRealWorld', True)
         multi_step = request_data.get('multiStep', False)
 
-        logger.info(f"Atom content length: {len(atom_content)} characters")
         logger.info(f"RAG context length: {len(context)} characters")
         logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
         logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
 
-        # Determine content strategy: Primary = RAG + atom, Fallback = atom only
+        # Only use RAG context - if it's not available, report error
         has_rag_context = context and context.strip()
-        has_atom_content = atom_content and atom_content.strip()
 
-        if has_rag_context and has_atom_content:
-            # Primary: Use RAG context + atom content
-            content_for_question = f"Context from note:\n{context}\n\nSpecific atom content:\n{atom_content}"
-            content_strategy = "RAG + atom content"
-        elif has_atom_content:
-            # Fallback: Use atom content only
-            content_for_question = atom_content
-            content_strategy = "atom content only"
-        elif has_rag_context:
-            # Emergency fallback: Use RAG context only
+        if has_rag_context:
+            # Use RAG context only
             content_for_question = context
-            content_strategy = "RAG context only"
+            content_strategy = "RAG context"
+            logger.info(f"Using RAG context for question generation: {len(content_for_question)} characters")
         else:
-            # No content available
+            # No RAG context available - report error
+            logger.error("No RAG context available for Level 3 question generation")
             return {
                 'statusCode': 400,
                 'headers': {
@@ -64,8 +55,8 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Origin': '*'
                 },
                 'body': json.dumps({
-                    'error': 'Missing content',
-                    'message': 'Either atom content or RAG context is required for question generation'
+                    'error': 'Missing RAG context',
+                    'message': 'RAG context is required for Level 3 question generation. Please ensure the note content is properly indexed.'
                 })
             }
 
@@ -241,8 +232,8 @@ def create_fallback_question(
 
     return {
         "questionType": question_type,
-        "scenario": f"You are working on a {scenario_type} that requires applying the learning content: {content[:100]}...",
-        "task": f"Develop a {task_approach} to apply this content to solve the problem in your field.",
+        "scenario": f"You are working on a {scenario_type} that requires applying the knowledge from your notes: {content[:100]}...",
+        "task": f"Develop a {task_approach} to apply this knowledge to solve the problem in your field.",
         "constraints": [
             "Consider practical limitations and resources",
             "Provide specific implementation steps",

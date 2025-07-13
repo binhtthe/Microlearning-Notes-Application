@@ -191,26 +191,36 @@ namespace ReviewSystemFunction.Services.Unified
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
-            // Primary: Use atom content (RAG context is passed separately as context)
-            // Fallback: If atom content is empty, use it anyway (Python Lambda will handle)
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Level 3 atom content length: {atomContent?.Length ?? 0}, RAG context length: {ragContext?.Length ?? 0}");
+            // Level 3 uses RAG context exclusively for better question quality
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Level 3 RAG context length: {ragContext?.Length ?? 0}");
 
             // Prepare request data for Python Lambda function (using camelCase for consistency)
+            // Send both old and new parameter names for backward compatibility during deployment
             var requestData = new
             {
-                atomContent = atomContent, // Use atom content as-is
-                context = ragContext, // RAG context is passed separately - Python Lambda will use RAG+atom as primary, atom-only as fallback
+                // New camelCase parameters
+                context = ragContext, // RAG context is the primary source for Level 3 questions
                 questionType = questionType,
                 difficultyLevel = difficultyLevel,
                 industryFocus = "auto", // Let Python function determine from content
                 includeRealWorld = includeRealWorld,
-                multiStep = false
+                multiStep = false,
+
+                // Backward compatibility - old parameter names (can be removed after Python deployment)
+                atomContent = ragContext, // Send RAG context as atomContent for backward compatibility
+                atom_content = ragContext, // Also send as snake_case for old deployed function
+                difficulty_level = difficultyLevel,
+                question_type = questionType,
+                industry_focus = "auto",
+                include_real_world = includeRealWorld,
+                multi_step = false
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);
             var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
             context.Logger.LogInformation($"[UnifiedQuestionGen] Calling Level 3 Python API: {_level3QuestionGenerationApiUrl}");
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Request payload: {jsonContent}");
 
             var response = await _httpClient.PostAsync(_level3QuestionGenerationApiUrl, content);
             var responseContent = await response.Content.ReadAsStringAsync();
