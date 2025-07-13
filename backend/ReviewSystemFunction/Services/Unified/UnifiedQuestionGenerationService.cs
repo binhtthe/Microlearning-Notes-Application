@@ -242,13 +242,7 @@ namespace ReviewSystemFunction.Services.Unified
 
                     // Level 3 specific fields
                     Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
-                    Task = GetStringProperty(pythonResult, "task") ?? "",
-                    Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? new List<string>(),
-                    ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? GetStringProperty(pythonResult, "expected_output") ?? "",
-                    DifficultyLevel = GetStringProperty(pythonResult, "difficultyLevel") ?? GetStringProperty(pythonResult, "difficulty_level") ?? "intermediate",
-                    EstimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? GetIntProperty(pythonResult, "estimated_time_minutes") ?? 20,
-                    SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? GetStringProperty(pythonResult, "sample_answer_outline") ?? "",
-                    EvaluationCriteria = ConvertEvaluationCriteria(pythonResult) ?? new List<EvaluationCriterion>(),
+                    // No evaluation criteria needed - OpenAI handles evaluation directly
                     DemoAnswers = demoAnswers,
 
                     // Common fields
@@ -264,20 +258,9 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 };
 
-                // Debug evaluation criteria
+                // Simple validation
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Evaluation criteria count: {questionData.EvaluationCriteria?.Count ?? 0}");
-                if (questionData.EvaluationCriteria?.Any() == true)
-                {
-                    foreach (var criterion in questionData.EvaluationCriteria)
-                    {
-                        context.Logger.LogInformation($"[UnifiedQuestionGen] Criterion: {criterion.Name}, MaxScore: {criterion.MaxScore}, Weight: {criterion.Weight}");
-                    }
-                }
-                else
-                {
-                    context.Logger.LogWarning($"[UnifiedQuestionGen] WARNING: No evaluation criteria found in converted question data!");
-                }
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Question scenario: {questionData.Scenario?.Substring(0, Math.Min(100, questionData.Scenario?.Length ?? 0))}...");
 
                 return questionData;
             }
@@ -349,12 +332,7 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Level 3 specific fields
                 Scenario = $"Consider a real-world scenario where you need to apply: {atomContent}",
-                Task = "Develop a comprehensive solution that demonstrates your understanding of this concept.",
-                Constraints = new List<string> { "Must be practical", "Should be detailed", "Include specific examples" },
-                ExpectedOutput = "A detailed response showing practical application of the concept",
-                DifficultyLevel = difficultyLevel,
-                EstimatedTimeMinutes = 20,
-                SampleAnswerOutline = "1. Explain the concept, 2. Provide application, 3. Give examples",
+
                 EvaluationCriteria = new List<EvaluationCriterion>
                 {
                     new EvaluationCriterion { Name = "Understanding", Description = "Shows clear understanding", MaxScore = 4, Weight = 0.3 },
@@ -1154,9 +1132,6 @@ namespace ReviewSystemFunction.Services.Unified
                 QuestionId = Guid.NewGuid().ToString(),
                 QuestionType = selectedType,
                 Scenario = $"Consider a real-world scenario where you need to apply: {atomContent}",
-                Task = "Develop a comprehensive solution that demonstrates your understanding",
-                Constraints = new List<string> { "Must be practical", "Should be detailed", "Include examples" },
-                ExpectedOutput = "A detailed response showing application of the concept",
                 EvaluationCriteria = new List<EvaluationCriterion>
                 {
                     new EvaluationCriterion { Name = "Understanding", Description = "Shows clear understanding", MaxScore = 4, Weight = 0.3 },
@@ -1164,10 +1139,7 @@ namespace ReviewSystemFunction.Services.Unified
                     new EvaluationCriterion { Name = "Examples", Description = "Relevant examples", MaxScore = 4, Weight = 0.2 },
                     new EvaluationCriterion { Name = "Clarity", Description = "Clear communication", MaxScore = 4, Weight = 0.2 }
                 },
-                DifficultyLevel = difficultyLevel,
-                EstimatedTimeMinutes = 10,
-                Hints = new List<string> { "Think about practical applications", "Consider real-world examples" },
-                SampleAnswerOutline = "1. Explain the concept, 2. Provide application, 3. Give examples",
+
                 UsedContext = ragContext
             };
         }
@@ -1800,6 +1772,8 @@ namespace ReviewSystemFunction.Services.Unified
             return criteria;
         }
 
+
+
         /// <summary>
         /// Convert Python Lambda response to enhanced Level3QuestionData
         /// </summary>
@@ -1814,13 +1788,7 @@ namespace ReviewSystemFunction.Services.Unified
                 QuestionId = Guid.NewGuid().ToString(),
                 QuestionType = GetStringProperty(pythonResult, "questionType") ?? "application",
                 Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
-                Task = GetStringProperty(pythonResult, "task") ?? "",
-                ExpectedOutput = GetStringProperty(pythonResult, "expectedOutput") ?? "",
-                DifficultyLevel = GetStringProperty(pythonResult, "difficultyLevel") ?? "intermediate",
-                EstimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? CalculateEstimatedTime(contentAnalysis),
-                Constraints = GetStringArrayProperty(pythonResult, "constraints") ?? GenerateAdaptiveConstraints(contentAnalysis, "intermediate"),
-                Hints = GetStringArrayProperty(pythonResult, "hints") ?? GenerateAdaptiveHints(contentAnalysis),
-                SampleAnswerOutline = GetStringProperty(pythonResult, "sampleAnswerOutline") ?? GenerateAdaptiveSampleOutline(contentAnalysis, "scenario"),
+
                 SampleAnswers = ConvertSampleAnswers(pythonResult),
                 EvaluationCriteria = ConvertEvaluationCriteria(pythonResult) ?? CreateEnhancedEvaluationCriteria(contentAnalysis),
                 UsedContext = ConvertToRAGContextResult(ragContext)
@@ -1835,57 +1803,81 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private List<EvaluationCriterion> ConvertEvaluationCriteria(JsonElement pythonResult)
         {
-            try
+            Console.WriteLine($"[ConvertEvaluationCriteria] Attempting to convert evaluation criteria from Python response");
+
+            if (!pythonResult.TryGetProperty("evaluationCriteria", out var criteriaElement))
             {
-                if (pythonResult.TryGetProperty("evaluationCriteria", out var criteriaElement) && criteriaElement.ValueKind == JsonValueKind.Array)
-                {
-                    var criteria = new List<EvaluationCriterion>();
-                    var criteriaCount = criteriaElement.GetArrayLength();
-
-                    // Calculate default weights if not provided
-                    var defaultWeight = criteriaCount > 0 ? 1.0 / criteriaCount : 0.25;
-
-                    foreach (var item in criteriaElement.EnumerateArray())
-                    {
-                        var criterion = new EvaluationCriterion
-                        {
-                            Name = GetStringProperty(item, "name") ?? GetStringProperty(item, "criterion") ?? "",
-                            Description = GetStringProperty(item, "description") ?? "",
-                            MaxScore = GetIntProperty(item, "maxScore") ?? GetIntProperty(item, "maxPoints") ?? 4,
-                            Weight = GetDoubleProperty(item, "weight") ?? defaultWeight
-                        };
-
-                        criteria.Add(criterion);
-                    }
-
-                    // Log successful conversion
-                    Console.WriteLine($"[ConvertEvaluationCriteria] Successfully converted {criteria.Count} evaluation criteria");
-                    foreach (var c in criteria)
-                    {
-                        Console.WriteLine($"  - {c.Name}: MaxScore={c.MaxScore}, Weight={c.Weight:F2}");
-                    }
-
-                    return criteria;
-                }
-                else
-                {
-                    Console.WriteLine("[ConvertEvaluationCriteria] No evaluationCriteria property found in Python response");
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[ConvertEvaluationCriteria] Error converting criteria: {ex.Message}");
+                var availableProperties = string.Join(", ", pythonResult.EnumerateObject().Select(p => p.Name));
+                var errorMessage = $"No 'evaluationCriteria' property found in Python response. Available properties: {availableProperties}";
+                Console.WriteLine($"[ConvertEvaluationCriteria] ERROR: {errorMessage}");
+                throw new InvalidOperationException($"Level 3 question generation failed: {errorMessage}");
             }
 
-            return null; // Will trigger fallback to enhanced criteria
+            if (criteriaElement.ValueKind != JsonValueKind.Array)
+            {
+                var errorMessage = $"'evaluationCriteria' property is not an array. Found: {criteriaElement.ValueKind}";
+                Console.WriteLine($"[ConvertEvaluationCriteria] ERROR: {errorMessage}");
+                throw new InvalidOperationException($"Level 3 question generation failed: {errorMessage}");
+            }
+
+            var criteriaCount = criteriaElement.GetArrayLength();
+            if (criteriaCount == 0)
+            {
+                var errorMessage = "evaluationCriteria array is empty";
+                Console.WriteLine($"[ConvertEvaluationCriteria] ERROR: {errorMessage}");
+                throw new InvalidOperationException($"Level 3 question generation failed: {errorMessage}");
+            }
+
+            Console.WriteLine($"[ConvertEvaluationCriteria] Found evaluationCriteria array with {criteriaCount} items");
+
+            var criteria = new List<EvaluationCriterion>();
+            var defaultWeight = 1.0 / criteriaCount; // Equal weights if not specified
+
+            for (int i = 0; i < criteriaCount; i++)
+            {
+                var item = criteriaElement[i];
+
+                var name = GetStringProperty(item, "name");
+                if (string.IsNullOrEmpty(name))
+                {
+                    var errorMessage = $"Evaluation criterion {i + 1} is missing 'name' property";
+                    Console.WriteLine($"[ConvertEvaluationCriteria] ERROR: {errorMessage}");
+                    throw new InvalidOperationException($"Level 3 question generation failed: {errorMessage}");
+                }
+
+                var description = GetStringProperty(item, "description");
+                if (string.IsNullOrEmpty(description))
+                {
+                    var errorMessage = $"Evaluation criterion '{name}' is missing 'description' property";
+                    Console.WriteLine($"[ConvertEvaluationCriteria] ERROR: {errorMessage}");
+                    throw new InvalidOperationException($"Level 3 question generation failed: {errorMessage}");
+                }
+
+                var maxScore = GetIntProperty(item, "maxScore") ?? 4;
+                var weight = GetDoubleProperty(item, "weight") ?? defaultWeight;
+
+                var criterion = new EvaluationCriterion
+                {
+                    Name = name,
+                    Description = description,
+                    MaxScore = maxScore,
+                    Weight = weight
+                };
+
+                criteria.Add(criterion);
+                Console.WriteLine($"[ConvertEvaluationCriteria] Converted criterion: {name} (MaxScore: {maxScore}, Weight: {weight:F2})");
+            }
+
+            Console.WriteLine($"[ConvertEvaluationCriteria] Successfully converted {criteria.Count} evaluation criteria");
+            return criteria;
         }
 
         /// <summary>
         /// Convert sample answers from Python response
         /// </summary>
-        private Dictionary<string, SampleAnswer> ConvertSampleAnswers(JsonElement pythonResult)
+        private List<SampleAnswer> ConvertSampleAnswers(JsonElement pythonResult)
         {
-            var sampleAnswers = new Dictionary<string, SampleAnswer>();
+            var sampleAnswers = new List<SampleAnswer>();
 
             try
             {
@@ -1904,7 +1896,7 @@ namespace ReviewSystemFunction.Services.Unified
                             ScoreBreakdown = ConvertScoreBreakdown(answerData)
                         };
 
-                        sampleAnswers[property.Name] = sampleAnswer;
+                        sampleAnswers.Add(sampleAnswer);
                     }
                 }
             }
@@ -1921,9 +1913,9 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Convert score breakdown from Python response
         /// </summary>
-        private Dictionary<string, int> ConvertScoreBreakdown(JsonElement answerData)
+        private Dictionary<string, object> ConvertScoreBreakdown(JsonElement answerData)
         {
-            var scoreBreakdown = new Dictionary<string, int>();
+            var scoreBreakdown = new Dictionary<string, object>();
 
             try
             {
@@ -2165,7 +2157,7 @@ namespace ReviewSystemFunction.Services.Unified
         {
             var questionType = question.QuestionType?.ToLower() ?? "scenario";
             var domain = contentAnalysis.DomainArea;
-            var task = question.Task ?? question.Question ?? "Address the given scenario";
+            var task = question.Scenario ?? question.Question ?? "Address the given scenario";
 
             return questionType switch
             {
@@ -2185,7 +2177,7 @@ namespace ReviewSystemFunction.Services.Unified
         {
             var questionType = question.QuestionType?.ToLower() ?? "scenario";
             var domain = contentAnalysis.DomainArea;
-            var task = question.Task ?? question.Question ?? "Address the given scenario";
+            var task = question.Scenario ?? question.Question ?? "Address the given scenario";
 
             return questionType switch
             {
@@ -2205,7 +2197,7 @@ namespace ReviewSystemFunction.Services.Unified
         {
             var questionType = question.QuestionType?.ToLower() ?? "scenario";
             var domain = contentAnalysis.DomainArea;
-            var task = question.Task ?? question.Question ?? "Address the given scenario";
+            var task = question.Scenario ?? question.Question ?? "Address the given scenario";
 
             return questionType switch
             {
@@ -2225,7 +2217,7 @@ namespace ReviewSystemFunction.Services.Unified
         {
             var questionType = question.QuestionType?.ToLower() ?? "scenario";
             var domain = contentAnalysis.DomainArea;
-            var task = question.Task ?? question.Question ?? "Address the given scenario";
+            var task = question.Scenario ?? question.Question ?? "Address the given scenario";
 
             return questionType switch
             {

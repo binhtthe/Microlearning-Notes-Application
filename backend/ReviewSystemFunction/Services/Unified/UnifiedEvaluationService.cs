@@ -151,9 +151,9 @@ namespace ReviewSystemFunction.Services.Unified
         {
             context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 3 application response for atom: {question.AtomId}");
             context.Logger.LogInformation($"[UnifiedEval] User response length: {userAnswer?.Length ?? 0} characters");
-            context.Logger.LogInformation($"[UnifiedEval] Question has {question.EvaluationCriteria?.Count ?? 0} evaluation criteria");
+            context.Logger.LogInformation($"[UnifiedEval] Question scenario: {question.Scenario?.Substring(0, Math.Min(50, question.Scenario?.Length ?? 0))}...");
             context.Logger.LogInformation($"[UnifiedEval] Question scenario: {question.Scenario?.Substring(0, Math.Min(100, question.Scenario?.Length ?? 0))}...");
-            context.Logger.LogInformation($"[UnifiedEval] Question task: {question.Task?.Substring(0, Math.Min(100, question.Task?.Length ?? 0))}...");
+            context.Logger.LogInformation($"[UnifiedEval] Question scenario: {question.Scenario?.Substring(0, Math.Min(100, question.Scenario?.Length ?? 0))}...");
 
             try
             {
@@ -163,14 +163,15 @@ namespace ReviewSystemFunction.Services.Unified
                 // Step 2: Call AI evaluation service
                 var aiEvaluation = await CallLevel3EvaluationApiAsync(question, userAnswer, context);
 
-                // Step 3: Calculate final scores and determine evaluation level
-                var criterionScores = CalculateCriterionScores(question.EvaluationCriteria, aiEvaluation, responseAnalysis);
-                var finalScore = CalculateLevel3Score(criterionScores);
+                // Step 3: Use OpenAI evaluation directly
+                var finalScore = aiEvaluation.OverallScore;
                 var evaluationLevel = DetermineEvaluationLevel(finalScore);
 
-                // Step 4: Generate feedback
-                var feedback = GenerateLevel3Feedback(finalScore, evaluationLevel);
-                var detailedFeedback = GenerateLevel3DetailedFeedback(criterionScores, aiEvaluation);
+                // Step 4: Use OpenAI feedback directly
+                var feedback = aiEvaluation.Feedback ?? GenerateLevel3Feedback(finalScore, evaluationLevel);
+                var detailedFeedback = aiEvaluation.DetailedFeedback ?? feedback;
+
+                // Step 5: Simplified evaluation without complex criterion scores
 
                 context.Logger.LogInformation($"[UnifiedEval] Level 3 evaluation complete - Score: {finalScore}, Level: {evaluationLevel}");
 
@@ -183,17 +184,14 @@ namespace ReviewSystemFunction.Services.Unified
                     EvaluationLevel = evaluationLevel,
                     Feedback = feedback,
                     DetailedFeedback = detailedFeedback,
-                    CriterionScores = criterionScores,
+
                     Strengths = aiEvaluation.Strengths ?? new List<string>(),
                     AreasForImprovement = aiEvaluation.Improvements ?? new List<string>(),
                     NextSteps = aiEvaluation.NextSteps ?? new List<string>(),
                     NextAction = finalScore >= 70 ? "complete_atom" : "fail_atom",
                     ShouldRetry = finalScore < 70,
                     ShouldProgress = finalScore >= 70,
-                    HasAchievedMastery = DetermineLevel3Mastery(finalScore, criterionScores),
-                    ConceptualUnderstanding = CalculateConceptualUnderstanding(criterionScores),
-                    ApplicationSkill = CalculateApplicationSkill(criterionScores),
-                    PracticalRelevance = CalculatePracticalRelevance(criterionScores),
+                    HasAchievedMastery = finalScore >= 85,
                     ConfidenceScore = aiEvaluation.ConfidenceScore,
                     ReviewIntervalDays = CalculateReviewInterval(finalScore),
                     ReviewIntervalDescription = $"{CalculateReviewInterval(finalScore)} days",
@@ -201,7 +199,8 @@ namespace ReviewSystemFunction.Services.Unified
                     {
                         ["responseAnalysis"] = responseAnalysis,
                         ["aiEvaluation"] = aiEvaluation,
-                        ["criterionBreakdown"] = criterionScores
+                        ["strengths"] = aiEvaluation.Strengths ?? new List<string>(),
+                        ["improvements"] = aiEvaluation.Improvements ?? new List<string>()
                     }
                 };
 
@@ -626,51 +625,18 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Prepare enhanced evaluation request - camelCase format for Level3EvaluationFunction
-                // Check if evaluation criteria are missing and report error
-                if (question.EvaluationCriteria?.Any() != true)
-                {
-                    var errorMessage = $"[UnifiedEval] CRITICAL ERROR: No evaluation criteria found for Level 3 question. AtomId: {question.AtomId}, QuestionId: {question.QuestionId}";
-                    context.Logger.LogError(errorMessage);
-                    throw new InvalidOperationException($"Level 3 evaluation criteria missing for atom {question.AtomId}. Cannot proceed with evaluation.");
-                }
-
-                context.Logger.LogInformation($"[UnifiedEval] Using {question.EvaluationCriteria.Count} evaluation criteria for Level 3 evaluation");
+                // Simple validation - no evaluation criteria needed
+                context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 3 question: {question.QuestionId}");
 
                 var requestData = new
                 {
                     userResponse = userResponse,
-                    question = question.Task ?? question.Scenario ?? "Analyze the given concept and provide a comprehensive response.",
                     atomContent = question.AtomContent ?? "",
                     context = question.AtomContent ?? question.Scenario ?? "",
-                    criteria = question.EvaluationCriteria.Select(c => new
-                    {
-                        name = c.Name,
-                        description = c.Description,
-                        maxScore = c.MaxScore,
-                        weight = c.Weight
-                    }).ToList(),
-                    questionType = question.QuestionType ?? "application",
-                    difficultyLevel = question.DifficultyLevel ?? "intermediate",
                     questionData = new
                     {
-                        scenario = question.Scenario,
-                        task = question.Task,
-                        constraints = question.Constraints,
-                        expectedOutput = question.ExpectedOutput,
-                        evaluationCriteria = question.EvaluationCriteria.Select(c => new
-                        {
-                            name = c.Name,
-                            description = c.Description,
-                            maxScore = c.MaxScore,
-                            weight = c.Weight
-                        }).ToList(),
-                        difficultyLevel = question.DifficultyLevel,
-                        questionType = question.QuestionType
-                    },
-                    analysisDepth = "comprehensive",
-                    includeCompetencyMapping = true,
-                    includeImprovementSuggestions = true,
-                    contextMetadata = question.Metadata
+                        scenario = question.Scenario
+                    }
                 };
 
                 var jsonContent = JsonConvert.SerializeObject(requestData);
@@ -714,9 +680,8 @@ namespace ReviewSystemFunction.Services.Unified
 
             foreach (var criterion in criteria)
             {
-                var score = aiEvaluation.CriterionScores.ContainsKey(criterion.Name)
-                    ? aiEvaluation.CriterionScores[criterion.Name] * criterion.MaxScore
-                    : criterion.MaxScore * 0.5; // Default to 50% if not found
+                var existingScore = aiEvaluation.CriterionScores?.FirstOrDefault(cs => cs.CriterionName == criterion.Name);
+                var score = existingScore?.Score ?? (criterion.MaxScore * 0.5); // Default to 50% if not found
 
                 scores.Add(new CriterionScore
                 {
@@ -932,7 +897,7 @@ namespace ReviewSystemFunction.Services.Unified
                 ShouldUnlockLevel3 = result.ShouldUnlockLevel3,
                 SemanticSimilarity = result.SemanticSimilarity,
                 ConceptCoverage = result.ConceptCoverage,
-                ConceptualUnderstanding = conceptualUnderstanding,
+
                 IdentifiedConcepts = result.IdentifiedConcepts ?? new List<string>(),
                 MissingConcepts = result.MissingConcepts ?? new List<string>(),
                 Strengths = enhancedFeedback.Strengths,
@@ -1519,57 +1484,71 @@ Respond in JSON format:
         #region Enhanced Level 3 Evaluation Methods
 
         /// <summary>
-        /// Generate enhanced Level 3 evaluation fallback with sophisticated analysis
+        /// Generate simple Level 3 evaluation fallback when OpenAI is not available
         /// </summary>
         private AIEvaluationResponse GenerateEnhancedLevel3EvaluationFallback(
             UnifiedQuestionData question,
             string userResponse,
             ILambdaContext context)
         {
-            context.Logger.LogInformation($"[UnifiedEval] Generating enhanced Level 3 evaluation fallback");
+            context.Logger.LogInformation($"[UnifiedEval] Generating simple Level 3 evaluation fallback");
 
-            // Perform comprehensive response analysis
-            var responseAnalysis = AnalyzeResponseStructure(userResponse);
-            var competencyAnalysis = AnalyzeCompetencyDemonstration(userResponse, question);
-            var criterionAnalysis = AnalyzeCriterionFulfillment(userResponse, question.EvaluationCriteria);
+            // Simple heuristic based on response length and basic checks
+            var responseLength = userResponse.Trim().Length;
+            var wordCount = userResponse.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
-            // Generate sophisticated criterion scores
-            var criterionScores = new Dictionary<string, double>();
+            int score;
+            string feedback;
             var strengths = new List<string>();
             var improvements = new List<string>();
 
-            foreach (var criterion in question.EvaluationCriteria)
+            if (responseLength < 50 || wordCount < 10)
             {
-                var score = CalculateEnhancedCriterionScore(criterion, userResponse, responseAnalysis, competencyAnalysis);
-                criterionScores[criterion.Name] = score;
-
-                // Generate criterion-specific feedback
-                var (strength, improvement) = GenerateCriterionFeedback(criterion, score, userResponse);
-                if (!string.IsNullOrEmpty(strength)) strengths.Add(strength);
-                if (!string.IsNullOrEmpty(improvement)) improvements.Add(improvement);
+                score = 20;
+                feedback = "Response is too brief. Please provide more detailed analysis.";
+                improvements.Add("Provide more detailed explanations");
+                improvements.Add("Include specific examples");
             }
-
-            // Generate next steps based on analysis
-            var nextSteps = GeneratePersonalizedNextSteps(criterionScores, competencyAnalysis, question);
-
-            // Calculate confidence score based on analysis quality
-            var confidenceScore = CalculateEvaluationConfidence(responseAnalysis, competencyAnalysis);
+            else if (responseLength < 150 || wordCount < 30)
+            {
+                score = 50;
+                feedback = "Good start, but please provide more comprehensive analysis.";
+                strengths.Add("Shows basic understanding");
+                improvements.Add("Add more detail and examples");
+            }
+            else if (responseLength < 300 || wordCount < 60)
+            {
+                score = 70;
+                feedback = "Good response with adequate detail.";
+                strengths.Add("Good understanding");
+                strengths.Add("Adequate detail");
+                improvements.Add("Consider adding more specific examples");
+            }
+            else
+            {
+                score = 80;
+                feedback = "Comprehensive response with good detail.";
+                strengths.Add("Comprehensive analysis");
+                strengths.Add("Good detail and structure");
+            }
 
             return new AIEvaluationResponse
             {
+                OverallScore = score,
+                EvaluationLevel = score >= 70 ? "Good" : "NeedsImprovement",
+                Feedback = feedback,
+                DetailedFeedback = feedback,
                 Strengths = strengths,
                 Improvements = improvements,
-                NextSteps = nextSteps,
-                ConfidenceScore = confidenceScore,
-                CriterionScores = criterionScores,
-                CompetencyMapping = competencyAnalysis,
-                DetailedAnalysis = new Dictionary<string, object>
-                {
-                    ["response_analysis"] = responseAnalysis,
-                    ["competency_analysis"] = competencyAnalysis,
-                    ["criterion_analysis"] = criterionAnalysis,
-                    ["evaluation_method"] = "enhanced_fallback"
-                }
+                ConfidenceScore = 0.5, // Lower confidence for fallback evaluation
+
+                // Unified fields for both Level 2 and Level 3 compatibility
+                SemanticSimilarity = score >= 70 ? 0.7 : 0.4,
+                ConceptCoverage = score >= 70 ? 0.7 : 0.4,
+                IdentifiedConcepts = strengths,
+                MissingConcepts = improvements,
+                NextAction = score >= 70 ? "continue" : "retry",
+                ReviewIntervalDays = score >= 70 ? 3 : 1
             };
         }
 
@@ -1583,154 +1562,181 @@ Respond in JSON format:
         {
             var response = new AIEvaluationResponse();
 
-            // Parse main evaluation fields from Python Level3EvaluationFunction
-            if (apiResult.TryGetProperty("overallScore", out var overallScoreElement) &&
-                overallScoreElement.TryGetInt32(out var overallScore))
-            {
-                response.OverallScore = overallScore;
-            }
+            // Detect format: Level 2 uses "is_correct", Level 3 uses "isCorrect"
+            bool isLevel2Format = apiResult.TryGetProperty("is_correct", out _);
+            bool isLevel3Format = apiResult.TryGetProperty("isCorrect", out _);
 
-            if (apiResult.TryGetProperty("evaluationLevel", out var evaluationLevelElement))
+            if (isLevel2Format)
             {
-                response.EvaluationLevel = evaluationLevelElement.GetString() ?? "";
-            }
+                // Parse Level 2 format (from Level2EvaluationFunction)
+                context.Logger.LogInformation($"[UnifiedEval] Parsing Level 2 evaluation response format");
 
-            if (apiResult.TryGetProperty("feedback", out var feedbackElement))
-            {
-                response.Feedback = feedbackElement.GetString() ?? "";
-            }
-
-            if (apiResult.TryGetProperty("detailedFeedback", out var detailedFeedbackElement))
-            {
-                response.DetailedFeedback = detailedFeedbackElement.GetString() ?? "";
-            }
-
-            // Parse criterion scores (camelCase format)
-            if (apiResult.TryGetProperty("criterionScores", out var scoresElement))
-            {
-                response.CriterionScores = new Dictionary<string, double>();
-
-                if (scoresElement.ValueKind == JsonValueKind.Array)
+                if (apiResult.TryGetProperty("score", out var scoreElement) &&
+                    scoreElement.TryGetInt32(out var score))
                 {
-                    // Handle array format from Python function
-                    foreach (var scoreItem in scoresElement.EnumerateArray())
+                    response.OverallScore = score;
+                }
+
+                if (apiResult.TryGetProperty("is_correct", out var isCorrectElement))
+                {
+                    response.EvaluationLevel = isCorrectElement.GetBoolean() ? "Good" : "NeedsImprovement";
+                }
+
+                if (apiResult.TryGetProperty("detailed_feedback", out var detailedFeedbackElement))
+                {
+                    response.Feedback = detailedFeedbackElement.GetString() ?? "";
+                    response.DetailedFeedback = detailedFeedbackElement.GetString() ?? "";
+                }
+
+                if (apiResult.TryGetProperty("evaluation_level", out var evalLevelElement))
+                {
+                    response.EvaluationLevel = evalLevelElement.GetString() ?? "NeedsImprovement";
+                }
+
+                // Parse Level 2 specific fields
+                if (apiResult.TryGetProperty("semantic_similarity", out var semanticElement) &&
+                    semanticElement.TryGetDouble(out var semantic))
+                {
+                    response.SemanticSimilarity = semantic;
+                }
+
+                if (apiResult.TryGetProperty("concept_coverage", out var coverageElement) &&
+                    coverageElement.TryGetDouble(out var coverage))
+                {
+                    response.ConceptCoverage = coverage;
+                }
+
+                // Parse arrays
+                if (apiResult.TryGetProperty("identified_concepts", out var identifiedElement) && identifiedElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.IdentifiedConcepts = new List<string>();
+                    foreach (var concept in identifiedElement.EnumerateArray())
                     {
-                        if (scoreItem.TryGetProperty("criterionName", out var nameElement) &&
-                            scoreItem.TryGetProperty("score", out var scoreValueElement) &&
-                            scoreValueElement.TryGetDouble(out var scoreValue))
+                        var conceptText = concept.GetString();
+                        if (!string.IsNullOrEmpty(conceptText))
                         {
-                            var name = nameElement.GetString() ?? "";
-                            if (!string.IsNullOrEmpty(name))
-                            {
-                                // Python function returns actual score (0-maxScore), normalize to 0-1 for C# processing
-                                var maxScore = 4.0; // Default max score
-                                if (scoreItem.TryGetProperty("maxScore", out var maxScoreElement) &&
-                                    maxScoreElement.TryGetDouble(out var maxScoreValue))
-                                {
-                                    maxScore = maxScoreValue;
-                                }
-                                var normalizedScore = maxScore > 0 ? scoreValue / maxScore : 0;
-                                response.CriterionScores[name] = normalizedScore;
-                            }
+                            response.IdentifiedConcepts.Add(conceptText);
                         }
                     }
                 }
-                else if (scoresElement.ValueKind == JsonValueKind.Object)
+
+                if (apiResult.TryGetProperty("missing_concepts", out var missingElement) && missingElement.ValueKind == JsonValueKind.Array)
                 {
-                    // Handle object format
-                    foreach (var score in scoresElement.EnumerateObject())
+                    response.MissingConcepts = new List<string>();
+                    foreach (var concept in missingElement.EnumerateArray())
                     {
-                        if (score.Value.TryGetDouble(out var scoreValue))
+                        var conceptText = concept.GetString();
+                        if (!string.IsNullOrEmpty(conceptText))
                         {
-                            response.CriterionScores[score.Name] = scoreValue;
+                            response.MissingConcepts.Add(conceptText);
                         }
                     }
                 }
-            }
 
-            // Parse strengths
-            if (apiResult.TryGetProperty("strengths", out var strengthsElement) && strengthsElement.ValueKind == JsonValueKind.Array)
-            {
-                response.Strengths = strengthsElement.EnumerateArray()
-                    .Where(s => s.ValueKind == JsonValueKind.String)
-                    .Select(s => s.GetString() ?? "")
-                    .Where(s => !string.IsNullOrEmpty(s))
-                    .ToList();
-            }
+                if (apiResult.TryGetProperty("next_action", out var nextActionElement))
+                {
+                    response.NextAction = nextActionElement.GetString() ?? "continue";
+                }
 
-            // Parse improvements
-            if (apiResult.TryGetProperty("improvements", out var improvementsElement) && improvementsElement.ValueKind == JsonValueKind.Array)
-            {
-                response.Improvements = improvementsElement.EnumerateArray()
-                    .Where(i => i.ValueKind == JsonValueKind.String)
-                    .Select(i => i.GetString() ?? "")
-                    .Where(i => !string.IsNullOrEmpty(i))
-                    .ToList();
-            }
+                if (apiResult.TryGetProperty("review_interval_days", out var reviewElement) &&
+                    reviewElement.TryGetInt32(out var reviewDays))
+                {
+                    response.ReviewIntervalDays = reviewDays;
+                }
 
-            // Parse next steps (camelCase format)
-            if (apiResult.TryGetProperty("nextSteps", out var nextStepsElement) &&
-                nextStepsElement.ValueKind == JsonValueKind.Array)
-            {
-                response.NextSteps = nextStepsElement.EnumerateArray()
-                    .Where(n => n.ValueKind == JsonValueKind.String)
-                    .Select(n => n.GetString() ?? "")
-                    .Where(n => !string.IsNullOrEmpty(n))
-                    .ToList();
+                response.ConfidenceScore = 0.8; // Default for Level 2
             }
-
-            // Parse confidence score (camelCase format)
-            if (apiResult.TryGetProperty("confidenceScore", out var confidenceElement) &&
-                confidenceElement.TryGetDouble(out var confidence))
+            else if (isLevel3Format)
             {
-                response.ConfidenceScore = confidence;
+                // Parse Level 3 format (from Level3EvaluationFunction)
+                context.Logger.LogInformation($"[UnifiedEval] Parsing Level 3 evaluation response format");
+
+                if (apiResult.TryGetProperty("score", out var scoreElement) &&
+                    scoreElement.TryGetInt32(out var score))
+                {
+                    response.OverallScore = score;
+                }
+
+                if (apiResult.TryGetProperty("isCorrect", out var isCorrectElement))
+                {
+                    response.EvaluationLevel = isCorrectElement.GetBoolean() ? "Good" : "NeedsImprovement";
+                }
+
+                if (apiResult.TryGetProperty("feedback", out var feedbackElement))
+                {
+                    response.Feedback = feedbackElement.GetString() ?? "";
+                }
+
+                if (apiResult.TryGetProperty("detailedFeedback", out var detailedFeedbackElement))
+                {
+                    response.DetailedFeedback = detailedFeedbackElement.GetString() ?? "";
+                }
+
+                // Parse Level 3 specific arrays
+                if (apiResult.TryGetProperty("strengths", out var strengthsElement) && strengthsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.Strengths = new List<string>();
+                    foreach (var strength in strengthsElement.EnumerateArray())
+                    {
+                        var strengthText = strength.GetString();
+                        if (!string.IsNullOrEmpty(strengthText))
+                        {
+                            response.Strengths.Add(strengthText);
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("improvements", out var improvementsElement) && improvementsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.Improvements = new List<string>();
+                    foreach (var improvement in improvementsElement.EnumerateArray())
+                    {
+                        var improvementText = improvement.GetString();
+                        if (!string.IsNullOrEmpty(improvementText))
+                        {
+                            response.Improvements.Add(improvementText);
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("confidenceScore", out var confidenceElement) &&
+                    confidenceElement.TryGetDouble(out var confidence))
+                {
+                    response.ConfidenceScore = confidence;
+                }
+                else
+                {
+                    response.ConfidenceScore = 0.8; // Default confidence
+                }
+
+                // Parse nextAction from Level 3 response
+                if (apiResult.TryGetProperty("nextAction", out var nextActionElement))
+                {
+                    response.NextAction = nextActionElement.GetString() ?? "continue";
+                }
+                else
+                {
+                    response.NextAction = response.OverallScore >= 70 ? "continue" : "retry";
+                }
+
+                // Map Level 3 data to Level 2 compatible fields for unified processing
+                response.IdentifiedConcepts = response.Strengths ?? new List<string>();
+                response.MissingConcepts = response.Improvements ?? new List<string>();
+                response.SemanticSimilarity = response.OverallScore >= 70 ? 0.7 : 0.4;
+                response.ConceptCoverage = response.OverallScore >= 70 ? 0.7 : 0.4;
+                response.ReviewIntervalDays = response.OverallScore >= 70 ? 3 : 1;
             }
             else
             {
-                response.ConfidenceScore = 0.8; // Default confidence
+                context.Logger.LogWarning($"[UnifiedEval] Unknown evaluation response format - using defaults");
+                response.OverallScore = 0;
+                response.EvaluationLevel = "Inadequate";
+                response.Feedback = "Unable to parse evaluation response";
+                response.DetailedFeedback = "Technical error occurred during evaluation parsing";
+                response.ConfidenceScore = 0.1;
             }
 
-            // Parse competency mapping if available (camelCase format)
-            if (apiResult.TryGetProperty("competencyMapping", out var competencyElement))
-            {
-                response.CompetencyMapping = ParseCompetencyMapping(competencyElement);
-            }
-
-            // Parse additional analysis fields from Python function
-            if (apiResult.TryGetProperty("analysis", out var analysisElement))
-            {
-                response.DetailedAnalysis["responseAnalysis"] = ParseJsonElementToDictionary(analysisElement);
-            }
-
-            if (apiResult.TryGetProperty("conceptCoverage", out var conceptCoverageElement) &&
-                conceptCoverageElement.TryGetDouble(out var conceptCoverage))
-            {
-                response.DetailedAnalysis["conceptCoverage"] = conceptCoverage;
-            }
-
-            if (apiResult.TryGetProperty("identifiedConcepts", out var identifiedConceptsElement) &&
-                identifiedConceptsElement.ValueKind == JsonValueKind.Array)
-            {
-                var concepts = identifiedConceptsElement.EnumerateArray()
-                    .Where(c => c.ValueKind == JsonValueKind.String)
-                    .Select(c => c.GetString() ?? "")
-                    .Where(c => !string.IsNullOrEmpty(c))
-                    .ToList();
-                response.DetailedAnalysis["identifiedConcepts"] = concepts;
-            }
-
-            if (apiResult.TryGetProperty("missingConcepts", out var missingConceptsElement) &&
-                missingConceptsElement.ValueKind == JsonValueKind.Array)
-            {
-                var missingConcepts = missingConceptsElement.EnumerateArray()
-                    .Where(c => c.ValueKind == JsonValueKind.String)
-                    .Select(c => c.GetString() ?? "")
-                    .Where(c => !string.IsNullOrEmpty(c))
-                    .ToList();
-                response.DetailedAnalysis["missingConcepts"] = missingConcepts;
-            }
-
-            context.Logger.LogInformation($"[UnifiedEval] Parsed enhanced evaluation response - Score: {response.OverallScore}, Level: {response.EvaluationLevel}, Criteria: {response.CriterionScores.Count}");
+            context.Logger.LogInformation($"[UnifiedEval] Parsed evaluation: Score={response.OverallScore}, Level='{response.EvaluationLevel}', Format={( isLevel2Format ? "Level2" : isLevel3Format ? "Level3" : "Unknown")}");
             return response;
         }
 
@@ -2238,28 +2244,7 @@ Respond in JSON format:
         public Dictionary<string, double> ConceptCoverage { get; set; } = new Dictionary<string, double>();
     }
 
-    public class AIEvaluationResponse
-    {
-        // Main evaluation results from Level3EvaluationFunction
-        public int OverallScore { get; set; }
-        public string EvaluationLevel { get; set; } = "";
-        public string Feedback { get; set; } = "";
-        public string DetailedFeedback { get; set; } = "";
 
-        // Additional evaluation details
-        public List<string> Strengths { get; set; } = new List<string>();
-        public List<string> Improvements { get; set; } = new List<string>();
-        public List<string> NextSteps { get; set; } = new List<string>();
-        public double ConfidenceScore { get; set; }
-        public Dictionary<string, double> CriterionScores { get; set; } = new Dictionary<string, double>();
-
-        // Enhanced properties for sophisticated evaluation
-        public Dictionary<string, object> CompetencyMapping { get; set; } = new Dictionary<string, object>();
-        public Dictionary<string, object> DetailedAnalysis { get; set; } = new Dictionary<string, object>();
-        public List<string> EvidenceFound { get; set; } = new List<string>();
-        public List<string> MissingElements { get; set; } = new List<string>();
-        public Dictionary<string, double> QualityIndicators { get; set; } = new Dictionary<string, double>();
-    }
 
     #region Level 2 Data Structures - Integrated from Original Level2 Services
 

@@ -738,6 +738,13 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Step 9: Store question in session data
                 var previousQuestionId = currentAtom.CurrentQuestion?.QuestionId;
+
+                // Simple logging for Level 3 questions
+                if (level == 3)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Storing Level 3 question: {unifiedQuestion.Scenario?.Substring(0, Math.Min(100, unifiedQuestion.Scenario?.Length ?? 0))}...");
+                }
+
                 currentAtom.CurrentQuestion = unifiedQuestion;
 
                 // Log question replacement for duplication debugging
@@ -857,67 +864,17 @@ namespace ReviewSystemFunction.Services.Unified
                         {
                             unifiedQuestion.Scenario = scenarioElement.GetString();
                         }
-                        if (questionElement.TryGetProperty("task", out var taskElement))
-                        {
-                            unifiedQuestion.Task = taskElement.GetString();
-                        }
-                        if (questionElement.TryGetProperty("constraints", out var constraintsElement))
-                        {
-                            unifiedQuestion.Constraints = JsonHelper.Deserialize<List<string>>(constraintsElement.GetRawText()) ?? new List<string>();
-                        }
-                        if (questionElement.TryGetProperty("expectedOutput", out var expectedOutputElement))
-                        {
-                            unifiedQuestion.ExpectedOutput = expectedOutputElement.GetString();
-                        }
-                        if (questionElement.TryGetProperty("difficultyLevel", out var difficultyElement))
-                        {
-                            unifiedQuestion.DifficultyLevel = difficultyElement.GetString();
-                        }
-                        if (questionElement.TryGetProperty("estimatedTimeMinutes", out var timeElement) && timeElement.TryGetInt32(out var timeMinutes))
-                        {
-                            unifiedQuestion.EstimatedTimeMinutes = timeMinutes;
-                        }
-                        if (questionElement.TryGetProperty("sampleAnswerOutline", out var sampleElement))
-                        {
-                            unifiedQuestion.SampleAnswerOutline = sampleElement.GetString();
-                        }
+                        // Simplified Level 3 - only keep essential properties
 
-                        // CRITICAL: Parse evaluation criteria
-                        if (questionElement.TryGetProperty("evaluationCriteria", out var criteriaElement) && criteriaElement.ValueKind == JsonValueKind.Array)
-                        {
-                            var criteria = new List<EvaluationCriterion>();
-                            foreach (var item in criteriaElement.EnumerateArray())
-                            {
-                                var criterion = new EvaluationCriterion
-                                {
-                                    Name = item.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : "",
-                                    Description = item.TryGetProperty("description", out var descElement) ? descElement.GetString() : "",
-                                    MaxScore = item.TryGetProperty("maxScore", out var maxScoreElement) && maxScoreElement.TryGetInt32(out var maxScore) ? maxScore : 4,
-                                    Weight = item.TryGetProperty("weight", out var weightElement) && weightElement.TryGetDouble(out var weight) ? weight : 0.25
-                                };
-                                criteria.Add(criterion);
-                            }
-                            unifiedQuestion.EvaluationCriteria = criteria;
-                        }
+                        // Level 3 questions use simplified evaluation - no criteria parsing needed
                     }
 
                     unifiedQuestion.Metadata["originalQuestionData"] = questionElement;
 
-                    // Log evaluation criteria restoration for Level 3
+                    // Simple logging for Level 3 question restoration
                     if (dbQuestion.Level == 3)
                     {
-                        Console.WriteLine($"[ConvertToUnifiedQuestionData] Level 3 question restored with {unifiedQuestion.EvaluationCriteria?.Count ?? 0} evaluation criteria");
-                        if (unifiedQuestion.EvaluationCriteria?.Any() == true)
-                        {
-                            foreach (var criterion in unifiedQuestion.EvaluationCriteria)
-                            {
-                                Console.WriteLine($"  - {criterion.Name}: MaxScore={criterion.MaxScore}, Weight={criterion.Weight:F2}");
-                            }
-                        }
-                        else
-                        {
-                            Console.WriteLine("  WARNING: No evaluation criteria found in restored Level 3 question!");
-                        }
+                        Console.WriteLine($"[ConvertToUnifiedQuestionData] Level 3 question restored: {unifiedQuestion.Scenario?.Substring(0, Math.Min(50, unifiedQuestion.Scenario?.Length ?? 0))}...");
                     }
                 }
                 catch (Exception ex)

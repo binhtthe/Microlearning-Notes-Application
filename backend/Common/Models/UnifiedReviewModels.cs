@@ -117,13 +117,8 @@ namespace Common.Models
         // Level 3 fields (application questions) - NoteParagraph is ONLY used for Level 3
         public string NoteParagraph { get; set; }
         public string Scenario { get; set; }
-        public string Task { get; set; }
-        public List<string> Constraints { get; set; } = new List<string>();
-        public string ExpectedOutput { get; set; }
         public List<EvaluationCriterion> EvaluationCriteria { get; set; } = new List<EvaluationCriterion>();
-        public string DifficultyLevel { get; set; }
-        public int EstimatedTimeMinutes { get; set; }
-        public string SampleAnswerOutline { get; set; }
+        public List<SampleAnswer> SampleAnswers { get; set; } = new List<SampleAnswer>();
         public RAGContextResult UsedContext { get; set; }
 
         // Demo answers for testing (Level 3 only) - not stored in database
@@ -160,15 +155,11 @@ namespace Common.Models
         public List<string> IdentifiedConcepts { get; set; } = new List<string>();
         public List<string> MissingConcepts { get; set; } = new List<string>();
         
-        // Level 3 specific
-        public List<CriterionScore> CriterionScores { get; set; } = new List<CriterionScore>();
+        // Level 3 specific - simplified without complex criteria
         public List<string> Strengths { get; set; } = new List<string>();
         public List<string> AreasForImprovement { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
         public bool HasAchievedMastery { get; set; }
-        public double ConceptualUnderstanding { get; set; }
-        public double ApplicationSkill { get; set; }
-        public double PracticalRelevance { get; set; }
         public double ConfidenceScore { get; set; }
         
         // Common progression logic
@@ -292,6 +283,186 @@ namespace Common.Models
         public double Level2Mastery { get; set; } = 0.0; // 0.0 to 1.0
         public double Level3Mastery { get; set; } = 0.0; // 0.0 to 1.0
         public bool HasAchievedFullMastery { get; set; } = false;
+    }
+
+    /// <summary>
+    /// RAG context result for Level 3 questions - simplified
+    /// </summary>
+    public class RAGContextResult
+    {
+        public List<ContextChunk> RelevantChunks { get; set; } = new List<ContextChunk>();
+        public double TotalRelevanceScore { get; set; }
+        public string SearchQuery { get; set; } = "";
+        public int ChunksRetrieved { get; set; }
+        public DateTime RetrievedAt { get; set; }
+        public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+
+        // Additional properties used by the code
+        public string CombinedContext { get; set; } = "";
+        public double RelevanceScore { get; set; }
+        public double QualityScore { get; set; }
+        public string SourceNoteId { get; set; } = "";
+        public List<ContextChunk> RetrievedChunks { get; set; } = new List<ContextChunk>();
+        public List<string> RelatedAtomIds { get; set; } = new List<string>();
+    }
+
+    /// <summary>
+    /// Context chunk from RAG retrieval - simplified
+    /// </summary>
+    public class ContextChunk
+    {
+        public string ChunkId { get; set; } = "";
+        public string Content { get; set; } = "";
+        public string Source { get; set; } = ""; // Note title or file name
+        public double RelevanceScore { get; set; }
+        public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+
+        // Additional properties used by the code
+        public string SourceNoteId { get; set; } = "";
+        public string ChunkType { get; set; } = "";
+        public int StartPosition { get; set; }
+        public int EndPosition { get; set; }
+    }
+
+    /// <summary>
+    /// Legacy alias for backward compatibility
+    /// </summary>
+    public class AtomForLevel3Review : UnifiedAtomForReview
+    {
+    }
+
+    /// <summary>
+    /// Legacy alias for backward compatibility
+    /// </summary>
+    public class Level3QuestionData : UnifiedQuestionData
+    {
+    }
+
+    /// <summary>
+    /// Level 3 session progress tracking - simplified
+    /// </summary>
+    public class Level3SessionProgress
+    {
+        public string SessionId { get; set; } = "";
+        public string UserId { get; set; } = "";
+        public int TotalAtoms { get; set; }
+        public int CompletedAtoms { get; set; }
+        public int CurrentAtomIndex { get; set; }
+        public List<string> CompletedAtomIds { get; set; } = new List<string>();
+        public double AverageScore { get; set; }
+        public int TotalQuestions { get; set; }
+        public int CorrectAnswers { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime? EndTime { get; set; }
+        public string Status { get; set; } = "active"; // active, completed, paused
+    }
+
+    /// <summary>
+    /// Level 3 performance metrics - simplified
+    /// </summary>
+    public class Level3PerformanceMetrics
+    {
+        public double AverageScore { get; set; }
+        public int TotalAttempts { get; set; }
+        public int SuccessfulAttempts { get; set; }
+        public double SuccessRate { get; set; }
+        public int AtomsWithMastery { get; set; }
+        public double AverageResponseTime { get; set; }
+        public Dictionary<string, int> QuestionTypePerformance { get; set; } = new Dictionary<string, int>();
+        public List<string> StrengthAreas { get; set; } = new List<string>();
+        public List<string> ImprovementAreas { get; set; } = new List<string>();
+    }
+
+    /// <summary>
+    /// Level 3 session settings - simplified
+    /// </summary>
+    public class Level3SessionSettings
+    {
+        public bool UseRAGContext { get; set; } = true;
+        public string PreferredDifficultyLevel { get; set; } = "medium";
+        public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+        public bool EnableDetailedFeedback { get; set; } = true;
+        public bool TrackResponseTime { get; set; } = true;
+        public int MaxContextChunks { get; set; } = 5;
+        public double MinRelevanceScore { get; set; } = 0.3;
+    }
+
+    /// <summary>
+    /// Simplified criterion score for Level 3 - just basic scoring without complex criteria
+    /// </summary>
+    public class CriterionScore
+    {
+        public string CriterionName { get; set; } = "";
+        public int Score { get; set; } // Raw score (0-100)
+        public string Feedback { get; set; } = "";
+
+        // Additional properties used by the code
+        public int MaxScore { get; set; } = 100;
+        public double Weight { get; set; } = 1.0;
+        public double WeightedScore { get; set; }
+        public bool Met { get; set; }
+        public List<string> EvidenceFound { get; set; } = new List<string>();
+        public List<string> MissingElements { get; set; } = new List<string>();
+    }
+
+    /// <summary>
+    /// AI evaluation response for unified evaluation system - simplified
+    /// </summary>
+    public class AIEvaluationResponse
+    {
+        // Main evaluation results
+        public int OverallScore { get; set; }
+        public string EvaluationLevel { get; set; } = "";
+        public string Feedback { get; set; } = "";
+        public string DetailedFeedback { get; set; } = "";
+
+        // Simplified evaluation details
+        public List<string> Strengths { get; set; } = new List<string>();
+        public List<string> Improvements { get; set; } = new List<string>();
+        public List<string> NextSteps { get; set; } = new List<string>();
+        public double ConfidenceScore { get; set; }
+        public List<CriterionScore> CriterionScores { get; set; } = new List<CriterionScore>();
+
+        // Unified fields for both Level 2 and Level 3 compatibility
+        public double SemanticSimilarity { get; set; }
+        public double ConceptCoverage { get; set; }
+        public List<string> IdentifiedConcepts { get; set; } = new List<string>();
+        public List<string> MissingConcepts { get; set; } = new List<string>();
+        public string NextAction { get; set; } = "";
+        public int ReviewIntervalDays { get; set; }
+    }
+
+    /// <summary>
+    /// Simplified evaluation criterion - just basic structure without complex logic
+    /// </summary>
+    public class EvaluationCriterion
+    {
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int MaxScore { get; set; } = 100;
+        public double Weight { get; set; } = 1.0;
+        public List<string> KeyIndicators { get; set; } = new List<string>();
+        public bool IsRequired { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Sample answer for Level 3 questions - simplified
+    /// </summary>
+    public class SampleAnswer
+    {
+        public string AnswerText { get; set; } = "";
+        public int ExpectedScore { get; set; } // 0-100
+        public string ScoreLevel { get; set; } = ""; // "Excellent", "Good", "Fair", "Poor"
+        public string Description { get; set; } = ""; // What makes this answer achieve this score
+        public List<string> KeyStrengths { get; set; } = new List<string>();
+        public List<string> KeyWeaknesses { get; set; } = new List<string>();
+
+        // Additional properties used by the code
+        public int Score { get; set; } // Alias for ExpectedScore
+        public string Response { get; set; } = ""; // Alias for AnswerText
+        public List<string> Strengths { get; set; } = new List<string>(); // Alias for KeyStrengths
+        public List<string> Weaknesses { get; set; } = new List<string>(); // Alias for KeyWeaknesses
+        public Dictionary<string, object> ScoreBreakdown { get; set; } = new Dictionary<string, object>();
     }
 
 }
