@@ -40,6 +40,26 @@ def lambda_handler(event, context):
             difficulty_level = question_data.get('difficultyLevel', difficulty_level)
         
         logger.info(f"Evaluating {question_type} response with {len(user_response)} characters")
+        logger.info(f"User response preview: {user_response[:100]}...")
+        logger.info(f"Number of criteria: {len(criteria)}")
+        logger.info(f"Criteria names: {[c.get('name', 'Unknown') for c in criteria]}")
+
+        # Check for missing criteria and report error
+        if not criteria:
+            error_message = "CRITICAL ERROR: No evaluation criteria provided for Level 3 evaluation"
+            logger.error(error_message)
+            logger.error("This indicates a problem with question generation or storage/retrieval")
+            return {
+                'statusCode': 400,
+                'headers': {
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*'
+                },
+                'body': json.dumps({
+                    'error': error_message,
+                    'message': 'Level 3 evaluation requires evaluation criteria to be provided. Check question generation and storage.'
+                })
+            }
         
         # Evaluate the response
         evaluation_result = evaluate_level3_response(

@@ -151,6 +151,9 @@ namespace ReviewSystemFunction.Services.Unified
         {
             context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 3 application response for atom: {question.AtomId}");
             context.Logger.LogInformation($"[UnifiedEval] User response length: {userAnswer?.Length ?? 0} characters");
+            context.Logger.LogInformation($"[UnifiedEval] Question has {question.EvaluationCriteria?.Count ?? 0} evaluation criteria");
+            context.Logger.LogInformation($"[UnifiedEval] Question scenario: {question.Scenario?.Substring(0, Math.Min(100, question.Scenario?.Length ?? 0))}...");
+            context.Logger.LogInformation($"[UnifiedEval] Question task: {question.Task?.Substring(0, Math.Min(100, question.Task?.Length ?? 0))}...");
 
             try
             {
@@ -623,6 +626,16 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Prepare enhanced evaluation request - camelCase format for Level3EvaluationFunction
+                // Check if evaluation criteria are missing and report error
+                if (question.EvaluationCriteria?.Any() != true)
+                {
+                    var errorMessage = $"[UnifiedEval] CRITICAL ERROR: No evaluation criteria found for Level 3 question. AtomId: {question.AtomId}, QuestionId: {question.QuestionId}";
+                    context.Logger.LogError(errorMessage);
+                    throw new InvalidOperationException($"Level 3 evaluation criteria missing for atom {question.AtomId}. Cannot proceed with evaluation.");
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval] Using {question.EvaluationCriteria.Count} evaluation criteria for Level 3 evaluation");
+
                 var requestData = new
                 {
                     userResponse = userResponse,
@@ -2312,7 +2325,6 @@ Respond in JSON format:
         public List<string> AreasForImprovement { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
     }
-
 
     #endregion
 }

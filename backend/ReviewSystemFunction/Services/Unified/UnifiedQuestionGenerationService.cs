@@ -264,7 +264,21 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 };
 
+                // Debug evaluation criteria
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Evaluation criteria count: {questionData.EvaluationCriteria?.Count ?? 0}");
+                if (questionData.EvaluationCriteria?.Any() == true)
+                {
+                    foreach (var criterion in questionData.EvaluationCriteria)
+                    {
+                        context.Logger.LogInformation($"[UnifiedQuestionGen] Criterion: {criterion.Name}, MaxScore: {criterion.MaxScore}, Weight: {criterion.Weight}");
+                    }
+                }
+                else
+                {
+                    context.Logger.LogWarning($"[UnifiedQuestionGen] WARNING: No evaluation criteria found in converted question data!");
+                }
+
                 return questionData;
             }
             catch (Exception ex)
@@ -1826,22 +1840,41 @@ namespace ReviewSystemFunction.Services.Unified
                 if (pythonResult.TryGetProperty("evaluationCriteria", out var criteriaElement) && criteriaElement.ValueKind == JsonValueKind.Array)
                 {
                     var criteria = new List<EvaluationCriterion>();
+                    var criteriaCount = criteriaElement.GetArrayLength();
+
+                    // Calculate default weights if not provided
+                    var defaultWeight = criteriaCount > 0 ? 1.0 / criteriaCount : 0.25;
+
                     foreach (var item in criteriaElement.EnumerateArray())
                     {
-                        criteria.Add(new EvaluationCriterion
+                        var criterion = new EvaluationCriterion
                         {
                             Name = GetStringProperty(item, "name") ?? GetStringProperty(item, "criterion") ?? "",
                             Description = GetStringProperty(item, "description") ?? "",
                             MaxScore = GetIntProperty(item, "maxScore") ?? GetIntProperty(item, "maxPoints") ?? 4,
-                            Weight = GetDoubleProperty(item, "weight") ?? 0.25
-                        });
+                            Weight = GetDoubleProperty(item, "weight") ?? defaultWeight
+                        };
+
+                        criteria.Add(criterion);
                     }
+
+                    // Log successful conversion
+                    Console.WriteLine($"[ConvertEvaluationCriteria] Successfully converted {criteria.Count} evaluation criteria");
+                    foreach (var c in criteria)
+                    {
+                        Console.WriteLine($"  - {c.Name}: MaxScore={c.MaxScore}, Weight={c.Weight:F2}");
+                    }
+
                     return criteria;
                 }
+                else
+                {
+                    Console.WriteLine("[ConvertEvaluationCriteria] No evaluationCriteria property found in Python response");
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Fall back to null, will use enhanced criteria
+                Console.WriteLine($"[ConvertEvaluationCriteria] Error converting criteria: {ex.Message}");
             }
 
             return null; // Will trigger fallback to enhanced criteria

@@ -14,6 +14,7 @@ using Amazon.DynamoDBv2.Model;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json;
 using ReviewSystemFunction.Services;
 
 namespace ReviewSystemFunction.Services.Unified
@@ -691,6 +692,10 @@ namespace ReviewSystemFunction.Services.Unified
                 var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, level);
                 var isRetryAttempt = level == 1 && currentAttemptNumber >= 2;
 
+                // For Level 3, store the complete unified question data (including evaluation criteria)
+                // For other levels, store the original Python response data
+                var questionDataToStore = level == 3 ? JsonHelper.Serialize(unifiedQuestion) : JsonHelper.Serialize(pythonResponse.QuestionData);
+
                 var dbQuestion = new UnifiedSessionQuestion
                 {
                     SessionId = sessionId,
@@ -700,7 +705,7 @@ namespace ReviewSystemFunction.Services.Unified
                     QuestionType = actualQuestionType,
                     QuestionContent = unifiedQuestion.Question,
                     CorrectAnswer = unifiedQuestion.CorrectAnswer,
-                    QuestionData = JsonHelper.Serialize(pythonResponse.QuestionData),
+                    QuestionData = questionDataToStore,
                     GeneratedAt = DateTime.UtcNow,
                     UserId = session.UserId,
                     GeneratedBy = $"Level{level}QuestionGenerationFunction",
@@ -811,6 +816,28 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     var questionElement = JsonHelper.Deserialize<JsonElement>(dbQuestion.QuestionData);
 
+                    // For Level 3, check if this is a complete UnifiedQuestionData object
+                    if (dbQuestion.Level == 3 && questionElement.TryGetProperty("evaluationCriteria", out var _))
+                    {
+                        // This is a complete UnifiedQuestionData object, deserialize it directly
+                        var storedQuestion = JsonHelper.Deserialize<UnifiedQuestionData>(dbQuestion.QuestionData);
+                        if (storedQuestion != null)
+                        {
+                            // Use the stored question data but preserve the basic fields from DB
+                            storedQuestion.QuestionId = dbQuestion.QuestionId;
+                            storedQuestion.AtomId = dbQuestion.AtomId;
+                            storedQuestion.Level = dbQuestion.Level;
+                            storedQuestion.QuestionType = dbQuestion.QuestionType;
+                            storedQuestion.Question = dbQuestion.QuestionContent;
+                            storedQuestion.CorrectAnswer = dbQuestion.CorrectAnswer;
+                            storedQuestion.GeneratedAt = dbQuestion.GeneratedAt;
+                            storedQuestion.AtomContent = atomContent; // Add atom content for evaluation
+
+                            Console.WriteLine($"[ConvertToUnifiedQuestionData] Level 3 question restored from complete object with {storedQuestion.EvaluationCriteria?.Count ?? 0} evaluation criteria");
+                            return storedQuestion;
+                        }
+                    }
+
                     // Parse level-specific fields
                     if (dbQuestion.Level == 1)
                     {
@@ -823,13 +850,85 @@ namespace ReviewSystemFunction.Services.Unified
                             unifiedQuestion.Hints = new List<string> { hintElement.GetString() };
                         }
                     }
+                    else if (dbQuestion.Level == 3)
+                    {
+                        // Parse Level 3 specific fields
+                        if (questionElement.TryGetProperty("scenario", out var scenarioElement))
+                        {
+                            unifiedQuestion.Scenario = scenarioElement.GetString();
+                        }
+                        if (questionElement.TryGetProperty("task", out var taskElement))
+                        {
+                            unifiedQuestion.Task = taskElement.GetString();
+                        }
+                        if (questionElement.TryGetProperty("constraints", out var constraintsElement))
+                        {
+                            unifiedQuestion.Constraints = JsonHelper.Deserialize<List<string>>(constraintsElement.GetRawText()) ?? new List<string>();
+                        }
+                        if (questionElement.TryGetProperty("expectedOutput", out var expectedOutputElement))
+                        {
+                            unifiedQuestion.ExpectedOutput = expectedOutputElement.GetString();
+                        }
+                        if (questionElement.TryGetProperty("difficultyLevel", out var difficultyElement))
+                        {
+                            unifiedQuestion.DifficultyLevel = difficultyElement.GetString();
+                        }
+                        if (questionElement.TryGetProperty("estimatedTimeMinutes", out var timeElement) && timeElement.TryGetInt32(out var timeMinutes))
+                        {
+                            unifiedQuestion.EstimatedTimeMinutes = timeMinutes;
+                        }
+                        if (questionElement.TryGetProperty("sampleAnswerOutline", out var sampleElement))
+                        {
+                            unifiedQuestion.SampleAnswerOutline = sampleElement.GetString();
+                        }
+
+                        // CRITICAL: Parse evaluation criteria
+                        if (questionElement.TryGetProperty("evaluationCriteria", out var criteriaElement) && criteriaElement.ValueKind == JsonValueKind.Array)
+                        {
+                            var criteria = new List<EvaluationCriterion>();
+                            foreach (var item in criteriaElement.EnumerateArray())
+                            {
+                                var criterion = new EvaluationCriterion
+                                {
+                                    Name = item.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : "",
+                                    Description = item.TryGetProperty("description", out var descElement) ? descElement.GetString() : "",
+                                    MaxScore = item.TryGetProperty("maxScore", out var maxScoreElement) && maxScoreElement.TryGetInt32(out var maxScore) ? maxScore : 4,
+                                    Weight = item.TryGetProperty("weight", out var weightElement) && weightElement.TryGetDouble(out var weight) ? weight : 0.25
+                                };
+                                criteria.Add(criterion);
+                            }
+                            unifiedQuestion.EvaluationCriteria = criteria;
+                        }
+                    }
 
                     unifiedQuestion.Metadata["originalQuestionData"] = questionElement;
+
+                    // Log evaluation criteria restoration for Level 3
+                    if (dbQuestion.Level == 3)
+                    {
+                        Console.WriteLine($"[ConvertToUnifiedQuestionData] Level 3 question restored with {unifiedQuestion.EvaluationCriteria?.Count ?? 0} evaluation criteria");
+                        if (unifiedQuestion.EvaluationCriteria?.Any() == true)
+                        {
+                            foreach (var criterion in unifiedQuestion.EvaluationCriteria)
+                            {
+                                Console.WriteLine($"  - {criterion.Name}: MaxScore={criterion.MaxScore}, Weight={criterion.Weight:F2}");
+                            }
+                        }
+                        else
+                        {
+                            Console.WriteLine("  WARNING: No evaluation criteria found in restored Level 3 question!");
+                        }
+                    }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    Console.WriteLine($"[ConvertToUnifiedQuestionData] Error parsing question data: {ex.Message}");
                     // If parsing fails, just use the basic question data
                 }
+            }
+            else if (dbQuestion.Level == 3)
+            {
+                Console.WriteLine($"[ConvertToUnifiedQuestionData] WARNING: No QuestionData found for Level 3 question {dbQuestion.QuestionId}");
             }
 
             return unifiedQuestion;
