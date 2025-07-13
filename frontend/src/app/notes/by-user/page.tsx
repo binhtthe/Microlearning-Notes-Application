@@ -7,7 +7,6 @@ import { API_URL } from '@/API/URIB';
 import Link from 'next/link';
 import { FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
-import TagBadge from '@/components/notes/TagBadge';
 import Notification from '@/components/common/Notification';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
 import { toast } from 'react-toastify';
@@ -52,7 +51,7 @@ export default function NotesListPage() {
   const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string>('');
+  const [selectedTag, setSelectedTag] = useState<string>('All');
   const [tags, setTags] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
@@ -70,7 +69,6 @@ export default function NotesListPage() {
         console.warn('No token found');
         return;
       }
-
 
       // Extract userId from token
       let userId = '';
@@ -123,6 +121,73 @@ export default function NotesListPage() {
     } catch (error) {
       console.error('Failed to fetch notes', error);
       toast.error('Failed to fetch notes');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // New function to fetch notes with tag filter
+  const fetchNotesWithTagFilter = useCallback(async (tag: string) => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.warn('No token found');
+        return;
+      }
+
+      // Extract userId from token
+      let userId = '';
+      try {
+        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || '';
+      } catch {
+        console.warn('Could not extract userId from token, using token as userId');
+        userId = token;
+      }
+ 
+      if (!userId) {
+        console.warn('No userId found in token');
+        return;
+      }
+ 
+      const res = await axios.post(`${API_URL}/notes/by-user`, {
+        userId: userId,
+        includeArchived: false,
+        tag: tag // Add tag filter to backend request
+      }, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+ 
+      // The backend returns data directly as an array, not nested in a Notes property
+      const notes = res.data?.data || [];
+ 
+      if (!Array.isArray(notes)) {
+        console.error('Unexpected response format:', res.data);
+        return;
+      }
+ 
+      const mapped = notes.map((note: ApiNote) => ({
+        id: note.noteId,
+        title: note.title,
+        preview: htmlToText(note.content),
+        isArchived: note.isArchived,
+        createdAt: note.createdAt,
+        tags: note.tags
+      }));
+ 
+      const sorted = mapped.sort((a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+ 
+      setFilteredNotes(sorted);
+      // Keep the original tags list - don't extract from filtered results
+      // The dropdown should always show all available tags
+    } catch (error) {
+      console.error('Failed to fetch notes with tag filter', error);
+      toast.error('Failed to fetch notes with tag filter');
     } finally {
       setLoading(false);
     }
@@ -320,22 +385,15 @@ export default function NotesListPage() {
   };
 
 
-  const handleTagFilter = (tag: string) => {
-    setSelectedTag(tag === selectedTag ? '' : tag);
-    filterNotes(searchTerm, tag === selectedTag ? '' : tag);
+  // Tag filter handler (dropdown style) - now calls backend
+  const handleTagFilterDropdown = (tag: string) => {
+    setSelectedTag(tag);
     setCurrentPage(1);
-  };
-
-
-  const filterNotes = (term: string, tag: string) => {
-    const filtered = notes.filter(note => {
-      const matchText =
-        note.title.toLowerCase().includes(term.toLowerCase()) ||
-        note.preview.toLowerCase().includes(term.toLowerCase());
-      const matchTag = tag ? note.tags?.includes(tag) : true;
-      return matchText && matchTag;
-    });
-    setFilteredNotes(filtered);
+    if (tag === 'All') {
+      fetchNotes(); // Fetch all notes
+    } else {
+      fetchNotesWithTagFilter(tag); // Fetch notes filtered by tag from backend
+    }
   };
 
 
@@ -382,16 +440,21 @@ export default function NotesListPage() {
               />
               <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
             </div>
+            {/* Tag filter dropdown giống atoms/all */}
             {tags.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {tags.map((tag) => (
-                  <TagBadge
-                    key={tag}
-                    tag={tag}
-                    selected={selectedTag === tag}
-                    onClick={() => handleTagFilter(tag)}
-                  />
-                ))}
+              <div className="flex flex-row items-center gap-2">
+                <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
+                <select
+                  id="tag-filter"
+                  className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+                  value={selectedTag}
+                  onChange={e => handleTagFilterDropdown(e.target.value)}
+                >
+                  <option value="All">All</option>
+                  {tags.map(tag => (
+                    <option key={tag} value={tag}>{tag}</option>
+                  ))}
+                </select>
               </div>
             )}
           </div>
