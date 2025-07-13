@@ -29,6 +29,8 @@ interface JwtPayload {
   email: string;
   firstname?: string;
   lastname?: string;
+  sub?: string; // Added for Google sub
+  userId?: string; // Added for custom userId
 }
 
 interface SidebarProps {
@@ -47,6 +49,7 @@ export default function Sidebar({
   const [showSettings, setShowSettings] = useState(false);
   const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
+  const [userId, setUserId] = useState("");
 
   // Google Picker constants
   const CLIENT_ID =
@@ -91,6 +94,8 @@ export default function Sidebar({
         const fullName = `${firstName} ${lastName}`.trim();
         setUserEmail(email);
         setUserName(fullName);
+        // Get userId for profile link
+        setUserId(decoded.sub || decoded.userId || "");
       }
     } catch (error) {
       console.error("Failed to decode token:", error);
@@ -156,14 +161,15 @@ export default function Sidebar({
                   {getInitials()}
                 </span>
               </div>
-              <div className="flex-1 text-left min-w-0">
+              {/* Make name/email a link to profile */}
+              <Link href={userId ? `/users/${userId}/profile` : "#"} className="flex-1 text-left min-w-0 cursor-pointer">
                 <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
                   {userName || userEmail || "John Doe"}
                 </p>
                 <p className="text-xs text-[var(--muted)] leading-tight">
                   {t('ui.proPlan')}
                 </p>
-              </div>
+              </Link>
               <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--foreground)] transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100" />
             </button>
           )}
