@@ -43,7 +43,6 @@ namespace ReviewSystemFunction
             var unifiedQuestionGenerationService = new UnifiedQuestionGenerationService(httpClient);
             var unifiedEvaluationService = new UnifiedEvaluationService(httpClient);
             var noteRepository = new NoteRepository(_dynamoDbClient);
-            var pythonLambdaQuestionService = new PythonLambdaQuestionService(httpClient);
             var unifiedSessionQuestionService = new UnifiedSessionQuestionService(_dynamoDbClient);
 
             // Initialize the main unified orchestration service
@@ -54,7 +53,6 @@ namespace ReviewSystemFunction
                 unifiedEvaluationService,
                 noteRepository,
                 httpClient,
-                pythonLambdaQuestionService,
                 unifiedSessionQuestionService);
 
             // Initialize unified handlers

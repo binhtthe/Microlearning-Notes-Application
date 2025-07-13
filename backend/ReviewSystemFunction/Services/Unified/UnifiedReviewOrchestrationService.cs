@@ -14,7 +14,6 @@ using Amazon.DynamoDBv2.Model;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json;
 using ReviewSystemFunction.Services;
 
 namespace ReviewSystemFunction.Services.Unified
@@ -42,7 +41,6 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly string _level2EvaluationApiUrl;
         private readonly string _level3QuestionGenerationApiUrl;
         private readonly string _level3EvaluationApiUrl;
-        private readonly IPythonLambdaQuestionService _pythonLambdaQuestionService;
         private readonly IUnifiedSessionQuestionService _questionService;
 
         public UnifiedReviewOrchestrationService(
@@ -52,7 +50,6 @@ namespace ReviewSystemFunction.Services.Unified
             IUnifiedEvaluationService evaluationService,
             INoteRepository noteRepository,
             HttpClient httpClient,
-            IPythonLambdaQuestionService pythonLambdaQuestionService,
             IUnifiedSessionQuestionService questionService)
         {
             _dynamoDbClient = dynamoDbClient;
@@ -61,7 +58,6 @@ namespace ReviewSystemFunction.Services.Unified
             _evaluationService = evaluationService;
             _noteRepository = noteRepository;
             _httpClient = httpClient;
-            _pythonLambdaQuestionService = pythonLambdaQuestionService;
             _questionService = questionService;
             
             // Initialize table names from environment variables
@@ -526,11 +522,37 @@ namespace ReviewSystemFunction.Services.Unified
                 switch (level)
                 {
                     case 1:
-                        // Level 1: Enhanced retry logic with question variation
+                        // Level 1: Use UnifiedQuestionGenerationService
                         actualQuestionType = !string.IsNullOrEmpty(questionType) ? questionType : "multiple_choice";
-                        var level1Request = CreateEnhancedLevel1Request(
-                            atomId, currentAtom, actualQuestionType, context);
-                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel1QuestionAsync(level1Request, context);
+
+                        context.Logger.LogInformation($"[UnifiedReview] Generating Level 1 question using UnifiedQuestionGenerationService");
+
+                        var level1Question = await _questionGenerationService.GenerateLevel1QuestionAsync(
+                            atomId,
+                            currentAtom.Content,
+                            GetLastQuestionType(currentAtom, level),
+                            new List<string> { actualQuestionType },
+                            new List<string>(), // No disabled types
+                            context);
+
+                        // Convert to PythonLambdaQuestionResponse format for consistency
+                        pythonResponse = new PythonLambdaQuestionResponse
+                        {
+                            Success = true,
+                            QuestionId = level1Question.QuestionId,
+                            QuestionType = level1Question.QuestionType,
+                            QuestionText = level1Question.Question,
+                            CorrectAnswer = level1Question.CorrectAnswer ?? "",
+                            QuestionData = new
+                            {
+                                atomId = atomId,
+                                level = 1,
+                                options = level1Question.Options,
+                                metadata = level1Question.Metadata,
+                                generatedAt = level1Question.GeneratedAt
+                            },
+                            ErrorMessage = null
+                        };
                         break;
 
                     case 2:
@@ -565,31 +587,38 @@ namespace ReviewSystemFunction.Services.Unified
 
                     case 3:
                         // Level 3: Application questions with RAG context
-                        // Must use Python function backend\Level3QuestionGenerationFunction
+                        // Primary: RAG context + atom content, Fallback: atom content only
 
-                        // Retrieve RAG context from the note
-                        var ragContext = await RetrieveRAGContextForAtom(currentAtom, context);
+                        context.Logger.LogInformation($"[UnifiedReview] Generating Level 3 question using UnifiedQuestionGenerationService");
+                        context.Logger.LogInformation($"[UnifiedReview] Atom content length: {currentAtom.Content?.Length ?? 0}");
 
-                        // Ensure we have atom content - use RAG context as fallback if atom content is empty
-                        var atomContentForLevel3 = !string.IsNullOrWhiteSpace(currentAtom.Content)
-                            ? currentAtom.Content
-                            : ragContext.CombinedContext;
+                        var level3Question = await _questionGenerationService.GenerateLevel3QuestionAsync(
+                            atomId,
+                            currentAtom.Content, // Pass atom content as-is - Python Lambda will handle RAG+atom vs atom-only logic
+                            currentAtom.NoteId,
+                            "application", // Only one type: application
+                            "intermediate",
+                            true, // includeRealWorld
+                            context);
 
-                        context.Logger.LogInformation($"[UnifiedReview] Level 3 atom content length: {atomContentForLevel3?.Length ?? 0}, RAG context length: {ragContext.CombinedContext?.Length ?? 0}");
-
-                        var level3Request = new Level3QuestionRequest
+                        // Convert to PythonLambdaQuestionResponse format for consistency
+                        pythonResponse = new PythonLambdaQuestionResponse
                         {
-                            AtomContent = atomContentForLevel3,
-                            Context = ragContext.CombinedContext,
-                            QuestionType = "application", // Only one type: application
-                            DifficultyLevel = "intermediate",
-                            IndustryFocus = "auto", // Let Python function determine from content
-                            IncludeRealWorld = true,
-                            MultiStep = false
+                            Success = true,
+                            QuestionId = level3Question.QuestionId,
+                            QuestionType = level3Question.QuestionType,
+                            QuestionText = level3Question.Question,
+                            CorrectAnswer = "", // Level 3 doesn't have a single correct answer
+                            QuestionData = new
+                            {
+                                atomId = atomId,
+                                level = 3,
+                                scenario = level3Question.Question,
+                                metadata = level3Question.Metadata,
+                                generatedAt = level3Question.GeneratedAt
+                            },
+                            ErrorMessage = null
                         };
-
-                        context.Logger.LogInformation($"[UnifiedReview] Level 3 RAG context quality: {ragContext.QualityScore:F2}, length: {ragContext.CombinedContext.Length}");
-                        pythonResponse = await _pythonLambdaQuestionService.GenerateLevel3QuestionAsync(level3Request, context);
                         break;
 
                     default:
@@ -1738,61 +1767,7 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
-        /// <summary>
-        /// Create enhanced Level 1 question request with retry and variation logic
-        /// Includes previous question information to ensure variety and avoid repetition across ALL attempts
-        /// </summary>
-        private Level1QuestionRequest CreateEnhancedLevel1Request(
-            string atomId,
-            UnifiedAtomProgress currentAtom,
-            string requestedQuestionType,
-            ILambdaContext context)
-        {
-            var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, 1);
-            var lastQuestionType = GetLastQuestionType(currentAtom, 1);
-            var allPreviousQuestionTypes = currentAtom.Level1Attempts.Select(a => a.QuestionType).ToList();
-            var hasUsedRequestedTypeBefore = allPreviousQuestionTypes.Any(qt =>
-                qt.Equals(requestedQuestionType, StringComparison.OrdinalIgnoreCase));
 
-            context.Logger.LogInformation($"[UnifiedReview] Creating Level 1 request - Attempt: {currentAttemptNumber}, RequestedType: {requestedQuestionType}, LastType: {lastQuestionType}");
-            context.Logger.LogInformation($"[UnifiedReview] All previous types: [{string.Join(", ", allPreviousQuestionTypes)}], HasUsedBefore: {hasUsedRequestedTypeBefore}");
-
-            // Enhanced request with comprehensive retry context
-            var request = new Level1QuestionRequest
-            {
-                AtomId = atomId,
-                Content = currentAtom.Content,
-                Level = 1,
-                PreferredQuestionTypes = new[] { requestedQuestionType },
-                LastQuestionType = lastQuestionType,
-                AvoidRepetition = true
-            };
-
-            // Add retry-specific enhancements for attempts 2-3
-            if (currentAttemptNumber >= 2)
-            {
-                context.Logger.LogInformation($"[UnifiedReview] Retry attempt {currentAttemptNumber} - requesting enhanced variation");
-
-                if (hasUsedRequestedTypeBefore)
-                {
-                    context.Logger.LogInformation($"[UnifiedReview] Question type '{requestedQuestionType}' was used in previous attempt - requesting maximum variation");
-                    // For same type as previous attempts, we need maximum variation
-                    // The Python Lambda should generate completely different:
-                    // 1. Question wording and structure
-                    // 2. Answer options (for multiple choice)
-                    // 3. Question focus/angle while covering same content
-                }
-                else
-                {
-                    context.Logger.LogInformation($"[UnifiedReview] Question type '{requestedQuestionType}' is new for this atom - generating fresh question");
-                    // For new question types, standard generation is sufficient
-                }
-
-                request.AvoidRepetition = true;
-            }
-
-            return request;
-        }
 
         /// <summary>
         /// Determine if a new question should be generated for Level 1 retry attempts
@@ -2306,5 +2281,19 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedReview] Level 3 question type: application (content-driven)");
             return "application";
         }
+    }
+
+    /// <summary>
+    /// Response model from Python Lambda functions (moved from IPythonLambdaQuestionService)
+    /// </summary>
+    public class PythonLambdaQuestionResponse
+    {
+        public bool Success { get; set; }
+        public string ErrorMessage { get; set; }
+        public object QuestionData { get; set; }
+        public string QuestionType { get; set; }
+        public string CorrectAnswer { get; set; }
+        public string QuestionText { get; set; }
+        public string QuestionId { get; set; }
     }
 }

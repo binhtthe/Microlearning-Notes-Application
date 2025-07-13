@@ -191,11 +191,15 @@ namespace ReviewSystemFunction.Services.Unified
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
+            // Primary: Use atom content (RAG context is passed separately as context)
+            // Fallback: If atom content is empty, use it anyway (Python Lambda will handle)
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Level 3 atom content length: {atomContent?.Length ?? 0}, RAG context length: {ragContext?.Length ?? 0}");
+
             // Prepare request data for Python Lambda function (matching Python function's expected parameters)
             var requestData = new
             {
-                atom_content = atomContent,
-                context = ragContext, // RAG context is critical for Level 3 questions
+                atom_content = atomContent, // Use atom content as-is
+                context = ragContext, // RAG context is passed separately - Python Lambda will use RAG+atom as primary, atom-only as fallback
                 question_type = questionType,
                 difficulty_level = difficultyLevel,
                 industry_focus = "auto", // Let Python function determine from content
