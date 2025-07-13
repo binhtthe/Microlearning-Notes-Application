@@ -25,6 +25,7 @@ interface MindmapModalProps {
   content: string;
   onClose: () => void;
   mode: "create" | "view";
+  readOnly?: boolean;
 }
 
 type LottieData = LottieComponentProps["animationData"];
@@ -34,6 +35,7 @@ export default function MindmapModal({
   title,
   onClose,
   mode,
+  readOnly = false,
 }: MindmapModalProps) {
   console.log("🔁 RERENDER <MindmapModal>");
   const [atoms, setAtoms] = useState<Atom[]>([]);
@@ -286,22 +288,20 @@ export default function MindmapModal({
         ) : (
           <MindmapCanvas
             atoms={atoms}
-            // theme={theme}
-            // orientation={orientation}
-            // triggerZoomToFit={triggerZoomToFit}
-            // setTriggerZoomToFit={setTriggerZoomToFit}
-            onNodeEdit={(node, mode) => {
+            readOnly={readOnly}
+            onNodeEdit={readOnly ? undefined : (node, mode) => {
               setSelectedNode(node);
               setEditMode(mode as "edit" | "create");
             }}
-            onNodeClick={handleNodeClick}
+            onNodeClick={readOnly ? undefined : handleNodeClick}
             onGraphReady={(graph) => {
               graphRef.current = graph;
             }}
           />
         )}
 
-        {selectedNode && editMode && (
+        {/* Only show NodeEditPanel if not readOnly */}
+        {!readOnly && selectedNode && editMode && (
           <NodeEditPanel
             node={selectedNode}
             mode={editMode}
@@ -315,7 +315,7 @@ export default function MindmapModal({
             onChangeParentSuccess={fetchAtoms}
           />
         )}
-        {/* <MindmapToolbar className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50" /> */}
+        {/* Toolbar and export features would also be hidden if readOnly */}
       </div>
     </div>
   );

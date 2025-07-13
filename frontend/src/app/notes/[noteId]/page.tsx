@@ -16,7 +16,7 @@ import {
   ExternalLink,
   Clock,
   ArrowLeft,
-  Share2
+  Share2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
@@ -86,14 +86,31 @@ export default function NoteDetailPage() {
   }, [noteId]);
 
   const handleShare = async () => {
-    if (!noteData?.noteId) return;
+    if (!noteData?.noteId) {
+      console.warn("⚠️ Không có noteId để chia sẻ");
+      return;
+    }
+
+    console.log(
+      "📤 [Share Button Clicked] Đang chia sẻ noteId:",
+      noteData.noteId
+    );
     setIsSharing(true);
+
     try {
-      const res = await axiosInstance.post("/share-note", { noteId: noteData.noteId });
-      const id = res.data.data.publicId;
+      const res = await axiosInstance.post("/share-note", {
+        noteId: noteData.noteId,
+      });
+
+      console.log("📩 Response từ API /share-note:", res.data);
+
+      const id = res.data?.data?.publicId;
       const url = `${window.location.origin}/public/${id}`;
+
+      console.log("🔗 Share link được tạo:", url);
       await navigator.clipboard.writeText(url);
       setShareLink(url);
+
       toast.success("🔗 Link chia sẻ đã được sao chép!");
     } catch (error) {
       console.error("❌ Share failed:", error);
@@ -102,7 +119,6 @@ export default function NoteDetailPage() {
       setIsSharing(false);
     }
   };
-
 
   if (!noteData) return <div className="text-center py-10">Loading...</div>;
 
@@ -229,7 +245,7 @@ export default function NoteDetailPage() {
                   <span className="text-xs font-medium text-[var(--primary)] uppercase tracking-wide">
                     Content
                   </span>
-                  <div 
+                  <div
                     className="prose dark:prose-invert max-w-none"
                     dangerouslySetInnerHTML={{ __html: noteData.content }}
                   />
@@ -289,13 +305,13 @@ export default function NoteDetailPage() {
                   <CardTitle className="text-lg">Actions</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                   <Link href={`/notes/${noteId}/edit`} className="block">
-                  <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
-                    <div className="p-0.5 bg-white/20 rounded group-hover:bg-white/30 transition-colors">
-                      <Pencil className="w-4 h-4" />
-                    </div>
-                    <span className="text-sm">Edit Note</span>
-                  </Button>
+                  <Link href={`/notes/${noteId}/edit`} className="block">
+                    <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
+                      <div className="p-0.5 bg-white/20 rounded group-hover:bg-white/30 transition-colors">
+                        <Pencil className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm">Edit Note</span>
+                    </Button>
                   </Link>
                   <Button
                     onClick={() => setShowMindmapModal(true)}
@@ -315,11 +331,14 @@ export default function NoteDetailPage() {
                   >
                     <Share2 className="w-4 h-4" />
                     {isSharing ? "Đang chia sẻ..." : "Chia sẻ Note"}
-                  </Button> 
+                  </Button>
 
                   {shareLink && (
                     <p className="text-xs text-green-600 mt-1 text-center break-all">
-                      Link: <a href={shareLink} className="underline" target="_blank">{shareLink}</a>
+                      Link:{" "}
+                      <a href={shareLink} className="underline" target="_blank">
+                        {shareLink}
+                      </a>
                     </p>
                   )}
                   {noteData.isArchived && (
