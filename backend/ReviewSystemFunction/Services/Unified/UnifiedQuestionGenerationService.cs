@@ -1012,12 +1012,12 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 Level = 1,
                 AtomId = atomId,
-                QuestionType = apiResponse.question_type?.ToString() ?? "multiple_choice",
-                Question = apiResponse.question?.ToString() ?? "",
+                QuestionType = apiResponse.questionType?.ToString() ?? "multiple_choice",
+                Question = apiResponse.questionText?.ToString() ?? "",
                 Options = apiResponse.options?.ToObject<List<string>>() ?? new List<string>(),
-                CorrectAnswer = apiResponse.correct_answer?.ToString() ?? "",
-                Hint = apiResponse.hints?.ToObject<List<string>>()?.FirstOrDefault() ?? "", // Take first hint as string
-                Guidance = apiResponse.explanation?.ToString() ?? ""
+                CorrectAnswer = apiResponse.correctAnswer?.ToString() ?? "",
+                Hint = apiResponse.hint?.ToString() ?? "", // Python returns single hint as string
+                Guidance = apiResponse.guidance?.ToString() ?? ""
             };
 
             // Handle matching questions - convert pairs to QuestionPair objects
