@@ -216,9 +216,9 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval] Error evaluating Level 3 answer: {ex.Message}");
-                
-                // Fallback evaluation
-                return GenerateLevel3FallbackEvaluation(userAnswer, question, context);
+
+                // Re-throw the exception to force proper error handling
+                throw new InvalidOperationException($"Level 3 evaluation failed: {ex.Message}", ex);
             }
         }
 
@@ -627,8 +627,8 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 if (string.IsNullOrEmpty(_level3EvaluationApiUrl))
                 {
-                    context.Logger.LogWarning($"[UnifiedEval] Level 3 evaluation API URL not configured, using enhanced fallback");
-                    return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
+                    context.Logger.LogError($"[UnifiedEval] Level 3 evaluation API URL not configured - REQUIRED for OpenAI evaluation");
+                    throw new InvalidOperationException("Level 3 evaluation API URL is required but not configured");
                 }
 
                 // Prepare enhanced evaluation request - camelCase format for Level3EvaluationFunction
@@ -642,7 +642,11 @@ namespace ReviewSystemFunction.Services.Unified
                     context = question.AtomContent ?? question.Scenario ?? "",
                     questionData = new
                     {
-                        scenario = question.Scenario
+                        scenario = question.Scenario ?? "",
+                        primaryQuestion = question.Question ?? "",
+                        task = question.Question ?? "",
+                        hints = question.Hints ?? new List<string>(),
+                        difficultyLevel = "intermediate" // Default difficulty level
                     }
                 };
 
@@ -661,7 +665,7 @@ namespace ReviewSystemFunction.Services.Unified
                 if (!response.IsSuccessStatusCode)
                 {
                     context.Logger.LogError($"[UnifiedEval] Level 3 evaluation API error: {response.StatusCode} - {responseContent}");
-                    return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
+                    throw new InvalidOperationException($"Level 3 evaluation API failed: {response.StatusCode} - {responseContent}");
                 }
 
                 // Parse enhanced response
@@ -671,7 +675,7 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval] Error calling Level 3 evaluation API: {ex.Message}");
-                return GenerateEnhancedLevel3EvaluationFallback(question, userResponse, context);
+                throw new InvalidOperationException($"Level 3 evaluation API call failed: {ex.Message}", ex);
             }
         }
 

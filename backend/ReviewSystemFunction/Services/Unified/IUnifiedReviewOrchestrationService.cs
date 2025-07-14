@@ -58,6 +58,13 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Pause a unified session - simple status update
+        /// </summary>
+        Task<UnifiedSessionResponse> PauseSessionAsync(
+            string sessionId,
+            ILambdaContext context);
+
+        /// <summary>
         /// Initialize atoms for unified review session
         /// Takes pre-prioritized atoms and sets their appropriate starting levels (1, 2, or 3)
         /// Priority calculation is handled by IUnifiedAtomPriorityService

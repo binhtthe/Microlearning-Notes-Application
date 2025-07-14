@@ -89,6 +89,10 @@ namespace ReviewSystemFunction
                     "POST" when path.Contains("/reviews/unified/sessions/") && path.Contains("/answers") =>
                         await _submitUnifiedAnswerHandler.HandleAsync(request, context),
 
+                    // Simple pause endpoint
+                    "POST" when path.Contains("/reviews/unified/sessions/") && path.Contains("/pause") =>
+                        await HandlePauseSessionAsync(request, context),
+
                     "OPTIONS" => CreateCorsResponse(),
 
                     _ => CreateErrorResponse(404, $"Endpoint not found: {method} {path}")
@@ -99,6 +103,67 @@ namespace ReviewSystemFunction
                 context.Logger.LogError($"Unhandled exception: {ex.Message}");
                 context.Logger.LogError($"Stack trace: {ex.StackTrace}");
                 return CreateErrorResponse(500, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// Simple handler to pause a session
+        /// </summary>
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandlePauseSessionAsync(
+            APIGatewayHttpApiV2ProxyRequest request,
+            ILambdaContext context)
+        {
+            try
+            {
+                // Extract session ID from path
+                var pathParts = request.RequestContext.Http.Path.Split('/');
+                var sessionId = pathParts[4]; // /reviews/unified/sessions/{sessionId}/pause
+
+                context.Logger.LogInformation($"[PauseSession] Pausing session {sessionId}");
+
+                // Use the orchestration service to pause
+                var response = await _unifiedReviewOrchestrationService.PauseSessionAsync(sessionId, context);
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                        { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                    },
+                    Body = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        success = true,
+                        data = response,
+                        message = "Session paused successfully",
+                        timestamp = DateTime.UtcNow
+                    })
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[PauseSession] Error: {ex.Message}");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                        { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                    },
+                    Body = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        success = false,
+                        error = ex.Message,
+                        timestamp = DateTime.UtcNow
+                    })
+                };
             }
         }
 

@@ -6,7 +6,7 @@ import { unifiedReviewService } from '@/services/unifiedReviewService';
 // Unified types - embedded from individual level types
 export interface UnifiedSessionState {
   sessionId: string | null;
-  status: 'loading' | 'active' | 'completed' | 'error';
+  status: 'loading' | 'active' | 'completed' | 'error' | 'paused';
   currentAtomIndex: number;
   currentAtom: UnifiedAtomProgress | null;
   currentQuestion: UnifiedQuestionData | null;
@@ -290,6 +290,8 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
+
+
   // generateLevel1Question method removed - now using unifiedReviewService.generateQuestion
 }
 
@@ -400,7 +402,7 @@ export function useUnifiedSession(sessionId?: string) {
       // Extract feedback from the latest attempt based on current level
       let feedback = null;
       let latestAttempt = null;
-      
+
       if (state.currentQuestion.level === 1 && response.currentAtom?.level1Attempts?.length > 0) {
         latestAttempt = response.currentAtom.level1Attempts[response.currentAtom.level1Attempts.length - 1];
         feedback = latestAttempt?.evaluationResult;
@@ -482,7 +484,7 @@ export function useUnifiedSession(sessionId?: string) {
       // Extract feedback from the latest attempt based on current level
       let feedback = null;
       let latestAttempt = null;
-      
+
       if (state.currentQuestion.level === 1 && response.currentAtom?.level1Attempts?.length > 0) {
         latestAttempt = response.currentAtom.level1Attempts[response.currentAtom.level1Attempts.length - 1];
         feedback = latestAttempt?.evaluationResult;
@@ -915,6 +917,58 @@ export function useUnifiedSession(sessionId?: string) {
     getMaxAttempts: () => {
       if (!state.currentQuestion) return 1;
       return state.currentQuestion.level === 1 ? 3 : 1;
+    },
+
+    // Level 3 completion choice methods - simplified
+    continueToNextAtom: () => {
+      // Simply use the existing progression logic
+      if (state.pendingProgression) {
+        setState(prev => ({
+          ...prev,
+          currentAtom: state.pendingProgression!.currentAtom,
+          currentQuestion: state.pendingProgression!.currentQuestion,
+          sessionMetrics: state.pendingProgression!.metrics,
+          feedback: null,
+          hasAnswered: false,
+          pendingProgression: null
+        }));
+      }
+    },
+
+    pauseSession: async () => {
+      if (!state.sessionId) return;
+
+      setState(prev => ({ ...prev, isSubmitting: true }));
+
+      try {
+        // Use the orchestration service pause method
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com'}/reviews/unified/sessions/${state.sessionId}/pause`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to pause session: ${response.statusText}`);
+        }
+
+        await response.json(); // Consume response
+
+        setState(prev => ({
+          ...prev,
+          status: 'paused' as const,
+          isSubmitting: false,
+          feedback: null
+        }));
+      } catch (error) {
+        console.error('Error pausing session:', error);
+        setState(prev => ({
+          ...prev,
+          error: error instanceof Error ? error.message : 'Failed to pause session',
+          isSubmitting: false
+        }));
+      }
     }
   };
 }

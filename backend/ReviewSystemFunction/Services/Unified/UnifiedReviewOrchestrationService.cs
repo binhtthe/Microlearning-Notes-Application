@@ -98,10 +98,17 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogInformation($"[UnifiedReview] Existing session status: {existingSession.Status}");
                     context.Logger.LogInformation($"[UnifiedReview] Existing session has {existingSession.AtomProgresses?.Count ?? 0} atoms");
 
-                    // Validate existing session is still valid
-                    if (existingSession.Status == "active" && existingSession.AtomProgresses?.Count > 0)
+                    // Validate existing session is still valid (active or paused)
+                    if ((existingSession.Status == "active" || existingSession.Status == "paused") && existingSession.AtomProgresses?.Count > 0)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Reusing existing valid session: {existingSession.SessionId}");
+                        context.Logger.LogInformation($"[UnifiedReview] Reusing existing session: {existingSession.SessionId} (status: {existingSession.Status})");
+
+                        // If session was paused, resume it
+                        if (existingSession.Status == "paused")
+                        {
+                            existingSession.Status = "active";
+                            context.Logger.LogInformation($"[UnifiedReview] Resuming paused session: {existingSession.SessionId}");
+                        }
 
                         // Update last activity time to show session is being accessed
                         existingSession.LastActivityTime = DateTime.UtcNow;
@@ -1123,7 +1130,7 @@ namespace ReviewSystemFunction.Services.Unified
                     break;
                 case 3:
                     currentAtom.Level3Passed = true;
-                    return await CompleteAtomAsync(session, currentAtom, evaluation, context);
+                    return await MoveToNextAtomAsync(session, context);
             }
 
             currentAtom.MaxLevelReached = Math.Max(currentAtom.MaxLevelReached, currentAtom.CurrentLevel - 1);
@@ -1225,7 +1232,10 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            return await MoveToNextAtomAsync(session, context);
+            // For Level 3 completion, show choice in frontend but continue with normal flow
+            // The frontend will handle the choice UI and call appropriate actions
+
+            return await MoveToNextAtomAsync(session, context, evaluation);
         }
 
         /// <summary>
@@ -1246,7 +1256,7 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Failed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            return await MoveToNextAtomAsync(session, context);
+            return await MoveToNextAtomAsync(session, context, evaluation);
         }
 
         private string GetLastQuestionType(UnifiedAtomProgress atom, int level)
@@ -1311,7 +1321,8 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private async Task<UnifiedSessionResponse> MoveToNextAtomAsync(
             UnifiedReviewSession session,
-            ILambdaContext context)
+            ILambdaContext context,
+            UnifiedEvaluationResult lastEvaluation = null)
         {
             session.CurrentAtomIndex++;
 
@@ -2299,6 +2310,43 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedReview] Level 3 question type: application (content-driven)");
             return "application";
         }
+
+        /// <summary>
+        /// Pause a session - simple status update
+        /// </summary>
+        public async Task<UnifiedSessionResponse> PauseSessionAsync(string sessionId, ILambdaContext context)
+        {
+            var session = await _sessionDataService.LoadUnifiedSessionAsync(sessionId, context);
+            if (session == null)
+            {
+                throw new InvalidOperationException($"Session {sessionId} not found");
+            }
+
+            // Update session status to paused
+            session.Status = "paused";
+            session.LastActivityTime = DateTime.UtcNow;
+            await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+            context.Logger.LogInformation($"[UnifiedReview] Session {sessionId} paused by user");
+
+            var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+
+            return new UnifiedSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = "paused",
+                CurrentAtom = currentAtom,
+                CurrentQuestion = currentAtom.CurrentQuestion,
+                Metrics = session.Metrics,
+                IsSessionComplete = false,
+                NextAction = "session_paused",
+                Messages = new List<string> {
+                    "Session paused. You can resume anytime to continue with your learning journey."
+                }
+            };
+        }
+
+
     }
 
     /// <summary>

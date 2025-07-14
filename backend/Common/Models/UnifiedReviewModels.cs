@@ -14,7 +14,7 @@ namespace Common.Models
         public string UserId { get; set; }
         public DateTime StartTime { get; set; }
         public DateTime? EndTime { get; set; }
-        public string Status { get; set; } = "active"; // active, completed, abandoned
+        public string Status { get; set; } = "active"; // active, paused, completed, abandoned
         public int CurrentAtomIndex { get; set; } = 0;
         public List<UnifiedAtomProgress> AtomProgresses { get; set; } = new List<UnifiedAtomProgress>();
         public UnifiedSessionSettings Settings { get; set; } = new UnifiedSessionSettings();

@@ -8,6 +8,7 @@ import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/revie
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { Level3SessionOrchestrator } from '@/components/review/level3';
+import Level3CompletionChoice from '@/components/review/level3/Level3CompletionChoice';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
 
@@ -48,7 +49,9 @@ export default function UnifiedSessionPage() {
     swapLevel3Question,
     continueAfterSuccess,
     getCurrentAttemptNumber,
-    getMaxAttempts
+    getMaxAttempts,
+    continueToNextAtom,
+    pauseSession
   } = useUnifiedSession(sessionId);
 
   // Question type selection state
@@ -332,6 +335,17 @@ export default function UnifiedSessionPage() {
 
       {/* Main content - Unified question rendering */}
       <div className="max-w-7xl mx-auto px-4 pt-2">
+        {/* Handle Level 3 completion choice */}
+        {hasAnswered && feedback && feedback.isCorrect && currentAtom && currentAtom.currentLevel === 3 && (
+          <Level3CompletionChoice
+            onContinue={continueToNextAtom}
+            onPause={pauseSession}
+            isSubmitting={isSubmitting}
+            atomTitle={currentAtom.title}
+            score={feedback.score}
+          />
+        )}
+
         {/* Handle Level 1 question type selection */}
         {isWaitingForQuestionTypeSelection && currentAtom && (
           <div className="flex gap-6">

@@ -42,15 +42,23 @@ def lambda_handler(event, context):
         primary_question = question_data.get('primaryQuestion', question_data.get('task', ''))
         hints = question_data.get('hints', [])
         difficulty_level = question_data.get('difficultyLevel', 'intermediate')
-        
+
         logger.info(f"Evaluating response: {len(user_response)} chars, difficulty: {difficulty_level}")
+        logger.info(f"Question data - scenario: {len(scenario)} chars, primary_question: {len(primary_question)} chars")
 
         # Validate inputs
         if not user_response.strip():
             return create_error_response(400, 'Empty user response', 'User response cannot be empty')
 
+        # More flexible validation - allow evaluation even with minimal question data
+        if not primary_question and not scenario and not atom_content:
+            return create_error_response(400, 'Missing question data', 'At least one of primaryQuestion, scenario, or atomContent is required for evaluation')
+
+        # Use atom_content as fallback if question data is minimal
         if not primary_question and not scenario:
-            return create_error_response(400, 'Missing question data', 'Question information is required for evaluation')
+            primary_question = f"Explain your understanding of: {atom_content}"
+            scenario = f"Based on the concept: {atom_content}"
+            logger.info(f"Using atom_content as fallback for question data")
 
         # Perform intelligent evaluation
         evaluation_result = evaluate_intelligently(
