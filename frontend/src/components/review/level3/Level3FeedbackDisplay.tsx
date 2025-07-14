@@ -1,16 +1,17 @@
 import React from 'react';
 import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
-import { 
-  CheckCircle, 
-  XCircle, 
-  Award, 
-  ArrowRight, 
-  BookOpen, 
+import {
+  CheckCircle,
+  XCircle,
+  Award,
+  ArrowRight,
+  BookOpen,
   Target,
   TrendingUp,
   Clock,
   Lightbulb,
-  AlertTriangle
+  AlertTriangle,
+  FileText
 } from 'lucide-react';
 
 interface Level3FeedbackDisplayProps {
@@ -19,7 +20,7 @@ interface Level3FeedbackDisplayProps {
   isLoading?: boolean;
 }
 
-// Level 3 specific constants
+// Application level specific constants
 const LEVEL3_CONSTANTS = {
   EXCELLENT_SCORE: 85,
   GOOD_SCORE: 75,
@@ -74,7 +75,7 @@ export function Level3FeedbackDisplay({
       case 'move_to_next_atom':
         return 'Continue to Next Atom';
       case 'retry_level3':
-        return 'Retry Level 3';
+        return 'Retry Application';
       case 'fail_atom':
         return 'Review & Try Again';
       default:
@@ -104,7 +105,7 @@ export function Level3FeedbackDisplay({
           <div className="p-3 bg-purple-200 rounded-xl">
             {getScoreIcon()}
           </div>
-          <h1 className="font-bold text-purple-900 text-2xl">Level 3 Results</h1>
+          <h1 className="font-bold text-purple-900 text-2xl">Application Results</h1>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center space-y-3 sm:space-y-0 sm:space-x-6">
           <span className={`text-5xl font-bold ${getScoreColor()}`}>

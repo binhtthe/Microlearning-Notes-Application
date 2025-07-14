@@ -2,7 +2,7 @@ import React from 'react';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
-import { RefreshCw, AlertCircle, Target } from 'lucide-react';
+import { RefreshCw, AlertCircle, Target, Lightbulb } from 'lucide-react';
 
 interface Level3SessionState {
   isLoading: boolean;
@@ -53,8 +53,8 @@ export function Level3SessionOrchestrator({
           <div className="w-16 h-16 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
             <RefreshCw className="w-8 h-8 text-[var(--primary)] animate-spin" />
           </div>
-          <p className="text-[var(--foreground-secondary)] font-medium">Loading Level 3 session...</p>
-          <p className="text-sm text-[var(--muted)] mt-2">Preparing application scenarios</p>
+          <p className="text-[var(--foreground-secondary)] font-medium">Loading application session...</p>
+          <p className="text-sm text-[var(--muted)] mt-2">Preparing challenge scenarios</p>
         </div>
       </div>
     );
@@ -114,8 +114,8 @@ export function Level3SessionOrchestrator({
           <div className="w-16 h-16 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
             <RefreshCw className="w-8 h-8 text-[var(--primary)] animate-spin" />
           </div>
-          <p className="text-[var(--foreground-secondary)] font-medium">Generating application question...</p>
-          <p className="text-sm text-[var(--muted)] mt-2">Creating a real-world scenario for you</p>
+          <p className="text-[var(--foreground-secondary)] font-medium">Generating challenge question...</p>
+          <p className="text-sm text-[var(--muted)] mt-2">Creating a practical scenario for you</p>
         </div>
       </div>
     );
@@ -131,7 +131,7 @@ export function Level3SessionOrchestrator({
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
               <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-600 mb-4">No Level 3 question available</p>
+              <p className="text-gray-600 mb-4">No application question available</p>
               {onGenerateLevel3Question && (
                 <button
                   onClick={onGenerateLevel3Question}
@@ -157,45 +157,88 @@ export function Level3SessionOrchestrator({
           // Show question - simplified two-column layout
           <div className="flex flex-col lg:flex-row min-h-screen overflow-hidden">
             {/* Unified Left Sidebar - Merged content from both sidebars */}
-            <div className="hidden lg:flex lg:w-80 xl:w-96 flex-col bg-white border-r border-gray-200 lg:sticky lg:top-0 lg:h-screen">
-              {/* Session Header with Strategic Color */}
-              <div className="p-4 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-4 h-4 bg-blue-100 rounded flex items-center justify-center">
-                      <Target className="w-2.5 h-2.5 text-blue-600" />
+            <div className="hidden lg:flex lg:w-80 xl:w-96 flex-col bg-white border-r border-gray-200 pt-2 px-3 pb-6 rounded-r-xl self-start">
+              {/* Session Header */}
+              <div className="mb-4">
+                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 p-3 rounded-lg border border-purple-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-6 h-6 bg-purple-200 rounded-lg flex items-center justify-center">
+                        <Target className="w-4 h-4 text-purple-700" />
+                      </div>
+                      <span className="text-xs font-bold text-purple-800">Application Session</span>
                     </div>
-                    <span className="text-sm font-medium text-blue-900">Level 3 Session</span>
+                    <span className="text-xs text-purple-700 bg-purple-100 px-2 py-1 rounded font-medium">1/2</span>
                   </div>
-                  <span className="text-xs text-blue-700 bg-blue-200 px-2 py-1 rounded">1/2</span>
-                </div>
-                <div className="w-full bg-blue-200 rounded-full h-1">
-                  <div className="bg-blue-600 h-1 rounded-full w-1/2"></div>
-                </div>
-                <div className="flex items-center justify-between mt-2 text-xs text-blue-600">
-                  <span>Response</span>
-                  <span>Evaluation</span>
+                  <div className="w-full bg-purple-100 rounded-full h-1.5">
+                    <div className="bg-purple-500 h-1.5 rounded-full w-1/2"></div>
+                  </div>
+                  <div className="flex items-center justify-between mt-2 text-xs text-purple-700 font-medium">
+                    <span>Response</span>
+                    <span>Evaluation</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col p-4 space-y-3 min-h-0 overflow-y-auto">
-                {/* Simplified sidebar content - just session info */}
-                <div className="text-sm text-gray-600 space-y-2">
-                  {/* <div className="p-3 bg-gray-50 rounded-lg">
-                    <h4 className="font-medium text-gray-900 mb-1">Current Atom</h4>
-                    <p className="text-xs">{state.currentAtom?.title || 'Loading...'}</p>
-                  </div>
-                  <div className="p-3 bg-gray-50 rounded-lg">
-                    <h4 className="font-medium text-gray-900 mb-1">Progress</h4>
-                    <p className="text-xs">Question {atomIndex + 1} of {totalAtoms}</p>
-                  </div> */}
+              {/* Response Guidelines */}
+              <div className="mb-4">
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                  <h4 className="font-bold text-blue-800 flex items-center space-x-2 text-xs mb-3">
+                    <div className="w-5 h-5 bg-blue-200 rounded-lg flex items-center justify-center">
+                      <Lightbulb className="w-3 h-3 text-blue-700" />
+                    </div>
+                    <span>Response Guidelines</span>
+                  </h4>
+                  <ul className="space-y-2 text-xs text-blue-900">
+                    <li className="flex items-start space-x-2">
+                      <span className="w-1 h-1 bg-blue-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                      <span>Apply concepts to real-world scenarios</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <span className="w-1 h-1 bg-blue-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                      <span>Consider practical constraints and limitations</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <span className="w-1 h-1 bg-blue-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                      <span>Provide structured reasoning and examples</span>
+                    </li>
+                    <li className="flex items-start space-x-2">
+                      <span className="w-1 h-1 bg-blue-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                      <span>Aim for 100+ words for comprehensive answers</span>
+                    </li>
+                  </ul>
                 </div>
               </div>
+
+              {/* Question Options */}
+              {onSwapQuestion && (
+                <div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    <h4 className="font-bold text-amber-800 flex items-center space-x-2 text-xs mb-3">
+                      <div className="w-5 h-5 bg-amber-200 rounded-lg flex items-center justify-center">
+                        <RefreshCw className="w-3 h-3 text-amber-700" />
+                      </div>
+                      <span>Question Options</span>
+                    </h4>
+                    <div className="space-y-2 text-xs text-amber-900">
+                      <div className="flex justify-between items-center">
+                        <span>Swaps remaining:</span>
+                        <span className="font-bold text-amber-700 bg-amber-100 px-2 py-1 rounded">
+                          {(state.questionSwapCount || 0) < 3 ? 3 - (state.questionSwapCount || 0) : 0}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed">
+                        Generate alternative questions if the current one doesn't suit your learning style.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Main Content Area - Now takes full remaining width */}
-            <div className="flex-1 lg:flex lg:flex-col bg-white">
-              <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
+            <div className="flex-1 lg:flex lg:flex-col">
+              <div className="flex-1 px-3 pb-3 lg:px-4 lg:pb-4 overflow-y-auto">
                 {state.error && (
                   <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
                     <div className="flex items-center space-x-2">
