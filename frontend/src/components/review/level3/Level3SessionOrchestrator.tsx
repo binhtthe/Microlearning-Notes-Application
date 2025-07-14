@@ -181,14 +181,14 @@ export function Level3SessionOrchestrator({
               <div className="flex-1 flex flex-col p-4 space-y-3 min-h-0 overflow-y-auto">
                 {/* Simplified sidebar content - just session info */}
                 <div className="text-sm text-gray-600 space-y-2">
-                  <div className="p-3 bg-gray-50 rounded-lg">
+                  {/* <div className="p-3 bg-gray-50 rounded-lg">
                     <h4 className="font-medium text-gray-900 mb-1">Current Atom</h4>
                     <p className="text-xs">{state.currentAtom?.title || 'Loading...'}</p>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <h4 className="font-medium text-gray-900 mb-1">Progress</h4>
                     <p className="text-xs">Question {atomIndex + 1} of {totalAtoms}</p>
-                  </div>
+                  </div> */}
                 </div>
               </div>
             </div>
