@@ -154,6 +154,15 @@ export interface UnifiedQuestionData {
   difficultyLevel?: string;
   estimatedTimeMinutes?: number;
   sampleAnswerOutline?: string;
+
+  // Enhanced Level 3 fields (from ultra-intelligent system)
+  primaryQuestion?: string;        // Main question text from AI
+  aiThinking?: string;            // AI's reasoning process
+  approachReasoning?: string;     // Why this approach was chosen
+  deepeningQuestions?: string[];  // Follow-up questions for deeper learning
+  successIndicators?: string;     // What makes a good answer
+  challengeLevel?: string;        // Why this question is challenging
+
   generatedAt: string;
   metadata: Record<string, any>;
 }

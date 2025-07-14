@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
-import { AlertCircle, FileText, Target, Lightbulb, CheckCircle } from 'lucide-react';
+import { AlertCircle, FileText, Target, Lightbulb, CheckCircle, Brain, HelpCircle, Trophy, Zap } from 'lucide-react';
 
 interface Level3QuestionDisplayProps {
   question: UnifiedQuestionData;
@@ -42,6 +42,25 @@ function validateLevel3Answer(answer: string) {
   };
 }
 
+// Helper function to extract enhanced fields from question (direct fields + metadata fallback)
+function getEnhancedFields(question: UnifiedQuestionData) {
+  const metadata = question.metadata || {};
+
+  return {
+    primaryQuestion: question.primaryQuestion || metadata.primaryQuestion || '',
+    aiThinking: question.aiThinking || metadata.aiThinking || '',
+    approachReasoning: question.approachReasoning || metadata.approachReasoning || '',
+    deepeningQuestions: question.deepeningQuestions || metadata.deepeningQuestions || [],
+    successIndicators: question.successIndicators || metadata.successIndicators || '',
+    challengeLevel: question.challengeLevel || metadata.challengeLevel || '',
+    isEnhanced: !!(
+      question.primaryQuestion || metadata.primaryQuestion ||
+      question.aiThinking || metadata.aiThinking ||
+      question.deepeningQuestions?.length || metadata.deepeningQuestions?.length
+    )
+  };
+}
+
 export function Level3QuestionDisplay({
   question,
   userAnswer,
@@ -51,6 +70,9 @@ export function Level3QuestionDisplay({
   hasAnswered
 }: Level3QuestionDisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
+
+  // Extract enhanced fields from direct fields + metadata fallback
+  const enhancedFields = getEnhancedFields(question);
 
   // Update validation when answer changes
   useEffect(() => {
@@ -100,17 +122,37 @@ export function Level3QuestionDisplay({
 
 
 
-      {/* Simplified Question Content */}
+      {/* Enhanced Question Content */}
       <div className="space-y-4">
+        {/* Enhanced Primary Question Section */}
+        {enhancedFields.isEnhanced && enhancedFields.primaryQuestion && (
+          <div className="bg-white border border-indigo-200 rounded-lg shadow-sm">
+            <div className="px-4 py-2 border-b border-indigo-200 bg-indigo-50">
+              <div className="flex items-center space-x-2">
+                <Target className="w-3 h-3 text-indigo-600" />
+                <h3 className="font-medium text-indigo-800 text-sm">Primary Question</h3>
+                <div className="ml-auto px-2 py-0.5 bg-indigo-600 text-white text-xs font-medium rounded">
+                  Main Task
+                </div>
+              </div>
+            </div>
+            <div className="p-4 bg-indigo-50/30">
+              <p className="text-sm text-indigo-900 leading-relaxed font-medium m-0">
+                {enhancedFields.primaryQuestion}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Scenario Section */}
         {question.scenario && (
           <div className="bg-white border border-blue-200 rounded-lg shadow-sm">
             <div className="px-4 py-2 border-b border-blue-200 bg-blue-50">
               <div className="flex items-center space-x-2">
                 <FileText className="w-3 h-3 text-blue-600" />
-                <h3 className="font-medium text-blue-800 text-sm">Scenario</h3>
+                <h3 className="font-medium text-blue-800 text-sm">Scenario Context</h3>
                 <div className="ml-auto px-2 py-0.5 bg-blue-600 text-white text-xs font-medium rounded">
-                  Context
+                  Background
                 </div>
               </div>
             </div>
@@ -180,6 +222,118 @@ export function Level3QuestionDisplay({
             <div className="p-4 bg-purple-50/30">
               <p className="text-sm text-purple-900 leading-relaxed m-0">{question.expectedOutput}</p>
             </div>
+          </div>
+        )}
+
+        {/* Enhanced AI Insights Section */}
+        {enhancedFields.isEnhanced && (
+          <div className="space-y-4">
+            {/* AI Thinking Process */}
+            {enhancedFields.aiThinking && (
+              <div className="bg-white border border-emerald-200 rounded-lg shadow-sm">
+                <div className="px-4 py-2 border-b border-emerald-200 bg-emerald-50">
+                  <div className="flex items-center space-x-2">
+                    <Brain className="w-3 h-3 text-emerald-600" />
+                    <h3 className="font-medium text-emerald-800 text-sm">AI Thinking Process</h3>
+                    <div className="ml-auto px-2 py-0.5 bg-emerald-600 text-white text-xs font-medium rounded">
+                      Insight
+                    </div>
+                  </div>
+                </div>
+                <div className="p-4 bg-emerald-50/30">
+                  <p className="text-sm text-emerald-900 leading-relaxed m-0 italic">
+                    {enhancedFields.aiThinking}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Approach Reasoning */}
+            {enhancedFields.approachReasoning && (
+              <div className="bg-white border border-teal-200 rounded-lg shadow-sm">
+                <div className="px-4 py-2 border-b border-teal-200 bg-teal-50">
+                  <div className="flex items-center space-x-2">
+                    <Zap className="w-3 h-3 text-teal-600" />
+                    <h3 className="font-medium text-teal-800 text-sm">Question Approach</h3>
+                    <div className="ml-auto px-2 py-0.5 bg-teal-600 text-white text-xs font-medium rounded">
+                      Strategy
+                    </div>
+                  </div>
+                </div>
+                <div className="p-4 bg-teal-50/30">
+                  <p className="text-sm text-teal-900 leading-relaxed m-0">
+                    {enhancedFields.approachReasoning}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Deepening Questions */}
+            {enhancedFields.deepeningQuestions && enhancedFields.deepeningQuestions.length > 0 && (
+              <div className="bg-white border border-amber-200 rounded-lg shadow-sm">
+                <div className="px-4 py-2 border-b border-amber-200 bg-amber-50">
+                  <div className="flex items-center space-x-2">
+                    <HelpCircle className="w-3 h-3 text-amber-600" />
+                    <h3 className="font-medium text-amber-800 text-sm">Deepening Questions</h3>
+                    <div className="ml-auto px-2 py-0.5 bg-amber-600 text-white text-xs font-medium rounded">
+                      Explore Further
+                    </div>
+                  </div>
+                </div>
+                <div className="p-4 bg-amber-50/30">
+                  <ul className="space-y-3">
+                    {enhancedFields.deepeningQuestions.map((deepeningQuestion: string, index: number) => (
+                      <li key={index} className="flex items-start space-x-3">
+                        <span className="w-5 h-5 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center text-xs font-medium flex-shrink-0 mt-0.5">
+                          {index + 1}
+                        </span>
+                        <span className="text-sm text-amber-900 leading-relaxed">{deepeningQuestion}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {/* Success Indicators */}
+            {enhancedFields.successIndicators && (
+              <div className="bg-white border border-green-200 rounded-lg shadow-sm">
+                <div className="px-4 py-2 border-b border-green-200 bg-green-50">
+                  <div className="flex items-center space-x-2">
+                    <Trophy className="w-3 h-3 text-green-600" />
+                    <h3 className="font-medium text-green-800 text-sm">Success Indicators</h3>
+                    <div className="ml-auto px-2 py-0.5 bg-green-600 text-white text-xs font-medium rounded">
+                      Excellence
+                    </div>
+                  </div>
+                </div>
+                <div className="p-4 bg-green-50/30">
+                  <p className="text-sm text-green-900 leading-relaxed m-0">
+                    {enhancedFields.successIndicators}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Challenge Level */}
+            {enhancedFields.challengeLevel && (
+              <div className="bg-white border border-red-200 rounded-lg shadow-sm">
+                <div className="px-4 py-2 border-b border-red-200 bg-red-50">
+                  <div className="flex items-center space-x-2">
+                    <AlertCircle className="w-3 h-3 text-red-600" />
+                    <h3 className="font-medium text-red-800 text-sm">Challenge Level</h3>
+                    <div className="ml-auto px-2 py-0.5 bg-red-600 text-white text-xs font-medium rounded">
+                      Difficulty
+                    </div>
+                  </div>
+                </div>
+                <div className="p-4 bg-red-50/30">
+                  <p className="text-sm text-red-900 leading-relaxed m-0">
+                    {enhancedFields.challengeLevel}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

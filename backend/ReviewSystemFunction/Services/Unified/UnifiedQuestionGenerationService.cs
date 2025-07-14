@@ -285,16 +285,49 @@ namespace ReviewSystemFunction.Services.Unified
                 // Convert sample answers to demo answers
                 var demoAnswers = ConvertSampleAnswersToDemoAnswers(pythonResult);
 
+                // Extract enhanced fields from Python Lambda response
+                var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
+                var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? GetStringProperty(pythonResult, "main_question") ?? "";
+                var task = GetStringProperty(pythonResult, "task") ?? "";
+                var aiThinking = GetStringProperty(pythonResult, "aiThinking") ?? GetStringProperty(pythonResult, "thought_process") ?? "";
+                var approachReasoning = GetStringProperty(pythonResult, "approachReasoning") ?? GetStringProperty(pythonResult, "question_approach") ?? "";
+                var successIndicators = GetStringProperty(pythonResult, "successIndicators") ?? GetStringProperty(pythonResult, "what_good_answer_shows") ?? "";
+                var challengeLevel = GetStringProperty(pythonResult, "challengeLevel") ?? GetStringProperty(pythonResult, "why_this_is_hard") ?? "";
+
+                // Extract deepening questions
+                var deepeningQuestions = new List<string>();
+                if (pythonResult.TryGetProperty("deepeningQuestions", out var deepeningElement) ||
+                    pythonResult.TryGetProperty("follow_up_questions", out deepeningElement))
+                {
+                    if (deepeningElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in deepeningElement.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String)
+                            {
+                                deepeningQuestions.Add(item.GetString() ?? "");
+                            }
+                        }
+                    }
+                }
+
+                // Build the main question text - prioritize primaryQuestion, fallback to scenario + task
+                var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion)
+                    ? primaryQuestion
+                    : !string.IsNullOrEmpty(task)
+                        ? $"{scenario} {task}".Trim()
+                        : scenario;
+
                 var questionData = new UnifiedQuestionData
                 {
                     QuestionId = Guid.NewGuid().ToString(),
                     AtomId = atomId,
                     Level = 3,
                     QuestionType = GetStringProperty(pythonResult, "questionType") ?? GetStringProperty(pythonResult, "question_type") ?? "application",
-                    Question = GetStringProperty(pythonResult, "scenario") + " " + GetStringProperty(pythonResult, "task"),
+                    Question = mainQuestionText,
 
                     // Level 3 specific fields
-                    Scenario = GetStringProperty(pythonResult, "scenario") ?? "",
+                    Scenario = scenario,
                     // No evaluation criteria needed - OpenAI handles evaluation directly
                     DemoAnswers = demoAnswers,
 
@@ -307,13 +340,22 @@ namespace ReviewSystemFunction.Services.Unified
                         ["rag_context_relevance"] = ragContext.RelevanceScore,
                         ["rag_context_quality"] = ragContext.QualityScore,
                         ["rag_source_note"] = ragContext.SourceNoteId,
-                        ["rag_context_length"] = ragContext.CombinedContext?.Length ?? 0
+                        ["rag_context_length"] = ragContext.CombinedContext?.Length ?? 0,
+                        ["aiThinking"] = aiThinking,
+                        ["approachReasoning"] = approachReasoning,
+                        ["primaryQuestion"] = primaryQuestion,
+                        ["deepeningQuestions"] = deepeningQuestions,
+                        ["successIndicators"] = successIndicators,
+                        ["challengeLevel"] = challengeLevel
                     }
                 };
 
                 // Simple validation
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Question scenario: {questionData.Scenario?.Substring(0, Math.Min(100, questionData.Scenario?.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Primary question: {primaryQuestion?.Substring(0, Math.Min(100, primaryQuestion?.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] AI thinking: {(!string.IsNullOrEmpty(aiThinking) ? "Present" : "Not provided")}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Deepening questions: {deepeningQuestions.Count} provided");
 
                 return questionData;
             }
