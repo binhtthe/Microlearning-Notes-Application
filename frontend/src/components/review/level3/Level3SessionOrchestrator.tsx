@@ -1,11 +1,7 @@
 import React from 'react';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
-import { Level3QuestionDisplay } from './Level3QuestionDisplay';
+import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
-import { Level3ContextDisplay } from './Level3ContextDisplay';
-import { ScenarioAnalyzer } from './ScenarioAnalyzer';
-import { SolutionFramework } from './SolutionFramework';
-import { ApplicationTracker } from './ApplicationTracker';
 import { RefreshCw, AlertCircle, Target } from 'lucide-react';
 
 interface Level3SessionState {
@@ -19,6 +15,8 @@ interface Level3SessionState {
   showFeedback: boolean;
   isSubmitting: boolean;
   ragContextLoading: boolean;
+  isSwappingQuestion?: boolean;
+  questionSwapCount?: number;
 }
 
 interface Level3SessionOrchestratorProps {
@@ -31,6 +29,7 @@ interface Level3SessionOrchestratorProps {
   onBackToReview: () => void;
   onEndSession: () => void;
   onGenerateLevel3Question?: () => void;
+  onSwapQuestion?: () => void;
 }
 
 export function Level3SessionOrchestrator({
@@ -42,7 +41,8 @@ export function Level3SessionOrchestrator({
   onContinueAfterFeedback,
   onBackToReview,
   onEndSession,
-  onGenerateLevel3Question
+  onGenerateLevel3Question,
+  onSwapQuestion
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
@@ -179,47 +179,16 @@ export function Level3SessionOrchestrator({
               </div>
 
               <div className="flex-1 flex flex-col p-4 space-y-3 min-h-0 overflow-y-auto">
-                {/* Context Display - Moved from right sidebar */}
-                <div className="flex-shrink-0 h-48">
-                  <Level3ContextDisplay
-                    context={{
-                      relevantContent: state.currentQuestion.guidance || "This concept relates to the fundamental principles discussed in your notes. The key is to understand how theoretical knowledge applies to real-world scenarios.",
-                      sourceSection: "Chapter 3: Practical Applications",
-                      confidenceScore: 0.85,
-                      keyPoints: [
-                        "Focus on practical implementation",
-                        "Consider real-world constraints",
-                        "Think about scalability and efficiency"
-                      ],
-                      relatedConcepts: ["Implementation", "Best Practices", "Problem Solving"]
-                    }}
-                    atomContent={state.currentAtom?.content || ''}
-                    isLoading={false}
-                    isCompact={true}
-                  />
-                </div>
-
-                {/* Scenario Analyzer Component */}
-                <div className="flex-shrink-0 h-40">
-                  <ScenarioAnalyzer
-                    scenario={state.currentQuestion?.scenario || ""}
-                    onAnalysisComplete={(analysis) => console.log('Analysis:', analysis)}
-                  />
-                </div>
-
-                {/* Solution Framework Component */}
-                <div className="flex-shrink-0 h-56">
-                  <SolutionFramework
-                    onFrameworkUpdate={(framework) => console.log('Framework:', framework)}
-                  />
-                </div>
-
-                {/* Application Tracker - Moved from right sidebar */}
-                <div className="flex-shrink-0 h-48">
-                  <ApplicationTracker
-                    userAnswer={state.userAnswer}
-                    onMetricsUpdate={(metrics) => console.log('Metrics:', metrics)}
-                  />
+                {/* Simplified sidebar content - just session info */}
+                <div className="text-sm text-gray-600 space-y-2">
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <h4 className="font-medium text-gray-900 mb-1">Current Atom</h4>
+                    <p className="text-xs">{state.currentAtom?.title || 'Loading...'}</p>
+                  </div>
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <h4 className="font-medium text-gray-900 mb-1">Progress</h4>
+                    <p className="text-xs">Question {atomIndex + 1} of {totalAtoms}</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -251,13 +220,17 @@ export function Level3SessionOrchestrator({
                     isLoading={state.isLoading}
                   />
                 ) : state.currentQuestion ? (
-                  <Level3QuestionDisplay
+                  <SimplifiedLevel3Display
                     question={state.currentQuestion}
                     userAnswer={state.userAnswer}
                     onAnswerChange={onAnswerChange}
                     onSubmit={onSubmitAnswer}
+                    onSwapQuestion={onSwapQuestion}
                     isSubmitting={state.isSubmitting}
                     hasAnswered={!!state.feedback}
+                    isSwappingQuestion={state.isSwappingQuestion}
+                    questionSwapCount={state.questionSwapCount}
+                    maxQuestionSwaps={3}
                   />
                 ) : (
                   <div className="flex items-center justify-center py-8">

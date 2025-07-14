@@ -13,6 +13,8 @@ export interface UnifiedSessionState {
   userAnswer: string;
   hasAnswered: boolean;
   isSubmitting: boolean;
+  isSwappingQuestion: boolean;
+  questionSwapCount: number; // Track swaps in frontend only
   feedback: UnifiedEvaluationResult | null;
   sessionMetrics: UnifiedSessionMetrics | null;
   error: string | null;
@@ -301,6 +303,8 @@ export function useUnifiedSession(sessionId?: string) {
     userAnswer: '',
     hasAnswered: false,
     isSubmitting: false,
+    isSwappingQuestion: false,
+    questionSwapCount: 0,
     feedback: null,
     sessionMetrics: null,
     error: null,
@@ -707,11 +711,12 @@ export function useUnifiedSession(sessionId?: string) {
         atomId: state.currentAtom.atomId
       });
 
-      // Update state with the generated question
+      // Update state with the generated question and reset swap count for new atom
       setState(prev => ({
         ...prev,
         currentQuestion: newQuestion,
         isSubmitting: false,
+        questionSwapCount: 0, // Reset swap count for new question
         responseStartTime: Date.now()
       }));
 
@@ -724,6 +729,62 @@ export function useUnifiedSession(sessionId?: string) {
       }));
     }
   }, [state.currentAtom, state.sessionId]);
+
+  // Swap Level 3 question (generate alternative question using existing endpoint)
+  const swapLevel3Question = useCallback(async () => {
+    if (!state.currentAtom || !state.sessionId || state.currentAtom.currentLevel !== 3) return;
+
+    // Check frontend swap limit (3 swaps maximum)
+    if (state.questionSwapCount >= 3) {
+      setState(prev => ({
+        ...prev,
+        error: 'Maximum question swaps (3) reached for this atom.'
+      }));
+      return;
+    }
+
+    setState(prev => ({
+      ...prev,
+      isSwappingQuestion: true,
+      userAnswer: '', // Clear current answer when swapping
+    }));
+
+    try {
+      // Call the existing Level 3 question generation endpoint
+      const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
+        atomId: state.currentAtom.atomId,
+        level: 3,
+        questionType: 'application'
+      });
+
+      const newQuestion = sessionResponse.currentQuestion;
+
+      console.log('✅ Swapped Level 3 question:', {
+        questionId: newQuestion?.questionId,
+        swapCount: state.questionSwapCount + 1,
+        atomId: state.currentAtom.atomId
+      });
+
+      // Update state with the new question and increment swap count
+      setState(prev => ({
+        ...prev,
+        currentQuestion: newQuestion,
+        isSwappingQuestion: false,
+        hasAnswered: false,
+        feedback: null,
+        questionSwapCount: prev.questionSwapCount + 1,
+        responseStartTime: Date.now()
+      }));
+
+    } catch (error) {
+      console.error('Failed to swap Level 3 question:', error);
+      setState(prev => ({
+        ...prev,
+        isSwappingQuestion: false,
+        error: 'Failed to swap question. Please try again.'
+      }));
+    }
+  }, [state.currentAtom, state.sessionId, state.questionSwapCount]);
 
   // Continue to next level or next atom after successful answer
   const continueAfterSuccess = useCallback(() => {
@@ -799,6 +860,7 @@ export function useUnifiedSession(sessionId?: string) {
     generateLevel1Question,
     generateLevel2Question,
     generateLevel3Question,
+    swapLevel3Question,
     continueAfterSuccess,
     retryCurrentLevel,
 

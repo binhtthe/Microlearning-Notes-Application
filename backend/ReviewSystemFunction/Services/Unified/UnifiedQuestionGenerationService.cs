@@ -282,80 +282,50 @@ namespace ReviewSystemFunction.Services.Unified
         {
             try
             {
-                // Convert sample answers to demo answers
-                var demoAnswers = ConvertSampleAnswersToDemoAnswers(pythonResult);
-
-                // Extract enhanced fields from Python Lambda response
+                // Extract streamlined fields from Python Lambda response
+                var questionId = GetStringProperty(pythonResult, "questionId") ?? Guid.NewGuid().ToString();
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
-                var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? GetStringProperty(pythonResult, "main_question") ?? "";
-                var task = GetStringProperty(pythonResult, "task") ?? "";
-                var aiThinking = GetStringProperty(pythonResult, "aiThinking") ?? GetStringProperty(pythonResult, "thought_process") ?? "";
-                var approachReasoning = GetStringProperty(pythonResult, "approachReasoning") ?? GetStringProperty(pythonResult, "question_approach") ?? "";
-                var successIndicators = GetStringProperty(pythonResult, "successIndicators") ?? GetStringProperty(pythonResult, "what_good_answer_shows") ?? "";
-                var challengeLevel = GetStringProperty(pythonResult, "challengeLevel") ?? GetStringProperty(pythonResult, "why_this_is_hard") ?? "";
+                var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
+                var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
+                var estimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? 15;
 
-                // Extract deepening questions
-                var deepeningQuestions = new List<string>();
-                if (pythonResult.TryGetProperty("deepeningQuestions", out var deepeningElement) ||
-                    pythonResult.TryGetProperty("follow_up_questions", out deepeningElement))
-                {
-                    if (deepeningElement.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in deepeningElement.EnumerateArray())
-                        {
-                            if (item.ValueKind == JsonValueKind.String)
-                            {
-                                deepeningQuestions.Add(item.GetString() ?? "");
-                            }
-                        }
-                    }
-                }
-
-                // Build the main question text - prioritize primaryQuestion, fallback to scenario + task
-                var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion)
-                    ? primaryQuestion
-                    : !string.IsNullOrEmpty(task)
-                        ? $"{scenario} {task}".Trim()
-                        : scenario;
+                // Build the main question text - use primaryQuestion or fallback to scenario
+                var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion) ? primaryQuestion : scenario;
 
                 var questionData = new UnifiedQuestionData
                 {
-                    QuestionId = Guid.NewGuid().ToString(),
+                    QuestionId = questionId,
                     AtomId = atomId,
                     Level = 3,
-                    QuestionType = GetStringProperty(pythonResult, "questionType") ?? GetStringProperty(pythonResult, "question_type") ?? "application",
+                    QuestionType = GetStringProperty(pythonResult, "questionType") ?? "application",
                     Question = mainQuestionText,
 
                     // Level 3 specific fields
                     Scenario = scenario,
-                    // No evaluation criteria needed - OpenAI handles evaluation directly
-                    DemoAnswers = demoAnswers,
+                    Hints = hints,
 
                     // Common fields
                     GeneratedAt = DateTime.UtcNow,
+
                     Metadata = new Dictionary<string, object>
                     {
-                        ["source"] = "python_lambda",
+                        ["source"] = "Level3QuestionGenerationFunction",
                         ["generation_timestamp"] = DateTime.UtcNow.ToString("O"),
-                        ["rag_context_relevance"] = ragContext.RelevanceScore,
-                        ["rag_context_quality"] = ragContext.QualityScore,
-                        ["rag_source_note"] = ragContext.SourceNoteId,
-                        ["rag_context_length"] = ragContext.CombinedContext?.Length ?? 0,
-                        ["aiThinking"] = aiThinking,
-                        ["approachReasoning"] = approachReasoning,
-                        ["primaryQuestion"] = primaryQuestion,
-                        ["deepeningQuestions"] = deepeningQuestions,
-                        ["successIndicators"] = successIndicators,
-                        ["challengeLevel"] = challengeLevel
+                        ["rag_context_relevance"] = ragContext?.RelevanceScore ?? 0.0,
+                        ["rag_context_quality"] = ragContext?.QualityScore ?? 0.0,
+                        ["rag_source_note"] = ragContext?.SourceNoteId ?? "",
+                        ["rag_context_length"] = ragContext?.CombinedContext?.Length ?? 0,
+                        ["estimated_time_minutes"] = estimatedTimeMinutes,
+                        ["pythonLambdaResponse"] = pythonResult
                     }
                 };
 
                 // Simple validation
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Question scenario: {questionData.Scenario?.Substring(0, Math.Min(100, questionData.Scenario?.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Question ID: {questionData.QuestionId}");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Primary question: {primaryQuestion?.Substring(0, Math.Min(100, primaryQuestion?.Length ?? 0))}...");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] AI thinking: {(!string.IsNullOrEmpty(aiThinking) ? "Present" : "Not provided")}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Deepening questions: {deepeningQuestions.Count} provided");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Hints provided: {hints.Count}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Estimated time: {estimatedTimeMinutes} minutes");
 
                 return questionData;
             }
@@ -427,24 +397,15 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Level 3 specific fields
                 Scenario = $"Consider a real-world scenario where you need to apply: {atomContent}",
-
-                EvaluationCriteria = new List<EvaluationCriterion>
+                Hints = new List<string>
                 {
-                    new EvaluationCriterion { Name = "Understanding", Description = "Shows clear understanding", MaxScore = 4, Weight = 0.3 },
-                    new EvaluationCriterion { Name = "Application", Description = "Practical application", MaxScore = 4, Weight = 0.3 },
-                    new EvaluationCriterion { Name = "Examples", Description = "Relevant examples", MaxScore = 4, Weight = 0.2 },
-                    new EvaluationCriterion { Name = "Clarity", Description = "Clear communication", MaxScore = 4, Weight = 0.2 }
-                },
-                DemoAnswers = new List<DemoAnswer>
-                {
-                    new DemoAnswer { AnswerText = "Excellent fallback answer example", ExpectedScore = 90, ScoreLevel = "Excellent", Description = "Comprehensive response" },
-                    new DemoAnswer { AnswerText = "Good fallback answer example", ExpectedScore = 75, ScoreLevel = "Good", Description = "Solid response" },
-                    new DemoAnswer { AnswerText = "Fair fallback answer example", ExpectedScore = 60, ScoreLevel = "Fair", Description = "Basic response" },
-                    new DemoAnswer { AnswerText = "Poor fallback answer example", ExpectedScore = 40, ScoreLevel = "Poor", Description = "Minimal response" }
+                    "Think about practical applications and real-world constraints",
+                    "Consider step-by-step implementation and potential challenges"
                 },
 
                 // Common fields
                 GeneratedAt = DateTime.UtcNow,
+
                 Metadata = new Dictionary<string, object>
                 {
                     ["source"] = "fallback",

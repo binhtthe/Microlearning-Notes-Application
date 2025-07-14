@@ -28,6 +28,8 @@ export default function UnifiedSessionPage() {
     userAnswer,
     hasAnswered,
     isSubmitting,
+    isSwappingQuestion,
+    questionSwapCount,
     feedback,
     sessionMetrics,
     error,
@@ -43,7 +45,7 @@ export default function UnifiedSessionPage() {
     generateLevel1Question,
     generateLevel2Question,
     generateLevel3Question,
-
+    swapLevel3Question,
     continueAfterSuccess,
     getCurrentAttemptNumber,
     getMaxAttempts
@@ -417,6 +419,8 @@ export default function UnifiedSessionPage() {
               feedback: feedback,
               showFeedback: hasAnswered && !!feedback,
               isSubmitting: isSubmitting,
+              isSwappingQuestion: isSwappingQuestion,
+              questionSwapCount: questionSwapCount,
               ragContextLoading: false // TODO: Add RAG context loading state
             }}
             atomIndex={0} // TODO: Get actual atom index
@@ -427,6 +431,7 @@ export default function UnifiedSessionPage() {
             onBackToReview={() => router.push('/reviews')}
             onEndSession={() => router.push('/reviews')}
             onGenerateLevel3Question={generateLevel3Question}
+            onSwapQuestion={swapLevel3Question}
           />
         )}
 
