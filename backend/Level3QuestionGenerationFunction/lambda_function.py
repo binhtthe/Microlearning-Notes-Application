@@ -3,6 +3,7 @@ import os
 import urllib.request
 import urllib.parse
 import logging
+import random
 from datetime import datetime
 
 # Configure logging
@@ -96,11 +97,34 @@ def create_response(status_code, body):
         'body': json.dumps(body)
     }
 
-def generate_question_with_openai(content, content_source, difficulty_level, question_type="application", 
+def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
                                  industry_focus="auto", include_real_world=True, multi_step=False):
     """Generate question using OpenAI with creative intelligence"""
-    
-    prompt = f"""You're an expert educator. I'm going to give you some learning content, and I want you to create the most thoughtful, challenging application question you can think of.
+
+    # Add randomization to ensure variety in questions
+    approaches = [
+        "Think like a consultant who needs to solve a complex problem",
+        "Approach this as a researcher investigating a new phenomenon",
+        "Consider this from the perspective of someone implementing a solution",
+        "Think about this as someone who needs to explain it to stakeholders",
+        "Approach this as someone designing a system or process"
+    ]
+
+    contexts = [
+        "in a startup environment with limited resources",
+        "in a large organization with complex constraints",
+        "in an academic research setting",
+        "in a consulting project with tight deadlines",
+        "in a cross-functional team environment"
+    ]
+
+    selected_approach = random.choice(approaches)
+    selected_context = random.choice(contexts)
+    timestamp_seed = str(datetime.utcnow().timestamp())[-4:]  # Use last 4 digits as variation seed
+
+    prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
+
+I'm going to give you some learning content, and I want you to create the most thoughtful, challenging application question you can think of.
 
 Here's the content:
 {content}
@@ -140,12 +164,16 @@ Think creatively. Surprise me with your question."""
         'Content-Type': 'application/json'
     }
     
+    # Add randomization to OpenAI parameters for more variety
+    temperature = round(random.uniform(0.9, 1.3), 2)  # Random temperature between 0.9-1.3
+    top_p = round(random.uniform(0.85, 0.98), 2)      # Random top_p for variety
+
     data = {
         'model': 'gpt-3.5-turbo',
         'messages': [
             {
                 'role': 'system',
-                'content': 'You are a creative educational genius. You understand that the best questions come from deep thinking about how knowledge is actually used in practice. You never follow formulas - you think fresh about each piece of content and create questions that would genuinely challenge experts in the field.'
+                'content': f'You are a creative educational genius #{timestamp_seed}. You understand that the best questions come from deep thinking about how knowledge is actually used in practice. You never follow formulas - you think fresh about each piece of content and create questions that would genuinely challenge experts in the field. Generate a completely unique question that differs from any previous questions.'
             },
             {
                 'role': 'user',
@@ -153,10 +181,10 @@ Think creatively. Surprise me with your question."""
             }
         ],
         'max_tokens': 1500,
-        'temperature': 1.1,
-        'top_p': 0.98,
-        'presence_penalty': 0.6,
-        'frequency_penalty': 0.3
+        'temperature': temperature,
+        'top_p': top_p,
+        'presence_penalty': 0.7,  # Increased to avoid repetition
+        'frequency_penalty': 0.5  # Increased to encourage variety
     }
     
     # Convert data to JSON and encode

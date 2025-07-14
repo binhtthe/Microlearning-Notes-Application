@@ -750,6 +750,20 @@ export function useUnifiedSession(sessionId?: string) {
     }));
 
     try {
+      // Store current question for comparison
+      const currentQuestionText = state.currentQuestion?.question;
+
+      console.log('🔄 Requesting new Level 3 question (swap):', {
+        currentQuestionId: state.currentQuestion?.questionId,
+        currentQuestionPreview: currentQuestionText?.substring(0, 100) + '...',
+        swapCount: state.questionSwapCount,
+        atomId: state.currentAtom.atomId,
+        sessionId: state.sessionId
+      });
+
+      // Add a small delay to ensure different timestamps in backend
+      await new Promise(resolve => setTimeout(resolve, 100));
+
       // Call the existing Level 3 question generation endpoint
       const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
         atomId: state.currentAtom.atomId,
@@ -758,12 +772,25 @@ export function useUnifiedSession(sessionId?: string) {
       });
 
       const newQuestion = sessionResponse.currentQuestion;
+      const newQuestionText = newQuestion?.question;
 
-      console.log('✅ Swapped Level 3 question:', {
-        questionId: newQuestion?.questionId,
+      // Check if we got a different question
+      const isDifferent = currentQuestionText !== newQuestionText;
+
+      console.log('✅ Received Level 3 question (swap result):', {
+        oldQuestionId: state.currentQuestion?.questionId,
+        newQuestionId: newQuestion?.questionId,
+        newQuestionPreview: newQuestionText?.substring(0, 100) + '...',
+        isDifferentFromPrevious: isDifferent,
+        isDifferentQuestionId: state.currentQuestion?.questionId !== newQuestion?.questionId,
         swapCount: state.questionSwapCount + 1,
-        atomId: state.currentAtom.atomId
+        atomId: state.currentAtom.atomId,
+        sessionId: state.sessionId
       });
+
+      if (!isDifferent) {
+        console.warn('⚠️ Warning: Received same question as before. This might indicate an issue with question generation variety.');
+      }
 
       // Update state with the new question and increment swap count
       setState(prev => ({

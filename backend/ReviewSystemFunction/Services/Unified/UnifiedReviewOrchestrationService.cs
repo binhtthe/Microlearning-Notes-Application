@@ -754,6 +754,7 @@ namespace ReviewSystemFunction.Services.Unified
                 };
 
                 // Store the question (this will overwrite any existing question for this session/atom/level)
+                context.Logger.LogInformation($"[UnifiedReview] Storing Level {level} question in database - QuestionId: {dbQuestion.QuestionId}");
                 var storeSuccess = await _questionService.StoreQuestionAsync(dbQuestion, context);
                 if (!storeSuccess)
                 {
@@ -766,6 +767,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Messages = new List<string> { "Failed to store question" }
                     };
                 }
+                context.Logger.LogInformation($"[UnifiedReview] Successfully stored Level {level} question in database - QuestionId: {dbQuestion.QuestionId}");
 
                 // Log the question generation result with retry context
                 if (isRetryAttempt)
@@ -1789,6 +1791,17 @@ namespace ReviewSystemFunction.Services.Unified
             // Only apply retry logic for Level 1
             if (level != 1)
             {
+                // For Level 3, always allow regeneration to support question swapping
+                if (level == 3)
+                {
+                    return new QuestionGenerationDecision
+                    {
+                        ShouldGenerate = true,
+                        Reason = "Level 3 question generation requested - allowing regeneration for question swapping"
+                    };
+                }
+
+                // For Level 2, check if question exists
                 var existingQuestion = await _questionService.GetQuestionAsync(sessionId, atomId, level, context);
                 if (existingQuestion.Found)
                 {
