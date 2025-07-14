@@ -66,6 +66,7 @@ interface Level2FeedbackDisplayProps {
   atomTitle?: string;
   onContinueToNextAtom?: () => void;
   onPauseSession?: () => void;
+  currentAction?: string; // Main response nextAction
 }
 
 export function Level2FeedbackDisplay({
@@ -74,7 +75,8 @@ export function Level2FeedbackDisplay({
   isLoading,
   atomTitle,
   onContinueToNextAtom,
-  onPauseSession
+  onPauseSession,
+  currentAction
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -408,20 +410,22 @@ export function Level2FeedbackDisplay({
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex justify-center pt-2">
-        <button
-          onClick={onNext}
-          disabled={isLoading}
-          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center space-x-2 disabled:opacity-50 font-medium"
-        >
-          {getNextActionIcon()}
-          <span>{getNextActionText()}</span>
-        </button>
-      </div>
+      {/* Action Buttons - only show if not showing completion choice */}
+      {currentAction !== 'show_level2_failure_feedback' && (
+        <div className="flex justify-center pt-2">
+          <button
+            onClick={onNext}
+            disabled={isLoading}
+            className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center space-x-2 disabled:opacity-50 font-medium"
+          >
+            {getNextActionIcon()}
+            <span>{getNextActionText()}</span>
+          </button>
+        </div>
+      )}
 
       {/* Show completion choice when Level 2 failed */}
-      {feedback.nextAction === 'show_level2_failure_feedback' && onContinueToNextAtom && onPauseSession && (
+      {currentAction === 'show_level2_failure_feedback' && onContinueToNextAtom && onPauseSession && (
         <div className="mt-6">
           <CompletionChoice
             onContinue={onContinueToNextAtom}

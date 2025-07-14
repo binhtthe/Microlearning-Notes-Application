@@ -24,6 +24,8 @@ interface Level2SessionState {
   contentPreviewTimeLeft: number;
   canStartTyping: boolean;
   previewPhase: 'showing' | 'waiting' | 'ready' | 'completed';
+  // Main response action
+  currentAction?: string;
 }
 
 interface Level2SessionOrchestratorProps {
@@ -181,6 +183,7 @@ export function Level2SessionOrchestrator({
                 atomTitle={state.currentAtom?.title}
                 onContinueToNextAtom={onContinueToNextAtom}
                 onPauseSession={onPauseSession}
+                currentAction={state.currentAction}
               />
             ) : (
               // Show question

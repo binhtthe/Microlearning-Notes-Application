@@ -399,7 +399,8 @@ export default function UnifiedSessionPage() {
               showContentPreview: level2PreviewState.showContentPreview,
               contentPreviewTimeLeft: level2PreviewState.contentPreviewTimeLeft,
               canStartTyping: level2PreviewState.canStartTyping,
-              previewPhase: level2PreviewState.previewPhase
+              previewPhase: level2PreviewState.previewPhase,
+              currentAction: currentAction || undefined
             }}
             atomIndex={0} // TODO: Get actual atom index
             totalAtoms={1} // TODO: Get actual total atoms
