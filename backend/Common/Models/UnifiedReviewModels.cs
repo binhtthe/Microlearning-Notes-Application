@@ -161,6 +161,13 @@ namespace Common.Models
         public List<string> NextSteps { get; set; } = new List<string>();
         public bool HasAchievedMastery { get; set; }
         public double ConfidenceScore { get; set; }
+
+        // Level 3 detailed scoring from Python Lambda
+        public int ConceptualUnderstanding { get; set; }
+        public int AppliedThinking { get; set; }
+        public int DepthAndQuality { get; set; }
+        public int Communication { get; set; }
+        public string EvaluationReasoning { get; set; }
         
         // Common progression logic
         public string NextAction { get; set; } // continue, retry, complete, progress_to_next_level
@@ -430,6 +437,13 @@ namespace Common.Models
         public List<string> MissingConcepts { get; set; } = new List<string>();
         public string NextAction { get; set; } = "";
         public int ReviewIntervalDays { get; set; }
+
+        // Level 3 specific detailed scoring fields from Python Lambda
+        public int ConceptualUnderstanding { get; set; }
+        public int AppliedThinking { get; set; }
+        public int DepthAndQuality { get; set; }
+        public int Communication { get; set; }
+        public string EvaluationReasoning { get; set; } = "";
     }
 
     /// <summary>

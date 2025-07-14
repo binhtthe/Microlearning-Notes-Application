@@ -139,6 +139,11 @@ export interface UnifiedEvaluationResult {
   applicationSkill?: number;
   practicalRelevance?: number;
   confidenceScore?: number;
+  // Level 3 detailed scoring from Python Lambda
+  appliedThinking?: number;
+  depthAndQuality?: number;
+  communication?: number;
+  evaluationReasoning?: string;
   reviewIntervalDescription?: string;
   detailedAnalysis?: {
     scoreBreakdown?: {

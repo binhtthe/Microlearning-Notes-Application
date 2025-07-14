@@ -197,6 +197,13 @@ export interface UnifiedEvaluationResult {
   strengths?: string[];
   areasForImprovement?: string[];
   nextSteps?: string[];
+  // Level 3 detailed scoring from Python Lambda
+  conceptualUnderstanding?: number;
+  appliedThinking?: number;
+  depthAndQuality?: number;
+  communication?: number;
+  confidenceScore?: number;
+  evaluationReasoning?: string;
 }
 
 export interface UnifiedSessionMetrics {

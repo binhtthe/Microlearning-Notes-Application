@@ -10,7 +10,6 @@ import {
   TrendingUp,
   Clock,
   Lightbulb,
-  AlertTriangle,
   FileText
 } from 'lucide-react';
 
@@ -226,6 +225,98 @@ export function Level3FeedbackDisplay({
           </div>
         )}
       </div>
+
+      {/* Level 3 Detailed Scoring Metrics */}
+      {(feedback.conceptualUnderstanding || feedback.appliedThinking || feedback.depthAndQuality || feedback.communication) && (
+        <div className="mb-8">
+          <div className="flex items-center space-x-3 mb-6">
+            <div className="p-2 bg-purple-100 rounded-lg">
+              <Target className="w-5 h-5 text-purple-600" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Detailed Performance Analysis</h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            {feedback.conceptualUnderstanding !== undefined && (
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-200 shadow-sm p-4">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-blue-600 mb-1">
+                    {feedback.conceptualUnderstanding}%
+                  </div>
+                  <div className="text-xs font-semibold text-blue-800 mb-2">Conceptual Understanding</div>
+                  <div className="w-full bg-blue-200 rounded-full h-2">
+                    <div
+                      className="bg-blue-600 h-2 rounded-full transition-all duration-500"
+                      style={{ width: `${feedback.conceptualUnderstanding}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {feedback.appliedThinking !== undefined && (
+              <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl border border-emerald-200 shadow-sm p-4">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-emerald-600 mb-1">
+                    {feedback.appliedThinking}%
+                  </div>
+                  <div className="text-xs font-semibold text-emerald-800 mb-2">Applied Thinking</div>
+                  <div className="w-full bg-emerald-200 rounded-full h-2">
+                    <div
+                      className="bg-emerald-600 h-2 rounded-full transition-all duration-500"
+                      style={{ width: `${feedback.appliedThinking}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {feedback.depthAndQuality !== undefined && (
+              <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl border border-amber-200 shadow-sm p-4">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-amber-600 mb-1">
+                    {feedback.depthAndQuality}%
+                  </div>
+                  <div className="text-xs font-semibold text-amber-800 mb-2">Depth & Quality</div>
+                  <div className="w-full bg-amber-200 rounded-full h-2">
+                    <div
+                      className="bg-amber-600 h-2 rounded-full transition-all duration-500"
+                      style={{ width: `${feedback.depthAndQuality}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {feedback.communication !== undefined && (
+              <div className="bg-gradient-to-br from-violet-50 to-purple-50 rounded-xl border border-violet-200 shadow-sm p-4">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-violet-600 mb-1">
+                    {feedback.communication}%
+                  </div>
+                  <div className="text-xs font-semibold text-violet-800 mb-2">Communication</div>
+                  <div className="w-full bg-violet-200 rounded-full h-2">
+                    <div
+                      className="bg-violet-600 h-2 rounded-full transition-all duration-500"
+                      style={{ width: `${feedback.communication}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Evaluation Reasoning */}
+          {feedback.evaluationReasoning && (
+            <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+              <div className="flex items-center space-x-2 mb-2">
+                <Lightbulb className="w-4 h-4 text-gray-600" />
+                <span className="text-sm font-semibold text-gray-700">Evaluation Reasoning</span>
+              </div>
+              <p className="text-sm text-gray-600 leading-relaxed">{feedback.evaluationReasoning}</p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Enhanced Performance Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">

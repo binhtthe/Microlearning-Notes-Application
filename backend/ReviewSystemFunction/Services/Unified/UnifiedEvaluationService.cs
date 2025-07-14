@@ -195,6 +195,13 @@ namespace ReviewSystemFunction.Services.Unified
                     ConfidenceScore = aiEvaluation.ConfidenceScore,
                     ReviewIntervalDays = CalculateReviewInterval(finalScore),
                     ReviewIntervalDescription = $"{CalculateReviewInterval(finalScore)} days",
+
+                    // Level 3 detailed scoring from Python Lambda
+                    ConceptualUnderstanding = aiEvaluation.ConceptualUnderstanding,
+                    AppliedThinking = aiEvaluation.AppliedThinking,
+                    DepthAndQuality = aiEvaluation.DepthAndQuality,
+                    Communication = aiEvaluation.Communication,
+                    EvaluationReasoning = aiEvaluation.EvaluationReasoning,
                     DetailedAnalysis = new Dictionary<string, object>
                     {
                         ["responseAnalysis"] = responseAnalysis,
@@ -1707,6 +1714,36 @@ Respond in JSON format:
                 else
                 {
                     response.ConfidenceScore = 0.8; // Default confidence
+                }
+
+                // Parse Level 3 detailed scoring fields that are missing
+                if (apiResult.TryGetProperty("conceptualUnderstanding", out var conceptualElement) &&
+                    conceptualElement.TryGetInt32(out var conceptualScore))
+                {
+                    response.ConceptualUnderstanding = conceptualScore;
+                }
+
+                if (apiResult.TryGetProperty("appliedThinking", out var appliedElement) &&
+                    appliedElement.TryGetInt32(out var appliedScore))
+                {
+                    response.AppliedThinking = appliedScore;
+                }
+
+                if (apiResult.TryGetProperty("depthAndQuality", out var depthElement) &&
+                    depthElement.TryGetInt32(out var depthScore))
+                {
+                    response.DepthAndQuality = depthScore;
+                }
+
+                if (apiResult.TryGetProperty("communication", out var communicationElement) &&
+                    communicationElement.TryGetInt32(out var communicationScore))
+                {
+                    response.Communication = communicationScore;
+                }
+
+                if (apiResult.TryGetProperty("evaluationReasoning", out var reasoningElement))
+                {
+                    response.EvaluationReasoning = reasoningElement.GetString() ?? "";
                 }
 
                 // Parse nextAction from Level 3 response
