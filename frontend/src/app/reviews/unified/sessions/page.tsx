@@ -8,7 +8,7 @@ import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/revie
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { Level3SessionOrchestrator } from '@/components/review/level3';
-import Level3CompletionChoice from '@/components/review/level3/Level3CompletionChoice';
+import CompletionChoice from '@/components/review/CompletionChoice';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
 
@@ -38,6 +38,7 @@ export default function UnifiedSessionPage() {
     showFlashcardBack,
     isWaitingForQuestionTypeSelection,
     pendingProgression,
+    currentAction,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
@@ -408,6 +409,8 @@ export default function UnifiedSessionPage() {
             onBackToReview={() => router.push('/reviews')}
             onEndSession={() => router.push('/reviews')}
             onStartLevel2={generateLevel2Question}
+            onContinueToNextAtom={continueToNextAtom}
+            onPauseSession={pauseSession}
           />
         )}
 
@@ -603,26 +606,18 @@ export default function UnifiedSessionPage() {
                       </div>
                     )}
                     
-                    {/* Show options only when max attempts reached */}
-                    {!feedback.isCorrect && getCurrentAttemptNumber() > getMaxAttempts() && (
-                      <div className="mt-4 flex flex-col space-y-2">
-                        <div className="text-sm text-red-600 font-medium text-center">
-                          Level 1 failed after 3 attempts. Choose your next action:
-                        </div>
-                        <div className="flex space-x-2">
-                          <button
-                            onClick={() => router.push('/reviews')}
-                            className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors font-medium flex items-center space-x-1 text-sm"
-                          >
-                            <span>Back to Review</span>
-                          </button>
-                          <button
-                            onClick={continueAfterSuccess}
-                            className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center space-x-1 text-sm"
-                          >
-                            <span>Skip & Continue</span>
-                          </button>
-                        </div>
+                    {/* Show completion choice when Level 1 failed after 3 attempts */}
+                    {currentAction === 'show_level1_failure_feedback' && (
+                      <div className="mt-6">
+                        <CompletionChoice
+                          onContinue={continueToNextAtom}
+                          onPause={pauseSession}
+                          isSubmitting={isSubmitting}
+                          atomTitle={currentAtom?.title || 'Unknown Atom'}
+                          level={1}
+                          isSuccess={false}
+                          failureReason="You've used all 3 attempts for this atom without getting a correct answer. This atom has been scheduled for review in 12 hours."
+                        />
                       </div>
                     )}
                   </div>

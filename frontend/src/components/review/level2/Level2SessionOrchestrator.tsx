@@ -36,6 +36,8 @@ interface Level2SessionOrchestratorProps {
   onBackToReview: () => void;
   onEndSession: () => void;
   onStartLevel2: () => void;
+  onContinueToNextAtom?: () => void;
+  onPauseSession?: () => void;
 }
 
 export function Level2SessionOrchestrator({
@@ -47,7 +49,9 @@ export function Level2SessionOrchestrator({
   onContinueAfterFeedback,
   onBackToReview,
   onEndSession,
-  onStartLevel2
+  onStartLevel2,
+  onContinueToNextAtom,
+  onPauseSession
 }: Level2SessionOrchestratorProps) {
   
   // Loading state
@@ -174,6 +178,9 @@ export function Level2SessionOrchestrator({
                 feedback={state.feedback}
                 onNext={onContinueAfterFeedback}
                 isLoading={state.isLoading}
+                atomTitle={state.currentAtom?.title}
+                onContinueToNextAtom={onContinueToNextAtom}
+                onPauseSession={onPauseSession}
               />
             ) : (
               // Show question

@@ -2,7 +2,7 @@ import React from 'react';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
-import Level3CompletionChoice from './Level3CompletionChoice';
+import CompletionChoice from '../CompletionChoice';
 import { RefreshCw, AlertCircle, Target, Lightbulb } from 'lucide-react';
 
 interface Level3SessionState {
@@ -150,7 +150,7 @@ export function Level3SessionOrchestrator({
         ) : state.showFeedback && state.feedback ? (
           // Show feedback - full width responsive layout
           <div className="w-full overflow-y-auto">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+            <div className="w-full">
               <Level3FeedbackDisplay
                 feedback={state.feedback}
                 onNext={onContinueAfterFeedback}
@@ -159,12 +159,14 @@ export function Level3SessionOrchestrator({
 
               {/* Show completion choices after feedback */}
               <div className="mt-8">
-                <Level3CompletionChoice
+                <CompletionChoice
                   onContinue={onContinueToNextAtom || onContinueAfterFeedback}
                   onPause={onPauseSession || onContinueAfterFeedback}
                   isSubmitting={state.isSubmitting}
                   atomTitle={state.currentAtom?.title || 'Unknown Atom'}
                   score={state.feedback.score}
+                  level={3}
+                  isSuccess={state.feedback.score >= 70}
                 />
               </div>
             </div>

@@ -318,64 +318,6 @@ export function Level3FeedbackDisplay({
         </div>
       )}
 
-      {/* Enhanced Performance Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-        {/* Mastery Status */}
-        <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl border border-purple-200 shadow-sm p-6">
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="p-2 bg-purple-100 rounded-lg">
-              <Award className="w-5 h-5 text-purple-600" />
-            </div>
-            <h4 className="text-sm font-semibold text-purple-800">Mastery Status</h4>
-          </div>
-          <div className="text-center">
-            <div className={`text-4xl font-bold transition-colors duration-300 ${
-              feedback.hasAchievedMastery ? 'text-emerald-600' : 'text-gray-400'
-            }`}>
-              {feedback.hasAchievedMastery ? '✓' : '○'}
-            </div>
-            <p className="text-sm text-purple-700 mt-2 font-medium">
-              {feedback.hasAchievedMastery ? 'Mastered' : 'In Progress'}
-            </p>
-          </div>
-        </div>
-
-        {/* Review Interval */}
-        <div className="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl border border-blue-200 shadow-sm p-6">
-          <div className="flex items-center space-x-3 mb-4">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Clock className="w-5 h-5 text-blue-600" />
-            </div>
-            <h4 className="text-sm font-semibold text-blue-800">Next Review</h4>
-          </div>
-          <div className="text-center">
-            <div className="text-4xl font-bold text-blue-600">
-              {feedback.reviewIntervalDays}
-            </div>
-            <p className="text-sm text-blue-700 mt-2 font-medium">
-              {feedback.reviewIntervalDays === 1 ? 'day' : 'days'}
-            </p>
-          </div>
-        </div>
-
-        {/* Confidence Score */}
-        {feedback.confidenceScore && (
-          <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl border border-emerald-200 shadow-sm p-6">
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="p-2 bg-emerald-100 rounded-lg">
-                <Target className="w-5 h-5 text-emerald-600" />
-              </div>
-              <h4 className="text-sm font-semibold text-emerald-800">Confidence</h4>
-            </div>
-            <div className="text-center">
-              <div className="text-4xl font-bold text-emerald-600">
-                {Math.round(feedback.confidenceScore * 100)}%
-              </div>
-              <p className="text-sm text-emerald-700 mt-2 font-medium">AI Confidence</p>
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* Enhanced Action Buttons - Hidden for Level 3 as choices are shown separately */}
       {feedback.level !== 3 && (

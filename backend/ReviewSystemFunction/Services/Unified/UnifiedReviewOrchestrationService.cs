@@ -1275,7 +1275,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Show feedback for Level 3 without moving to next atom yet
+        /// Show feedback for failed levels without moving to next atom yet
         /// This allows the frontend to display feedback and completion choices
         /// </summary>
         private async Task<UnifiedSessionResponse> ShowFeedbackAsync(
@@ -1286,13 +1286,37 @@ namespace ReviewSystemFunction.Services.Unified
         {
             context.Logger.LogInformation($"[UnifiedReview] Showing feedback for atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            // Mark atom as completed with failure status for Level 3
+            // Mark atom as completed with failure status
             currentAtom.IsCompleted = true;
             currentAtom.CompletionStatus = "failed";
             currentAtom.FinalScore = evaluation.Score;
 
             // Update atom progression in main table (with failure status)
             await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
+
+            // Determine the appropriate next action and message based on level
+            string nextAction;
+            string message;
+
+            switch (currentAtom.CurrentLevel)
+            {
+                case 1:
+                    nextAction = "show_level1_failure_feedback";
+                    message = "Level 1 failed after 3 attempts. Review your feedback and choose next action.";
+                    break;
+                case 2:
+                    nextAction = "show_level2_failure_feedback";
+                    message = "Level 2 failed. Review your feedback and choose next action.";
+                    break;
+                case 3:
+                    nextAction = "show_level3_feedback";
+                    message = "Level 3 completed. Review your feedback and choose next action.";
+                    break;
+                default:
+                    nextAction = "show_failure_feedback";
+                    message = "Level failed. Review your feedback and choose next action.";
+                    break;
+            }
 
             // Return current session state without moving to next atom
             // The frontend will handle showing feedback and completion choices
@@ -1303,8 +1327,8 @@ namespace ReviewSystemFunction.Services.Unified
                 CurrentAtom = currentAtom,
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
-                NextAction = "show_level3_feedback", // Special action for frontend
-                Messages = new List<string> { "Level 3 completed. Review your feedback and choose next action." }
+                NextAction = nextAction,
+                Messages = new List<string> { message }
             };
         }
 
@@ -1491,12 +1515,12 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                     else
                     {
-                        return "fail_atom";
+                        return "show_feedback"; // Show feedback first, then completion choice
                     }
 
                 case 2:
-                    // Level 2: Single attempt only
-                    return "fail_atom";
+                    // Level 2: Single attempt only, show feedback first
+                    return "show_feedback";
 
                 case 3:
                     // Level 3: Single attempt only, but show feedback first

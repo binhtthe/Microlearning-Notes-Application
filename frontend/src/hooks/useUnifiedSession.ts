@@ -25,6 +25,8 @@ export interface UnifiedSessionState {
   isWaitingForQuestionTypeSelection: boolean;
   // Pending progression state
   pendingProgression: UnifiedSessionResponse | null;
+  // Current action from backend
+  currentAction: string | null;
 }
 
 export interface UnifiedAtomProgress {
@@ -319,7 +321,8 @@ export function useUnifiedSession(sessionId?: string) {
     selectedAnswer: '',
     showFlashcardBack: false,
     isWaitingForQuestionTypeSelection: false,
-    pendingProgression: null
+    pendingProgression: null,
+    currentAction: null
   });
 
   // Initialize session
@@ -363,7 +366,8 @@ export function useUnifiedSession(sessionId?: string) {
         currentQuestion: currentQuestion,
         sessionMetrics: sessionResponse.metrics,
         responseStartTime: Date.now(),
-        isWaitingForQuestionTypeSelection
+        isWaitingForQuestionTypeSelection,
+        currentAction: sessionResponse.nextAction
       }));
 
     } catch (error) {
@@ -437,7 +441,8 @@ export function useUnifiedSession(sessionId?: string) {
         // Don't update currentAtom and currentQuestion until user manually continues
         sessionMetrics: response.metrics,
         // Store the response for later use when continuing
-        pendingProgression: response
+        pendingProgression: response,
+        currentAction: response.nextAction
       }));
 
       // Don't auto-progress - let user manually continue

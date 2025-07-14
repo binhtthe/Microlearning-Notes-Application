@@ -15,6 +15,7 @@ import {
   Lightbulb
 } from 'lucide-react';
 import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
+import CompletionChoice from '../CompletionChoice';
 
 // Level 2 Constants
 const LEVEL2_CONSTANTS = {
@@ -62,12 +63,18 @@ interface Level2FeedbackDisplayProps {
   feedback: UnifiedEvaluationResult;
   onNext: () => void;
   isLoading: boolean;
+  atomTitle?: string;
+  onContinueToNextAtom?: () => void;
+  onPauseSession?: () => void;
 }
 
 export function Level2FeedbackDisplay({
   feedback,
   onNext,
-  isLoading
+  isLoading,
+  atomTitle,
+  onContinueToNextAtom,
+  onPauseSession
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -412,6 +419,22 @@ export function Level2FeedbackDisplay({
           <span>{getNextActionText()}</span>
         </button>
       </div>
+
+      {/* Show completion choice when Level 2 failed */}
+      {feedback.nextAction === 'show_level2_failure_feedback' && onContinueToNextAtom && onPauseSession && (
+        <div className="mt-6">
+          <CompletionChoice
+            onContinue={onContinueToNextAtom}
+            onPause={onPauseSession}
+            isSubmitting={isLoading}
+            atomTitle={atomTitle || 'Unknown Atom'}
+            score={feedback.score}
+            level={2}
+            isSuccess={false}
+            failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
+          />
+        </div>
+      )}
     </div>
   );
 }

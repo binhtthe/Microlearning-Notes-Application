@@ -9,50 +9,81 @@ import {
   XCircle
 } from 'lucide-react';
 
-interface Level3CompletionChoiceProps {
+interface CompletionChoiceProps {
   onContinue: () => void;
   onPause: () => void;
   isSubmitting: boolean;
   atomTitle: string;
-  score: number;
+  score?: number;
+  level: number;
+  isSuccess: boolean;
+  failureReason?: string;
 }
 
-export default function Level3CompletionChoice({
+export default function CompletionChoice({
   onContinue,
   onPause,
   isSubmitting,
   atomTitle,
-  score
-}: Level3CompletionChoiceProps) {
-  const isSuccess = score >= 70;
+  score,
+  level,
+  isSuccess,
+  failureReason
+}: CompletionChoiceProps) {
+  const getLevelName = (level: number) => {
+    switch (level) {
+      case 1: return 'Recognition';
+      case 2: return 'Expression';
+      case 3: return 'Application';
+      default: return 'Review';
+    }
+  };
 
   return (
     <div className="max-w-2xl mx-auto p-6">
       {/* Header - Success or Failure */}
-      <div className="text-center mb-8">
-        <div className="flex justify-center mb-4">
-          <div className={`p-4 rounded-full ${isSuccess ? 'bg-green-100' : 'bg-red-100'}`}>
-            {isSuccess ? (
-              <Trophy className="w-12 h-12 text-green-600" />
-            ) : (
-              <XCircle className="w-12 h-12 text-red-600" />
-            )}
-          </div>
-        </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">
-          {isSuccess ? 'Level 3 Complete! 🎉' : 'Level 3 Attempted'}
-        </h2>
-        <p className="text-gray-600 mb-4">
+      <div className="text-center mb-6">
+        <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${
+          isSuccess ? 'bg-green-100' : 'bg-red-100'
+        }`}>
           {isSuccess ? (
-            <>You've successfully completed Level 3 for <span className="font-semibold">"{atomTitle}"</span></>
+            <CheckCircle className="w-8 h-8 text-green-600" />
           ) : (
-            <>You've completed your attempt for Level 3 on <span className="font-semibold">"{atomTitle}"</span></>
+            <XCircle className="w-8 h-8 text-red-600" />
+          )}
+        </div>
+        <h2 className={`text-xl font-bold mb-2 ${
+          isSuccess ? 'text-green-800' : 'text-red-800'
+        }`}>
+          {isSuccess ? (
+            <>
+              <Trophy className="w-5 h-5 inline mr-2" />
+              Level {level} Complete!
+            </>
+          ) : (
+            `Level ${level}: ${getLevelName(level)} Not Completed`
+          )}
+        </h2>
+        <p className={`text-sm mb-2 ${
+          isSuccess ? 'text-green-700' : 'text-red-700'
+        }`}>
+          {isSuccess ? (
+            `Great work on "${atomTitle}"! ${score !== undefined ? `You scored ${score}%` : ''}`
+          ) : (
+            `You weren't able to complete Level ${level} for "${atomTitle}" this time.`
           )}
         </p>
-        <div className={`flex items-center justify-center space-x-2 ${isSuccess ? 'text-green-600' : 'text-red-600'}`}>
-          {isSuccess ? <CheckCircle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
-          <span className="font-semibold">Score: {score}%</span>
-        </div>
+        {!isSuccess && failureReason && (
+          <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 border border-red-200">
+            {failureReason}
+          </p>
+        )}
+        {!isSuccess && (
+          <p className="text-xs text-gray-600 mt-2">
+            💡 <strong>Remember:</strong> This atom will appear in future review sessions with adjusted priority 
+            so you can try again when you're ready.
+          </p>
+        )}
       </div>
 
       {/* Choice Section */}
@@ -108,7 +139,12 @@ export default function Level3CompletionChoice({
 
       {/* Progress Indicator */}
       <div className="text-center text-sm text-gray-500">
-        <p>Great job mastering this concept! Your learning journey continues...</p>
+        <p>
+          {isSuccess 
+            ? "Great job mastering this concept! Your learning journey continues..." 
+            : "Learning takes time and practice. Keep going - you've got this!"
+          }
+        </p>
       </div>
     </div>
   );
