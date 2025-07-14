@@ -1,11 +1,12 @@
 import React from 'react';
-import { 
-  ArrowRight, 
-  Pause, 
-  CheckCircle, 
+import {
+  ArrowRight,
+  Pause,
+  CheckCircle,
   Trophy,
   Clock,
-  Target
+  Target,
+  XCircle
 } from 'lucide-react';
 
 interface Level3CompletionChoiceProps {
@@ -16,30 +17,40 @@ interface Level3CompletionChoiceProps {
   score: number;
 }
 
-export default function Level3CompletionChoice({ 
-  onContinue, 
-  onPause, 
-  isSubmitting, 
+export default function Level3CompletionChoice({
+  onContinue,
+  onPause,
+  isSubmitting,
   atomTitle,
-  score 
+  score
 }: Level3CompletionChoiceProps) {
+  const isSuccess = score >= 70;
+
   return (
     <div className="max-w-2xl mx-auto p-6">
-      {/* Success Header */}
+      {/* Header - Success or Failure */}
       <div className="text-center mb-8">
         <div className="flex justify-center mb-4">
-          <div className="p-4 bg-green-100 rounded-full">
-            <Trophy className="w-12 h-12 text-green-600" />
+          <div className={`p-4 rounded-full ${isSuccess ? 'bg-green-100' : 'bg-red-100'}`}>
+            {isSuccess ? (
+              <Trophy className="w-12 h-12 text-green-600" />
+            ) : (
+              <XCircle className="w-12 h-12 text-red-600" />
+            )}
           </div>
         </div>
         <h2 className="text-2xl font-bold text-gray-900 mb-2">
-          Level 3 Complete! 🎉
+          {isSuccess ? 'Level 3 Complete! 🎉' : 'Level 3 Attempted'}
         </h2>
         <p className="text-gray-600 mb-4">
-          You've successfully completed Level 3 for <span className="font-semibold">"{atomTitle}"</span>
+          {isSuccess ? (
+            <>You've successfully completed Level 3 for <span className="font-semibold">"{atomTitle}"</span></>
+          ) : (
+            <>You've completed your attempt for Level 3 on <span className="font-semibold">"{atomTitle}"</span></>
+          )}
         </p>
-        <div className="flex items-center justify-center space-x-2 text-green-600">
-          <CheckCircle className="w-5 h-5" />
+        <div className={`flex items-center justify-center space-x-2 ${isSuccess ? 'text-green-600' : 'text-red-600'}`}>
+          {isSuccess ? <CheckCircle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
           <span className="font-semibold">Score: {score}%</span>
         </div>
       </div>

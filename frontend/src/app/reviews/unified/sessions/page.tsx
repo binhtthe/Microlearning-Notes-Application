@@ -335,16 +335,7 @@ export default function UnifiedSessionPage() {
 
       {/* Main content - Unified question rendering */}
       <div className="max-w-7xl mx-auto px-4 pt-2">
-        {/* Handle Level 3 completion choice */}
-        {hasAnswered && feedback && feedback.isCorrect && currentAtom && currentAtom.currentLevel === 3 && (
-          <Level3CompletionChoice
-            onContinue={continueToNextAtom}
-            onPause={pauseSession}
-            isSubmitting={isSubmitting}
-            atomTitle={currentAtom.title}
-            score={feedback.score}
-          />
-        )}
+
 
         {/* Handle Level 1 question type selection */}
         {isWaitingForQuestionTypeSelection && currentAtom && (
@@ -421,7 +412,7 @@ export default function UnifiedSessionPage() {
         )}
 
         {/* Handle Level 3 rendering - full width */}
-        {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion)) && !isWaitingForQuestionTypeSelection && (
+        {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
           <Level3SessionOrchestrator
             state={{
               isLoading: isSubmitting || !currentQuestion,
@@ -446,6 +437,8 @@ export default function UnifiedSessionPage() {
             onEndSession={() => router.push('/reviews')}
             onGenerateLevel3Question={generateLevel3Question}
             onSwapQuestion={swapLevel3Question}
+            onContinueToNextAtom={continueToNextAtom}
+            onPauseSession={pauseSession}
           />
         )}
 

@@ -377,30 +377,32 @@ export function Level3FeedbackDisplay({
         )}
       </div>
 
-      {/* Enhanced Action Buttons */}
-      <div className="flex justify-center space-x-6">
-        {feedback.shouldRetry && !feedback.isCorrect && (
-          <button
-            onClick={onNext}
-            className="px-8 py-4 bg-gradient-to-r from-amber-600 to-orange-600 text-white rounded-xl hover:from-amber-700 hover:to-orange-700 transition-all duration-300 font-semibold flex items-center space-x-3 text-base shadow-lg hover:shadow-xl transform hover:scale-105"
-            disabled={isLoading}
-          >
-            <Target className="w-5 h-5" />
-            <span>Try Again</span>
-          </button>
-        )}
+      {/* Enhanced Action Buttons - Hidden for Level 3 as choices are shown separately */}
+      {feedback.level !== 3 && (
+        <div className="flex justify-center space-x-6">
+          {feedback.shouldRetry && !feedback.isCorrect && (
+            <button
+              onClick={onNext}
+              className="px-8 py-4 bg-gradient-to-r from-amber-600 to-orange-600 text-white rounded-xl hover:from-amber-700 hover:to-orange-700 transition-all duration-300 font-semibold flex items-center space-x-3 text-base shadow-lg hover:shadow-xl transform hover:scale-105"
+              disabled={isLoading}
+            >
+              <Target className="w-5 h-5" />
+              <span>Try Again</span>
+            </button>
+          )}
 
-        {(feedback.isCorrect || !feedback.shouldRetry) && (
-          <button
-            onClick={onNext}
-            className="px-8 py-4 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:from-purple-700 hover:to-indigo-700 transition-all duration-300 font-semibold flex items-center space-x-3 text-base shadow-lg hover:shadow-xl transform hover:scale-105"
-            disabled={isLoading}
-          >
-            {getNextActionIcon()}
-            <span>{getNextActionText()}</span>
-          </button>
-        )}
-      </div>
+          {(feedback.isCorrect || !feedback.shouldRetry) && (
+            <button
+              onClick={onNext}
+              className="px-8 py-4 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:from-purple-700 hover:to-indigo-700 transition-all duration-300 font-semibold flex items-center space-x-3 text-base shadow-lg hover:shadow-xl transform hover:scale-105"
+              disabled={isLoading}
+            >
+              {getNextActionIcon()}
+              <span>{getNextActionText()}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Enhanced Mastery Achievement */}
       {feedback.hasAchievedMastery && (

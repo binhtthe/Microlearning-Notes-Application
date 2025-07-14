@@ -1103,6 +1103,9 @@ namespace ReviewSystemFunction.Services.Unified
                 case "next_atom":
                     return await MoveToNextAtomAsync(session, context);
 
+                case "show_feedback":
+                    return await ShowFeedbackAsync(session, currentAtom, evaluation, context);
+
                 default:
                     throw new InvalidOperationException($"Unknown progression action: {progressionAction}");
             }
@@ -1232,8 +1235,20 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            // For Level 3 completion, show choice in frontend but continue with normal flow
-            // The frontend will handle the choice UI and call appropriate actions
+            // For Level 3 completion, show feedback and choices instead of immediately moving to next atom
+            if (currentAtom.CurrentLevel == 3)
+            {
+                return new UnifiedSessionResponse
+                {
+                    SessionId = session.SessionId,
+                    Status = session.Status,
+                    CurrentAtom = currentAtom,
+                    Metrics = session.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = "show_level3_feedback", // Special action for frontend
+                    Messages = new List<string> { "Level 3 completed successfully! Review your feedback and choose next action." }
+                };
+            }
 
             return await MoveToNextAtomAsync(session, context, evaluation);
         }
@@ -1257,6 +1272,40 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedReview] Failed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
             return await MoveToNextAtomAsync(session, context, evaluation);
+        }
+
+        /// <summary>
+        /// Show feedback for Level 3 without moving to next atom yet
+        /// This allows the frontend to display feedback and completion choices
+        /// </summary>
+        private async Task<UnifiedSessionResponse> ShowFeedbackAsync(
+            UnifiedReviewSession session,
+            UnifiedAtomProgress currentAtom,
+            UnifiedEvaluationResult evaluation,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Showing feedback for atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
+
+            // Mark atom as completed with failure status for Level 3
+            currentAtom.IsCompleted = true;
+            currentAtom.CompletionStatus = "failed";
+            currentAtom.FinalScore = evaluation.Score;
+
+            // Update atom progression in main table (with failure status)
+            await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
+
+            // Return current session state without moving to next atom
+            // The frontend will handle showing feedback and completion choices
+            return new UnifiedSessionResponse
+            {
+                SessionId = session.SessionId,
+                Status = session.Status,
+                CurrentAtom = currentAtom,
+                Metrics = session.Metrics,
+                IsSessionComplete = false,
+                NextAction = "show_level3_feedback", // Special action for frontend
+                Messages = new List<string> { "Level 3 completed. Review your feedback and choose next action." }
+            };
         }
 
         private string GetLastQuestionType(UnifiedAtomProgress atom, int level)
@@ -1446,9 +1495,12 @@ namespace ReviewSystemFunction.Services.Unified
                     }
 
                 case 2:
-                case 3:
-                    // Level 2 & 3: Single attempt only
+                    // Level 2: Single attempt only
                     return "fail_atom";
+
+                case 3:
+                    // Level 3: Single attempt only, but show feedback first
+                    return "show_feedback";
 
                 default:
                     return "fail_atom";

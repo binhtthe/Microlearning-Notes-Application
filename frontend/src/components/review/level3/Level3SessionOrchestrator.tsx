@@ -2,6 +2,7 @@ import React from 'react';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
+import Level3CompletionChoice from './Level3CompletionChoice';
 import { RefreshCw, AlertCircle, Target, Lightbulb } from 'lucide-react';
 
 interface Level3SessionState {
@@ -30,6 +31,8 @@ interface Level3SessionOrchestratorProps {
   onEndSession: () => void;
   onGenerateLevel3Question?: () => void;
   onSwapQuestion?: () => void;
+  onContinueToNextAtom?: () => void;
+  onPauseSession?: () => void;
 }
 
 export function Level3SessionOrchestrator({
@@ -42,7 +45,9 @@ export function Level3SessionOrchestrator({
   onBackToReview,
   onEndSession,
   onGenerateLevel3Question,
-  onSwapQuestion
+  onSwapQuestion,
+  onContinueToNextAtom,
+  onPauseSession
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
@@ -151,6 +156,17 @@ export function Level3SessionOrchestrator({
                 onNext={onContinueAfterFeedback}
                 isLoading={state.isLoading}
               />
+
+              {/* Show completion choices after feedback */}
+              <div className="mt-8">
+                <Level3CompletionChoice
+                  onContinue={onContinueToNextAtom || onContinueAfterFeedback}
+                  onPause={onPauseSession || onContinueAfterFeedback}
+                  isSubmitting={state.isSubmitting}
+                  atomTitle={state.currentAtom?.title || 'Unknown Atom'}
+                  score={state.feedback.score}
+                />
+              </div>
             </div>
           </div>
         ) : (
