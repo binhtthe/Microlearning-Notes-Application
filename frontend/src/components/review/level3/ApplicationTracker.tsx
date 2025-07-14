@@ -92,26 +92,26 @@ export function ApplicationTracker({ userAnswer, onMetricsUpdate }: ApplicationT
 
   return (
     <div className="h-full flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm">
-      {/* Header */}
-      <div className="px-3 py-2 border-b border-gray-200 bg-gradient-to-r from-emerald-100 to-blue-100 flex-shrink-0">
+      {/* Header with Strategic Color */}
+      <div className="px-3 py-2 border-b border-emerald-200 bg-emerald-50 flex-shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <TrendingUp className="w-3 h-3 text-emerald-600" />
-            <h3 className="text-xs font-semibold text-emerald-900">Application Tracker</h3>
+            <h3 className="text-xs font-semibold text-emerald-800">Application Tracker</h3>
           </div>
           <div className="flex items-center space-x-1">
-            <div className={`text-xs font-bold px-1.5 py-0.5 rounded-md ${
-              overallScore >= 80 ? 'bg-emerald-200 text-emerald-800' :
+            <div className={`text-xs font-bold px-1.5 py-0.5 rounded ${
+              overallScore >= 80 ? 'bg-green-200 text-green-800' :
               overallScore >= 60 ? 'bg-blue-200 text-blue-800' :
               overallScore >= 40 ? 'bg-orange-200 text-orange-800' :
               'bg-gray-200 text-gray-700'
             }`}>
               {overallScore}%
             </div>
-            {overallScore >= 80 && <CheckCircle className="w-2.5 h-2.5 text-emerald-600" />}
+            {overallScore >= 80 && <CheckCircle className="w-2.5 h-2.5 text-green-600" />}
           </div>
         </div>
-        <p className="text-xs text-emerald-700 mt-0.5">
+        <p className="text-xs text-emerald-600 mt-0.5">
           Real-time analysis
         </p>
       </div>

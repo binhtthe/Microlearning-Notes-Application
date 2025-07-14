@@ -65,24 +65,24 @@ export function SolutionFramework({ onFrameworkUpdate }: SolutionFrameworkProps)
 
   return (
     <div className="h-full flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm">
-      {/* Header */}
-      <div className="px-3 py-2 border-b border-gray-200 bg-gradient-to-r from-indigo-100 to-purple-100 flex-shrink-0">
+      {/* Header with Strategic Color */}
+      <div className="px-3 py-2 border-b border-indigo-200 bg-indigo-50 flex-shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <Layers className="w-3 h-3 text-indigo-600" />
-            <h3 className="text-xs font-semibold text-indigo-900">Solution Framework</h3>
+            <h3 className="text-xs font-semibold text-indigo-800">Solution Framework</h3>
           </div>
-          <div className="flex items-center space-x-1 text-xs text-indigo-700">
+          <div className="flex items-center space-x-1 text-xs text-indigo-600">
             <Clock className="w-3 h-3" />
             <span>{getCompletionPercentage()}%</span>
           </div>
         </div>
-        <p className="text-xs text-indigo-700 mt-0.5">
+        <p className="text-xs text-indigo-600 mt-0.5">
           Structured approach
         </p>
       </div>
 
-      {/* Compact Framework Steps */}
+      {/* Framework Steps */}
       <div className="flex-1 p-2 flex flex-col min-h-0">
         <div className="flex-1 space-y-2 overflow-hidden">
           {frameworkSteps.map((step, stepIndex) => (
@@ -98,7 +98,7 @@ export function SolutionFramework({ onFrameworkUpdate }: SolutionFrameworkProps)
                 )}
               </div>
 
-              {/* Compact Step Items */}
+              {/* Step Items */}
               <div className="ml-4 space-y-0.5">
                 {step.items.map((item, itemIndex) => {
                   const itemId = `${step.id}-${itemIndex}`;

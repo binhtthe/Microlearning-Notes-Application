@@ -42,18 +42,18 @@ export function ScenarioAnalyzer({ scenario, onAnalysisComplete }: ScenarioAnaly
 
   return (
     <div className="h-full flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm">
-      {/* Vivid Header */}
-      <div className="px-3 py-2 border-b border-purple-200 bg-gradient-to-r from-purple-100 to-indigo-100 flex-shrink-0">
-        <h3 className="text-xs font-semibold text-purple-900 flex items-center space-x-2">
+      {/* Header with Strategic Color */}
+      <div className="px-3 py-2 border-b border-purple-200 bg-purple-50 flex-shrink-0">
+        <h3 className="text-xs font-semibold text-purple-800 flex items-center space-x-2">
           <Brain className="w-3 h-3 text-purple-600" />
           <span>Scenario Analysis</span>
         </h3>
-        <p className="text-xs text-purple-700 mt-0.5">
+        <p className="text-xs text-purple-600 mt-0.5">
           Systematic approach
         </p>
       </div>
 
-      {/* Compact Analysis Steps */}
+      {/* Analysis Steps */}
       <div className="flex-1 p-2 flex flex-col justify-between min-h-0">
         <div className="space-y-1">
           {analysisSteps.map((step, index) => {
@@ -64,16 +64,16 @@ export function ScenarioAnalyzer({ scenario, onAnalysisComplete }: ScenarioAnaly
             return (
               <div
                 key={step.id}
-                className={`flex items-center space-x-2 p-1.5 rounded-md border transition-all duration-200 cursor-pointer ${
+                className={`flex items-center space-x-2 p-1.5 rounded border transition-all duration-200 cursor-pointer ${
                   isActive
-                    ? 'border-purple-300 bg-white shadow-sm'
+                    ? 'border-purple-300 bg-purple-50 shadow-sm'
                     : isComplete
-                    ? 'border-green-300 bg-white shadow-sm'
+                    ? 'border-green-300 bg-green-50 shadow-sm'
                     : 'border-gray-200 bg-white hover:bg-gray-50'
                 }`}
                 onClick={() => setActiveStep(index)}
               >
-                <div className={`p-1 rounded-md ${
+                <div className={`p-1 rounded ${
                   isActive
                     ? 'bg-purple-100'
                     : isComplete

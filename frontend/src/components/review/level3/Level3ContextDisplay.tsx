@@ -47,31 +47,31 @@ export function Level3ContextDisplay({
 
   return (
     <div className={`h-full flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm ${isCompact ? 'p-2' : 'p-3 mb-4'}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-2 flex-shrink-0 px-3 py-2 border-b border-gray-200 bg-gradient-to-r from-blue-100 to-cyan-100 -m-2 mb-2 rounded-t-lg">
+      {/* Header with Strategic Color */}
+      <div className="flex items-center justify-between mb-2 flex-shrink-0 px-3 py-2 border-b border-blue-200 bg-blue-50 -m-2 mb-2 rounded-t-lg">
         <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 bg-blue-200 rounded-md flex items-center justify-center">
-            <BookOpen className="w-2 h-2 text-blue-700" />
+          <div className="w-3 h-3 bg-blue-100 rounded flex items-center justify-center">
+            <BookOpen className="w-2 h-2 text-blue-600" />
           </div>
           <div>
-            <h3 className="text-xs font-semibold text-blue-900">
+            <h3 className="text-xs font-semibold text-blue-800">
               {isCompact ? 'Context' : 'Context from Notes'}
             </h3>
             {isCompact && (
-              <p className="text-xs text-blue-700">
+              <p className="text-xs text-blue-600">
                 {Math.round(context.confidenceScore * 100)}% • {context.sourceSection}
               </p>
             )}
           </div>
           {!isCompact && (
-            <span className="text-xs bg-blue-200 text-blue-800 px-2 py-0.5 rounded-md font-medium">
+            <span className="text-xs bg-blue-200 text-blue-800 px-2 py-0.5 rounded font-medium">
               {Math.round(context.confidenceScore * 100)}%
             </span>
           )}
         </div>
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="text-blue-700 hover:text-blue-800 transition-colors p-0.5 rounded-md hover:bg-blue-200"
+          className="text-blue-600 hover:text-blue-800 transition-colors p-0.5 rounded hover:bg-blue-200"
         >
           {isExpanded ? <ChevronUp className="w-2.5 h-2.5" /> : <ChevronDown className="w-2.5 h-2.5" />}
         </button>
@@ -79,7 +79,7 @@ export function Level3ContextDisplay({
 
       {/* Source Section */}
       {context.sourceSection && !isCompact && (
-        <div className="text-xs text-gray-700 mb-1 font-medium bg-gray-100 px-2 py-0.5 rounded-md flex-shrink-0">
+        <div className="text-xs text-gray-700 mb-1 font-medium bg-gray-100 px-2 py-0.5 rounded flex-shrink-0">
           Source: {context.sourceSection}
         </div>
       )}

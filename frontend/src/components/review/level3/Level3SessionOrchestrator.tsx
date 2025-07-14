@@ -6,7 +6,7 @@ import { Level3ContextDisplay } from './Level3ContextDisplay';
 import { ScenarioAnalyzer } from './ScenarioAnalyzer';
 import { SolutionFramework } from './SolutionFramework';
 import { ApplicationTracker } from './ApplicationTracker';
-import { RefreshCw, AlertCircle, Target, CheckCircle, Brain, Layers, TrendingUp } from 'lucide-react';
+import { RefreshCw, AlertCircle, Target } from 'lucide-react';
 
 interface Level3SessionState {
   isLoading: boolean;
@@ -123,19 +123,19 @@ export function Level3SessionOrchestrator({
 
   // Main session interface
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-gray-50">
       {/* Main Content */}
       <div className="min-h-screen">
         {!state.currentQuestion ? (
           // No question available - centered layout
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
-              <AlertCircle className="w-12 h-12 text-[var(--muted)] mx-auto mb-4" />
-              <p className="text-[var(--foreground-secondary)] mb-4">No Level 3 question available</p>
+              <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+              <p className="text-gray-600 mb-4">No Level 3 question available</p>
               {onGenerateLevel3Question && (
                 <button
                   onClick={onGenerateLevel3Question}
-                  className="px-4 py-2 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] transition-colors"
+                  className="px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 transition-colors"
                 >
                   Generate Question
                 </button>
@@ -154,33 +154,53 @@ export function Level3SessionOrchestrator({
             </div>
           </div>
         ) : (
-          // Show question - responsive layout
+          // Show question - simplified two-column layout
           <div className="flex flex-col lg:flex-row min-h-screen overflow-hidden">
-            {/* Left Sidebar */}
-            <div className="hidden lg:flex lg:w-72 xl:w-80 2xl:w-96 flex-col bg-gray-50 border-r border-gray-200 lg:sticky lg:top-0 lg:h-screen">
-              {/* Session Progress Header */}
-              <div className="p-4 border-b border-purple-200 bg-gradient-to-r from-purple-100 to-indigo-100">
-                <div className="flex items-center justify-between mb-2">
+            {/* Unified Left Sidebar - Merged content from both sidebars */}
+            <div className="hidden lg:flex lg:w-80 xl:w-96 flex-col bg-white border-r border-gray-200 lg:sticky lg:top-0 lg:h-screen">
+              {/* Session Header with Strategic Color */}
+              <div className="p-4 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50">
+                <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center space-x-2">
-                    <div className="w-5 h-5 bg-purple-200 rounded-md flex items-center justify-center">
-                      <Target className="w-3 h-3 text-purple-700" />
+                    <div className="w-4 h-4 bg-blue-100 rounded flex items-center justify-center">
+                      <Target className="w-2.5 h-2.5 text-blue-600" />
                     </div>
-                    <span className="text-sm font-semibold text-purple-900">Session Progress</span>
+                    <span className="text-sm font-medium text-blue-900">Level 3 Session</span>
                   </div>
-                  <span className="text-xs text-purple-700 bg-purple-200 px-2 py-0.5 rounded-md">1/2</span>
+                  <span className="text-xs text-blue-700 bg-blue-200 px-2 py-1 rounded">1/2</span>
                 </div>
-                <div className="w-full bg-purple-200 rounded-full h-1">
-                  <div className="bg-gradient-to-r from-purple-600 to-indigo-600 h-1 rounded-full w-1/2"></div>
+                <div className="w-full bg-blue-200 rounded-full h-1">
+                  <div className="bg-blue-600 h-1 rounded-full w-1/2"></div>
                 </div>
-                <div className="flex items-center justify-between mt-2 text-xs text-purple-700">
+                <div className="flex items-center justify-between mt-2 text-xs text-blue-600">
                   <span>Response</span>
                   <span>Evaluation</span>
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col p-3 space-y-3 min-h-0">
+              <div className="flex-1 flex flex-col p-4 space-y-3 min-h-0 overflow-y-auto">
+                {/* Context Display - Moved from right sidebar */}
+                <div className="flex-shrink-0 h-48">
+                  <Level3ContextDisplay
+                    context={{
+                      relevantContent: state.currentQuestion.guidance || "This concept relates to the fundamental principles discussed in your notes. The key is to understand how theoretical knowledge applies to real-world scenarios.",
+                      sourceSection: "Chapter 3: Practical Applications",
+                      confidenceScore: 0.85,
+                      keyPoints: [
+                        "Focus on practical implementation",
+                        "Consider real-world constraints",
+                        "Think about scalability and efficiency"
+                      ],
+                      relatedConcepts: ["Implementation", "Best Practices", "Problem Solving"]
+                    }}
+                    atomContent={state.currentAtom?.content || ''}
+                    isLoading={false}
+                    isCompact={true}
+                  />
+                </div>
+
                 {/* Scenario Analyzer Component */}
-                <div className="flex-1">
+                <div className="flex-shrink-0 h-40">
                   <ScenarioAnalyzer
                     scenario={state.currentQuestion?.scenario || ""}
                     onAnalysisComplete={(analysis) => console.log('Analysis:', analysis)}
@@ -188,15 +208,23 @@ export function Level3SessionOrchestrator({
                 </div>
 
                 {/* Solution Framework Component */}
-                <div className="flex-1">
+                <div className="flex-shrink-0 h-56">
                   <SolutionFramework
                     onFrameworkUpdate={(framework) => console.log('Framework:', framework)}
+                  />
+                </div>
+
+                {/* Application Tracker - Moved from right sidebar */}
+                <div className="flex-shrink-0 h-48">
+                  <ApplicationTracker
+                    userAnswer={state.userAnswer}
+                    onMetricsUpdate={(metrics) => console.log('Metrics:', metrics)}
                   />
                 </div>
               </div>
             </div>
 
-            {/* Main Content Area - Center */}
+            {/* Main Content Area - Now takes full remaining width */}
             <div className="flex-1 lg:flex lg:flex-col bg-white">
               <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
                 {state.error && (
@@ -225,13 +253,11 @@ export function Level3SessionOrchestrator({
                 ) : state.currentQuestion ? (
                   <Level3QuestionDisplay
                     question={state.currentQuestion}
-                    currentAtom={state.currentAtom}
                     userAnswer={state.userAnswer}
                     onAnswerChange={onAnswerChange}
                     onSubmit={onSubmitAnswer}
                     isSubmitting={state.isSubmitting}
                     hasAnswered={!!state.feedback}
-                    hideContext={true}
                   />
                 ) : (
                   <div className="flex items-center justify-center py-8">
@@ -242,50 +268,6 @@ export function Level3SessionOrchestrator({
                     </div>
                   </div>
                 )}
-              </div>
-            </div>
-
-            {/* Right Sidebar */}
-            <div className="hidden lg:flex lg:w-72 xl:w-80 2xl:w-96 flex-col bg-gray-50 border-l border-gray-200 lg:sticky lg:top-0 lg:h-screen">
-              {/* Analysis Header */}
-              <div className="p-4 border-b border-gray-200 bg-gradient-to-r from-emerald-100 to-blue-100">
-                <div className="flex items-center space-x-2">
-                  <div className="w-5 h-5 bg-emerald-200 rounded-md flex items-center justify-center">
-                    <TrendingUp className="w-3 h-3 text-emerald-700" />
-                  </div>
-                  <span className="text-sm font-semibold text-emerald-900">Real-time Analysis</span>
-                </div>
-                <p className="text-xs text-emerald-700 mt-1">Context & Performance Tracking</p>
-              </div>
-
-              <div className="flex-1 flex flex-col p-3 space-y-3 min-h-0">
-                {/* Context Display */}
-                <div className="flex-1">
-                  <Level3ContextDisplay
-                    context={{
-                      relevantContent: state.currentQuestion.guidance || "This concept relates to the fundamental principles discussed in your notes. The key is to understand how theoretical knowledge applies to real-world scenarios.",
-                      sourceSection: "Chapter 3: Practical Applications",
-                      confidenceScore: 0.85,
-                      keyPoints: [
-                        "Focus on practical implementation",
-                        "Consider real-world constraints",
-                        "Think about scalability and efficiency"
-                      ],
-                      relatedConcepts: ["Implementation", "Best Practices", "Problem Solving"]
-                    }}
-                    atomContent={state.currentAtom?.content || ''}
-                    isLoading={false}
-                    isCompact={true}
-                  />
-                </div>
-
-                {/* Application Tracker Component */}
-                <div className="flex-1">
-                  <ApplicationTracker
-                    userAnswer={state.userAnswer}
-                    onMetricsUpdate={(metrics) => console.log('Metrics:', metrics)}
-                  />
-                </div>
               </div>
             </div>
           </div>
