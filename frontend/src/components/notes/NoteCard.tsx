@@ -51,8 +51,7 @@ export default function NoteCard({
   note,
   onDelete,
   onArchiveToggle,
-  onlyRecycleBin = false,
-  onlyRecycleBinLargeAction = false,
+  onlyRecycleBin = false
 }: NoteCardProps) {
 
   const [showMindmapModal, setShowMindmapModal] = useState(false);
@@ -122,29 +121,17 @@ export default function NoteCard({
             <div className="absolute top-2 right-2 flex gap-1">
               <button
                 onClick={() => onArchiveToggle(note.id)}
-                className={`${
-                  onlyRecycleBinLargeAction ? "p-2" : "p-1.5"
-                } rounded-full bg-green-100 hover:bg-green-200 text-green-600 transition-colors`}
+                className="p-2 bg-transparent hover:bg-green-100 rounded-md transition-colors"
                 title="Restore"
               >
-                <RotateCcw
-                  className={`${
-                    onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-[var(--muted)] hover:text-green-700 transition-colors`}
-                />
+                <RotateCcw className="w-4 h-4 text-[var(--muted)] hover:text-green-700 transition-colors" />
               </button>
               <button
                 onClick={() => onDelete(note.id)}
-                className={`${
-                  onlyRecycleBinLargeAction ? "p-2" : "p-1.5"
-                } rounded-full bg-red-100 hover:bg-red-200 text-red-600 transition-colors`}
+                className="p-2 bg-transparent hover:bg-red-100 rounded-md transition-colors"
                 title="Delete Permanently"
               >
-                <Trash2
-                  className={`${
-                    onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-[var(--muted)] hover:text-red-700 transition-colors`}
-                />
+                <Trash2 className="w-4 h-4 text-[var(--muted)] hover:text-red-700 transition-colors" />
               </button>
             </div>
           ) : (
