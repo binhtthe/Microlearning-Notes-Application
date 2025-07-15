@@ -131,7 +131,6 @@ export default function NoteCard({
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
                   } text-[var(--muted)] hover:text-green-700 transition-colors`}
-                  }`}
                 />
               </button>
               <button
@@ -145,7 +144,6 @@ export default function NoteCard({
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
                   } text-[var(--muted)] hover:text-red-700 transition-colors`}
-                  }`}
                 />
               </button>
             </div>
