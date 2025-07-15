@@ -7,6 +7,8 @@ using PdfSharpCore.Pdf;
 using PdfSharpCore.Fonts;
 using PdfSharpCore.Drawing.Layout;
 using DocumentFormat.OpenXml;
+using HtmlToOpenXml;
+using System.Text.RegularExpressions;
 
 namespace NoteManagementFunction.Services
 {
@@ -39,29 +41,22 @@ namespace NoteManagementFunction.Services
             {
                 var mainPart = wordDoc.AddMainDocumentPart();
                 mainPart.Document = new Document();
-                var body = new Body();
+                var body = mainPart.Document.AppendChild(new Body());
                 // Title (centered)
-                body.AppendChild(new Paragraph(new Run(new Text(title ?? ""))) { ParagraphProperties = new ParagraphProperties(new Justification() { Val = JustificationValues.Center }) });
-                body.AppendChild(new Paragraph(new Run(new Text("")))); // empty line
-                // Split content by double line breaks (\n\n) for paragraphs
+                var titlePara = new Paragraph(new Run(new Text(title ?? "")))
+                {
+                    ParagraphProperties = new ParagraphProperties(new Justification() { Val = JustificationValues.Center })
+                };
+                body.Append(titlePara);
+                body.Append(new Paragraph(new Run(new Text("")))); // empty line
+                // Convert HTML content to OpenXML
                 if (!string.IsNullOrEmpty(content))
                 {
-                    var paragraphs = content.Replace("\r\n", "\n").Replace("\r", "\n").Split(new string[] { "\n\n" }, StringSplitOptions.None);
-                    foreach (var para in paragraphs)
-                    {
-                        // Preserve single line breaks inside a paragraph as soft breaks
-                        var lines = para.Split(new string[] { "\n" }, StringSplitOptions.None);
-                        var run = new Run();
-                        for (int i = 0; i < lines.Length; i++)
-                        {
-                            run.AppendChild(new Text(lines[i]) { Space = SpaceProcessingModeValues.Preserve });
-                            if (i < lines.Length - 1)
-                                run.AppendChild(new Break()); // soft break for single line
-                        }
-                        body.AppendChild(new Paragraph(run));
-                    }
+                    var converter = new HtmlConverter(mainPart);
+                    var paragraphs = converter.Parse(content); // content is HTML
+                    foreach (var p in paragraphs)
+                        body.Append(p);
                 }
-                mainPart.Document.Append(body);
                 mainPart.Document.Save();
             }
             return mem.ToArray();
@@ -69,6 +64,8 @@ namespace NoteManagementFunction.Services
 
         public byte[] ExportToPdf(string title, string content)
         {
+            // Convert HTML to plain text, preserving line breaks
+            string plainText = HtmlToPlainTextWithLineBreaks(content);
             using var mem = new MemoryStream();
             using (var document = new PdfDocument())
             {
@@ -83,11 +80,28 @@ namespace NoteManagementFunction.Services
                     var rect = new XRect(40, y, page.Width - 80, page.Height - y - 40);
                     var tf = new XTextFormatter(gfx);
                     tf.Alignment = XParagraphAlignment.Left;
-                    tf.DrawString(content ?? "", fontContent, XBrushes.Black, rect, XStringFormats.TopLeft);
+                    tf.DrawString(plainText ?? "", fontContent, XBrushes.Black, rect, XStringFormats.TopLeft);
                 }
                 document.Save(mem, false);
             }
             return mem.ToArray();
+        }
+
+        // Helper: Convert HTML to plain text, preserving line breaks for <br>, <p>, <div>
+        private string HtmlToPlainTextWithLineBreaks(string html)
+        {
+            if (string.IsNullOrEmpty(html)) return string.Empty;
+            // Replace <br>, <br/>, <br /> with \n
+            string text = Regex.Replace(html, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+            // Replace <p> and <div> with \n
+            text = Regex.Replace(text, @"</?(p|div)[^>]*>", "\n", RegexOptions.IgnoreCase);
+            // Remove all other HTML tags
+            text = Regex.Replace(text, @"<[^>]+>", string.Empty);
+            // Decode HTML entities
+            text = System.Net.WebUtility.HtmlDecode(text);
+            // Normalize multiple newlines
+            text = Regex.Replace(text, "\n{2,}", "\n");
+            return text.Trim();
         }
     }
 } 

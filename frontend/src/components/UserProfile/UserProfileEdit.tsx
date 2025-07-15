@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { UserProfile, UpdateUserProfileRequest } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
+import { Camera, BookOpen } from 'lucide-react';
 
 interface UserProfileEditProps {
   userId: string;
@@ -27,9 +28,10 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // const [error, setError] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(initialProfile.avatar || null);
   const [imageError, setImageError] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setImagePreview(initialProfile.avatar || null);
@@ -65,7 +67,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError(null);
+    // setError(null);
 
     try {
       const dataToSend = { ...formData, avatar: imagePreview || '' };
@@ -73,226 +75,130 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
       if (response.success && response.data) {
         onUpdate(response.data);
       } else {
-        setError(response.message || 'Failed to update profile');
+        // setError(response.message || 'Failed to update profile');
       }
     } catch (error) {
       console.error('Error updating profile:', error);
-      setError('An error occurred while updating the profile');
+      // setError('An error occurred while updating the profile');
     } finally {
       setLoading(false);
     }
   };
 
-  const timezones = [
-    'UTC',
-    'America/New_York',
-    'America/Los_Angeles',
-    'Europe/London',
-    'Europe/Paris',
-    'Asia/Tokyo',
-    'Asia/Shanghai',
-    'Asia/Ho_Chi_Minh',
-    'Australia/Sydney',
-  ];
-
-  const languages = [
-    'English',
-    'Tiếng Việt',
-    'Español',
-    'Français',
-    '中文',
-    '日本語',
-    'Deutsch',
-  ];
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 py-8">
-      <div className="max-w-4xl mx-auto px-4">
-        <form onSubmit={handleSubmit}>
-          <div className="bg-white/80 backdrop-blur-sm shadow-2xl rounded-3xl overflow-hidden border border-white/20">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 px-8 py-6">
-              <h2 className="text-3xl font-bold text-white flex items-center gap-3">
-                
-              </h2>
-              <p className="text-indigo-100 mt-2"></p>
-            </div>
-
-            <div className="p-8">
-              {error && (
-                <div className="bg-red-50 border-l-4 border-red-400 p-4 mb-6 rounded-r-lg">
-                  <div className="flex">
-                    <div className="flex-shrink-0">
-                      <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                      </svg>
-                    </div>
-                    <div className="ml-3">
-                      <p className="text-red-800 font-medium">{error}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Profile Image Section */}
-              <div className="mb-8">
-                <label className="block text-lg font-semibold text-gray-800 mb-4">Profile Photo</label>
-                <div className="flex flex-col sm:flex-row items-center gap-6">
-                  <div className="relative">
-                    <div className="relative w-32 h-32 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-full overflow-hidden border-4 border-white shadow-xl">
-                      {imagePreview && !imageError ? (
-                        <Image
-                          src={imagePreview}
-                          alt="Profile Preview"
-                          fill
-                          className="rounded-full object-cover"
-                          onError={handleImageError}
-                          sizes="(max-width: 128px) 100vw, 128px"
-                          unoptimized={true}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-200 to-purple-200 text-indigo-700 text-3xl font-bold">
-                          {initialProfile.firstName?.[0]}{initialProfile.lastName?.[0]}
-                        </div>
-                      )}
-                    </div>
-                    <div className="absolute -bottom-2 -right-2 w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center shadow-lg">
-                      <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageChange}
-                      className="block w-full text-sm text-gray-600
-                        file:mr-4 file:py-3 file:px-6
-                        file:rounded-full file:border-0
-                        file:text-sm file:font-semibold
-                        file:bg-gradient-to-r file:from-indigo-50 file:to-purple-50
-                        file:text-indigo-700 hover:file:from-indigo-100 hover:file:to-purple-100
-                        file:transition-all file:duration-200 file:cursor-pointer
-                        file:shadow-md hover:file:shadow-lg"
-                    />
-                    <p className="mt-2 text-sm text-gray-500">
-                      Upload a square image, at least 200x200 pixels. JPG, PNG, or GIF format.
-                    </p>
-                  </div>
-                </div>
+    <div className="w-full h-full flex flex-col items-center p-0">
+      <form onSubmit={handleSubmit} className="w-full px-4 mt-0 pt-0">
+        {/* Avatar Section */}
+        <div className="w-full flex items-center gap-7 mt-0 pt-0 mb-4">
+          <div className="w-28 h-28 rounded-xl overflow-hidden ring-2 ring-white shadow-lg flex-shrink-0 ml-0 flex items-center justify-center">
+            {imagePreview && !imageError ? (
+              <Image
+                src={imagePreview}
+                alt="Profile Avatar"
+                width={112}
+                height={112}
+                className="rounded-xl object-cover"
+                onError={handleImageError}
+                unoptimized={true}
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold">
+                {initialProfile.firstName?.[0]}{initialProfile.lastName?.[0]}
               </div>
-
-              {/* Personal Information */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">First Name</label>
-                  <input
-                    type="text"
-                    name="firstName"
-                    value={formData.firstName}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                    placeholder="Enter your first name"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">Last Name</label>
-                  <input
-                    type="text"
-                    name="lastName"
-                    value={formData.lastName}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                    placeholder="Enter your last name"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">Timezone</label>
-                  <select
-                    name="timezone"
-                    value={formData.timezone}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                  >
-                    <option value="">Select timezone</option>
-                    {timezones.map((tz) => (
-                      <option key={tz} value={tz}>{tz}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-gray-700">Language</label>
-                  <select
-                    name="language"
-                    value={formData.language}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                  >
-                    <option value="">Select language</option>
-                    {languages.map((lang) => (
-                      <option key={lang} value={lang}>{lang}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Bio Section */}
-              <div className="mb-8">
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Bio</label>
-                <textarea
-                  name="bio"
-                  value={formData.bio}
+            )}
+          </div>
+          <div className="flex flex-col justify-center">
+            <button
+              type="button"
+              className="flex items-center px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition-all duration-200 text-base border border-slate-200"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loading}
+            >
+              <Camera className="w-5 h-5 mr-2" />
+              {loading ? 'Uploading...' : 'Change Avatar'}
+            </button>
+            <input
+              type="file"
+              accept="image/*"
+              ref={fileInputRef}
+              style={{ display: 'none' }}
+              onChange={handleImageChange}
+            />
+          </div>
+        </div>
+        {/* Name Section */}
+        <div className="w-full mb-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="group">
+              <div className="p-0">
+                <label className="flex items-center text-base font-semibold text-slate-700 mb-2">
+                  <div className="w-2.5 h-2.5 bg-blue-500 rounded-full mr-2"></div>
+                  First Name
+                </label>
+                <input
+                  type="text"
+                  name="firstName"
+                  value={formData.firstName}
                   onChange={handleChange}
-                  rows={4}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all duration-200 bg-white/50 backdrop-blur-sm resize-none"
-                  placeholder="Tell us about yourself..."
+                  className="w-full bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base"
                 />
-                <p className="mt-2 text-sm text-gray-500">
-                  Write a short description about yourself (optional)
-                </p>
               </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-4 justify-end pt-6 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  className="px-8 py-3 border-2 border-gray-300 rounded-xl text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-200 transition-all duration-200 shadow-sm hover:shadow-md"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="px-8 py-3 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
-                >
-                  {loading ? (
-                    <>
-                      <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      Saving...
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      Save Changes
-                    </>
-                  )}
-                </button>
+            </div>
+            <div className="group">
+              <div className="p-0">
+                <label className="flex items-center text-base font-semibold text-slate-700 mb-2">
+                  <div className="w-2.5 h-2.5 bg-indigo-500 rounded-full mr-2"></div>
+                  Last Name
+                </label>
+                <input
+                  type="text"
+                  name="lastName"
+                  value={formData.lastName}
+                  onChange={handleChange}
+                  className="w-full bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base"
+                />
               </div>
             </div>
           </div>
-        </form>
-      </div>
+        </div>
+        {/* Bio Section */}
+        <div className="w-full mb-4">
+          <div className="flex items-center mb-2">
+            <div className="w-8 h-8 bg-gradient-to-br from-green-400 to-emerald-500 rounded-lg flex items-center justify-center">
+              <BookOpen className="w-5 h-5 text-white" />
+            </div>
+            <div className="ml-3">
+              <h3 className="text-base font-semibold text-slate-800">About Me</h3>
+              <p className="text-slate-500 text-sm">Tell us about yourself</p>
+            </div>
+          </div>
+          <textarea
+            name="bio"
+            value={formData.bio}
+            onChange={handleChange}
+            className="w-full bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium resize-none text-base"
+            rows={4}
+            placeholder="Write something about yourself..."
+          />
+        </div>
+        {/* Action Buttons */}
+        <div className="flex justify-end space-x-4 pb-2 mt-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition-all duration-200 text-base"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-6 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg font-medium transition-all duration-200 shadow-lg hover:shadow-xl text-base"
+            disabled={loading}
+          >
+            Save Changes
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

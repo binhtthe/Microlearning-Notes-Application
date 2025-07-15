@@ -47,6 +47,7 @@ namespace UserProfileFunction.Services
                 LearningStyle = request.LearningStyle,
                 ReviewMode = request.ReviewMode,
                 AutoExtractAtoms = request.AutoExtractAtoms,
+                Theme = request.Theme,
                 UpdatedAt = DateTime.UtcNow // Gán thời gian cập nhật
             };
 
@@ -61,8 +62,19 @@ namespace UserProfileFunction.Services
 
             if (preference == null)
             {
-                // Xử lý lỗi: preference không tồn tại
-                 throw new Exception("User preference not found."); // Cần tùy chỉnh Exception
+                // Nếu chưa có thì tạo mới luôn
+                var createRequest = new CreateUserPreferenceRequest
+                {
+                    OptimalStudyTimes = request.OptimalStudyTimes,
+                    ReviewDifficulty = request.ReviewDifficulty,
+                    DailyReviewGoal = request.DailyReviewGoal,
+                    NotificationSettings = request.NotificationSettings,
+                    LearningStyle = request.LearningStyle,
+                    ReviewMode = request.ReviewMode,
+                    AutoExtractAtoms = request.AutoExtractAtoms,
+                    Theme = request.Theme
+                };
+                return await CreateUserPreferenceAsync(userId, createRequest);
             }
 
             // Cập nhật các trường
@@ -73,6 +85,7 @@ namespace UserProfileFunction.Services
             preference.LearningStyle = request.LearningStyle;
             preference.ReviewMode = request.ReviewMode;
             preference.AutoExtractAtoms = request.AutoExtractAtoms;
+            preference.Theme = request.Theme;
             preference.UpdatedAt = DateTime.UtcNow; // Cập nhật thời gian
 
             await _userPreferenceRepository.UpdateAsync(preference);
@@ -105,6 +118,7 @@ namespace UserProfileFunction.Services
                 LearningStyle = preference.LearningStyle,
                 ReviewMode = preference.ReviewMode,
                 AutoExtractAtoms = preference.AutoExtractAtoms,
+                Theme = preference.Theme,
                 UpdatedAt = preference.UpdatedAt
             };
         }

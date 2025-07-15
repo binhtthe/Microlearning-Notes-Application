@@ -34,6 +34,7 @@ public class Function
     private readonly GetTrashAtomsHandler _getTrashAtomsHandler;
     private readonly EmptyTrashHandler _emptyTrashHandler;
     private readonly PermanentlyDeleteAtomHandler _permanentlyDeleteAtomHandler;
+    private readonly ExportAtomHandler _exportAtomHandler;
 
     /// <summary>
     /// Constructor that initializes the dependency chain:
@@ -78,6 +79,7 @@ public class Function
         _getTrashAtomsHandler = new GetTrashAtomsHandler(_atomService);
         _emptyTrashHandler = new EmptyTrashHandler(_atomService);
         _permanentlyDeleteAtomHandler = new PermanentlyDeleteAtomHandler(_atomService);
+        _exportAtomHandler = new ExportAtomHandler(atomRepository);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -154,6 +156,10 @@ public class Function
             else if (method == "POST" && path == "/atoms/save-extracted")
             {
                 response = await _saveExtractedAtomsHandler.HandleAsync(request, context);
+            }
+            else if (method == "POST" && path == "/atoms/export")
+            {
+                response = await _exportAtomHandler.HandleAsync(request, context);
             }
             else if (method == "PUT" && path == "/atoms/batch-archive")
             {

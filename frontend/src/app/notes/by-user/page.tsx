@@ -14,6 +14,7 @@ import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
 import React from 'react';
 import { uniq } from 'lodash';
+import DeleteNoteWithAtomsModal from '@/components/notes/DeleteNoteWithAtomsModal';
 
 
 interface ApiNote {
@@ -58,8 +59,8 @@ export default function NotesListPage() {
   const [notification, setNotification] = useState<NotificationData | null>(null);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [showDeleteAtomsModal, setShowDeleteAtomsModal] = useState(false);
-  const [pendingDeleteNoteId, setPendingDeleteNoteId] = useState<string | null>(null);
+  const [showDeleteNoteWithAtomsModal, setShowDeleteNoteWithAtomsModal] = useState(false);
+  const [pendingDeleteNoteIdForAtoms, setPendingDeleteNoteIdForAtoms] = useState<string | null>(null);
   const [allTags, setAllTags] = useState<string[]>([]);
   const [selectedTag, setSelectedTag] = useState<string>('All');
 
@@ -162,13 +163,14 @@ export default function NotesListPage() {
 
 
   const confirmDeleteNote = (noteId: string) => {
-    setPendingDeleteNoteId(noteId);
-    setShowDeleteAtomsModal(true);
+    setPendingDeleteNoteIdForAtoms(noteId);
+    setShowDeleteNoteWithAtomsModal(true);
   };
 
 
-  const handleDeleteWithAtomsChoice = async (deleteAtoms: boolean) => {
-    if (!pendingDeleteNoteId) return;
+  // Hàm xử lý xác nhận xóa note với danh sách atomId đã chọn
+  const handleDeleteNoteWithAtoms = async (selectedAtomIds: string[]) => {
+    if (!pendingDeleteNoteIdForAtoms) return;
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -183,9 +185,9 @@ export default function NotesListPage() {
         userId = token;
       }
       await axios.post(`${API_URL}/notes/soft-delete`, {
-        NoteId: pendingDeleteNoteId,
+        NoteId: pendingDeleteNoteIdForAtoms,
         UserId: userId,
-        DeleteAtoms: deleteAtoms
+        AtomIds: selectedAtomIds // truyền danh sách atomId đã chọn
       }, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -197,13 +199,13 @@ export default function NotesListPage() {
         type: 'success'
       });
       setNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
       );
       setFilteredNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
       );
-      setPendingDeleteNoteId(null);
-      setShowDeleteAtomsModal(false);
+      setPendingDeleteNoteIdForAtoms(null);
+      setShowDeleteNoteWithAtomsModal(false);
     } catch (error) {
       console.error('Error moving note to recycle bin', error);
       toast.error('Failed to move note to recycle bin');
@@ -524,7 +526,7 @@ export default function NotesListPage() {
           )}
 
           {/* Modal xác nhận xóa atom */}
-          {showDeleteAtomsModal && (
+          {/* {showDeleteAtomsModal && (
             <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
               <div className="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-[90vw] flex flex-col items-center animate-fadeIn">
                 <h3 className="text-lg font-semibold mb-4 text-yellow-700 flex items-center gap-2">
@@ -568,6 +570,15 @@ export default function NotesListPage() {
                 .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
               `}</style>
             </div>
+          )} */}
+
+          {/* Modal chọn atom mới */}
+          {showDeleteNoteWithAtomsModal && pendingDeleteNoteIdForAtoms && (
+            <DeleteNoteWithAtomsModal
+              noteId={pendingDeleteNoteIdForAtoms}
+              onCancel={() => { setShowDeleteNoteWithAtomsModal(false); setPendingDeleteNoteIdForAtoms(null); }}
+              onConfirm={handleDeleteNoteWithAtoms}
+            />
           )}
 
           {/* Notification */}

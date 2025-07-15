@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Plus, FileText } from "lucide-react";
+import { Plus, FileText, Loader } from "lucide-react";
 
 interface ImportModalProps {
   open: boolean;
@@ -37,7 +37,7 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
       setGoogleToken(token);
       return token;
     } catch {
-      alert("Đăng nhập Google thất bại!");
+      setError("Google login failed! Please try again.");
       return null;
     }
   };
@@ -76,7 +76,7 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
     if (!token) {
       token = await handleGoogleLogin();
       if (!token) {
-        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!");
+        setError("You need to log in to Google to use this feature!");
         setLoading(false);
         return;
       }
@@ -94,10 +94,10 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
         setGoogleDocsList(data.files);
         setShowDocsList(true);
       } else {
-        setError("Không lấy được danh sách Google Docs");
+        setError("Could not fetch Google Docs list");
       }
     } catch {
-      setError("Không lấy được danh sách Google Docs");
+      setError("Could not fetch Google Docs list");
     }
     setLoading(false);
   };
@@ -110,7 +110,7 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
     if (!token) {
       token = await handleGoogleLogin();
       if (!token) {
-        setError("Bạn cần đăng nhập Google để sử dụng chức năng này!");
+        setError("You need to log in to Google to use this feature!");
         setLoading(false);
         return;
       }
@@ -140,14 +140,14 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
   return (
     <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex items-center justify-center z-50 animate-fadeInOverlay">
       <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative animate-fadeIn">
-        <h2 className="text-xl font-bold mb-6 text-center flex items-center gap-2">
+        <h2 className="text-xl font-bold mb-10 text-center flex items-center gap-2">
           <Plus className="w-6 h-6 text-[var(--primary)]" />
           Import Document
         </h2>
         {!showDocsList ? (
           <div className="flex flex-col gap-4 w-full">
             <button
-              className="flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group"
+              className="mt-6 flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group"
               onClick={() => {
                 setImportType("word");
                 setTimeout(() => fileInputRef.current?.click(), 100);
@@ -175,11 +175,11 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
             </button>
           </div>
         ) : (
-          <div className="w-full">
-            <h3 className="text-base font-semibold mb-3 text-gray-700">
+          <div className="w-full mt-4">
+            <h3 className="text-base font-semibold mb-2 text-gray-700">
               Select a Google Doc to import:
             </h3>
-            <ul className="max-h-60 overflow-y-auto divide-y divide-gray-100 rounded border border-gray-200 bg-gray-50">
+            <ul className="mt-4 max-h-60 overflow-y-auto divide-y divide-gray-100 rounded border border-gray-200 bg-gray-50">
               {googleDocsList.length === 0 && (
                 <li className="p-4 text-gray-500 text-center">
                   No documents found
@@ -191,19 +191,10 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
                   className="flex items-center justify-between px-4 py-2 hover:bg-yellow-100 transition-colors cursor-pointer"
                   onClick={() => handleSelectGoogleDoc(doc.id)}
                 >
-                  <span className="truncate max-w-[200px]">{doc.name}</span>
-                  <button className="ml-2 px-3 py-1 rounded bg-yellow-400 text-white text-xs font-semibold hover:bg-yellow-500">
-                    Import
-                  </button>
+                  <span className="truncate max-w-[200px] text-yellow-700 font-medium">{doc.name}</span>
                 </li>
               ))}
             </ul>
-            <button
-              className="mt-4 text-sm text-blue-600 hover:underline"
-              onClick={() => setShowDocsList(false)}
-            >
-              ← Back
-            </button>
           </div>
         )}
         <button
@@ -226,7 +217,7 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
           style={{ display: "none" }}
           onChange={handleFileChange}
         />
-        {loading && <div className="mt-4 text-blue-600">Importing...</div>}
+        {loading && <div className="mt-4 flex items-center gap-2 text-blue-600"><Loader className="w-4 h-4 animate-spin" />Importing...</div>}
         {error && <div className="mt-4 text-red-600">{error}</div>}
       </div>
       <style jsx global>{`

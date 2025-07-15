@@ -12,5 +12,6 @@ public class UserPreference
     public string LearningStyle { get; set; } = "visual";
     public string ReviewMode { get; set; } = "spaced";
     public bool AutoExtractAtoms { get; set; } = true;
+    public string Theme { get; set; } = "auto";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 } 

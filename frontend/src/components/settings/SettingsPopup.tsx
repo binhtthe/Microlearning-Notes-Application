@@ -1,8 +1,8 @@
 // components/settings/SettingsPopup.tsx
 'use client';
 
-import { X } from 'lucide-react';
 import SettingsPage from './SettingsPage';
+import React from 'react';
 
 interface SettingsPopupProps {
   isOpen: boolean;
@@ -13,15 +13,16 @@ const SettingsPopup: React.FC<SettingsPopupProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center">
-      <div className="relative w-[90vw] max-w-[1280px] max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden">
-        <button
-          className="absolute top-4 right-4 text-gray-600 hover:text-black z-10"
-          onClick={onClose}
-        >
-          <X className="w-6 h-6" />
-        </button>
-        <div className="overflow-y-auto h-full">
+    <div
+      className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-[90vw] max-w-[1280px] max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header đã bị xóa hoàn toàn, chỉ giữ lại nội dung bên dưới */}
+        <div className="flex-1 h-full overflow-auto" style={{ maxHeight: '90vh' }}>
           <SettingsPage />
         </div>
       </div>

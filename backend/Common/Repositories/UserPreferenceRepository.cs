@@ -62,6 +62,7 @@ public class UserPreferenceRepository : IUserPreferenceRepository
             ["LearningStyle"] = new AttributeValue { S = preference.LearningStyle },
             ["ReviewMode"] = new AttributeValue { S = preference.ReviewMode },
             ["AutoExtractAtoms"] = new AttributeValue { BOOL = preference.AutoExtractAtoms },
+            ["Theme"] = new AttributeValue { S = preference.Theme ?? "auto" },
             ["UpdatedAt"] = new AttributeValue { S = preference.UpdatedAt.ToString("o") }
         };
 
@@ -89,6 +90,7 @@ public class UserPreferenceRepository : IUserPreferenceRepository
                              "#learningStyle = :learningStyle, " +
                              "#reviewMode = :reviewMode, " +
                              "#autoExtractAtoms = :autoExtractAtoms, " +
+                             "#theme = :theme, " +
                              "#updatedAt = :updatedAt";
 
         var expressionAttributeNames = new Dictionary<string, string>
@@ -100,6 +102,7 @@ public class UserPreferenceRepository : IUserPreferenceRepository
             ["#learningStyle"] = "LearningStyle",
             ["#reviewMode"] = "ReviewMode",
             ["#autoExtractAtoms"] = "AutoExtractAtoms",
+            ["#theme"] = "Theme",
             ["#updatedAt"] = "UpdatedAt"
         };
 
@@ -112,6 +115,7 @@ public class UserPreferenceRepository : IUserPreferenceRepository
             [":learningStyle"] = new AttributeValue { S = preference.LearningStyle },
             [":reviewMode"] = new AttributeValue { S = preference.ReviewMode },
             [":autoExtractAtoms"] = new AttributeValue { BOOL = preference.AutoExtractAtoms },
+            [":theme"] = new AttributeValue { S = preference.Theme ?? "auto" },
             [":updatedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("o") }
         };
 
@@ -159,7 +163,8 @@ public class UserPreferenceRepository : IUserPreferenceRepository
             ReviewMode = item.ContainsKey("ReviewMode") ? item["ReviewMode"].S : "spaced",
             AutoExtractAtoms = item.ContainsKey("AutoExtractAtoms") && item["AutoExtractAtoms"].BOOL.HasValue 
                 ? item["AutoExtractAtoms"].BOOL.Value 
-                : true
+                : true,
+            Theme = item.ContainsKey("Theme") ? item["Theme"].S : "auto"
         };
 
         // Parse numeric fields

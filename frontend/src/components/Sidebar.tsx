@@ -6,6 +6,8 @@ import Link from "next/link";
 import { LogOut } from "lucide-react";
 import SettingsPopup from "./settings/SettingsPopup";
 import { useTranslation } from "../hooks/useTranslation";
+import Image from 'next/image';
+import { userProfileService } from '@/services/userProfileService';
 
 import {
   Plus,
@@ -50,6 +52,7 @@ export default function Sidebar({
   const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
   const [userId, setUserId] = useState("");
+  const [avatar, setAvatar] = useState<string | null>(null);
 
   // Google Picker constants
   const CLIENT_ID =
@@ -94,8 +97,16 @@ export default function Sidebar({
         const fullName = `${firstName} ${lastName}`.trim();
         setUserEmail(email);
         setUserName(fullName);
-        // Get userId for profile link
         setUserId(decoded.sub || decoded.userId || "");
+        // Lấy avatar nếu có userId
+        const uid = decoded.sub || decoded.userId || "";
+        if (uid) {
+          userProfileService.getUserProfile(uid).then(res => {
+            if (res.success && res.data && res.data.avatar) {
+              setAvatar(res.data.avatar);
+            }
+          });
+        }
       }
     } catch (error) {
       console.error("Failed to decode token:", error);
@@ -148,26 +159,31 @@ export default function Sidebar({
         <div className="p-3 border-b border-[var(--border)]">
           {sidebarCollapsed ? (
             <div className="flex justify-center">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer">
-                <span className="text-white font-semibold text-sm">
-                  {getInitials()}
-                </span>
-              </div>
+              {avatar ? (
+                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" />
+              ) : (
+                <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer">
+                  <span className="text-white font-semibold text-sm">
+                    {getInitials()}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <button className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
-                <span className="text-white font-semibold text-sm">
-                  {getInitials()}
-                </span>
-              </div>
-              {/* Make name/email a link to profile */}
+              {avatar ? (
+                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" />
+              ) : (
+                <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
+                  <span className="text-white font-semibold text-sm">
+                    {getInitials()}
+                  </span>
+                </div>
+              )}
+              {/* Chỉ hiện tên, không hiện email */}
               <Link href={userId ? `/users/${userId}/profile` : "#"} className="flex-1 text-left min-w-0 cursor-pointer">
                 <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
-                  {userName || userEmail || "John Doe"}
-                </p>
-                <p className="text-xs text-[var(--muted)] leading-tight">
-                  {t('ui.proPlan')}
+                  {userName || "John Doe"}
                 </p>
               </Link>
               <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--foreground)] transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100" />
@@ -453,7 +469,10 @@ export default function Sidebar({
         </nav>
         {/* End of sidebar content */}
       </aside>
-      <SettingsPopup isOpen={showSettings} onClose={() => setShowSettings(false)} />
+      <SettingsPopup
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+      />
     </>
   );
 }

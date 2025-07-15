@@ -9,6 +9,7 @@ import Sidebar from "@/components/Sidebar";
 import { NotificationData } from "@/types/notification";
 import DeleteConfirmationModal from "@/components/notes/DeleteConfirmationModal";
 import PaginationControls from '@/components/review/PaginationControls';
+import RestoreNoteWithAtomsModal from '@/components/notes/RestoreNoteWithAtomsModal';
 
 interface Note {
   id: string;
@@ -48,8 +49,9 @@ export default function RecycleBinPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadingNote, setLoadingNote] = useState(false);
   const [notificationNote, setNotificationNote] = useState<NotificationData | null>(null);
-  const [showRestoreAtomsModal, setShowRestoreAtomsModal] = useState(false);
-  const [pendingRestoreNoteId, setPendingRestoreNoteId] = useState<string | null>(null);
+  // Thêm state cho modal mới
+  const [showRestoreNoteWithAtomsModal, setShowRestoreNoteWithAtomsModal] = useState(false);
+  const [pendingRestoreNoteIdForAtoms, setPendingRestoreNoteIdForAtoms] = useState<string | null>(null);
   // Atom states
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [loadingAtom, setLoadingAtom] = useState(false);
@@ -153,34 +155,38 @@ export default function RecycleBinPage() {
     else fetchTrashAtoms();
   }, [activeTab, fetchTrashNotes, fetchTrashAtoms]);
 
-  // Restore note
+  // Khi bấm restore note, mở modal mới
   const handleRestoreNoteClick = (noteId: string) => {
-    setPendingRestoreNoteId(noteId);
-    setShowRestoreAtomsModal(true);
+    setPendingRestoreNoteIdForAtoms(noteId);
+    setShowRestoreNoteWithAtomsModal(true);
   };
 
-  // Hàm gọi API restore note với lựa chọn restoreAtoms
-  const handleRestoreNoteWithAtomsChoice = async (restoreAtoms: boolean) => {
-    if (!pendingRestoreNoteId) return;
+  // Hàm xử lý xác nhận restore note với danh sách atomId đã chọn
+  const handleRestoreNoteWithAtoms = async (selectedAtomIds: string[]) => {
+    if (!pendingRestoreNoteIdForAtoms) return;
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem('token');
       if (!token) return;
-      let userId = "";
+      let userId = '';
       try {
-        const tokenPayload = JSON.parse(atob(token.split(".")[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || "";
+        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || '';
       } catch {
         userId = token;
       }
-      await axios.post(`${API_URL}/notes/restore-from-trash`, { NoteId: pendingRestoreNoteId, UserId: userId, RestoreAtoms: restoreAtoms }, {
+      await axios.post(`${API_URL}/notes/restore-from-trash`, {
+        NoteId: pendingRestoreNoteIdForAtoms,
+        UserId: userId,
+        AtomIds: selectedAtomIds // truyền danh sách atomId đã chọn
+      }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setNotificationNote({ title: "Restored", message: "Note restored successfully!", type: "success" });
-      setNotes(prev => prev.filter(n => n.id !== pendingRestoreNoteId));
-      setPendingRestoreNoteId(null);
-      setShowRestoreAtomsModal(false);
+      setNotificationNote({ title: 'Restored', message: 'Note restored successfully!', type: 'success' });
+      setNotes(prev => prev.filter(n => n.id !== pendingRestoreNoteIdForAtoms));
+      setPendingRestoreNoteIdForAtoms(null);
+      setShowRestoreNoteWithAtomsModal(false);
     } catch {
-      setNotificationNote({ title: "Error", message: "Failed to restore note.", type: "error" });
+      setNotificationNote({ title: 'Error', message: 'Failed to restore note.', type: 'error' });
     }
   };
 
@@ -264,27 +270,27 @@ export default function RecycleBinPage() {
         </div>
         <h3 className="text-base font-semibold text-[var(--foreground)] mb-1 truncate">{atom.title}</h3>
         <p className="text-sm text-[var(--muted)] line-clamp-2">{htmlToText(atom.content)}</p>
-        <div className="text-xs text-[var(--foreground-secondary)] mt-1">
+        <div className="text-xs text-[var(--foreground-secondary)] mt-1 flex flex-wrap gap-x-4 gap-y-1">
           <span>Created: {createdDate}</span>
           {atom.level && <span>Level: {atom.level}</span>}
           {atom.importanceScore && <span>Importance: {atom.importanceScore}/5</span>}
           {atom.difficultyScore && <span>Difficulty: {atom.difficultyScore}/5</span>}
           {atom.reviewCount !== undefined && <span>Reviews: {atom.reviewCount}</span>}
         </div>
-        <div className="absolute top-2 right-2 flex gap-2">
+        <div className="absolute top-2 right-2 flex gap-1">
           <button
             onClick={() => { setPendingRestoreIdAtom(atom.id); setShowRestoreModalAtom(true); }}
-            className="p-2 bg-green-100 hover:bg-green-200 rounded-md"
+            className="p-2 bg-transparent hover:bg-green-100 rounded-md transition-colors"
             title="Restore"
           >
-            <RotateCcw className="w-4 h-4 text-green-700" />
+            <RotateCcw className="w-4 h-4 text-[var(--muted)] hover:text-green-700 transition-colors" />
           </button>
           <button
             onClick={() => { setPendingDeleteIdAtom(atom.id); setShowDeleteModalAtom(true); }}
-            className="p-2 bg-red-100 hover:bg-red-200 rounded-md"
+            className="p-2 bg-transparent hover:bg-red-100 rounded-md transition-colors"
             title="Delete Permanently"
           >
-            <Trash2 className="w-4 h-4 text-red-700" />
+            <Trash2 className="w-4 h-4 text-[var(--muted)] hover:text-red-700 transition-colors" />
           </button>
         </div>
       </div>
@@ -348,16 +354,6 @@ export default function RecycleBinPage() {
                     ))}
                   </div>
                 </div>
-                {totalPagesNote >= 1 && (
-                  <PaginationControls
-                    currentPage={currentPageNote}
-                    totalPages={totalPagesNote}
-                    startIndex={(currentPageNote - 1) * notesPerPage}
-                    endIndex={currentPageNote * notesPerPage}
-                    totalAtoms={notes.length}
-                    onPageChange={setCurrentPageNote}
-                  />
-                )}
               </div>
             )
           ) : (
@@ -377,16 +373,6 @@ export default function RecycleBinPage() {
                     ))}
                   </div>
                 </div>
-                {totalPagesAtom >= 1 && (
-                  <PaginationControls
-                    currentPage={currentPageAtom}
-                    totalPages={totalPagesAtom}
-                    startIndex={(currentPageAtom - 1) * atomsPerPage}
-                    endIndex={currentPageAtom * atomsPerPage}
-                    totalAtoms={atoms.length}
-                    onPageChange={setCurrentPageAtom}
-                  />
-                )}
               </div>
             )
           )}
@@ -407,50 +393,13 @@ export default function RecycleBinPage() {
               onClose={() => setNotificationAtom(null)}
             />
           )}
-          {activeTab === 'note' && showRestoreAtomsModal && pendingRestoreNoteId && (
-            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
-              <div className="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-[90vw] flex flex-col items-center animate-fadeIn">
-                <h3 className="text-lg font-semibold mb-4 text-yellow-700 flex items-center gap-2">
-                  <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="text-yellow-500"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2 2"/></svg>
-                  Restore Note
-                </h3>
-                <p className="text-sm text-gray-700 mb-6 text-center">
-                  Do you want to restore all atoms belonging to this note?
-                </p>
-                <div className="flex flex-col gap-2 w-full">
-                  <button
-                    onClick={() => handleRestoreNoteWithAtomsChoice(true)}
-                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-green-600 hover:bg-green-700"
-                  >
-                    Yes, restore all atoms
-                  </button>
-                  <button
-                    onClick={() => handleRestoreNoteWithAtomsChoice(false)}
-                    className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-yellow-500 hover:bg-yellow-600"
-                  >
-                    No, only restore the note
-                  </button>
-                  <button
-                    onClick={() => { setShowRestoreAtomsModal(false); setPendingRestoreNoteId(null); }}
-                    className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors mt-2"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-              <style jsx global>{`
-                @keyframes fadeIn {
-                  from { opacity: 0; transform: translateY(20px); }
-                  to { opacity: 1; transform: none; }
-                }
-                .animate-fadeIn { animation: fadeIn 0.25s ease; }
-                @keyframes fadeInOverlay {
-                  from { opacity: 0; }
-                  to { opacity: 1; }
-                }
-                .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
-              `}</style>
-            </div>
+          {/* Modal chọn atom mới - sẽ lấy atoms với includeDeleted=true ở component con */}
+          {activeTab === 'note' && showRestoreNoteWithAtomsModal && pendingRestoreNoteIdForAtoms && (
+            <RestoreNoteWithAtomsModal
+              noteId={pendingRestoreNoteIdForAtoms}
+              onCancel={() => { setShowRestoreNoteWithAtomsModal(false); setPendingRestoreNoteIdForAtoms(null); }}
+              onConfirm={handleRestoreNoteWithAtoms}
+            />
           )}
           {activeTab === 'atom' && showRestoreModalAtom && pendingRestoreIdAtom && (
             <DeleteConfirmationModal
@@ -498,6 +447,35 @@ export default function RecycleBinPage() {
             />
           )}
         </div>
+        {/* Fixed Pagination Controls at the bottom */}
+        {(activeTab === 'note' && totalPagesNote >= 1) && (
+          <div className="sticky bottom-0 left-0 w-full bg-[var(--background-secondary)] z-20 border-t border-[var(--border)] px-6 py-3 flex justify-center">
+            <div className="max-w-7xl w-full">
+              <PaginationControls
+                currentPage={currentPageNote}
+                totalPages={totalPagesNote}
+                startIndex={(currentPageNote - 1) * notesPerPage}
+                endIndex={currentPageNote * notesPerPage}
+                totalAtoms={notes.length}
+                onPageChange={setCurrentPageNote}
+              />
+            </div>
+          </div>
+        )}
+        {(activeTab === 'atom' && totalPagesAtom >= 1) && (
+          <div className="sticky bottom-0 left-0 w-full bg-[var(--background-secondary)] z-20 border-t border-[var(--border)] px-6 py-3 flex justify-center">
+            <div className="max-w-7xl w-full">
+              <PaginationControls
+                currentPage={currentPageAtom}
+                totalPages={totalPagesAtom}
+                startIndex={(currentPageAtom - 1) * atomsPerPage}
+                endIndex={currentPageAtom * atomsPerPage}
+                totalAtoms={atoms.length}
+                onPageChange={setCurrentPageAtom}
+              />
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

@@ -79,12 +79,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 <div className="flex items-center space-x-2">
                   <Upload className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
-                    Upload/Import file
+                    Import
                   </span>
                 </div>
-                <span className="text-xs text-[var(--muted)]">
-                  .docx, .odt, .rtf, .txt
-                </span>
               </button>
 
               <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
@@ -93,12 +90,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 <div className="flex items-center space-x-2">
                   <Download className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
-                    Export / Download
+                    Export
                   </span>
                 </div>
-                <span className="text-xs text-[var(--muted)]">
-                  Export as Word, PDF, Google Docs
-                </span>
               </button>
 
               <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">

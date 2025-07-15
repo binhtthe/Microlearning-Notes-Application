@@ -10,6 +10,7 @@ using Amazon.Lambda.Core;
 using Common.Repositories;
 using NoteManagementFunction.Services;
 using Common.Requests;
+using System.Text.RegularExpressions;
 
 namespace NoteManagementFunction.Handlers
 {
@@ -75,7 +76,9 @@ namespace NoteManagementFunction.Handlers
             var docObj = JsonDocument.Parse(docJson);
             var documentId = docObj.RootElement.GetProperty("documentId").GetString();
 
-            // Thêm nội dung note vào Google Doc
+
+            // Convert HTML to plain text, preserving line breaks
+            string plainText = HtmlToPlainTextWithLineBreaks(note.Content);
             var insertReq = new
             {
                 requests = new[]
@@ -83,7 +86,7 @@ namespace NoteManagementFunction.Handlers
                     new {
                         insertText = new {
                             location = new { index = 1 },
-                            text = note.Content
+                            text = plainText
                         }
                     }
                 }
@@ -110,6 +113,23 @@ namespace NoteManagementFunction.Handlers
                 Body = JsonSerializer.Serialize(new { url = docUrl }),
                 Headers = new System.Collections.Generic.Dictionary<string, string> { { "Content-Type", "application/json" } }
             };
+        }
+
+        // Helper: Convert HTML to plain text, preserving line breaks for <br>, <p>, <div>
+        private string HtmlToPlainTextWithLineBreaks(string html)
+        {
+            if (string.IsNullOrEmpty(html)) return string.Empty;
+            // Replace <br>, <br/>, <br /> with \n
+            string text = Regex.Replace(html, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+            // Replace <p> and <div> with \n
+            text = Regex.Replace(text, @"</?(p|div)[^>]*>", "\n", RegexOptions.IgnoreCase);
+            // Remove all other HTML tags
+            text = Regex.Replace(text, @"<[^>]+>", string.Empty);
+            // Decode HTML entities
+            text = System.Net.WebUtility.HtmlDecode(text);
+            // Normalize multiple newlines
+            text = Regex.Replace(text, "\n{2,}", "\n");
+            return text.Trim();
         }
     }
 } 

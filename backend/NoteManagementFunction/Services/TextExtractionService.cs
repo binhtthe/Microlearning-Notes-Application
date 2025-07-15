@@ -76,12 +76,18 @@ namespace NoteManagementFunction.Services
             var paragraphs = new List<string>();
             foreach (Page page in pdf.GetPages())
             {
-                var lines = page.Text.Split('\n')
-                    .Select(line => line.Trim())
-                    .Where(line => !string.IsNullOrWhiteSpace(line));
-                paragraphs.AddRange(lines);
+                // Group words by Y position (Bottom) to form lines
+                var lines = page.GetWords()
+                    .GroupBy(w => Math.Round(w.BoundingBox.Bottom, 1))
+                    .OrderBy(g => g.Key)
+                    .Select(g => string.Join(" ", g.OrderBy(w => w.BoundingBox.Left).Select(w => System.Net.WebUtility.HtmlEncode(w.Text))));
+                foreach (var line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                        paragraphs.Add($"<p>{line}</p>");
+                }
             }
-            return string.Join("\n\n", paragraphs);
+            return string.Join("", paragraphs);
         }
 
     }
