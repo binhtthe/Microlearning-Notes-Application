@@ -60,6 +60,7 @@ export function SimplifiedLevel3Display({
 }: SimplifiedLevel3DisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
 
+
   // Update validation when answer changes
   useEffect(() => {
     setValidation(validateLevel3Answer(userAnswer));

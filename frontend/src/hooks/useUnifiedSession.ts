@@ -730,12 +730,12 @@ export function useUnifiedSession(sessionId?: string) {
         atomId: state.currentAtom.atomId
       });
 
-      // Update state with the generated question and reset swap count for new atom
+      // Update state with the generated question (keep existing swap count)
       setState(prev => ({
         ...prev,
         currentQuestion: newQuestion,
         isSubmitting: false,
-        questionSwapCount: 0, // Reset swap count for new question
+        // Don't reset questionSwapCount here - it should only reset when moving to a new atom
         responseStartTime: Date.now(),
         selectedDifficulty: difficulty || 'medium',
         showDifficultySelection: false
@@ -751,17 +751,58 @@ export function useUnifiedSession(sessionId?: string) {
     }
   }, [state.currentAtom, state.sessionId]);
 
-  // Handle difficulty selection for Level 3
-  const selectDifficulty = useCallback((difficulty: 'easy' | 'medium' | 'hard') => {
+  // Show difficulty selection for Level 3
+  const showLevel3DifficultySelection = useCallback(() => {
     setState(prev => ({
       ...prev,
-      selectedDifficulty: difficulty,
-      showDifficultySelection: false
+      showDifficultySelection: true,
+      currentQuestion: null // Clear any existing question
     }));
+  }, []);
+
+  // Handle difficulty selection for Level 3
+  const selectDifficulty = useCallback((difficulty: 'easy' | 'medium' | 'hard') => {
+    setState(prev => {
+      // Check if this is a difficulty change after already having a question
+      const isDifficultyChange = prev.selectedDifficulty !== null && 
+                                prev.selectedDifficulty !== difficulty && 
+                                prev.currentQuestion !== null;
+      
+      // If it's a difficulty change, check if we've reached the swap limit
+      if (isDifficultyChange && prev.questionSwapCount >= 3) {
+        // Don't allow more swaps, show error
+        return {
+          ...prev,
+          error: 'Maximum question swaps (3) reached for this atom.'
+        };
+      }
+      
+      // If it's a difficulty change, increment the swap count
+      const newSwapCount = isDifficultyChange ? prev.questionSwapCount + 1 : prev.questionSwapCount;
+      
+      return {
+        ...prev,
+        selectedDifficulty: difficulty,
+        showDifficultySelection: false,
+        questionSwapCount: newSwapCount,
+        error: null // Clear any previous error
+      };
+    });
+
+    // Only generate question if we haven't reached the swap limit
+    const currentState = state;
+    const isDifficultyChange = currentState.selectedDifficulty !== null && 
+                              currentState.selectedDifficulty !== difficulty && 
+                              currentState.currentQuestion !== null;
+    
+    if (isDifficultyChange && currentState.questionSwapCount >= 3) {
+      // Don't generate new question if swap limit reached
+      return;
+    }
 
     // Generate question with selected difficulty
     generateLevel3Question(difficulty);
-  }, [generateLevel3Question]);
+  }, [generateLevel3Question, state.selectedDifficulty, state.currentQuestion, state.questionSwapCount]);
 
   // Swap Level 3 question (generate alternative question using existing endpoint)
   const swapLevel3Question = useCallback(async () => {
@@ -866,8 +907,9 @@ export function useUnifiedSession(sessionId?: string) {
           sessionMetrics: progression.metrics,
           pendingProgression: null,
           isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1,
-          showDifficultySelection: isLevel3 && !prev.selectedDifficulty, // Show difficulty selection for Level 3 if not already selected
-          selectedDifficulty: isLevel3 ? prev.selectedDifficulty : null // Reset difficulty for non-Level 3
+          showDifficultySelection: isLevel3, // Always show difficulty selection for Level 3
+          selectedDifficulty: null, // Reset difficulty for new Level 3 session
+          questionSwapCount: 0 // Reset swap count for new atom
         };
       } else {
         // Fallback if no pending progression
@@ -882,8 +924,9 @@ export function useUnifiedSession(sessionId?: string) {
           responseStartTime: Date.now(),
           currentQuestion: isLevel3 ? null : (prev.currentAtom?.currentLevel === 1 ? null : prev.currentQuestion),
           isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1,
-          showDifficultySelection: isLevel3 && !prev.selectedDifficulty,
-          selectedDifficulty: isLevel3 ? prev.selectedDifficulty : null
+          showDifficultySelection: isLevel3, // Always show difficulty selection for Level 3
+          selectedDifficulty: null, // Reset difficulty for new Level 3 session
+          questionSwapCount: 0 // Reset swap count for new atom
         };
       }
     });
@@ -928,6 +971,7 @@ export function useUnifiedSession(sessionId?: string) {
     generateLevel3Question,
     swapLevel3Question,
     selectDifficulty,
+    showLevel3DifficultySelection,
     continueAfterSuccess,
     retryCurrentLevel,
 

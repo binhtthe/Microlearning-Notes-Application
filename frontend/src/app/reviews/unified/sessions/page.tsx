@@ -51,6 +51,7 @@ export default function UnifiedSessionPage() {
     generateLevel3Question,
     swapLevel3Question,
     selectDifficulty,
+    showLevel3DifficultySelection,
     continueAfterSuccess,
     getCurrentAttemptNumber,
     getMaxAttempts,
@@ -77,14 +78,12 @@ export default function UnifiedSessionPage() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel2Question]);
 
-  // Show difficulty selection for Level 3 if no question and no difficulty selected
+  // Show difficulty selection for Level 3 if no question and not already showing difficulty selection
   React.useEffect(() => {
-    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !selectedDifficulty && !showDifficultySelection) {
-      console.log('🚀 Frontend: Showing Level 3 difficulty selection for atom:', currentAtom.atomId);
-      // Set showDifficultySelection to true via the hook's state management
-      // This will be handled by the continueAfterSuccess logic when moving to Level 3
+    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !showDifficultySelection) {
+      showLevel3DifficultySelection();
     }
-  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, selectedDifficulty, showDifficultySelection]);
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
@@ -423,7 +422,7 @@ export default function UnifiedSessionPage() {
         {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
           <Level3SessionOrchestrator
             state={{
-              isLoading: isSubmitting || !currentQuestion,
+              isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
               error: error || null,
               currentAtom: currentAtom,
               currentQuestion: currentQuestion,
