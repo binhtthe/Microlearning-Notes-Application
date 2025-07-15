@@ -57,6 +57,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     generateRequest.AtomId,
                     generateRequest.Level,
                     generateRequest.QuestionType,
+                    generateRequest.Difficulty,
                     context);
 
                 // Return success response
@@ -152,7 +153,8 @@ namespace ReviewSystemFunction.Handlers.Unified
                     UserId = requestData.UserId,
                     AtomId = requestData.AtomId,
                     Level = requestData.Level,
-                    QuestionType = requestData.QuestionType
+                    QuestionType = requestData.QuestionType,
+                    Difficulty = requestData.Difficulty ?? "medium"
                 };
 
                 context.Logger.LogInformation($"[GenerateQuestion] Parsed request: AtomId={generateRequest.AtomId}, Level={generateRequest.Level}, QuestionType={generateRequest.QuestionType}");
@@ -204,6 +206,7 @@ namespace ReviewSystemFunction.Handlers.Unified
         public string AtomId { get; set; } = string.Empty;
         public int Level { get; set; }
         public string QuestionType { get; set; } = string.Empty;
+        public string Difficulty { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -215,6 +218,7 @@ namespace ReviewSystemFunction.Handlers.Unified
         public string AtomId { get; set; } = string.Empty;
         public int Level { get; set; }
         public string QuestionType { get; set; } = string.Empty;
+        public string Difficulty { get; set; } = string.Empty;
     }
 
     /// <summary>

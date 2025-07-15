@@ -23,7 +23,7 @@ interface Level3FeedbackDisplayProps {
 const LEVEL3_CONSTANTS = {
   EXCELLENT_SCORE: 85,
   GOOD_SCORE: 75,
-  PASSING_SCORE: 60,
+  PASSING_SCORE: 50,
   MASTERY_SCORE: 80
 };
 

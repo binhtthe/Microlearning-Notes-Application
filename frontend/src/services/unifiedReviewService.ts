@@ -252,6 +252,7 @@ export interface GenerateQuestionRequest {
   atomId: string;
   level: number;
   questionType?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
 }
 
 // Helper function to convert ReviewAtom to ExtractedAtom

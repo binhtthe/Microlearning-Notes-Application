@@ -2,6 +2,7 @@ import React from 'react';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
+import { Level3DifficultySelection } from './Level3DifficultySelection';
 import CompletionChoice from '../CompletionChoice';
 import { RefreshCw, AlertCircle, Target, Lightbulb } from 'lucide-react';
 
@@ -18,6 +19,8 @@ interface Level3SessionState {
   ragContextLoading: boolean;
   isSwappingQuestion?: boolean;
   questionSwapCount?: number;
+  selectedDifficulty?: 'easy' | 'medium' | 'hard' | null;
+  showDifficultySelection?: boolean;
 }
 
 interface Level3SessionOrchestratorProps {
@@ -33,6 +36,7 @@ interface Level3SessionOrchestratorProps {
   onSwapQuestion?: () => void;
   onContinueToNextAtom?: () => void;
   onPauseSession?: () => void;
+  onDifficultySelect?: (difficulty: 'easy' | 'medium' | 'hard') => void;
 }
 
 export function Level3SessionOrchestrator({
@@ -47,7 +51,8 @@ export function Level3SessionOrchestrator({
   onGenerateLevel3Question,
   onSwapQuestion,
   onContinueToNextAtom,
-  onPauseSession
+  onPauseSession,
+  onDifficultySelect
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
@@ -131,7 +136,14 @@ export function Level3SessionOrchestrator({
     <div className="min-h-screen bg-gray-50">
       {/* Main Content */}
       <div className="min-h-screen">
-        {!state.currentQuestion ? (
+        {state.showDifficultySelection ? (
+          // Show difficulty selection before question generation
+          <Level3DifficultySelection
+            onDifficultySelect={onDifficultySelect || (() => {})}
+            isLoading={state.isLoading}
+            atomTitle={state.currentAtom?.title}
+          />
+        ) : !state.currentQuestion ? (
           // No question available - centered layout
           <div className="flex items-center justify-center min-h-screen">
             <div className="text-center">
@@ -166,7 +178,7 @@ export function Level3SessionOrchestrator({
                   atomTitle={state.currentAtom?.title || 'Unknown Atom'}
                   score={state.feedback.score}
                   level={3}
-                  isSuccess={state.feedback.score >= 70}
+                  isSuccess={state.feedback.score >= 50}
                 />
               </div>
             </div>

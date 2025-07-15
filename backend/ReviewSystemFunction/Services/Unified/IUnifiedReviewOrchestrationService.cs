@@ -40,6 +40,7 @@ namespace ReviewSystemFunction.Services.Unified
             string atomId,
             int level,
             string questionType,
+            string difficulty,
             ILambdaContext context);
 
         /// <summary>

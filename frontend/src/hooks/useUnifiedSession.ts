@@ -23,6 +23,9 @@ export interface UnifiedSessionState {
   selectedAnswer: string;
   showFlashcardBack: boolean;
   isWaitingForQuestionTypeSelection: boolean;
+  // Level 3 difficulty selection state
+  selectedDifficulty: 'easy' | 'medium' | 'hard' | null;
+  showDifficultySelection: boolean;
   // Pending progression state
   pendingProgression: UnifiedSessionResponse | null;
   // Current action from backend
@@ -321,6 +324,8 @@ export function useUnifiedSession(sessionId?: string) {
     selectedAnswer: '',
     showFlashcardBack: false,
     isWaitingForQuestionTypeSelection: false,
+    selectedDifficulty: null,
+    showDifficultySelection: false,
     pendingProgression: null,
     currentAction: null
   });
@@ -695,7 +700,7 @@ export function useUnifiedSession(sessionId?: string) {
   }, [state.currentAtom, state.sessionId]);
 
   // Generate Level 3 question (uses Python function exclusively)
-  const generateLevel3Question = useCallback(async () => {
+  const generateLevel3Question = useCallback(async (difficulty?: 'easy' | 'medium' | 'hard') => {
     if (!state.currentAtom || !state.sessionId) return;
 
     setState(prev => ({
@@ -712,7 +717,8 @@ export function useUnifiedSession(sessionId?: string) {
       const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
         atomId: state.currentAtom.atomId,
         level: 3,
-        questionType: 'application' // Level 3 uses dynamic question type selection in backend
+        questionType: 'application', // Level 3 uses dynamic question type selection in backend
+        difficulty: difficulty || 'medium' // Default to medium if not specified
       });
 
       const newQuestion = sessionResponse.currentQuestion;
@@ -720,6 +726,7 @@ export function useUnifiedSession(sessionId?: string) {
       console.log('✅ Generated Level 3 question:', {
         questionId: newQuestion?.questionId,
         questionType: newQuestion?.questionType,
+        difficulty: difficulty || 'medium',
         atomId: state.currentAtom.atomId
       });
 
@@ -729,7 +736,9 @@ export function useUnifiedSession(sessionId?: string) {
         currentQuestion: newQuestion,
         isSubmitting: false,
         questionSwapCount: 0, // Reset swap count for new question
-        responseStartTime: Date.now()
+        responseStartTime: Date.now(),
+        selectedDifficulty: difficulty || 'medium',
+        showDifficultySelection: false
       }));
 
     } catch (error) {
@@ -741,6 +750,18 @@ export function useUnifiedSession(sessionId?: string) {
       }));
     }
   }, [state.currentAtom, state.sessionId]);
+
+  // Handle difficulty selection for Level 3
+  const selectDifficulty = useCallback((difficulty: 'easy' | 'medium' | 'hard') => {
+    setState(prev => ({
+      ...prev,
+      selectedDifficulty: difficulty,
+      showDifficultySelection: false
+    }));
+
+    // Generate question with selected difficulty
+    generateLevel3Question(difficulty);
+  }, [generateLevel3Question]);
 
   // Swap Level 3 question (generate alternative question using existing endpoint)
   const swapLevel3Question = useCallback(async () => {
@@ -831,6 +852,7 @@ export function useUnifiedSession(sessionId?: string) {
       if (prev.pendingProgression) {
         // Apply the pending progression from the backend response
         const progression = prev.pendingProgression;
+        const isLevel3 = progression.currentAtom?.currentLevel === 3;
         return {
           ...prev,
           hasAnswered: false,
@@ -840,13 +862,16 @@ export function useUnifiedSession(sessionId?: string) {
           feedback: null,
           responseStartTime: Date.now(),
           currentAtom: progression.currentAtom,
-          currentQuestion: progression.currentAtom?.currentLevel === 1 ? null : progression.currentQuestion,
+          currentQuestion: isLevel3 ? null : (progression.currentAtom?.currentLevel === 1 ? null : progression.currentQuestion),
           sessionMetrics: progression.metrics,
           pendingProgression: null,
-          isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1
+          isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1,
+          showDifficultySelection: isLevel3 && !prev.selectedDifficulty, // Show difficulty selection for Level 3 if not already selected
+          selectedDifficulty: isLevel3 ? prev.selectedDifficulty : null // Reset difficulty for non-Level 3
         };
       } else {
         // Fallback if no pending progression
+        const isLevel3 = prev.currentAtom?.currentLevel === 3;
         return {
           ...prev,
           hasAnswered: false,
@@ -855,8 +880,10 @@ export function useUnifiedSession(sessionId?: string) {
           showFlashcardBack: false,
           feedback: null,
           responseStartTime: Date.now(),
-          currentQuestion: prev.currentAtom?.currentLevel === 1 ? null : prev.currentQuestion,
-          isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1
+          currentQuestion: isLevel3 ? null : (prev.currentAtom?.currentLevel === 1 ? null : prev.currentQuestion),
+          isWaitingForQuestionTypeSelection: prev.currentAtom?.currentLevel === 1,
+          showDifficultySelection: isLevel3 && !prev.selectedDifficulty,
+          selectedDifficulty: isLevel3 ? prev.selectedDifficulty : null
         };
       }
     });
@@ -900,6 +927,7 @@ export function useUnifiedSession(sessionId?: string) {
     generateLevel2Question,
     generateLevel3Question,
     swapLevel3Question,
+    selectDifficulty,
     continueAfterSuccess,
     retryCurrentLevel,
 

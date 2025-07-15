@@ -454,6 +454,7 @@ namespace ReviewSystemFunction.Services.Unified
             string atomId,
             int level,
             string questionType,
+            string difficulty,
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[UnifiedReview] Generating and storing Level {level} question for session: {sessionId}, atom: {atomId}");
@@ -606,7 +607,7 @@ namespace ReviewSystemFunction.Services.Unified
                             currentAtom.Content, // Pass atom content as-is - Python Lambda will handle RAG+atom vs atom-only logic
                             currentAtom.NoteId,
                             "application", // Only one type: application
-                            "intermediate",
+                            difficulty ?? "medium", // Use provided difficulty or default to medium
                             true, // includeRealWorld
                             context);
 

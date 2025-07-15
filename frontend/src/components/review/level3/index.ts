@@ -2,6 +2,7 @@
 export { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 export { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
 export { Level3SessionOrchestrator } from './Level3SessionOrchestrator';
+export { Level3DifficultySelection } from './Level3DifficultySelection';
 
 // Re-export types from unified session hook
 export type { UnifiedQuestionData as Level3QuestionData } from '@/hooks/useUnifiedSession';

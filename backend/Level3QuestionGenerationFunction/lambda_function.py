@@ -122,26 +122,43 @@ def generate_question_with_openai(content, content_source, difficulty_level, que
     selected_context = random.choice(contexts)
     timestamp_seed = str(datetime.utcnow().timestamp())[-4:]  # Use last 4 digits as variation seed
 
+    # Adjust approach and complexity based on difficulty level
+    if difficulty_level == "easy":
+        complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
+        time_estimate = "10-15 minutes"
+        depth_requirement = "basic application with clear steps"
+    elif difficulty_level == "hard":
+        complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
+        time_estimate = "20-30 minutes"
+        depth_requirement = "advanced analysis with multiple considerations"
+    else:  # medium (default)
+        complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
+        time_estimate = "15-20 minutes"
+        depth_requirement = "moderate analysis with practical application"
+
     prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
 
-I'm going to give you some learning content, and I want you to create the most thoughtful, challenging application question you can think of.
+I'm going to give you some learning content, and I want you to create a thoughtful application question.
 
 Here's the content:
 {content}
+
+Difficulty Level: {difficulty_level.upper()}
+{complexity_instruction}
 
 Now, think step by step:
 
 1. What is this really about? What's the essence?
 2. How do professionals actually use this knowledge in real life?
-3. What would genuinely challenge someone's understanding?
-4. What question would make them think "Wow, I never considered that angle"?
+3. What would appropriately challenge someone at the {difficulty_level} level?
+4. How can you create a scenario that matches the {difficulty_level} complexity?
 
 Create a question that:
-- Makes people think deeply, not just recall
+- Makes people think and apply concepts (not just recall)
 - Connects to real professional challenges
-- Requires genuine problem-solving
-- Has no obvious "textbook" answer
-- Difficulty level: {difficulty_level}
+- Requires problem-solving appropriate for {difficulty_level} level
+- Matches the complexity requirement: {depth_requirement}
+- Estimated time: {time_estimate}
 
 Don't follow any formula. Just think: "If I were hiring someone and wanted to test if they truly understand this concept and can apply it creatively, what would I ask?"
 
@@ -256,13 +273,20 @@ def create_intelligent_fallback_question(content, difficulty_level, content_sour
         elif line.startswith("Field:"):
             field = line.replace("Field:", "").strip()
     
-    # Create meaningful scenario based on content
+    # Create meaningful scenario based on content and difficulty level
     if field.lower() == "biology" and "echolocation" in primary_concept.lower():
         if "convergent evolution" in content.lower():
             concept_lower = primary_concept.lower()
-            scenario = "You are a research biologist leading a comparative study on convergent evolution. Your team has been tasked with investigating how " + concept_lower + " evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development. Your findings will be presented to an international conference on evolutionary biology."
-            
-            task = "Design a comprehensive research methodology that: 1) Compares the mechanisms underlying " + concept_lower + " across species, 2) Analyzes the environmental factors that led to this convergent solution, and 3) Proposes how this understanding could inspire technological innovations."
+
+            if difficulty_level == "easy":
+                scenario = f"You are a biology student working on a research project about {concept_lower}. Your professor has asked you to explore how this adaptation appears in different animals."
+                task = f"Explain how {concept_lower} works in different species and why it might have evolved independently. Describe the basic mechanisms and give examples of animals that use this adaptation."
+            elif difficulty_level == "hard":
+                scenario = f"You are a research biologist leading a multi-institutional study on convergent evolution. Your team has been tasked with investigating how {concept_lower} evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development. Your findings will be presented to an international conference on evolutionary biology and may influence future research funding."
+                task = f"Design a comprehensive research methodology that: 1) Compares the mechanisms underlying {concept_lower} across species at molecular, physiological, and behavioral levels, 2) Analyzes the environmental factors and evolutionary pressures that led to this convergent solution, 3) Proposes how this understanding could inspire technological innovations, and 4) Addresses ethical considerations and ensures reproducibility in your research approach."
+            else:  # medium
+                scenario = f"You are a research biologist leading a comparative study on convergent evolution. Your team has been tasked with investigating how {concept_lower} evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development."
+                task = f"Design a comprehensive research methodology that: 1) Compares the mechanisms underlying {concept_lower} across species, 2) Analyzes the environmental factors that led to this convergent solution, and 3) Proposes how this understanding could inspire technological innovations."
             
             constraints = [
                 "Must include both genetic and behavioral analysis methods",

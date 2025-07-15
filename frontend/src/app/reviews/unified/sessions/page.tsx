@@ -37,6 +37,8 @@ export default function UnifiedSessionPage() {
     selectedAnswer,
     showFlashcardBack,
     isWaitingForQuestionTypeSelection,
+    selectedDifficulty,
+    showDifficultySelection,
     pendingProgression,
     currentAction,
     submitAnswer,
@@ -48,6 +50,7 @@ export default function UnifiedSessionPage() {
     generateLevel2Question,
     generateLevel3Question,
     swapLevel3Question,
+    selectDifficulty,
     continueAfterSuccess,
     getCurrentAttemptNumber,
     getMaxAttempts,
@@ -74,13 +77,14 @@ export default function UnifiedSessionPage() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel2Question]);
 
-  // Generate Level 3 question if missing
+  // Show difficulty selection for Level 3 if no question and no difficulty selected
   React.useEffect(() => {
-    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting) {
-      console.log('🚀 Frontend: Triggering Level 3 question generation for atom:', currentAtom.atomId);
-      generateLevel3Question();
+    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !selectedDifficulty && !showDifficultySelection) {
+      console.log('🚀 Frontend: Showing Level 3 difficulty selection for atom:', currentAtom.atomId);
+      // Set showDifficultySelection to true via the hook's state management
+      // This will be handled by the continueAfterSuccess logic when moving to Level 3
     }
-  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel3Question]);
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, selectedDifficulty, showDifficultySelection]);
 
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
@@ -430,7 +434,9 @@ export default function UnifiedSessionPage() {
               isSubmitting: isSubmitting,
               isSwappingQuestion: isSwappingQuestion,
               questionSwapCount: questionSwapCount,
-              ragContextLoading: false // TODO: Add RAG context loading state
+              ragContextLoading: false, // TODO: Add RAG context loading state
+              selectedDifficulty: selectedDifficulty,
+              showDifficultySelection: showDifficultySelection
             }}
             atomIndex={0} // TODO: Get actual atom index
             totalAtoms={1} // TODO: Get actual total atoms
@@ -443,6 +449,7 @@ export default function UnifiedSessionPage() {
             onSwapQuestion={swapLevel3Question}
             onContinueToNextAtom={continueToNextAtom}
             onPauseSession={pauseSession}
+            onDifficultySelect={selectDifficulty}
           />
         )}
 

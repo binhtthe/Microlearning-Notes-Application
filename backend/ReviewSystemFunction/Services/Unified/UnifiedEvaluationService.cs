@@ -601,16 +601,16 @@ namespace ReviewSystemFunction.Services.Unified
         private UnifiedEvaluationResult GenerateLevel3FallbackEvaluation(string userAnswer, UnifiedQuestionData question, ILambdaContext context)
         {
             var score = string.IsNullOrWhiteSpace(userAnswer) ? 0 : Math.Min(70, userAnswer.Length / 15);
-            
+
             return new UnifiedEvaluationResult
             {
-                IsCorrect = score >= 70,
+                IsCorrect = score >= 50,
                 Score = score,
                 Level = 3,
-                EvaluationLevel = score >= 70 ? "Good" : "NeedsImprovement",
+                EvaluationLevel = score >= 50 ? "Good" : "NeedsImprovement",
                 Feedback = "Your response has been evaluated using basic criteria.",
-                NextAction = score >= 70 ? "complete_atom" : "fail_atom",
-                ReviewIntervalDays = score >= 70 ? 7 : 1,
+                NextAction = score >= 50 ? "complete_atom" : "fail_atom",
+                ReviewIntervalDays = score >= 50 ? 7 : 1,
                 HasAchievedMastery = score >= 80
             };
         }

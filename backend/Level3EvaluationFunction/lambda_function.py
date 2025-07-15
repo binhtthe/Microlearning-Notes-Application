@@ -262,7 +262,7 @@ def evaluate_with_intelligent_analysis(scenario, primary_question, hints, diffic
     
     return {
         "score": overall_score,
-        "isCorrect": overall_score >= 70,
+        "isCorrect": overall_score >= 50,
         "feedback": feedback["brief"],
         "detailedFeedback": feedback["detailed"],
         "conceptualUnderstanding": scores["conceptual"],
@@ -271,7 +271,7 @@ def evaluate_with_intelligent_analysis(scenario, primary_question, hints, diffic
         "communication": scores["communication"],
         "strengths": feedback["strengths"],
         "improvements": feedback["improvements"],
-        "nextAction": "continue" if overall_score >= 70 else "retry",
+        "nextAction": "continue" if overall_score >= 50 else "retry",
         "confidenceScore": 0.75,
         "evaluationReasoning": feedback["reasoning"],
         "metadata": {
@@ -464,13 +464,13 @@ def validate_and_clean_evaluation(evaluation_data):
     # Ensure score is valid
     score = max(0, min(100, int(evaluation_data.get('score', 0))))
     evaluation_data['score'] = score
-    evaluation_data['isCorrect'] = score >= 70
-    
+    evaluation_data['isCorrect'] = score >= 50
+
     # Ensure required fields exist
     required_fields = {
         'feedback': 'Good response.',
         'detailedFeedback': 'Your response shows understanding of the concepts.',
-        'nextAction': 'continue' if score >= 70 else 'retry',
+        'nextAction': 'continue' if score >= 50 else 'retry',
         'confidenceScore': 0.8
     }
     
