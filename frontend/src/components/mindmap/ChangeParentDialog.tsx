@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react";
 import type { Atom } from "@/types/atom";
 import { toast } from "react-toastify";
 import axiosInstance from "@/API/axiosInstance";
+import { Button } from "../ui/Button";
+import { CornerDownRight, X } from 'lucide-react';
 
 interface Props {
   atoms: Atom[];
@@ -106,16 +108,20 @@ export default function ChangeParentDialog({
   };
 
   return (
-    <div className="p-4 bg-white rounded shadow w-full max-w-md">
-      <h2 className="text-lg font-semibold mb-2">🔁 Đổi node cha</h2>
+    <div className="p-6 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md w-full max-w-md">
+      <div className="flex items-center gap-2 mb-4">
+        <CornerDownRight className="text-[var(--primary)] w-6 h-6" />
+        <h2 className="text-lg font-semibold text-[var(--foreground)]">Change Parent Node</h2>
+      </div>
+      <div className="border-b border-[var(--border)] mb-4" />
       <div className="mb-4">
-        <label className="block mb-1 text-sm font-medium">
-          Chọn node cha mới:
+        <label className="block mb-1 text-sm font-medium text-[var(--foreground)]">
+          Change new parent node:
         </label>
         <select
           value={selectedParentId ?? ""}
           onChange={(e) => setSelectedParentId(e.target.value || null)}
-          className="w-full border rounded px-3 py-2"
+          className="w-full border border-[var(--border)] rounded-lg px-3 py-2 bg-[var(--background)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
         >
           {nodesByLevel.map(({ atom, level }) => {
             const isInvalid =
@@ -134,20 +140,13 @@ export default function ChangeParentDialog({
           })}
         </select>
       </div>
-      <div className="flex justify-end gap-2">
-        <button
-          onClick={onClose}
-          className="px-4 py-2 text-sm bg-gray-200 rounded"
-        >
-          Huỷ
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={isLoading}
-          className="px-4 py-2 text-sm bg-blue-600 text-white rounded"
-        >
-          {isLoading ? "Đang cập nhật..." : "Lưu thay đổi"}
-        </button>
+      <div className="flex justify-end gap-2 mt-4">
+        <Button variant="outline" size="sm" onClick={onClose}>
+          <X className="w-4 h-4 mr-1" /> Cancel
+        </Button>
+        <Button variant="primary" size="sm" onClick={handleSubmit} disabled={isLoading}>
+          {isLoading ? "Updating..." : "Save changes"}
+        </Button>
       </div>
     </div>
   );

@@ -3,9 +3,9 @@ import {
   ArchiveRestore,
   ArchiveX,
   Trash2,
-  Clock,
-  BarChart3,
   RotateCcw,
+  Brain,
+  Pencil,
 } from "lucide-react";
 import MindmapModal from "./MindmapModal";
 import { useState } from "react";
@@ -27,6 +27,26 @@ interface NoteCardProps {
   onlyRecycleBinLargeAction?: boolean;
 }
 
+// Utility function to format relative time
+const formatRelativeTime = (dateString: string): string => {
+  const now = new Date();
+  const date = new Date(dateString);
+  const diffInMs = now.getTime() - date.getTime();
+  const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
+  const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
+  const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
+
+  if (diffInDays > 0) {
+    return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
+  } else if (diffInHours > 0) {
+    return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`;
+  } else if (diffInMinutes > 0) {
+    return `${diffInMinutes} minute${diffInMinutes > 1 ? 's' : ''} ago`;
+  } else {
+    return 'Just now';
+  }
+};
+
 export default function NoteCard({
   note,
   onDelete,
@@ -34,9 +54,7 @@ export default function NoteCard({
   onlyRecycleBin = false,
   onlyRecycleBinLargeAction = false,
 }: NoteCardProps) {
-  const readTime = Math.max(1, Math.floor(note.preview.length / 400)); // mock reading time
-  const level = Math.floor(Math.random() * 5) + 1;
-  const reviews = Math.floor(Math.random() * 10) + 1;
+
   const [showMindmapModal, setShowMindmapModal] = useState(false);
 
   return (
@@ -68,44 +86,36 @@ export default function NoteCard({
               {note.title || "Untitled Note"}
             </h2>
 
-            <p className="text-sm text-[var(--muted)] line-clamp-2">
+            <p className="text-sm text-[var(--muted)] line-clamp-4">
               {note.preview || "No content available."}
             </p>
 
             <p className="text-sm text-[var(--foreground-secondary)] mt-1">
-              Created: {new Date(note.createdAt).toLocaleDateString()}
+              <strong>Created:</strong> {formatRelativeTime(note.createdAt)}
             </p>
           </div>
         </Link>
       </div>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground mb-1">
+      <div className="flex items-center justify-end mt-auto pt-1 border-t border-dashed border-[var(--border)]">
         <div className="flex gap-1">
-          <span className="flex items-center gap-1">
-            <Clock className="w-3 h-3" /> {readTime} min
-          </span>
-          <span className="flex items-center gap-1">🎯 Level {level}</span>
-          <span className="flex items-center gap-1">
-            <BarChart3 className="w-3 h-3" /> {reviews} reviews
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between mt-auto pt-1 border-t border-dashed border-[var(--border)]">
-        {!onlyRecycleBin && (
-          <Link href={`/notes/${note.id}/edit`}>
-            <button className="text-sm text-[var(--primary)] hover:underline mt-1">
-              Edit
-            </button>
-          </Link>
-        )}
-        <div className="flex items-center space-x-1 mt-1">
+          {!onlyRecycleBin && (
+            <Link href={`/notes/${note.id}/edit`}>
+              <button 
+                className="p-2 rounded-full hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors"
+                title="Edit Note"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </Link>
+          )}
           {!onlyRecycleBin && (
             <button
               onClick={() => setShowMindmapModal(true)}
-              className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
+              className="p-2 rounded-full hover:bg-[var(--accent)]  hover:text-[var(--primary-hover)] transition-colors"
+              title="View Mindmap"
             >
-              🧠
+              <Brain className="w-4 h-4" />
             </button>
           )}
           {onlyRecycleBin ? (
@@ -113,50 +123,50 @@ export default function NoteCard({
               <button
                 onClick={() => onArchiveToggle(note.id)}
                 className={`${
-                  onlyRecycleBinLargeAction ? "p-1.5" : "p-1"
-                } bg-green-100 hover:bg-green-200 rounded-md`}
+                  onlyRecycleBinLargeAction ? "p-2" : "p-1.5"
+                } rounded-full bg-green-100 hover:bg-green-200 text-green-600 transition-colors`}
                 title="Restore"
               >
                 <RotateCcw
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-green-700`}
+                  }`}
                 />
               </button>
               <button
                 onClick={() => onDelete(note.id)}
                 className={`${
-                  onlyRecycleBinLargeAction ? "p-1.5" : "p-1"
-                } bg-red-100 hover:bg-red-200 rounded-md`}
+                  onlyRecycleBinLargeAction ? "p-2" : "p-1.5"
+                } rounded-full bg-red-100 hover:bg-red-200 text-red-600 transition-colors`}
                 title="Delete Permanently"
               >
                 <Trash2
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-red-700`}
+                  }`}
                 />
               </button>
             </div>
           ) : (
             <button
               onClick={() => onArchiveToggle(note.id, !note.isArchived)}
-              className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
+              className="p-2 rounded-full hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors"
               title={note.isArchived ? "Restore" : "Archive"}
             >
               {note.isArchived ? (
-                <ArchiveRestore className="w-3 h-3" />
+                <ArchiveRestore className="w-4 h-4" />
               ) : (
-                <ArchiveX className="w-3 h-3" />
+                <ArchiveX className="w-4 h-4" />
               )}
             </button>
           )}
           {!onlyRecycleBin && (
             <button
               onClick={() => onDelete(note.id)}
-              className="p-1 hover:bg-red-100 rounded-md transition-colors"
+              className="p-2 rounded-full hover:bg-red-100 text-red-600 transition-colors"
               title="Delete"
             >
-              <Trash2 className="w-3 h-3 text-red-500" />
+              <Trash2 className="w-4 h-4" />
             </button>
           )}
         </div>

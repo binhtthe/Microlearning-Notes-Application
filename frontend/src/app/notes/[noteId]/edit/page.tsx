@@ -7,103 +7,33 @@ import LinkExtension from '@tiptap/extension-link'
 import UnderlineExtension from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
+import Table from '@tiptap/extension-table'
+import TableRow from '@tiptap/extension-table-row'
+import TableCell from '@tiptap/extension-table-cell'
+import TableHeader from '@tiptap/extension-table-header'
+import MarkdownIt from "markdown-it";
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
+import { CreateNoteHeader } from "@/components/notes/CreateNoteHeader";
 import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
-import { AutoSaveStatusIndicator } from "@/components/notes/AutoSaveStatusIndicator";
+
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
-import { AtomConfigSidebar } from "@/components/atoms/AtomConfigSidebar";
+import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
+import MindmapModal from "@/components/notes/MindmapModal";
+import ImportModal from "@/components/notes/ImportModal";
 
 // Hooks
 import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
+import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 
 // Utils and Services
-import { handleFormatting } from "@/utils/editorUtils";
+import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
 
-// Edit Note Header Component (matching EditAtomHeader exactly)
-function EditNoteHeader({
-  noteTitle,
-  isEditingTitle,
-  onTitleClick,
-  onTitleChange,
-  onTitleBlur,
-  onTitleKeyDown,
-  onMenuToggle,
-  autoSaveStatus,
-}: {
-  noteTitle: string;
-  isEditingTitle: boolean;
-  onTitleClick: () => void;
-  onTitleChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onTitleBlur: () => void;
-  onTitleKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
-  onMenuToggle: () => void;
-  autoSaveStatus?: 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
-}) {
-  return (
-    <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
-      <div className="flex items-center justify-between px-6 py-3">
-        {/* Left Section - Document Icon and Menu */}
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-              <span className="text-lg">📝</span>
-            </div>
-            <button
-              onClick={onMenuToggle}
-              className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
-            >
-              <svg className="w-5 h-5 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-          </div>
-        </div>
 
-        {/* Center Section - Document Title and Auto-Save Status */}
-        <div className="flex-1 flex justify-center">
-          <div className="flex flex-col items-center">
-            <div className="flex items-center">
-              {isEditingTitle ? (
-                <input
-                  type="text"
-                  value={noteTitle}
-                  onChange={onTitleChange}
-                  onBlur={onTitleBlur}
-                  onKeyDown={onTitleKeyDown}
-                  className="text-center text-[var(--foreground)] bg-transparent border-none outline-none focus:ring-0 text-sm font-medium px-2 py-1 rounded"
-                  placeholder="Untitled Note"
-                  autoFocus
-                />
-              ) : (
-                <button
-                  onClick={onTitleClick}
-                  className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
-                >
-                  {noteTitle || "Untitled Note"}
-                </button>
-              )}
-            </div>
-            {/* Auto-Save Status Indicator */}
-            <AutoSaveStatusIndicator
-              status={autoSaveStatus || 'idle'}
-              size="small"
-              className="mt-1"
-            />
-          </div>
-        </div>
-
-        {/* Right Section - Empty for notes (no extract/mindmap buttons) */}
-        <div className="flex items-center space-x-2">
-          {/* Empty space to maintain layout balance */}
-        </div>
-      </div>
-    </header>
-  );
-}
+const md = new MarkdownIt();
 
 function EditNotePage() {
   const router = useRouter()
@@ -123,6 +53,21 @@ function EditNotePage() {
     toggleRecording,
   } = useAudioRecording();
 
+  // Atom extraction hook
+  const {
+    extractedAtoms,
+    isExtracting,
+    isSaving,
+    isAllSaved,
+    hasExtractedCurrentContent,
+    extractAtoms,
+    editAtom,
+    deleteAtom,
+    addManualAtom,
+    saveAllAtoms,
+    resetExtractionState,
+  } = useAtomExtraction();
+
   // State management
   const [title, setTitle] = useState('');
   const [editorContent, setEditorContent] = useState('');
@@ -130,14 +75,14 @@ function EditNotePage() {
   const [savedNoteId, setSavedNoteId] = useState<string | undefined>(noteId);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [wordCount, setWordCount] = useState(0);
+  const [showMindmapModal, setShowMindmapModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
 
   // Note configuration state
   const [tags, setTags] = useState<string[]>([]);
-  const [difficulty, setDifficulty] = useState(3.0);
-  const [importance, setImportance] = useState(3.0);
   const [sourceType, setSourceType] = useState<string>('manual');
   const [sourceUrl, setSourceUrl] = useState<string>('');
 
@@ -214,14 +159,12 @@ function EditNotePage() {
       title,
       editorContent: editorContent?.substring(0, 100) + '...',
       tags,
-      difficulty,
-      importance,
       sourceType,
       sourceUrl,
       isLoading,
       savedNoteId
     });
-  }, [title, editorContent, tags, difficulty, importance, sourceType, sourceUrl, isLoading, savedNoteId]);
+  }, [title, editorContent, tags, sourceType, sourceUrl, isLoading, savedNoteId]);
 
   // Auto-save hook for notes (editing mode)
   const { saveStatus } = useNoteAutoSave({
@@ -257,6 +200,13 @@ function EditNotePage() {
         placeholder: "Type your note content here...",
       }),
       Image,
+      Table.configure({
+        resizable: true,
+        HTMLAttributes: { class: 'tiptap-table' },
+      }),
+      TableRow,
+      TableCell,
+      TableHeader,
     ],
     content: '', // Start with empty content, will be updated via useEffect
     editorProps: {
@@ -266,18 +216,23 @@ function EditNotePage() {
         style:
           "font-family: var(--font-geist-sans), system-ui, sans-serif; outline: none;",
       },
+      handlePaste: (_, event) => {
+        handlePasteAsync(event as ClipboardEvent, editor, isMarkdown, md);
+        return false;
+      },
     },
     onUpdate: ({ editor }) => {
-      const newContent = editor.getHTML();
-      setEditorContent(newContent);
-      setContentChanged(true);
-
-      // Update word count
       const text = editor.getText();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      setWordCount(words);
+      const html = editor.getHTML();
+      setEditorContent(html);
+      setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
+      setContentChanged(true);
+      // Clear extracted atoms when content changes significantly
+      if (contentChanged && extractedAtoms.length > 0) {
+        resetExtractionState();
+      }
     },
-  }); // Remove dependency array to prevent recreation
+  });
 
   // Update editor content when note data is loaded
   useEffect(() => {
@@ -377,35 +332,68 @@ function EditNotePage() {
     // Auto-save will handle sending the updated tags to the backend
   };
 
-  const handleDifficultyChange = (newDifficulty: number) => {
-    setDifficulty(newDifficulty);
-    setContentChanged(true);
-    // Auto-save will handle sending the updated note to the backend
+
+
+  // Atom extraction handlers
+  const handleExtractAtoms = async () => {
+    if (editor) {
+      await extractAtoms(editor, savedNoteId, showNotification);
+    }
   };
 
-  const handleImportanceChange = (newImportance: number) => {
-    setImportance(newImportance);
-    setContentChanged(true);
-    // Auto-save will handle sending the updated note to the backend
+  const handleSaveAllAtoms = async () => {
+    await saveAllAtoms(savedNoteId, showNotification);
   };
 
-  // const handleSourceTypeChange = (newSourceType: string) => {
-  //   setSourceType(newSourceType);
-  //   setContentChanged(true);
-  //   // Note: Backend API doesn't currently support sourceType in update request
-  //   // This will be saved when the note service is extended to support it
-  // };
+  const handleCreateLink = (atomId: string) => {
+    console.log("Create link for atom:", atomId);
+    // Implementation would handle linking atoms together
+  };
 
-  // const handleSourceUrlChange = (newSourceUrl: string) => {
-  //   setSourceUrl(newSourceUrl);
-  //   setContentChanged(true);
-  //   // Note: Backend API doesn't currently support sourceUrl in update request
-  //   // This will be saved when the note service is extended to support it
-  // };
+  const handleAddToCollection = (atomId: string) => {
+    console.log("Add to collection:", atomId);
+    // Implementation would add atom to a collection
+  };
+
+  // Handlers for AI suggestions
+  const handleAcceptSuggestion = (suggestion: unknown) => {
+    console.log("Accept suggestion:", suggestion);
+    // Implementation would apply the suggestion
+  };
+
+  const handleRejectSuggestion = (suggestionId: string) => {
+    console.log("Reject suggestion:", suggestionId);
+    // Implementation would reject and possibly learn from the rejection
+  };
+
+  const handleMindmapClick = () => {
+    if (!savedNoteId) {
+      showNotification(
+        "Note Not Saved",
+        "Please save your note before generating a mindmap.",
+        "error"
+      );
+      return;
+    }
+    setShowMindmapModal(true);
+  };
+
+  // Hàm xử lý khi import thành công
+  const handleImportSuccess = (content: string, format: string) => {
+    if (!editor) return;
+    let htmlToSet = content;
+    if (format === "html") {
+      // Handle HTML content if needed
+      htmlToSet = content;
+    }
+    editor.commands.setContent(htmlToSet);
+    setEditorContent(htmlToSet);
+    setContentChanged(true);
+  };
 
   return (
-    <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen flex">
-      {/* Notification System */}
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
+      {/* Notifications */}
       <NotificationSystem
         notifications={notifications}
         onRemoveNotification={removeNotification}
@@ -417,14 +405,19 @@ function EditNotePage() {
           {/* Left Side - Main Content with Header */}
           <div className="flex-1 flex flex-col">
             {/* Header */}
-            <EditNoteHeader
-              noteTitle={title || "Loading..."}
+            <CreateNoteHeader
+              documentTitle={title || "Loading..."}
               isEditingTitle={isEditingTitle}
               onTitleClick={handleTitleClick}
               onTitleChange={handleTitleChangeWithUpdate}
               onTitleBlur={handleTitleBlur}
               onTitleKeyDown={handleTitleKeyDown}
               onMenuToggle={toggleMenu}
+              onExtractAtoms={handleExtractAtoms}
+              onMindmapClick={handleMindmapClick}
+              hasContent={hasContent}
+              isExtracting={isExtracting}
+              hasExtractedCurrentContent={hasExtractedCurrentContent}
               autoSaveStatus={saveStatus}
             />
 
@@ -432,6 +425,12 @@ function EditNotePage() {
             <SlideOutMenu
               isOpen={isMenuOpen}
               onClose={() => setIsMenuOpen(false)}
+              onImportClick={() => setShowImportModal(true)}
+              onExportClick={() => {}} // No export for edit mode
+              onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
+              onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
+              canUndo={!!editor?.can().undo()}
+              canRedo={!!editor?.can().redo()}
             />
 
             {/* Main Content Area */}
@@ -466,21 +465,46 @@ function EditNotePage() {
                     />
                   )}
                 </div>
+                
+                {showMindmapModal && savedNoteId && (
+                  <MindmapModal
+                    noteId={savedNoteId}
+                    title={title}
+                    content={editor?.getHTML() || ""}
+                    mode="view"
+                    onClose={() => setShowMindmapModal(false)}
+                  />
+                )}
               </div>
             </main>
           </div>
 
-          {/* Note Configuration Sidebar - Right Side */}
-          <AtomConfigSidebar
+          {/* Extraction Sidebar - Right Side */}
+          <ExtractionSidebar
+            extractedAtoms={extractedAtoms}
+            currentNote={editor?.getHTML() || ""}
+            isSaving={isSaving}
+            isAllSaved={isAllSaved}
+            onEditAtom={editAtom}
+            onDeleteAtom={deleteAtom}
+            onCreateLink={handleCreateLink}
+            onAddToCollection={handleAddToCollection}
+            onSaveAllAtoms={handleSaveAllAtoms}
+            onAcceptSuggestion={handleAcceptSuggestion}
+            onRejectSuggestion={handleRejectSuggestion}
+            onAddManualAtom={(atomData) => addManualAtom(atomData, savedNoteId)}
+            noteId={savedNoteId}
             tags={tags}
             onTagsChange={handleTagsChange}
-            difficulty={difficulty}
-            onDifficultyChange={handleDifficultyChange}
-            importance={importance}
-            onImportanceChange={handleImportanceChange}
-            sourceNoteId={null} // Notes don't have source notes, atoms do
-            onSourceNoteChange={() => {}} // No-op for notes
           />
+          
+          {showImportModal && (
+            <ImportModal 
+              open={showImportModal} 
+              onClose={() => setShowImportModal(false)} 
+              onImportSuccess={handleImportSuccess} 
+            />
+          )}
         </>
       )}
     </div>

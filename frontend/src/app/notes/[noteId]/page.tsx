@@ -8,12 +8,9 @@ import Sidebar from "@/components/Sidebar";
 import {
   BookOpen,
   Tag,
-  Globe,
   Pencil,
   Calendar,
-  Target,
   Archive,
-  ExternalLink,
   Clock,
   ArrowLeft,
   Share2,
@@ -21,7 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Progress } from "@/components/ui/progress";
+
 import MindmapModal from "@/components/notes/MindmapModal";
 import { toast } from "react-toastify";
 
@@ -57,12 +54,24 @@ const tagColors = [
 
 const getTagColor = (index: number) => tagColors[index % tagColors.length];
 
-const formatDate = (dateString: string) => {
-  return new Date(dateString).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+// Utility function to format relative time (same as NoteCard.tsx)
+const formatRelativeTime = (dateString: string): string => {
+  const now = new Date();
+  const date = new Date(dateString);
+  const diffInMs = now.getTime() - date.getTime();
+  const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
+  const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
+  const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
+
+  if (diffInDays > 0) {
+    return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
+  } else if (diffInHours > 0) {
+    return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`;
+  } else if (diffInMinutes > 0) {
+    return `${diffInMinutes} minute${diffInMinutes > 1 ? 's' : ''} ago`;
+  } else {
+    return 'Just now';
+  }
 };
 
 export default function NoteDetailPage() {
@@ -71,6 +80,7 @@ export default function NoteDetailPage() {
   const [showMindmapModal, setShowMindmapModal] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true); // Sidebar toggle state
 
   useEffect(() => {
     const fetchNote = async () => {
@@ -123,128 +133,42 @@ export default function NoteDetailPage() {
   if (!noteData) return <div className="text-center py-10">Loading...</div>;
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <div className="hidden lg:block w-64 border-r border-[var(--border)] bg-[var(--card)]">
+    <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      {/* Sidebar (App Navigation) */}
+      <div
+        className={`hidden lg:block transition-all duration-300 w-64 border-r border-[var(--border)] bg-[var(--card)]`}
+      >
         <Sidebar todayReviewCount={0} />
       </div>
-
-      <main className="flex-1 p-4 sm:p-6 lg:p-8">
+      {/* Sidebar Toggle Button for right sidebar */}
+      <button
+        className="fixed top-4 right-4 z-30 bg-[var(--card)] border border-[var(--border)] rounded-full p-2 shadow-md lg:hidden"
+        onClick={() => setSidebarOpen((prev) => !prev)}
+        aria-label="Toggle details sidebar"
+      >
+        <span>{sidebarOpen ? "→" : "←"}</span>
+      </button>
+      {/* Main Content Grid */}
+      <main
+        className={`flex-1 p-4 sm:p-6 lg:p-8 transition-all duration-300`}
+      >
         <Link
           href="/notes/by-user"
           className="flex items-center text-sm text-[var(--primary)] hover:underline mb-4"
         >
           <ArrowLeft className="w-4 h-4 mr-1" /> Back to All Notes
         </Link>
-
-        <div className="max-w-7xl">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Left Sidebar */}
-            <div className="lg:col-span-1 space-y-6 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
-              {/* Overview */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <BookOpen className="h-5 w-5 text-[var(--primary)]" />{" "}
-                    Overview
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
-                      <div className="text-2xl font-bold text-[var(--primary)]">
-                        {noteData.wordCount}
-                      </div>
-                      <div className="text-xs uppercase text-[var(--foreground-secondary)]">
-                        Words
-                      </div>
-                    </div>
-                    <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
-                      <div className="text-2xl font-bold text-[var(--primary)]">
-                        {noteData.atomCount}
-                      </div>
-                      <div className="text-xs uppercase text-[var(--foreground-secondary)]">
-                        Atoms
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                        Format
-                      </span>
-                      <Badge variant="secondary">{noteData.format}</Badge>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                        Created
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />{" "}
-                        {formatDate(noteData.createdAt)}
-                      </div>
-                    </div>
-                    {noteData.updatedAt && (
-                      <div className="flex justify-between">
-                        <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                          Updated
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />{" "}
-                          {formatDate(noteData.updatedAt)}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Note Quality */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Target className="h-5 w-5 text-[var(--primary)]" /> Note
-                    Quality
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="text-center">
-                    <div className="text-3xl font-bold bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] bg-clip-text text-transparent">
-                      {noteData.qualityScore}
-                    </div>
-                    <div className="text-xs uppercase text-[var(--foreground-secondary)]">
-                      Quality Score
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-sm font-medium">
-                      <span>Knowledge Density</span>
-                      <span>{noteData.knowledgeDensity}%</span>
-                    </div>
-                    <Progress
-                      value={noteData.knowledgeDensity}
-                      className="h-2 bg-[var(--accent)]"
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Center Main */}
-            <div className="lg:col-span-2 space-y-6 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid grid-cols-12 gap-6">
+            {/* Note Content (main card) */}
+            <div className={`col-span-12 ${sidebarOpen ? "lg:col-span-8" : "lg:col-span-12"} space-y-6 transition-all duration-300`}>
               {/* Title */}
               <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6">
-                <span className="text-xs font-medium text-[var(--primary)] uppercase tracking-wide">
-                  Title
-                </span>
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent">
                   {noteData.title}
                 </h1>
                 {/* Content */}
-                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6">
-                  <span className="text-xs font-medium text-[var(--primary)] uppercase tracking-wide">
-                    Content
-                  </span>
+                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6 mt-4">
                   <div
                     className="prose dark:prose-invert max-w-none"
                     dangerouslySetInnerHTML={{ __html: noteData.content }}
@@ -252,106 +176,133 @@ export default function NoteDetailPage() {
                 </Card>
               </Card>
             </div>
-
-            {/* Right Column */}
-            <div className="lg:col-span-1 space-y-6">
-              {/* Tags */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Tag className="h-5 w-5 text-[var(--primary)]" /> Tags
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex flex-wrap gap-2">
-                    {noteData.tags?.map((tag, index) => (
-                      <Badge key={tag} className={getTagColor(index)}>
-                        #{tag}
-                      </Badge>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Source Info */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Globe className="h-5 w-5 text-[var(--primary)]" /> Source
-                    Info
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-xs uppercase text-[var(--foreground-secondary)]">
-                      Source Type
-                    </span>
-                    <Badge variant="secondary">{noteData.sourceType}</Badge>
-                  </div>
-                  {noteData.sourceUrl && (
-                    <a
-                      href={noteData.sourceUrl}
-                      className="text-[var(--primary)] text-sm hover:underline flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-4 h-4" /> View Source
-                    </a>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Actions */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                <CardHeader>
-                  <CardTitle className="text-lg">Actions</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <Link href={`/notes/${noteId}/edit`} className="block">
-                    <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
-                      <div className="p-0.5 bg-white/20 rounded group-hover:bg-white/30 transition-colors">
-                        <Pencil className="w-4 h-4" />
+            {/* Sidebar Elements (right sidebar) */}
+            {sidebarOpen && (
+              <div className="col-span-12 lg:col-span-4 space-y-6 transition-all duration-300">
+                {/* Overview */}
+                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <BookOpen className="h-5 w-5 text-[var(--primary)]" /> Overview
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
+                        <div className="text-2xl font-bold text-[var(--primary)]">
+                          {noteData.wordCount}
+                        </div>
+                        <div className="text-xs uppercase text-[var(--foreground-secondary)]">
+                          Words
+                        </div>
                       </div>
-                      <span className="text-sm">Edit Note</span>
-                    </Button>
-                  </Link>
-                  <Button
-                    onClick={() => setShowMindmapModal(true)}
-                    variant="outline"
-                    className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
-                  >
-                    <div className="p-0.5 bg-[var(--primary)]/10 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
-                      🧠
+                      <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
+                        <div className="text-2xl font-bold text-[var(--primary)]">
+                          {noteData.atomCount}
+                        </div>
+                        <div className="text-xs uppercase text-[var(--foreground-secondary)]">
+                          Atoms
+                        </div>
+                      </div>
                     </div>
-                    <span className="text-sm">View Mindmap</span>
-                  </Button>
-                  <Button
-                    onClick={handleShare}
-                    disabled={isSharing}
-                    variant="secondary"
-                    className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
-                  >
-                    <Share2 className="w-4 h-4" />
-                    {isSharing ? "Đang chia sẻ..." : "Chia sẻ Note"}
-                  </Button>
-
-                  {shareLink && (
-                    <p className="text-xs text-green-600 mt-1 text-center break-all">
-                      Link:{" "}
-                      <a href={shareLink} className="underline" target="_blank">
-                        {shareLink}
-                      </a>
-                    </p>
-                  )}
-                  {noteData.isArchived && (
-                    <Badge
-                      variant="secondary"
-                      className="w-full flex justify-center"
+                    <div className="space-y-3 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-[var(--foreground-secondary)] uppercase text-xs">
+                          Format
+                        </span>
+                        <Badge variant="secondary">{noteData.format}</Badge>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[var(--foreground-secondary)] uppercase text-xs">
+                          Created
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3" /> {formatRelativeTime(noteData.createdAt)}
+                        </div>
+                      </div>
+                      {noteData.updatedAt && (
+                        <div className="flex justify-between">
+                          <span className="text-[var(--foreground-secondary)] uppercase text-xs">
+                            Updated
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <Clock className="h-3 w-3" /> {formatRelativeTime(noteData.updatedAt)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+                {/* Tags */}
+                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <Tag className="h-5 w-5 text-[var(--primary)]" /> Tags
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">
+                      {noteData.tags?.map((tag, index) => (
+                        <Badge key={tag} className={getTagColor(index)}>
+                          #{tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+                {/* Actions */}
+                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Actions</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <Link href={`/notes/${noteId}/edit`} className="block">
+                      <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
+                        <div className="p-0.5 bg-white/20 rounded group-hover:bg-white/30 transition-colors">
+                          <Pencil className="w-4 h-4" />
+                        </div>
+                        <span className="text-sm">Edit Note</span>
+                      </Button>
+                    </Link>
+                    <Button
+                      onClick={() => setShowMindmapModal(true)}
+                      variant="outline"
+                      className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
                     >
-                      <Archive className="h-4 w-4 mr-1" /> Archived
-                    </Badge>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                      <div className="p-0.5 bg-[var(--primary)]/10 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
+                        🧠
+                      </div>
+                      <span className="text-sm">View Mindmap</span>
+                    </Button>
+                    <Button
+                      onClick={handleShare}
+                      disabled={isSharing}
+                      variant="secondary"
+                      className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      {isSharing ? "Đang chia sẻ..." : "Chia sẻ Note"}
+                    </Button>
+                    {shareLink && (
+                      <p className="text-xs text-green-600 mt-1 text-center break-all">
+                        Link: {" "}
+                        <a href={shareLink} className="underline" target="_blank">
+                          {shareLink}
+                        </a>
+                      </p>
+                    )}
+                    {noteData.isArchived && (
+                      <Badge
+                        variant="secondary"
+                        className="w-full flex justify-center"
+                      >
+                        <Archive className="h-4 w-4 mr-1" /> Archived
+                      </Badge>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
           </div>
         </div>
         {showMindmapModal && (
