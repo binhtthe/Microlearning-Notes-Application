@@ -20,6 +20,7 @@ interface Level3SessionState {
   questionSwapCount?: number;
   selectedDifficulty?: 'easy' | 'medium' | 'hard' | null;
   showDifficultySelection?: boolean;
+  showCompletionChoice?: boolean;
 }
 
 interface Level3SessionOrchestratorProps {
@@ -36,6 +37,7 @@ interface Level3SessionOrchestratorProps {
   onContinueToNextAtom?: () => void;
   onPauseSession?: () => void;
   onDifficultySelect?: (difficulty: 'easy' | 'medium' | 'hard') => void;
+  onCloseCompletionChoice?: () => void;
 }
 
 export function Level3SessionOrchestrator({
@@ -51,7 +53,8 @@ export function Level3SessionOrchestrator({
   onSwapQuestion,
   onContinueToNextAtom,
   onPauseSession,
-  onDifficultySelect
+  onDifficultySelect,
+  onCloseCompletionChoice
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
@@ -144,17 +147,17 @@ export function Level3SessionOrchestrator({
             />
 
             {/* Show completion choices after feedback */}
-            <div className="mt-8">
-              <CompletionChoice
-                onContinue={onContinueToNextAtom || onContinueAfterFeedback}
-                onPause={onPauseSession || onContinueAfterFeedback}
-                isSubmitting={state.isSubmitting}
-                atomTitle={state.currentAtom?.title || 'Unknown Atom'}
-                score={state.feedback.score}
-                level={3}
-                isSuccess={state.feedback.score >= 50}
-              />
-            </div>
+            <CompletionChoice
+              onContinue={onContinueToNextAtom || onContinueAfterFeedback}
+              onPause={onPauseSession || onContinueAfterFeedback}
+              onClose={onCloseCompletionChoice || (() => {})}
+              isSubmitting={state.isSubmitting}
+              atomTitle={state.currentAtom?.title || 'Unknown Atom'}
+              score={state.feedback.score}
+              level={3}
+              isSuccess={state.feedback.score >= 50}
+              isOpen={state.showCompletionChoice || true}
+            />
           </div>
         </div>
       )}

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -56,12 +56,16 @@ export default function UnifiedSessionPage() {
     getCurrentAttemptNumber,
     getMaxAttempts,
     continueToNextAtom,
-    pauseSession
+    pauseSession,
+    resetCurrentAction
   } = useUnifiedSession(sessionId);
 
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
+
+  // Level 1 popup state - track if user closed the failure popup
+  const [level1PopupClosed, setLevel1PopupClosed] = React.useState(false);
 
   // Level 2 preview state management
   const [level2PreviewState, setLevel2PreviewState] = React.useState({
@@ -161,6 +165,13 @@ export default function UnifiedSessionPage() {
       setQuestionTypesLocked(false);
     }
   }, [currentQuestion, selectedQuestionType, feedback, hasAnswered, isWaitingForQuestionTypeSelection, getCurrentAttemptNumber]);
+
+  // Reset level1PopupClosed when currentAction changes
+  React.useEffect(() => {
+    if (currentAction !== 'show_level1_failure_feedback') {
+      setLevel1PopupClosed(false);
+    }
+  }, [currentAction]);
 
 
 
@@ -616,19 +627,48 @@ export default function UnifiedSessionPage() {
                 )}
                 
                 {/* Show completion choice when Level 1 failed after 3 attempts */}
-                {currentAction === 'show_level1_failure_feedback' && (
-                  <div className="mt-6">
-                    <CompletionChoice
-                      onContinue={continueToNextAtom}
-                      onPause={pauseSession}
-                      isSubmitting={isSubmitting}
-                      atomTitle={currentAtom?.title || 'Unknown Atom'}
-                      level={1}
-                      isSuccess={false}
-                      failureReason="You've used all 3 attempts for this atom without getting a correct answer."
-                    />
+                <CompletionChoice
+                  onContinue={continueToNextAtom}
+                  onPause={pauseSession}
+                  onClose={() => {
+                    setLevel1PopupClosed(true);
+                  }}
+                  isSubmitting={isSubmitting}
+                  atomTitle={currentAtom?.title || 'Unknown Atom'}
+                  level={1}
+                  isSuccess={false}
+                  failureReason="You've used all 3 attempts for this atom without getting a correct answer."
+                  isOpen={Boolean((currentAction === 'show_level1_failure_feedback' || (hasAnswered && feedback && !feedback.isCorrect && getCurrentAttemptNumber() >= getMaxAttempts())) && !level1PopupClosed)}
+                />
+
+                {/* Show Continue and Pause buttons when popup is closed but failure action is still active */}
+                {Boolean((currentAction === 'show_level1_failure_feedback' && level1PopupClosed) || (hasAnswered && feedback && !feedback.isCorrect && level1PopupClosed)) && (
+                  <div className="mt-6 flex justify-center space-x-3">
+                    <button
+                      onClick={() => {
+                        resetCurrentAction();
+                        continueToNextAtom();
+                      }}
+                      disabled={isSubmitting}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                      <span>Continue Learning</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        resetCurrentAction();
+                        pauseSession();
+                      }}
+                      disabled={isSubmitting}
+                      className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                    >
+                      <Pause className="w-4 h-4" />
+                      <span>Take a Break</span>
+                    </button>
                   </div>
                 )}
+
               </div>
             )}
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   ArrowRight,
   Pause,
@@ -6,29 +6,34 @@ import {
   Trophy,
   Clock,
   Target,
-  XCircle
+  XCircle,
+  X
 } from 'lucide-react';
 
 interface CompletionChoiceProps {
   onContinue: () => void;
   onPause: () => void;
+  onClose: () => void;
   isSubmitting: boolean;
   atomTitle: string;
   score?: number;
   level: number;
   isSuccess: boolean;
   failureReason?: string;
+  isOpen: boolean;
 }
 
 export default function CompletionChoice({
   onContinue,
   onPause,
+  onClose,
   isSubmitting,
   atomTitle,
   score,
   level,
   isSuccess,
-  failureReason
+  failureReason,
+  isOpen
 }: CompletionChoiceProps) {
   const getLevelName = (level: number) => {
     switch (level) {
@@ -39,25 +44,55 @@ export default function CompletionChoice({
     }
   };
 
+  useEffect(() => {
+    const handleEscapeKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('keydown', handleEscapeKey);
+      document.body.style.overflow = 'hidden';
+    }
+
+    return () => {
+      document.removeEventListener('keydown', handleEscapeKey);
+      document.body.style.overflow = 'auto';
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
   return (
-    <div className="max-w-2xl mx-auto p-6">
+    <div className="fixed inset-0 backdrop-blur-[2px] bg-white/10 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg max-w-lg w-full relative shadow-xl border border-gray-200">
+        {/* Close Button */}
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 p-2 hover:bg-gray-100 rounded-full transition-colors z-10"
+        >
+          <X className="w-5 h-5 text-gray-500" />
+        </button>
+
+        <div className="p-5">
       {/* Header - Success or Failure */}
-      <div className="text-center mb-6">
-        <div className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 ${
+      <div className="text-center mb-5">
+        <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-3 ${
           isSuccess ? 'bg-green-100' : 'bg-red-100'
         }`}>
           {isSuccess ? (
-            <CheckCircle className="w-6 h-6 text-green-600" />
+            <CheckCircle className="w-5 h-5 text-green-600" />
           ) : (
-            <XCircle className="w-6 h-6 text-red-600" />
+            <XCircle className="w-5 h-5 text-red-600" />
           )}
         </div>
-        <h2 className={`text-lg font-bold mb-2 ${
+        <h2 className={`text-base font-bold mb-2 ${
           isSuccess ? 'text-green-800' : 'text-red-800'
         }`}>
           {isSuccess ? (
             <>
-              <Trophy className="w-5 h-5 inline mr-2" />
+              <Trophy className="w-4 h-4 inline mr-1" />
               Level {level} Complete!
             </>
           ) : (
@@ -65,12 +100,12 @@ export default function CompletionChoice({
           )}
         </h2>
         {isSuccess ? (
-          <p className="text-sm mb-2 text-green-700">
+          <p className="text-xs mb-2 text-green-700">
             Great work on "{atomTitle}"! {score !== undefined ? `You scored ${score}%` : ''}
           </p>
         ) : (
-          <div className="text-sm text-red-700 bg-red-50 rounded-lg p-3 border border-red-200 mb-2">
-            <p className="mb-2">
+          <div className="text-xs text-red-700 bg-red-50 rounded-lg p-2 border border-red-200 mb-2">
+            <p className="mb-1">
               You weren't able to complete Level {level} for "{atomTitle}" this time.
             </p>
             {failureReason && (
@@ -87,28 +122,28 @@ export default function CompletionChoice({
       </div>
 
       {/* Choice Section */}
-      <div className="bg-gray-50 rounded-xl p-6 mb-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4 text-center">
+      <div className="bg-gray-50 rounded-xl p-4 mb-4">
+        <h3 className="text-base font-semibold text-gray-900 mb-4 text-center">
           What would you like to do next?
         </h3>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           {/* Continue Option */}
           <button
             onClick={onContinue}
             disabled={isSubmitting}
-            className="group relative bg-white border-2 border-blue-200 rounded-xl p-6 hover:border-blue-400 hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="group relative bg-white border-2 border-blue-200 rounded-xl p-4 hover:border-blue-400 hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="flex flex-col items-center text-center">
-              <div className="p-3 bg-blue-100 rounded-full mb-4 group-hover:bg-blue-200 transition-colors">
-                <ArrowRight className="w-6 h-6 text-blue-600" />
+              <div className="p-2 bg-blue-100 rounded-full mb-3 group-hover:bg-blue-200 transition-colors">
+                <ArrowRight className="w-4 h-4 text-blue-600" />
               </div>
-              <h4 className="font-semibold text-gray-900 mb-2">Continue Learning</h4>
-              <p className="text-sm text-gray-600 mb-4">
+              <h4 className="font-semibold text-gray-900 mb-2 text-sm">Continue Learning</h4>
+              <p className="text-xs text-gray-600 mb-3">
                 Move to the next atom and keep building your knowledge
               </p>
-              <div className="flex items-center text-blue-600 text-sm font-medium">
-                <Target className="w-4 h-4 mr-1" />
+              <div className="flex items-center text-blue-600 text-xs font-medium">
+                <Target className="w-3 h-3 mr-1" />
                 Next Atom
               </div>
             </div>
@@ -118,18 +153,18 @@ export default function CompletionChoice({
           <button
             onClick={onPause}
             disabled={isSubmitting}
-            className="group relative bg-white border-2 border-amber-200 rounded-xl p-6 hover:border-amber-400 hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="group relative bg-white border-2 border-amber-200 rounded-xl p-4 hover:border-amber-400 hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="flex flex-col items-center text-center">
-              <div className="p-3 bg-amber-100 rounded-full mb-4 group-hover:bg-amber-200 transition-colors">
-                <Pause className="w-6 h-6 text-amber-600" />
+              <div className="p-2 bg-amber-100 rounded-full mb-3 group-hover:bg-amber-200 transition-colors">
+                <Pause className="w-4 h-4 text-amber-600" />
               </div>
-              <h4 className="font-semibold text-gray-900 mb-2">Take a Break</h4>
-              <p className="text-sm text-gray-600 mb-4">
+              <h4 className="font-semibold text-gray-900 mb-2 text-sm">Take a Break</h4>
+              <p className="text-xs text-gray-600 mb-3">
                 Pause your session and resume anytime you're ready
               </p>
-              <div className="flex items-center text-amber-600 text-sm font-medium">
-                <Clock className="w-4 h-4 mr-1" />
+              <div className="flex items-center text-amber-600 text-xs font-medium">
+                <Clock className="w-3 h-3 mr-1" />
                 Pause Session
               </div>
             </div>
@@ -137,14 +172,16 @@ export default function CompletionChoice({
         </div>
       </div>
 
-      {/* Progress Indicator */}
-      <div className="text-center text-sm text-gray-500">
-        <p>
-          {isSuccess 
-            ? "Great job mastering this concept! Your learning journey continues..." 
-            : "Learning takes time and practice. Keep going - you've got this!"
-          }
-        </p>
+        {/* Progress Indicator */}
+        <div className="text-center text-xs text-gray-500">
+          <p>
+            {isSuccess 
+              ? "Great job mastering this concept! Your learning journey continues..." 
+              : "Learning takes time and practice. Keep going - you've got this!"
+            }
+          </p>
+        </div>
+        </div>
       </div>
     </div>
   );

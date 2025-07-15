@@ -1059,6 +1059,13 @@ export function useUnifiedSession(sessionId?: string) {
           isSubmitting: false
         }));
       }
+    },
+
+    resetCurrentAction: () => {
+      setState(prev => ({
+        ...prev,
+        currentAction: null
+      }));
     }
   };
 }

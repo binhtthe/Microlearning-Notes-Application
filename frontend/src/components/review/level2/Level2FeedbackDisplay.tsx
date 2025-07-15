@@ -67,6 +67,7 @@ interface Level2FeedbackDisplayProps {
   onContinueToNextAtom?: () => void;
   onPauseSession?: () => void;
   currentAction?: string; // Main response nextAction
+  onCloseCompletionChoice?: () => void;
 }
 
 export function Level2FeedbackDisplay({
@@ -76,7 +77,8 @@ export function Level2FeedbackDisplay({
   atomTitle,
   onContinueToNextAtom,
   onPauseSession,
-  currentAction
+  currentAction,
+  onCloseCompletionChoice
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -425,20 +427,18 @@ export function Level2FeedbackDisplay({
       )}
 
       {/* Show completion choice when Level 2 failed */}
-      {currentAction === 'show_level2_failure_feedback' && onContinueToNextAtom && onPauseSession && (
-        <div className="mt-6">
-          <CompletionChoice
-            onContinue={onContinueToNextAtom}
-            onPause={onPauseSession}
-            isSubmitting={isLoading}
-            atomTitle={atomTitle || 'Unknown Atom'}
-            score={feedback.score}
-            level={2}
-            isSuccess={false}
-            failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
-          />
-        </div>
-      )}
+      <CompletionChoice
+        onContinue={onContinueToNextAtom || onNext}
+        onPause={onPauseSession || onNext}
+        onClose={onCloseCompletionChoice || (() => {})}
+        isSubmitting={isLoading}
+        atomTitle={atomTitle || 'Unknown Atom'}
+        score={feedback.score}
+        level={2}
+        isSuccess={false}
+        failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
+        isOpen={currentAction === 'show_level2_failure_feedback'}
+      />
     </div>
   );
 }
