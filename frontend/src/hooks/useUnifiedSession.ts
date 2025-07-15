@@ -452,8 +452,9 @@ export function useUnifiedSession(sessionId?: string) {
         hasAnswered: true,
         isSubmitting: false,
         feedback,
-        // Keep the current question and atom state for feedback display
-        // Don't update currentAtom and currentQuestion until user manually continues
+        // Update currentAtom with new attempts for correct attempt counting
+        currentAtom: response.currentAtom,
+        // Keep the current question for display but update atom with attempts
         sessionMetrics: response.metrics,
         // Store the response for later use when continuing
         pendingProgression: response,
@@ -526,6 +527,8 @@ export function useUnifiedSession(sessionId?: string) {
         hasAnswered: true,
         isSubmitting: false,
         feedback,
+        // Update currentAtom with new attempts for correct attempt counting
+        currentAtom: response.currentAtom,
         sessionMetrics: response.metrics,
         pendingProgression: response
       }));

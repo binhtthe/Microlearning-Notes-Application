@@ -349,8 +349,13 @@ export default function UnifiedSessionPage() {
               <QuestionTypeSidebar
                 selectedQuestionType={selectedQuestionType}
                 questionTypesLocked={false} // Not locked during initial selection
-                currentAttempt={1}
-                maxAttempts={3}
+                currentAttempt={(() => {
+                  const attemptNum = getCurrentAttemptNumber();
+                  console.log('🔍 Page Debug - getCurrentAttemptNumber():', attemptNum);
+                  console.log('🔍 Page Debug - currentAtom?.level1Attempts:', currentAtom?.level1Attempts);
+                  return attemptNum;
+                })()}
+                maxAttempts={getMaxAttempts()}
                 hasAnswered={hasAnswered}
                 feedback={feedback}
                 onQuestionTypeSelect={async (questionType) => {
@@ -461,7 +466,12 @@ export default function UnifiedSessionPage() {
                 <QuestionTypeSidebar
                   selectedQuestionType={selectedQuestionType}
                   questionTypesLocked={questionTypesLocked}
-                  currentAttempt={getCurrentAttemptNumber()}
+                  currentAttempt={(() => {
+                    const attemptNum = getCurrentAttemptNumber();
+                    console.log('🔍 Page Debug (with question) - getCurrentAttemptNumber():', attemptNum);
+                    console.log('🔍 Page Debug (with question) - currentAtom?.level1Attempts:', currentAtom?.level1Attempts);
+                    return attemptNum;
+                  })()}
                   maxAttempts={getMaxAttempts()}
                   hasAnswered={hasAnswered}
                   feedback={feedback}
