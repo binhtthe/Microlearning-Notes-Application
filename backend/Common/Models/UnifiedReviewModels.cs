@@ -168,7 +168,6 @@ namespace Common.Models
         public int AppliedThinking { get; set; }
         public int DepthAndQuality { get; set; }
         public int Communication { get; set; }
-        public string EvaluationReasoning { get; set; }
 
         // Actual Level 3 feedback fields from Python function
         public List<string> CorrectAspects { get; set; } = new List<string>();
@@ -458,7 +457,6 @@ namespace Common.Models
         public int AppliedThinking { get; set; }
         public int DepthAndQuality { get; set; }
         public int Communication { get; set; }
-        public string EvaluationReasoning { get; set; } = "";
 
         // Actual Level 3 feedback fields from Python function
         public List<string> CorrectAspects { get; set; } = new List<string>();
