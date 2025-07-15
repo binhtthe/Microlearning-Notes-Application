@@ -43,16 +43,16 @@ export default function CompletionChoice({
     <div className="max-w-2xl mx-auto p-6">
       {/* Header - Success or Failure */}
       <div className="text-center mb-6">
-        <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${
+        <div className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 ${
           isSuccess ? 'bg-green-100' : 'bg-red-100'
         }`}>
           {isSuccess ? (
-            <CheckCircle className="w-8 h-8 text-green-600" />
+            <CheckCircle className="w-6 h-6 text-green-600" />
           ) : (
-            <XCircle className="w-8 h-8 text-red-600" />
+            <XCircle className="w-6 h-6 text-red-600" />
           )}
         </div>
-        <h2 className={`text-xl font-bold mb-2 ${
+        <h2 className={`text-lg font-bold mb-2 ${
           isSuccess ? 'text-green-800' : 'text-red-800'
         }`}>
           {isSuccess ? (
@@ -64,19 +64,19 @@ export default function CompletionChoice({
             `Level ${level}: ${getLevelName(level)} Not Completed`
           )}
         </h2>
-        <p className={`text-sm mb-2 ${
-          isSuccess ? 'text-green-700' : 'text-red-700'
-        }`}>
-          {isSuccess ? (
-            `Great work on "${atomTitle}"! ${score !== undefined ? `You scored ${score}%` : ''}`
-          ) : (
-            `You weren't able to complete Level ${level} for "${atomTitle}" this time.`
-          )}
-        </p>
-        {!isSuccess && failureReason && (
-          <p className="text-sm text-red-600 bg-red-50 rounded-lg p-3 border border-red-200">
-            {failureReason}
+        {isSuccess ? (
+          <p className="text-sm mb-2 text-green-700">
+            Great work on "{atomTitle}"! {score !== undefined ? `You scored ${score}%` : ''}
           </p>
+        ) : (
+          <div className="text-sm text-red-700 bg-red-50 rounded-lg p-3 border border-red-200 mb-2">
+            <p className="mb-2">
+              You weren't able to complete Level {level} for "{atomTitle}" this time.
+            </p>
+            {failureReason && (
+              <p>{failureReason}</p>
+            )}
+          </div>
         )}
         {!isSuccess && (
           <p className="text-xs text-gray-600 mt-2">

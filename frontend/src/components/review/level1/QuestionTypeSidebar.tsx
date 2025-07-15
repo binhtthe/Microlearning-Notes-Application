@@ -36,18 +36,6 @@ export function QuestionTypeSidebar({
   feedback = null,
   onQuestionTypeSelect
 }: QuestionTypeSidebarProps) {
-  // Debug logging to understand the issue
-  console.log('🔍 QuestionTypeSidebar Debug:', {
-    currentAttempt,
-    maxAttempts,
-    hasAnswered,
-    feedback: feedback ? { isCorrect: feedback.isCorrect } : null,
-    'currentAttempt > maxAttempts': currentAttempt > maxAttempts,
-    'hasAnswered && feedback && !feedback.isCorrect': hasAnswered && feedback && !feedback.isCorrect,
-    'currentAttempt <= maxAttempts': currentAttempt <= maxAttempts,
-    'final condition': hasAnswered && feedback && !feedback.isCorrect && currentAttempt <= maxAttempts
-  });
-
   return (
     <div
       className="bg-white flex-shrink-0 flex flex-col overflow-hidden rounded-xl shadow-sm"
@@ -117,8 +105,8 @@ export function QuestionTypeSidebar({
           );
         })}
 
-        {/* Attempt indicator */}
-        {currentAttempt > 1 && (
+        {/* Attempt indicator - only show if user has made attempts and hasn't answered correctly yet */}
+        {currentAttempt > 1 && !(hasAnswered && feedback && feedback.isCorrect) && (
           <div className={`mt-3 p-3 rounded-xl ${
             currentAttempt > maxAttempts
               ? 'bg-gradient-to-r from-red-50 to-pink-50 border border-red-200'

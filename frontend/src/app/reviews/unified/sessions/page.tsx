@@ -349,12 +349,7 @@ export default function UnifiedSessionPage() {
               <QuestionTypeSidebar
                 selectedQuestionType={selectedQuestionType}
                 questionTypesLocked={false} // Not locked during initial selection
-                currentAttempt={(() => {
-                  const attemptNum = getCurrentAttemptNumber();
-                  console.log('🔍 Page Debug - getCurrentAttemptNumber():', attemptNum);
-                  console.log('🔍 Page Debug - currentAtom?.level1Attempts:', currentAtom?.level1Attempts);
-                  return attemptNum;
-                })()}
+                currentAttempt={getCurrentAttemptNumber()}
                 maxAttempts={getMaxAttempts()}
                 hasAnswered={hasAnswered}
                 feedback={feedback}
@@ -466,12 +461,7 @@ export default function UnifiedSessionPage() {
                 <QuestionTypeSidebar
                   selectedQuestionType={selectedQuestionType}
                   questionTypesLocked={questionTypesLocked}
-                  currentAttempt={(() => {
-                    const attemptNum = getCurrentAttemptNumber();
-                    console.log('🔍 Page Debug (with question) - getCurrentAttemptNumber():', attemptNum);
-                    console.log('🔍 Page Debug (with question) - currentAtom?.level1Attempts:', currentAtom?.level1Attempts);
-                    return attemptNum;
-                  })()}
+                  currentAttempt={getCurrentAttemptNumber()}
                   maxAttempts={getMaxAttempts()}
                   hasAnswered={hasAnswered}
                   feedback={feedback}
@@ -609,34 +599,34 @@ export default function UnifiedSessionPage() {
                         )}
                       </div>
                     </div>
+                  </div>
+                )}
 
-                    {/* Action buttons for Level 1 - Only show Continue button when correct */}
-                    {feedback.isCorrect && (
-                      <div className="mt-4 flex space-x-3">
-                        <button
-                          onClick={continueAfterSuccess}
-                          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
-                        >
-                          <ArrowRight className="w-4 h-4" />
-                          <span>Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
-                        </button>
-                      </div>
-                    )}
-                    
-                    {/* Show completion choice when Level 1 failed after 3 attempts */}
-                    {currentAction === 'show_level1_failure_feedback' && (
-                      <div className="mt-6">
-                        <CompletionChoice
-                          onContinue={continueToNextAtom}
-                          onPause={pauseSession}
-                          isSubmitting={isSubmitting}
-                          atomTitle={currentAtom?.title || 'Unknown Atom'}
-                          level={1}
-                          isSuccess={false}
-                          failureReason="You've used all 3 attempts for this atom without getting a correct answer. This atom has been scheduled for review in 12 hours."
-                        />
-                      </div>
-                    )}
+                {/* Action buttons for Level 1 - Moved outside feedback section */}
+                {feedback && feedback.isCorrect && (
+                  <div className="mt-4 flex justify-center">
+                    <button
+                      onClick={continueAfterSuccess}
+                      className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-bold flex items-center space-x-2 text-base shadow-lg"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                      <span>Continue to Level {pendingProgression?.currentAtom?.currentLevel || (currentAtom?.currentLevel || 1) + 1}</span>
+                    </button>
+                  </div>
+                )}
+                
+                {/* Show completion choice when Level 1 failed after 3 attempts */}
+                {currentAction === 'show_level1_failure_feedback' && (
+                  <div className="mt-6">
+                    <CompletionChoice
+                      onContinue={continueToNextAtom}
+                      onPause={pauseSession}
+                      isSubmitting={isSubmitting}
+                      atomTitle={currentAtom?.title || 'Unknown Atom'}
+                      level={1}
+                      isSuccess={false}
+                      failureReason="You've used all 3 attempts for this atom without getting a correct answer."
+                    />
                   </div>
                 )}
               </div>
