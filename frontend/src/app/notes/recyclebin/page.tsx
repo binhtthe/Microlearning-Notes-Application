@@ -346,7 +346,7 @@ export default function RecycleBinPage() {
                         <NoteCard
                           note={note}
                           onDelete={() => { setPendingDeleteIdNote(note.id); setShowDeleteModalNote(true); }}
-                          onArchiveToggle={() => handleRestoreNoteClick(note.id)}
+                          onArchiveToggle={handleRestoreNoteClick}
                           onlyRecycleBin
                           onlyRecycleBinLargeAction
                         />

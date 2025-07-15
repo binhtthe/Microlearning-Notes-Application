@@ -134,7 +134,10 @@ const RestoreNoteWithAtomsModal: React.FC<RestoreNoteWithAtomsModalProps> = ({ n
         )}
         <div className="flex flex-col gap-2 w-full">
           <button
-            onClick={() => onConfirm(selectedAtomIds)}
+            onClick={() => {
+              console.log('[RestoreNoteWithAtomsModal] Restore note clicked', { noteId, selectedAtomIds });
+              onConfirm(selectedAtomIds);
+            }}
             className="mt-8 px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-green-600 hover:bg-green-700 disabled:opacity-60"
             disabled={loading}
           >
