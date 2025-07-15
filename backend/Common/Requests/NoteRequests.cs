@@ -96,6 +96,7 @@ namespace Common.Requests
         public string NoteId { get; set; }
         public string UserId { get; set; }
         public bool DeleteAtoms { get; set; }
+        public List<string> AtomIds { get; set; } // Danh sách atomId muốn xóa cùng note (nếu có)
     }
 
     public class RestoreNoteFromTrashRequest
@@ -103,6 +104,7 @@ namespace Common.Requests
         public string NoteId { get; set; }
         public string UserId { get; set; }
         public bool RestoreAtoms { get; set; }
+        public List<string> AtomIds { get; set; } // Danh sách atomId muốn restore cùng note (nếu có)
     }
 
     public class PermanentlyDeleteNoteRequest

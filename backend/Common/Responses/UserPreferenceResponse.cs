@@ -9,5 +9,6 @@ public class UserPreferenceResponse
     public string LearningStyle { get; set; }
     public string ReviewMode { get; set; }
     public bool AutoExtractAtoms { get; set; }
+    public string Theme { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

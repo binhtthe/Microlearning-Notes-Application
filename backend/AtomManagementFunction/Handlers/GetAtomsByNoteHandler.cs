@@ -29,7 +29,12 @@ namespace AtomManagementFunction.Handlers
                     };
                 }
 
-                var response = await _atomService.GetAtomsByNoteIdAsync(noteId);
+                bool includeDeleted = false;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.TryGetValue("includeDeleted", out var includeDeletedStr))
+                {
+                    bool.TryParse(includeDeletedStr, out includeDeleted);
+                }
+                var response = await _atomService.GetAtomsByNoteIdAsync(noteId, includeDeleted);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {

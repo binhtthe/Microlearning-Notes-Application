@@ -11,6 +11,7 @@ export interface UserPreference {
   reviewMode: string;
   autoExtractAtoms: boolean;
   updatedAt: string;
+  theme?: string; // Thêm dòng này
 }
 
 type ApiResponseData = UserPreference | {

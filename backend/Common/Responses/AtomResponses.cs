@@ -120,4 +120,12 @@ public class AtomResponses
 
         public bool Success { get; set; }
     }
+
+    public class ExportAtomResponse
+    {
+        public string FileName { get; set; }
+        public string FileBase64 { get; set; }
+        public string ContentType { get; set; }
+        public string Url { get; set; } // For Google Docs export
+    }
 }

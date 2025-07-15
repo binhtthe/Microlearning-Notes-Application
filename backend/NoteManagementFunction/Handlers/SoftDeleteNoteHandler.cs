@@ -56,7 +56,12 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                var result = await _noteService.SoftDeleteNoteAsync(softDeleteRequest.NoteId, softDeleteRequest.UserId, softDeleteRequest.DeleteAtoms);
+                var result = await _noteService.SoftDeleteNoteAsync(
+                    softDeleteRequest.NoteId,
+                    softDeleteRequest.UserId,
+                    softDeleteRequest.DeleteAtoms,
+                    softDeleteRequest.AtomIds // truyền thêm danh sách atomIds nếu có
+                );
 
                 if (result)
                 {

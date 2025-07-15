@@ -38,8 +38,7 @@ import { getCurrentUserId } from "@/utils/auth";
 const md = new MarkdownIt();
 
 const API_URL = process.env.NEXT_PUBLIC_EXPORT_NOTE_API || "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
-const EXPORT_ENDPOINT = API_URL + "/notes/export";
-const EXPORT_GDOCS_ENDPOINT = API_URL + "/notes/export-to-google-docs";
+const EXPORT_ATOM_ENDPOINT = API_URL + "/atoms/export";
 
 // Create Atom Header Component (matching CreateNoteHeader exactly)
 function CreateAtomHeader({
@@ -627,6 +626,9 @@ function CreateAtomPage() {
       let bodyContent = extractBodyInnerHTML(content);
       bodyContent = sanitizeHtmlForTiptap(bodyContent);
       htmlToSet = bodyContent;
+    } else if (format === "plain") {
+      const html = content.includes("<br>") ? content : content.replace(/\n/g, "<br>");
+      htmlToSet = `<div>${html}</div>`;
     }
     editor.commands.setContent(htmlToSet);
     setEditorContent(htmlToSet);
@@ -671,10 +673,10 @@ function CreateAtomPage() {
     try {
       if (!savedAtomId) throw new Error("Bạn cần lưu atom trước khi export!");
       if (type === 'docx' || type === 'pdf') {
-        const res = await fetch(EXPORT_ENDPOINT, {
+        const res = await fetch(EXPORT_ATOM_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ noteId: savedAtomId, userId: getCurrentUserId?.(), format: type }),
+          body: JSON.stringify({ AtomId: savedAtomId, UserId: getCurrentUserId?.(), Format: type }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
@@ -687,14 +689,14 @@ function CreateAtomPage() {
         let token: string = googleAccessToken;
         if (!token) token = (await handleGoogleLogin()) || "";
         if (!token) throw new Error("Bạn cần đăng nhập Google để export Google Docs!");
-        const res = await fetch(EXPORT_GDOCS_ENDPOINT, {
+        const res = await fetch(EXPORT_ATOM_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ noteId: savedAtomId, userId: getCurrentUserId?.(), accessToken: token }),
+          body: JSON.stringify({ AtomId: savedAtomId, UserId: getCurrentUserId?.(), Format: "gdocs", AccessToken: token }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
-        if (data.url) setExportGdocsUrl(data.url);
+        if (data.Url) setExportGdocsUrl(data.Url);
         else throw new Error("Export to Google Docs failed: No URL returned.");
       }
       setShowExportModal(false);
@@ -708,13 +710,13 @@ function CreateAtomPage() {
 
   // Export modal
   const renderExportModal = () => (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-[2px] flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative">
-        <h2 className="text-xl font-bold mb-6 text-center flex items-center gap-2">
+    <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex items-center justify-center z-50 animate-fadeInOverlay">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative animate-fadeIn">
+        <h2 className="text-xl font-bold mb-10 text-center flex items-center gap-2">
           Export Atom
         </h2>
         <div className="flex flex-col gap-4 w-full">
-          <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group" onClick={() => handleExport('docx')} disabled={exportLoading}>
+          <button className="mt-6 flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group" onClick={() => handleExport('docx')} disabled={exportLoading}>
             Export Word (.docx)
           </button>
           <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-green-500 text-green-700 font-medium bg-green-50 hover:bg-green-100 transition-colors group" onClick={() => handleExport('pdf')} disabled={exportLoading}>
@@ -734,6 +736,32 @@ function CreateAtomPage() {
           Close
         </button>
       </div>
+      <style jsx global>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+        .animate-fadeIn {
+          animation: fadeIn 0.25s ease;
+        }
+        @keyframes fadeInOverlay {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .animate-fadeInOverlay {
+          animation: fadeInOverlay 0.25s ease;
+        }
+      `}</style>
     </div>
   );
 
@@ -779,8 +807,14 @@ function CreateAtomPage() {
         <SlideOutMenu
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
-          onImportClick={() => setShowImportModal(true)}
-          onExportClick={() => setShowExportModal(true)}
+          onImportClick={() => {
+            setShowExportModal(false); // Đóng export nếu đang mở
+            setShowImportModal(true);
+          }}
+          onExportClick={() => {
+            setShowImportModal(false); // Đóng import nếu đang mở
+            setShowExportModal(true);
+          }}
           onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
           onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
           canUndo={!!editor?.can().undo()}

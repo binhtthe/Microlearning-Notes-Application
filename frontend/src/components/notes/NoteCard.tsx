@@ -114,26 +114,26 @@ export default function NoteCard({
                 onClick={() => onArchiveToggle(note.id)}
                 className={`${
                   onlyRecycleBinLargeAction ? "p-1.5" : "p-1"
-                } bg-green-100 hover:bg-green-200 rounded-md`}
+                } bg-transparent hover:bg-green-100 rounded-md transition-colors`}
                 title="Restore"
               >
                 <RotateCcw
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-green-700`}
+                  } text-[var(--muted)] hover:text-green-700 transition-colors`}
                 />
               </button>
               <button
                 onClick={() => onDelete(note.id)}
                 className={`${
                   onlyRecycleBinLargeAction ? "p-1.5" : "p-1"
-                } bg-red-100 hover:bg-red-200 rounded-md`}
+                } bg-transparent hover:bg-red-100 rounded-md transition-colors`}
                 title="Delete Permanently"
               >
                 <Trash2
                   className={`${
                     onlyRecycleBinLargeAction ? "w-4 h-4" : "w-3 h-3"
-                  } text-red-700`}
+                  } text-[var(--muted)] hover:text-red-700 transition-colors`}
                 />
               </button>
             </div>

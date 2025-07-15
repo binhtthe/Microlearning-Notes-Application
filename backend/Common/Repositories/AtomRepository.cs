@@ -84,18 +84,23 @@ public class AtomRepository : IAtomRepository
         return response.Items.Select(MapFromDynamoDb).ToList();
     }
 
-    public async Task<List<Atom>> GetByNoteIdAsync(string noteId)
+    public async Task<List<Atom>> GetByNoteIdAsync(string noteId, bool includeDeleted = false)
     {
+        var filter = "NoteId = :noteId";
+        var exprAttr = new Dictionary<string, AttributeValue>
+        {
+            [":noteId"] = new AttributeValue { S = noteId }
+        };
+        if (!includeDeleted) {
+            filter += " AND (attribute_not_exists(IsDeleted) OR IsDeleted = :isDeletedFalse)";
+            exprAttr[":isDeletedFalse"] = new AttributeValue { BOOL = false };
+        }
         var request = new ScanRequest
         {
             TableName = _tableName,
-            FilterExpression = "NoteId = :noteId",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-            {
-                [":noteId"] = new AttributeValue { S = noteId }
-            }
+            FilterExpression = filter,
+            ExpressionAttributeValues = exprAttr
         };
-
         var response = await _dynamoDb.ScanAsync(request);
         return response.Items.Select(MapFromDynamoDb).ToList();
     }
@@ -221,7 +226,11 @@ public class AtomRepository : IAtomRepository
             Level = ParseInt(item.GetValueOrDefault("Level")) > 0 ? ParseInt(item.GetValueOrDefault("Level")) : 1,
             MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
             LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S),
-            IsDeleted = item.GetValueOrDefault("IsDeleted")?.BOOL ?? false,
+            IsDeleted = item.ContainsKey("IsDeleted")
+                ? (item["IsDeleted"].BOOL.HasValue
+                    ? item["IsDeleted"].BOOL.Value
+                    : (item["IsDeleted"].S != null && (item["IsDeleted"].S == "true" || item["IsDeleted"].S == "True")))
+                : false,
             DeletedAt = ParseDateTime(item.GetValueOrDefault("DeletedAt"))
         };
     }

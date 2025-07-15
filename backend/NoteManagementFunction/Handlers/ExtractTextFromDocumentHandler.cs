@@ -75,8 +75,8 @@ namespace NoteManagementFunction.Handlers
                 else if (fileType == ".pdf")
                 {
                     extractedText = await _textExtractionService.ExtractTextFromPdfAsync(fileBytes);
-                    format = "plain";
-                    context.Logger.LogLine($"[IMPORT] PDF file detected. Format set to plain. Content length: {extractedText?.Length}");
+                    format = "html";
+                    context.Logger.LogLine($"[IMPORT] PDF file detected. Format set to html. Content length: {extractedText?.Length}");
                 }
                 if (extractedText == null)
                 {

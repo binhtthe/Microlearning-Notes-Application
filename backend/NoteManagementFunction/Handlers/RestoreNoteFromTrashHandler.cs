@@ -56,7 +56,7 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId, restoreRequest.RestoreAtoms);
+                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId, restoreRequest.RestoreAtoms, restoreRequest.AtomIds);
 
                 if (result)
                 {

@@ -447,7 +447,7 @@ namespace NoteManagementFunction.Services
         }
 
         // Soft delete - move to trash
-        public async Task<bool> SoftDeleteNoteAsync(string noteId, string userId, bool deleteAtoms = false)
+        public async Task<bool> SoftDeleteNoteAsync(string noteId, string userId, bool deleteAtoms = false, List<string> atomIds = null)
         {
             var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null) return false;
@@ -457,7 +457,23 @@ namespace NoteManagementFunction.Services
             var updatedNote = await _noteRepository.UpdateAsync(note);
             await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
 
-            if (deleteAtoms)
+            // Nếu truyền atomIds, chỉ soft-delete các atom này
+            if (atomIds != null && atomIds.Count > 0)
+            {
+                foreach (var atomId in atomIds)
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom != null && atom.NoteId == noteId && !atom.IsDeleted)
+                    {
+                        atom.IsDeleted = true;
+                        atom.DeletedAt = DateTime.UtcNow;
+                        atom.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(atom);
+                    }
+                }
+            }
+            // Nếu không truyền atomIds nhưng deleteAtoms = true, soft-delete toàn bộ atom của note (giữ logic cũ)
+            else if (deleteAtoms)
             {
                 var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
                 foreach (var atom in atoms)
@@ -473,20 +489,35 @@ namespace NoteManagementFunction.Services
         }
 
         // Restore note from trash
-        public async Task<bool> RestoreNoteAsync(string noteId, string userId, bool restoreAtoms = false)
+        public async Task<bool> RestoreNoteAsync(string noteId, string userId, bool restoreAtoms = false, List<string> atomIds = null)
         {
             var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null || !note.IsDeleted) return false;
 
             note.IsDeleted = false;
             note.DeletedAt = null;
-            
             var updatedNote = await _noteRepository.UpdateAsync(note);
             await _luceneSearchService.IndexNoteAsync(updatedNote);
 
-            if (restoreAtoms)
+            // Nếu truyền atomIds, chỉ restore các atom này
+            if (atomIds != null && atomIds.Count > 0)
             {
-                var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+                foreach (var atomId in atomIds)
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom != null && atom.NoteId == noteId && atom.IsDeleted)
+                    {
+                        atom.IsDeleted = false;
+                        atom.DeletedAt = null;
+                        atom.UpdatedAt = DateTime.UtcNow;
+                        await _atomRepository.UpdateAsync(atom);
+                    }
+                }
+            }
+            // Nếu không truyền atomIds nhưng restoreAtoms = true, restore toàn bộ atom của note (giữ logic cũ)
+            else if (restoreAtoms)
+            {
+                var atoms = await _atomRepository.GetByNoteIdAsync(noteId, true); // lấy cả atom đã xóa mềm
                 foreach (var atom in atoms)
                 {
                     if (atom.IsDeleted)
@@ -498,7 +529,7 @@ namespace NoteManagementFunction.Services
                     }
                 }
             }
-            
+
             return updatedNote != null;
         }
 
