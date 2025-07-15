@@ -136,7 +136,7 @@ export function Level3SessionOrchestrator({
       {/* Check if we need to show completion choice after feedback */}
       {state.showFeedback && state.feedback && (
         <div className="min-h-screen flex items-center justify-center">
-          <div className="max-w-2xl w-full mx-auto p-8">
+          <div className="max-w-2xl w-full">
             <Level3FeedbackDisplay
               feedback={state.feedback}
               onNext={onContinueAfterFeedback}

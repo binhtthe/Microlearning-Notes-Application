@@ -45,13 +45,13 @@ export function Level3FeedbackDisplay({
     }
   };
 
-  const getScoreIcon = () => {
+  const getScoreIcon = (iconClass = "w-8 h-8") => {
     if (feedback.score >= LEVEL3_CONSTANTS.EXCELLENT_SCORE) {
-      return <Award className="w-8 h-8 text-[var(--success)]" />;
+      return <Award className={`${iconClass} text-[var(--success)]`} />;
     } else if (feedback.score >= LEVEL3_CONSTANTS.PASSING_SCORE) {
-      return <CheckCircle className="w-8 h-8 text-[var(--primary)]" />;
+      return <CheckCircle className={`${iconClass} text-[var(--primary)]`} />;
     } else {
-      return <XCircle className="w-8 h-8 text-[var(--error)]" />;
+      return <XCircle className={`${iconClass} text-[var(--error)]`} />;
     }
   };
 
@@ -99,36 +99,36 @@ export function Level3FeedbackDisplay({
   return (
     <div className="w-full space-y-6">
       {/* Enhanced Header with Level 2 Style */}
-      <div className="bg-gradient-to-r from-purple-100 to-indigo-100 rounded-xl border border-purple-300 p-8 text-center shadow-sm">
-        <div className="flex items-center justify-center space-x-4 mb-6">
-          <div className="p-3 bg-purple-200 rounded-xl">
-            {getScoreIcon()}
+      <div className="bg-gradient-to-r from-purple-100 to-indigo-100 rounded-xl border border-purple-300 p-4 text-center shadow-sm">
+        <div className="flex items-center justify-center space-x-2 mb-3">
+          <div className="p-2 bg-purple-200 rounded-xl">
+            {getScoreIcon('w-5 h-5')}
           </div>
-          <h1 className="font-bold text-purple-900 text-2xl">Application Results</h1>
+          <h1 className="font-bold text-purple-900 text-lg">Application Results</h1>
         </div>
-        <div className="flex flex-col sm:flex-row items-center justify-center space-y-3 sm:space-y-0 sm:space-x-6">
-          <span className={`text-5xl font-bold ${getScoreColor()}`}>
+        <div className="flex flex-col sm:flex-row items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3">
+          <span className={`text-3xl font-bold ${getScoreColor()}`}>
             {feedback.score}%
           </span>
           <div className="flex flex-col items-center sm:items-start">
-            <span className={`text-lg font-semibold ${getScoreColor()}`}>
+            <span className={`text-base font-semibold ${getScoreColor()}`}>
               {getScoreLabel()}
             </span>
-            <span className="text-sm text-purple-700">Application Score</span>
+            <span className="text-xs text-purple-700">Application Score</span>
           </div>
         </div>
-        <div className="flex items-center justify-center space-x-6 mt-6 text-sm text-purple-700">
+        <div className="flex items-center justify-center space-x-3 mt-3 text-xs text-purple-700">
           <div className="flex items-center space-x-1">
-            <Target className="w-4 h-4" />
+            <Target className="w-3 h-3" />
             <span>Real-world application</span>
           </div>
           <div className="flex items-center space-x-1">
-            <CheckCircle className="w-4 h-4" />
+            <CheckCircle className="w-3 h-3" />
             <span>Concept mastery</span>
           </div>
           {feedback.responseTimeMs && (
             <div className="flex items-center space-x-1">
-              <Clock className="w-4 h-4" />
+              <Clock className="w-3 h-3" />
               <span>{Math.round(feedback.responseTimeMs / 1000)}s response time</span>
             </div>
           )}
@@ -136,9 +136,9 @@ export function Level3FeedbackDisplay({
       </div>
 
       {/* Enhanced Main Feedback Card */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8">
+      <div>
         {/* Overall Feedback */}
-        <div className="mb-8">
+        {/* <div className="mb-8">
           <div className="flex items-center space-x-3 mb-4">
             <div className="p-2 bg-blue-100 rounded-lg">
               <FileText className="w-5 h-5 text-blue-600" />
@@ -148,10 +148,10 @@ export function Level3FeedbackDisplay({
           <div className="bg-blue-50 rounded-lg p-6 border border-blue-200">
             <p className="text-blue-800 leading-relaxed">{feedback.feedback}</p>
           </div>
-        </div>
+        </div> */}
 
         {/* Enhanced Detailed Feedback */}
-        {feedback.detailedFeedback && (
+        {/* {feedback.detailedFeedback && (
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-4">
               <div className="p-2 bg-indigo-100 rounded-lg">
@@ -163,7 +163,7 @@ export function Level3FeedbackDisplay({
               <p className="text-indigo-800 leading-relaxed">{feedback.detailedFeedback}</p>
             </div>
           </div>
-        )}
+        )} */}
 
         {/* What You Got Right - Level 3 Specific */}
         {feedback.correctAspects && feedback.correctAspects.length > 0 && (
@@ -339,11 +339,11 @@ export function Level3FeedbackDisplay({
       {/* Level 3 Detailed Scoring Metrics */}
       {(feedback.conceptualUnderstanding || feedback.appliedThinking || feedback.depthAndQuality || feedback.communication) && (
         <div className="mb-8">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-purple-100 rounded-lg">
-              <Target className="w-5 h-5 text-purple-600" />
+          <div className="flex items-center space-x-2 mb-3">
+            <div className="p-1 bg-purple-100 rounded-lg">
+              <Target className="w-4 h-4 text-purple-600" />
             </div>
-            <h3 className="text-lg font-bold text-gray-900">Detailed Performance Analysis</h3>
+            <h3 className="text-base font-bold text-gray-900">Detailed Performance Analysis</h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             {feedback.conceptualUnderstanding !== undefined && (
@@ -430,7 +430,7 @@ export function Level3FeedbackDisplay({
 
       {/* Study Recommendations - Level 3 Specific */}
       {feedback.studyRecommendations && feedback.studyRecommendations.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 mb-6">
+        <div className="mb-6">
           <div className="flex items-center space-x-3 mb-6">
             <div className="p-2 bg-indigo-100 rounded-lg">
               <BookOpen className="w-5 h-5 text-indigo-600" />
@@ -452,7 +452,7 @@ export function Level3FeedbackDisplay({
 
       {/* Concepts to Review - Level 3 Specific */}
       {feedback.conceptsToReview && feedback.conceptsToReview.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 mb-6">
+        <div className="mb-6">
           <div className="flex items-center space-x-3 mb-6">
             <div className="p-2 bg-purple-100 rounded-lg">
               <Target className="w-5 h-5 text-purple-600" />

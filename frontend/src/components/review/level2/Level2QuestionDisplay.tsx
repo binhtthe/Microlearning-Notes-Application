@@ -497,7 +497,9 @@ export function Level2QuestionDisplay({
                     onClick={handleSubmit}
                     disabled={isSubmitting || !validation.isValid}
                     className={`px-8 py-4 rounded-xl font-semibold transition-all duration-300 flex items-center space-x-3 text-base ${
-                      isSubmitting || !validation.isValid
+                      isSubmitting
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white cursor-not-allowed shadow-lg border border-blue-500'
+                        : !validation.isValid
                         ? 'bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300'
                         : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl transform hover:scale-105 border border-blue-500'
                     }`}
