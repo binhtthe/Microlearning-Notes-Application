@@ -335,52 +335,83 @@ namespace Common.Repositories
         {
             note.UpdatedAt = DateTime.UtcNow;
 
-            var setExpressions = new List<string>
-            {
-                "Title = :title",
-                "Content = :content", 
-                "#fmt = :format",
-                "UpdatedAt = :updatedAt",
-                "QualityScore = :qualityScore",
-                "KnowledgeDensity = :knowledgeDensity",
-                "WordCount = :wordCount",
-                "AtomCount = :atomCount",
-                "IsPublic = :isPublic",
-                "PublicId = :publicId"
-            };
-
+            var setExpressions = new List<string>();
             var removeExpressions = new List<string>();
+            var expressionAttributeValues = new Dictionary<string, AttributeValue>();
+            var expressionAttributeNames = new Dictionary<string, string>();
 
-            var expressionAttributeValues = new Dictionary<string, AttributeValue>
+            // Title
+            if (!string.IsNullOrEmpty(note.Title))
             {
-                [":title"] = new AttributeValue { S = note.Title },
-                [":content"] = new AttributeValue { S = note.Content },
-                [":format"] = new AttributeValue { S = note.Format },
-                [":updatedAt"] = new AttributeValue { S = note.UpdatedAt.Value.ToString("o") }, // ISO 8601 format
-                [":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() },
-                [":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() },
-                [":wordCount"] = new AttributeValue { N = note.WordCount.ToString() },
-                [":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() },
-                [":isPublic"] = new AttributeValue { BOOL = note.IsPublic },
-                [":publicId"] = new AttributeValue { S = note.PublicId ?? "" }
-            };
-
-            var expressionAttributeNames = new Dictionary<string, string>
-            {
-                ["#fmt"] = "Format"
-            };
-
-            // Handle IsDeleted field
-            if (note.IsDeleted)
-            {
-                setExpressions.Add("IsDeleted = :isDeleted");
-                expressionAttributeValues[":isDeleted"] = new AttributeValue { BOOL = true };
+                setExpressions.Add("Title = :title");
+                expressionAttributeValues[":title"] = new AttributeValue { S = note.Title };
             }
             else
             {
-                setExpressions.Add("IsDeleted = :isDeleted");
-                expressionAttributeValues[":isDeleted"] = new AttributeValue { BOOL = false };
+                removeExpressions.Add("Title");
             }
+
+            // Content
+            if (!string.IsNullOrEmpty(note.Content))
+            {
+                setExpressions.Add("Content = :content");
+                expressionAttributeValues[":content"] = new AttributeValue { S = note.Content };
+            }
+            else
+            {
+                removeExpressions.Add("Content");
+            }
+
+            // Format
+            if (!string.IsNullOrEmpty(note.Format))
+            {
+                setExpressions.Add("#fmt = :format");
+                expressionAttributeValues[":format"] = new AttributeValue { S = note.Format };
+                expressionAttributeNames["#fmt"] = "Format";
+            }
+            else
+            {
+                removeExpressions.Add("Format");
+            }
+
+            // UpdatedAt
+            setExpressions.Add("UpdatedAt = :updatedAt");
+            expressionAttributeValues[":updatedAt"] = new AttributeValue { S = note.UpdatedAt.Value.ToString("o") }; // ISO 8601 format
+
+            // QualityScore
+            setExpressions.Add("QualityScore = :qualityScore");
+            expressionAttributeValues[":qualityScore"] = new AttributeValue { N = note.QualityScore.ToString() };
+
+            // KnowledgeDensity
+            setExpressions.Add("KnowledgeDensity = :knowledgeDensity");
+            expressionAttributeValues[":knowledgeDensity"] = new AttributeValue { N = note.KnowledgeDensity.ToString() };
+
+            // WordCount
+            setExpressions.Add("WordCount = :wordCount");
+            expressionAttributeValues[":wordCount"] = new AttributeValue { N = note.WordCount.ToString() };
+
+            // AtomCount
+            setExpressions.Add("AtomCount = :atomCount");
+            expressionAttributeValues[":atomCount"] = new AttributeValue { N = note.AtomCount.ToString() };
+
+            // IsPublic
+            setExpressions.Add("IsPublic = :isPublic");
+            expressionAttributeValues[":isPublic"] = new AttributeValue { BOOL = note.IsPublic };
+
+            // PublicId
+            if (!string.IsNullOrEmpty(note.PublicId))
+            {
+                setExpressions.Add("PublicId = :publicId");
+                expressionAttributeValues[":publicId"] = new AttributeValue { S = note.PublicId };
+            }
+            else
+            {
+                removeExpressions.Add("PublicId");
+            }
+
+            // Handle IsDeleted field
+            setExpressions.Add("IsDeleted = :isDeleted");
+            expressionAttributeValues[":isDeleted"] = new AttributeValue { BOOL = note.IsDeleted };
 
             // Handle DeletedAt field
             if (note.DeletedAt.HasValue && note.DeletedAt.Value != DateTime.MinValue)
