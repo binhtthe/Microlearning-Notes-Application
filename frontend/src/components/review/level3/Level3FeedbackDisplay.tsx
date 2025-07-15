@@ -126,6 +126,12 @@ export function Level3FeedbackDisplay({
             <CheckCircle className="w-4 h-4" />
             <span>Concept mastery</span>
           </div>
+          {feedback.responseTimeMs && (
+            <div className="flex items-center space-x-1">
+              <Clock className="w-4 h-4" />
+              <span>{Math.round(feedback.responseTimeMs / 1000)}s response time</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -159,8 +165,112 @@ export function Level3FeedbackDisplay({
           </div>
         )}
 
-        {/* Enhanced Strengths */}
-        {feedback.strengths && feedback.strengths.length > 0 && (
+        {/* What You Got Right - Level 3 Specific */}
+        {feedback.correctAspects && feedback.correctAspects.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-emerald-100 rounded-lg">
+                <CheckCircle className="w-5 h-5 text-emerald-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">What You Got Right</h3>
+            </div>
+            <div className="bg-gradient-to-br from-emerald-50 to-green-50 border border-emerald-200 rounded-xl p-6 shadow-sm">
+              <ul className="space-y-3">
+                {feedback.correctAspects.map((aspect, index) => (
+                  <li key={index} className="flex items-start space-x-3 text-emerald-800">
+                    <span className="w-2 h-2 bg-emerald-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="leading-relaxed">{aspect}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* What Needs Correction - Level 3 Specific */}
+        {feedback.incorrectAspects && feedback.incorrectAspects.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-red-100 rounded-lg">
+                <XCircle className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">What Needs Correction</h3>
+            </div>
+            <div className="bg-gradient-to-br from-red-50 to-rose-50 border border-red-200 rounded-xl p-6 shadow-sm">
+              <ul className="space-y-3">
+                {feedback.incorrectAspects.map((aspect, index) => (
+                  <li key={index} className="flex items-start space-x-3 text-red-800">
+                    <span className="w-2 h-2 bg-red-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="leading-relaxed">{aspect}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* What Was Missing - Level 3 Specific */}
+        {feedback.missingAspects && feedback.missingAspects.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-amber-100 rounded-lg">
+                <TrendingUp className="w-5 h-5 text-amber-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">What Was Missing</h3>
+            </div>
+            <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-6 shadow-sm">
+              <ul className="space-y-3">
+                {feedback.missingAspects.map((aspect, index) => (
+                  <li key={index} className="flex items-start space-x-3 text-amber-800">
+                    <span className="w-2 h-2 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="leading-relaxed">{aspect}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Knowledge Gaps - Level 3 Specific */}
+        {feedback.knowledgeGaps && feedback.knowledgeGaps.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-orange-100 rounded-lg">
+                <BookOpen className="w-5 h-5 text-orange-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Knowledge Gaps to Address</h3>
+            </div>
+            <div className="bg-gradient-to-br from-orange-50 to-red-50 border border-orange-200 rounded-xl p-6 shadow-sm">
+              <ul className="space-y-3">
+                {feedback.knowledgeGaps.map((gap, index) => (
+                  <li key={index} className="flex items-start space-x-3 text-orange-800">
+                    <span className="w-2 h-2 bg-orange-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="leading-relaxed">{gap}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Teacher's Personal Comment - Level 3 Specific */}
+        {feedback.teacherComment && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-blue-100 rounded-lg">
+                <Lightbulb className="w-5 h-5 text-blue-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Teacher's Comment</h3>
+            </div>
+            <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6 shadow-sm">
+              <p className="text-blue-800 leading-relaxed italic">"{feedback.teacherComment}"</p>
+            </div>
+          </div>
+        )}
+
+        {/* Fallback to generic feedback if Level 3 specific fields are not available */}
+        {(!feedback.correctAspects || feedback.correctAspects.length === 0) &&
+         feedback.strengths && feedback.strengths.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-4">
               <div className="p-2 bg-emerald-100 rounded-lg">
@@ -181,8 +291,9 @@ export function Level3FeedbackDisplay({
           </div>
         )}
 
-        {/* Enhanced Areas for Improvement */}
-        {feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
+        {(!feedback.incorrectAspects || feedback.incorrectAspects.length === 0) &&
+         (!feedback.missingAspects || feedback.missingAspects.length === 0) &&
+         feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-4">
               <div className="p-2 bg-amber-100 rounded-lg">
@@ -203,7 +314,6 @@ export function Level3FeedbackDisplay({
           </div>
         )}
 
-        {/* Enhanced Next Steps */}
         {feedback.nextSteps && feedback.nextSteps.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-4">
@@ -318,6 +428,71 @@ export function Level3FeedbackDisplay({
         </div>
       )}
 
+      {/* Study Recommendations - Level 3 Specific */}
+      {feedback.studyRecommendations && feedback.studyRecommendations.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 mb-6">
+          <div className="flex items-center space-x-3 mb-6">
+            <div className="p-2 bg-indigo-100 rounded-lg">
+              <BookOpen className="w-5 h-5 text-indigo-600" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Study Recommendations</h3>
+          </div>
+          <div className="bg-gradient-to-br from-indigo-50 to-blue-50 border border-indigo-200 rounded-xl p-6 shadow-sm">
+            <ul className="space-y-3">
+              {feedback.studyRecommendations.map((recommendation, index) => (
+                <li key={index} className="flex items-start space-x-3 text-indigo-800">
+                  <span className="w-2 h-2 bg-indigo-500 rounded-full mt-2 flex-shrink-0"></span>
+                  <span className="leading-relaxed">{recommendation}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* Concepts to Review - Level 3 Specific */}
+      {feedback.conceptsToReview && feedback.conceptsToReview.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 mb-6">
+          <div className="flex items-center space-x-3 mb-6">
+            <div className="p-2 bg-purple-100 rounded-lg">
+              <Target className="w-5 h-5 text-purple-600" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Concepts to Review</h3>
+          </div>
+          <div className="bg-gradient-to-br from-purple-50 to-violet-50 border border-purple-200 rounded-xl p-6 shadow-sm">
+            <ul className="space-y-3">
+              {feedback.conceptsToReview.map((concept, index) => (
+                <li key={index} className="flex items-start space-x-3 text-purple-800">
+                  <span className="w-2 h-2 bg-purple-500 rounded-full mt-2 flex-shrink-0"></span>
+                  <span className="leading-relaxed">{concept}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* Practice Activities - Level 3 Specific */}
+      {feedback.practiceActivities && feedback.practiceActivities.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 mb-6">
+          <div className="flex items-center space-x-3 mb-6">
+            <div className="p-2 bg-green-100 rounded-lg">
+              <TrendingUp className="w-5 h-5 text-green-600" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Recommended Practice Activities</h3>
+          </div>
+          <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-200 rounded-xl p-6 shadow-sm">
+            <ul className="space-y-3">
+              {feedback.practiceActivities.map((activity, index) => (
+                <li key={index} className="flex items-start space-x-3 text-green-800">
+                  <span className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0"></span>
+                  <span className="leading-relaxed">{activity}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* Enhanced Action Buttons - Hidden for Level 3 as choices are shown separately */}
       {feedback.level !== 3 && (

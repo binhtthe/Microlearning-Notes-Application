@@ -148,8 +148,18 @@ export interface UnifiedEvaluationResult {
   appliedThinking?: number;
   depthAndQuality?: number;
   communication?: number;
-  evaluationReasoning?: string;
   reviewIntervalDescription?: string;
+  // Actual Level 3 feedback fields from Python function
+  correctAspects?: string[];
+  incorrectAspects?: string[];
+  missingAspects?: string[];
+  knowledgeGaps?: string[];
+  teacherComment?: string;
+  studyRecommendations?: string[];
+  conceptsToReview?: string[];
+  practiceActivities?: string[];
+  evaluationReasoning?: string;
+  metadata?: Record<string, any>;
   detailedAnalysis?: {
     scoreBreakdown?: {
       overallScore: number;

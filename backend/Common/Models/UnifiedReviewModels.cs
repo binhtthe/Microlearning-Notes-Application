@@ -132,6 +132,7 @@ namespace Common.Models
     /// <summary>
     /// Unified evaluation result that works for all 3 levels
     /// Consolidates Level1EvaluationResult, Level2EvaluationResult, Level3EvaluationResult
+    /// Enhanced with comprehensive feedback and learning recommendations
     /// </summary>
     public class UnifiedEvaluationResult
     {
@@ -143,19 +144,19 @@ namespace Common.Models
         public string DetailedFeedback { get; set; }
         public string Explanation { get; set; }
         public string CorrectAnswer { get; set; }
-        
+
         // Level 1 specific
         public bool ShouldRetry { get; set; }
         public bool ShouldProgress { get; set; }
-        
+
         // Level 2 specific
         public bool ShouldUnlockLevel3 { get; set; }
         public double SemanticSimilarity { get; set; }
         public double ConceptCoverage { get; set; }
         public List<string> IdentifiedConcepts { get; set; } = new List<string>();
         public List<string> MissingConcepts { get; set; } = new List<string>();
-        
-        // Level 3 specific - simplified without complex criteria
+
+        // Level 3 specific - enhanced with comprehensive feedback
         public List<string> Strengths { get; set; } = new List<string>();
         public List<string> AreasForImprovement { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
@@ -168,12 +169,26 @@ namespace Common.Models
         public int DepthAndQuality { get; set; }
         public int Communication { get; set; }
         public string EvaluationReasoning { get; set; }
-        
+
+        // Actual Level 3 feedback fields from Python function
+        public List<string> CorrectAspects { get; set; } = new List<string>();
+        public List<string> IncorrectAspects { get; set; } = new List<string>();
+        public List<string> MissingAspects { get; set; } = new List<string>();
+        public List<string> KnowledgeGaps { get; set; } = new List<string>();
+        public string TeacherComment { get; set; } = "";
+        public List<string> StudyRecommendations { get; set; } = new List<string>();
+        public List<string> ConceptsToReview { get; set; } = new List<string>();
+        public List<string> PracticeActivities { get; set; } = new List<string>();
+        public string EvaluationReasoning { get; set; } = "";
+
         // Common progression logic
         public string NextAction { get; set; } // continue, retry, complete, progress_to_next_level
         public int ReviewIntervalDays { get; set; }
         public string ReviewIntervalDescription { get; set; }
         public Dictionary<string, object> DetailedAnalysis { get; set; } = new Dictionary<string, object>();
+
+        // Metadata for enhanced evaluation
+        public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
     }
 
     /// <summary>
@@ -413,7 +428,7 @@ namespace Common.Models
     }
 
     /// <summary>
-    /// AI evaluation response for unified evaluation system - simplified
+    /// AI evaluation response for unified evaluation system - enhanced with comprehensive feedback
     /// </summary>
     public class AIEvaluationResponse
     {
@@ -423,7 +438,7 @@ namespace Common.Models
         public string Feedback { get; set; } = "";
         public string DetailedFeedback { get; set; } = "";
 
-        // Simplified evaluation details
+        // Enhanced evaluation details
         public List<string> Strengths { get; set; } = new List<string>();
         public List<string> Improvements { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
@@ -444,7 +459,23 @@ namespace Common.Models
         public int DepthAndQuality { get; set; }
         public int Communication { get; set; }
         public string EvaluationReasoning { get; set; } = "";
+
+        // Actual Level 3 feedback fields from Python function
+        public List<string> CorrectAspects { get; set; } = new List<string>();
+        public List<string> IncorrectAspects { get; set; } = new List<string>();
+        public List<string> MissingAspects { get; set; } = new List<string>();
+        public List<string> KnowledgeGaps { get; set; } = new List<string>();
+        public string TeacherComment { get; set; } = "";
+        public List<string> StudyRecommendations { get; set; } = new List<string>();
+        public List<string> ConceptsToReview { get; set; } = new List<string>();
+        public List<string> PracticeActivities { get; set; } = new List<string>();
+        public string EvaluationReasoning { get; set; } = "";
+
+        // Metadata for enhanced evaluation
+        public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
     }
+
+
 
     /// <summary>
     /// Simplified evaluation criterion - just basic structure without complex logic

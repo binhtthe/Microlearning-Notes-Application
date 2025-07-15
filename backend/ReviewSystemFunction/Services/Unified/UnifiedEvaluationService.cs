@@ -202,13 +202,37 @@ namespace ReviewSystemFunction.Services.Unified
                     DepthAndQuality = aiEvaluation.DepthAndQuality,
                     Communication = aiEvaluation.Communication,
                     EvaluationReasoning = aiEvaluation.EvaluationReasoning,
+
+                    // Actual Level 3 feedback fields from Python function
+                    CorrectAspects = aiEvaluation.CorrectAspects ?? new List<string>(),
+                    IncorrectAspects = aiEvaluation.IncorrectAspects ?? new List<string>(),
+                    MissingAspects = aiEvaluation.MissingAspects ?? new List<string>(),
+                    KnowledgeGaps = aiEvaluation.KnowledgeGaps ?? new List<string>(),
+                    TeacherComment = aiEvaluation.TeacherComment ?? "",
+                    StudyRecommendations = aiEvaluation.StudyRecommendations ?? new List<string>(),
+                    ConceptsToReview = aiEvaluation.ConceptsToReview ?? new List<string>(),
+                    PracticeActivities = aiEvaluation.PracticeActivities ?? new List<string>(),
+                    EvaluationReasoning = aiEvaluation.EvaluationReasoning ?? "",
+
                     DetailedAnalysis = new Dictionary<string, object>
                     {
                         ["responseAnalysis"] = responseAnalysis,
                         ["aiEvaluation"] = aiEvaluation,
                         ["strengths"] = aiEvaluation.Strengths ?? new List<string>(),
-                        ["improvements"] = aiEvaluation.Improvements ?? new List<string>()
-                    }
+                        ["improvements"] = aiEvaluation.Improvements ?? new List<string>(),
+                        ["correctAspects"] = aiEvaluation.CorrectAspects ?? new List<string>(),
+                        ["incorrectAspects"] = aiEvaluation.IncorrectAspects ?? new List<string>(),
+                        ["missingAspects"] = aiEvaluation.MissingAspects ?? new List<string>(),
+                        ["knowledgeGaps"] = aiEvaluation.KnowledgeGaps ?? new List<string>(),
+                        ["teacherComment"] = aiEvaluation.TeacherComment ?? "",
+                        ["studyRecommendations"] = aiEvaluation.StudyRecommendations ?? new List<string>(),
+                        ["conceptsToReview"] = aiEvaluation.ConceptsToReview ?? new List<string>(),
+                        ["practiceActivities"] = aiEvaluation.PracticeActivities ?? new List<string>(),
+                        ["evaluationReasoning"] = aiEvaluation.EvaluationReasoning ?? ""
+                    },
+
+                    // Enhanced metadata
+                    Metadata = aiEvaluation.Metadata ?? new Dictionary<string, object>()
                 };
 
                 return evaluationResult;
@@ -1748,6 +1772,154 @@ Respond in JSON format:
                 if (apiResult.TryGetProperty("evaluationReasoning", out var reasoningElement))
                 {
                     response.EvaluationReasoning = reasoningElement.GetString() ?? "";
+                }
+
+                // Parse enhanced Level 3 feedback fields
+                if (apiResult.TryGetProperty("conceptGaps", out var conceptGapsElement) &&
+                    conceptGapsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.ConceptGaps = ExtractStringList(apiResult, "conceptGaps");
+                }
+
+                if (apiResult.TryGetProperty("learningRecommendations", out var learningRecsElement) &&
+                    learningRecsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.LearningRecommendations = ExtractStringList(apiResult, "learningRecommendations");
+                }
+
+                if (apiResult.TryGetProperty("practiceActivities", out var practiceElement) &&
+                    practiceElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.PracticeActivities = ExtractStringList(apiResult, "practiceActivities");
+                }
+
+                if (apiResult.TryGetProperty("keyInsights", out var insightsElement) &&
+                    insightsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.KeyInsights = ExtractStringList(apiResult, "keyInsights");
+                }
+
+                if (apiResult.TryGetProperty("masteryIndicators", out var masteryElement) &&
+                    masteryElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.MasteryIndicators = ExtractStringList(apiResult, "masteryIndicators");
+                }
+
+                if (apiResult.TryGetProperty("commonMistakes", out var mistakesElement) &&
+                    mistakesElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.CommonMistakes = ExtractStringList(apiResult, "commonMistakes");
+                }
+
+                if (apiResult.TryGetProperty("resourceSuggestions", out var resourcesElement) &&
+                    resourcesElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.ResourceSuggestions = ExtractStringList(apiResult, "resourceSuggestions");
+                }
+
+                if (apiResult.TryGetProperty("professionalRelevance", out var profRelevanceElement))
+                {
+                    response.ProfessionalRelevance = profRelevanceElement.GetString() ?? "";
+                }
+
+                // Parse actual Level 3 feedback fields from Python function
+                if (apiResult.TryGetProperty("correctAspects", out var correctAspectsElement) &&
+                    correctAspectsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.CorrectAspects = new List<string>();
+                    foreach (var item in correctAspectsElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.CorrectAspects.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("incorrectAspects", out var incorrectAspectsElement) &&
+                    incorrectAspectsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.IncorrectAspects = new List<string>();
+                    foreach (var item in incorrectAspectsElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.IncorrectAspects.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("missingAspects", out var missingAspectsElement) &&
+                    missingAspectsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.MissingAspects = new List<string>();
+                    foreach (var item in missingAspectsElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.MissingAspects.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("knowledgeGaps", out var knowledgeGapsElement) &&
+                    knowledgeGapsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.KnowledgeGaps = new List<string>();
+                    foreach (var item in knowledgeGapsElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.KnowledgeGaps.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("teacherComment", out var teacherCommentElement))
+                {
+                    response.TeacherComment = teacherCommentElement.GetString() ?? "";
+                }
+
+                if (apiResult.TryGetProperty("studyRecommendations", out var studyRecommendationsElement) &&
+                    studyRecommendationsElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.StudyRecommendations = new List<string>();
+                    foreach (var item in studyRecommendationsElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.StudyRecommendations.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("conceptsToReview", out var conceptsToReviewElement) &&
+                    conceptsToReviewElement.ValueKind == JsonValueKind.Array)
+                {
+                    response.ConceptsToReview = new List<string>();
+                    foreach (var item in conceptsToReviewElement.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String)
+                        {
+                            response.ConceptsToReview.Add(item.GetString() ?? "");
+                        }
+                    }
+                }
+
+                if (apiResult.TryGetProperty("evaluationReasoning", out var evaluationReasoningElement))
+                {
+                    response.EvaluationReasoning = evaluationReasoningElement.GetString() ?? "";
+                }
+
+                // Parse metadata if present
+                if (apiResult.TryGetProperty("metadata", out var metadataElement) &&
+                    metadataElement.ValueKind == JsonValueKind.Object)
+                {
+                    response.Metadata = new Dictionary<string, object>();
+                    foreach (var property in metadataElement.EnumerateObject())
+                    {
+                        response.Metadata[property.Name] = property.Value.ToString();
+                    }
                 }
 
                 // Parse nextAction from Level 3 response
