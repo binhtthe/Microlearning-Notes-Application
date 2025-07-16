@@ -128,17 +128,17 @@ const SkipAtomConfirmation: React.FC<SkipAtomConfirmationProps> = ({
               {/* Cancel Option */}
               <button
                 onClick={onCancel}
-                className="group relative bg-white border-2 border-green-200 rounded-xl p-4 hover:border-green-400 hover:shadow-md transition-all duration-200"
+                className="group relative bg-white border-2 border-purple-200 rounded-xl p-4 hover:border-purple-400 hover:shadow-md transition-all duration-200"
               >
                 <div className="flex flex-col items-center text-center">
-                  <div className="p-2 bg-green-100 rounded-full mb-3 group-hover:bg-green-200 transition-colors">
-                    <X className="w-4 h-4 text-green-600" />
+                  <div className="p-2 bg-purple-100 rounded-full mb-3 group-hover:bg-purple-200 transition-colors">
+                    <X className="w-4 h-4 text-purple-600" />
                   </div>
                   <h4 className="font-semibold text-gray-900 mb-2 text-sm">Keep Learning</h4>
                   <p className="text-xs text-gray-600 mb-3">
                     Continue with this atom and complete the level
                   </p>
-                  <div className="flex items-center text-green-600 text-xs font-medium">
+                  <div className="flex items-center text-purple-600 text-xs font-medium">
                     <Target className="w-3 h-3 mr-1" />
                     Stay Here
                   </div>

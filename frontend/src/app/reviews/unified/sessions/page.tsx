@@ -10,6 +10,7 @@ import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { Level3SessionOrchestrator } from '@/components/review/level3';
 import CompletionChoice from '@/components/review/CompletionChoice';
 import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
+import SkipLoadingOverlay from '@/components/review/SkipLoadingOverlay';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
 
@@ -69,15 +70,61 @@ export default function UnifiedSessionPage() {
 
   // Skip confirmation state
   const [showSkipConfirmation, setShowSkipConfirmation] = React.useState(false);
+  const [isSkipping, setIsSkipping] = React.useState(false);
+  const [skipProgress, setSkipProgress] = React.useState({ current: 0, total: 0, message: '' });
 
   // Skip confirmation handlers
   const handleSkipAtomClick = () => {
     setShowSkipConfirmation(true);
   };
 
-  const handleSkipConfirm = () => {
+  const handleSkipConfirm = async () => {
     setShowSkipConfirmation(false);
-    skipAtom();
+    setIsSkipping(true);
+    
+    // Custom skip function with progress tracking
+    await skipAtomWithProgress();
+    
+    setIsSkipping(false);
+    setSkipProgress({ current: 0, total: 0, message: '' });
+  };
+
+  const skipAtomWithProgress = async () => {
+    if (!currentAtom) return;
+    
+    try {
+      // Progress callback to update the UI
+      const progressCallback = (current: number, total: number, message: string) => {
+        setSkipProgress({ current, total, message });
+      };
+      
+      if (currentAtom.currentLevel === 1) {
+        const currentAttempts = currentAtom.level1Attempts?.length || 0;
+        const maxAttempts = 3;
+        const remainingAttempts = maxAttempts - currentAttempts;
+        
+        setSkipProgress({
+          current: 0,
+          total: remainingAttempts,
+          message: 'Preparing your study session...'
+        });
+        
+        // Call the skipAtom function from the hook with progress callback
+        await skipAtom(progressCallback);
+      } else {
+        setSkipProgress({
+          current: 0,
+          total: 1,
+          message: 'Preparing your study session...'
+        });
+        
+        await skipAtom(progressCallback);
+      }
+    } catch (error) {
+      console.error('Error skipping atom:', error);
+      setIsSkipping(false);
+      setSkipProgress({ current: 0, total: 0, message: '' });
+    }
   };
 
   const handleSkipCancel = () => {
@@ -409,11 +456,12 @@ export default function UnifiedSessionPage() {
               )}
 
               {/* Action Buttons */}
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-0.5">
                 {/* Pause Session Button */}
                 <button
                   onClick={pauseSession}
-                  className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors"
+                  disabled={isSkipping}
+                  className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Pause Session"
                 >
                   <Pause className="w-4 h-4" />
@@ -422,7 +470,7 @@ export default function UnifiedSessionPage() {
                 {/* Skip Atom Button */}
                 <button
                   onClick={handleSkipAtomClick}
-                  disabled={isSubmitting}
+                  disabled={isSkipping}
                   className="p-2 rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Skip Atom"
                 >
@@ -867,6 +915,14 @@ export default function UnifiedSessionPage() {
           currentLevel={currentAtom?.currentLevel}
           nextAtom={nextAtomInfo?.nextAtom || undefined}
           isLastAtom={nextAtomInfo?.isLastAtom || false}
+        />
+
+        {/* Skip Loading Overlay */}
+        <SkipLoadingOverlay
+          isOpen={isSkipping}
+          progress={skipProgress}
+          atomTitle={currentAtom?.title}
+          currentLevel={currentAtom?.currentLevel}
         />
       </div>
     </div>
