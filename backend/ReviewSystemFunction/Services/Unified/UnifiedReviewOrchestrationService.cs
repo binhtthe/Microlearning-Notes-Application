@@ -115,7 +115,26 @@ namespace ReviewSystemFunction.Services.Unified
                         await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
 
                         // Return existing session data in the expected format
-                        var currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
+                        // Check if current atom at CurrentAtomIndex is completed and failed
+                        UnifiedAtomProgress currentAtom = null;
+
+                        if (existingSession.CurrentAtomIndex < existingSession.AtomProgresses.Count)
+                        {
+                            var atomAtCurrentIndex = existingSession.AtomProgresses[existingSession.CurrentAtomIndex];
+
+                            // If current atom is completed and failed, move to next atom
+                            if (atomAtCurrentIndex.IsCompleted && atomAtCurrentIndex.CompletionStatus == "failed")
+                            {
+                                context.Logger.LogInformation($"[UnifiedReview] Current atom {atomAtCurrentIndex.AtomId} is completed and failed, moving to next atom");
+                                existingSession.CurrentAtomIndex++;
+
+                                // Update session with new index
+                                await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
+                            }
+                        }
+
+                        // Get the current atom (either the original one or the next one after failed atom)
+                        currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
 
                         // PRESERVE EXISTING SESSION STATE - Don't clear questions when resuming
                         // This ensures the user sees exactly the same state as before pausing
@@ -137,8 +156,14 @@ namespace ReviewSystemFunction.Services.Unified
                         }
                         else if (currentAtom.CurrentLevel == 1 && currentAtom.CurrentQuestion == null)
                         {
+                            // For Level 1, include attempt information in the action and message
+                            var attemptsUsed = GetCurrentAttemptNumber(currentAtom, 1) - 1;
+                            var maxAttempts = 3;
+
                             existingNextAction = "select_question_type";
-                            existingStatusMessage = $"Please select a question type for Level {currentAtom.CurrentLevel}";
+                            existingStatusMessage = attemptsUsed > 0
+                                ? $"Try again! Attempt {attemptsUsed + 1}/{maxAttempts}. Please select a question type for a new question."
+                                : $"Please select a question type for Level {currentAtom.CurrentLevel}";
                         }
                         else if (currentAtom.CurrentQuestion == null)
                         {
@@ -397,6 +422,36 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 // Get current atom and question
+                // Check if current atom at CurrentAtomIndex is completed and failed
+                if (session.CurrentAtomIndex < session.AtomProgresses.Count)
+                {
+                    var atomAtCurrentIndex = session.AtomProgresses[session.CurrentAtomIndex];
+
+                    // If current atom is completed and failed, move to next atom
+                    if (atomAtCurrentIndex.IsCompleted && atomAtCurrentIndex.CompletionStatus == "failed")
+                    {
+                        context.Logger.LogInformation($"[UnifiedReview] Current atom {atomAtCurrentIndex.AtomId} is completed and failed, moving to next atom");
+                        session.CurrentAtomIndex++;
+
+                        // Update session with new index
+                        await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+                        // Check if session is now complete after moving to next atom
+                        if (session.CurrentAtomIndex >= session.AtomProgresses.Count)
+                        {
+                            return new UnifiedSessionResponse
+                            {
+                                SessionId = sessionId,
+                                Status = "completed",
+                                Metrics = session.Metrics,
+                                IsSessionComplete = true,
+                                NextAction = "session_complete",
+                                Messages = new List<string> { "Session completed" }
+                            };
+                        }
+                    }
+                }
+
                 var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
 
                 // No automatic question generation - all questions must be generated via GenerateQuestionHandler
@@ -407,8 +462,14 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     if (currentAtom.CurrentLevel == 1)
                     {
+                        // For Level 1, include attempt information in the message
+                        var attemptsUsed = GetCurrentAttemptNumber(currentAtom, 1) - 1;
+                        var maxAttempts = 3;
+
                         nextAction = "select_question_type";
-                        message = $"Please select a question type for Level {currentAtom.CurrentLevel}";
+                        message = attemptsUsed > 0
+                            ? $"Try again! Attempt {attemptsUsed + 1}/{maxAttempts}. Please select a question type for a new question."
+                            : $"Please select a question type for Level {currentAtom.CurrentLevel}";
                     }
                     else
                     {
@@ -2391,7 +2452,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Pause a session - simple status update
+        /// Pause a session - enhanced to handle failed atoms properly
         /// </summary>
         public async Task<UnifiedSessionResponse> PauseSessionAsync(string sessionId, ILambdaContext context)
         {
@@ -2404,20 +2465,36 @@ namespace ReviewSystemFunction.Services.Unified
             // Update session status to paused
             session.Status = "paused";
             session.LastActivityTime = DateTime.UtcNow;
+
+            // Log current session state for debugging
+            context.Logger.LogInformation($"[UnifiedReview] Pausing session {sessionId}");
+            context.Logger.LogInformation($"[UnifiedReview] Current atom index: {session.CurrentAtomIndex}");
+
+            if (session.CurrentAtomIndex < session.AtomProgresses.Count)
+            {
+                var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                context.Logger.LogInformation($"[UnifiedReview] Current atom: {currentAtom.AtomId}, Level: {currentAtom.CurrentLevel}, IsCompleted: {currentAtom.IsCompleted}, Status: {currentAtom.CompletionStatus}");
+            }
+
             await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
 
             context.Logger.LogInformation($"[UnifiedReview] Session {sessionId} paused by user");
 
-            var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+            // Get current atom for response (may be null if session is complete)
+            UnifiedAtomProgress responseAtom = null;
+            if (session.CurrentAtomIndex < session.AtomProgresses.Count)
+            {
+                responseAtom = session.AtomProgresses[session.CurrentAtomIndex];
+            }
 
             return new UnifiedSessionResponse
             {
                 SessionId = session.SessionId,
                 Status = "paused",
-                CurrentAtom = currentAtom,
-                CurrentQuestion = currentAtom.CurrentQuestion,
+                CurrentAtom = responseAtom,
+                CurrentQuestion = responseAtom?.CurrentQuestion,
                 Metrics = session.Metrics,
-                IsSessionComplete = false,
+                IsSessionComplete = responseAtom == null,
                 NextAction = "session_paused",
                 Messages = new List<string> {
                     "Session paused. You can resume anytime to continue with your learning journey."
