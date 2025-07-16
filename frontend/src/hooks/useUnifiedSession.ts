@@ -1106,6 +1106,109 @@ export function useUnifiedSession(sessionId?: string) {
         ...prev,
         currentAction: null
       }));
+    },
+
+    // Skip current atom and move to next one
+    skipAtom: async () => {
+      if (!state.sessionId || !state.currentAtom) return;
+
+      setState(prev => ({ ...prev, isSubmitting: true }));
+
+      try {
+        // Get authenticated user ID
+        const { getCurrentUserId } = await import('@/utils/auth');
+        const userId = getCurrentUserId();
+
+        // For now, we'll simulate skipping by using the pause/resume mechanism
+        // We'll pause the session and then start a new session, which will automatically
+        // move to the next atom if the current one is marked as failed
+
+        // First, mark the current atom as completed/failed by submitting a wrong answer
+        // if there's a current question, or generate one if needed
+
+        if (state.currentQuestion) {
+          // Case 1: There's a current question - submit a wrong answer to trigger failure and progression
+          const wrongAnswer = state.currentAtom.currentLevel === 1 ? 'SKIP_WRONG_ANSWER' : 'This atom was skipped by the user.';
+
+          const response = await unifiedApiService.submitAnswer(
+            state.sessionId,
+            state.currentAtom.atomId,
+            state.currentAtom.currentLevel,
+            wrongAnswer,
+            0, // responseTimeMs
+            userId
+          );
+
+          // Update state based on response
+          setState(prev => ({
+            ...prev,
+            currentAtom: response.currentAtom,
+            currentQuestion: response.currentQuestion,
+            sessionMetrics: response.metrics,
+            isSubmitting: false,
+            hasAnswered: false,
+            feedback: null,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false,
+            responseStartTime: Date.now(),
+            currentAction: response.nextAction,
+            isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type'
+          }));
+        } else {
+          // Case 2: No current question - we're at question type selection phase
+          // Generate a question first, then immediately submit a wrong answer to skip
+          console.log('⚠️ Skipping during question type selection - generating question first...');
+
+          // Generate a default question using the unified generateQuestion method
+          const generateRequest = {
+            atomId: state.currentAtom.atomId,
+            level: state.currentAtom.currentLevel,
+            questionType: state.currentAtom.currentLevel === 1 ? 'multiple_choice' : undefined,
+            difficulty: state.currentAtom.currentLevel === 3 ? 'medium' as const : undefined
+          };
+
+          await unifiedReviewService.generateQuestion(state.sessionId, generateRequest);
+
+          // Now submit a wrong answer to the generated question
+          const wrongAnswer = state.currentAtom.currentLevel === 1 ? 'SKIP_WRONG_ANSWER' : 'This atom was skipped by the user.';
+
+          const response = await unifiedApiService.submitAnswer(
+            state.sessionId,
+            state.currentAtom.atomId,
+            state.currentAtom.currentLevel,
+            wrongAnswer,
+            0, // responseTimeMs
+            userId
+          );
+
+          // Update state based on response
+          setState(prev => ({
+            ...prev,
+            currentAtom: response.currentAtom,
+            currentQuestion: response.currentQuestion,
+            sessionMetrics: response.metrics,
+            isSubmitting: false,
+            hasAnswered: false,
+            feedback: null,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false,
+            responseStartTime: Date.now(),
+            currentAction: response.nextAction,
+            isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type'
+          }));
+        }
+
+        console.log('✅ Atom skipped successfully');
+      } catch (error) {
+        console.error('❌ Error skipping atom:', error);
+        setState(prev => ({
+          ...prev,
+          error: error instanceof Error ? error.message : 'Failed to skip atom',
+          isSubmitting: false
+        }));
+      }
     }
   };
 }

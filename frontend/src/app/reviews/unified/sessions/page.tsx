@@ -9,6 +9,7 @@ import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { Level3SessionOrchestrator } from '@/components/review/level3';
 import CompletionChoice from '@/components/review/CompletionChoice';
+import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
 import { QuestionType } from '@/types/unifiedReviewSession';
 
 
@@ -24,6 +25,7 @@ export default function UnifiedSessionPage() {
   // Use the unified session hook - native state management
   const {
     status,
+    currentAtomIndex,
     currentAtom,
     currentQuestion,
     userAnswer,
@@ -57,12 +59,57 @@ export default function UnifiedSessionPage() {
     getMaxAttempts,
     continueToNextAtom,
     pauseSession,
-    resetCurrentAction
+    resetCurrentAction,
+    skipAtom
   } = useUnifiedSession(sessionId);
 
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
+
+  // Skip confirmation state
+  const [showSkipConfirmation, setShowSkipConfirmation] = React.useState(false);
+
+  // Skip confirmation handlers
+  const handleSkipAtomClick = () => {
+    setShowSkipConfirmation(true);
+  };
+
+  const handleSkipConfirm = () => {
+    setShowSkipConfirmation(false);
+    skipAtom();
+  };
+
+  const handleSkipCancel = () => {
+    setShowSkipConfirmation(false);
+  };
+
+  // Calculate next atom information for skip confirmation
+  const getNextAtomInfo = () => {
+    if (!sessionMetrics || !currentAtom) return null;
+
+    // Check if this is the last atom using the available data
+    const totalAtoms = sessionMetrics.totalAtoms || 0;
+    const completedAtoms = sessionMetrics.completedAtoms || 0;
+    const currentIndex = currentAtomIndex || 0;
+    const isLastAtom = currentIndex >= totalAtoms - 1;
+
+    if (isLastAtom) {
+      return { isLastAtom: true, nextAtom: null };
+    }
+
+    // For now, we don't have access to the full atom list in the frontend
+    // We'll show generic next atom info
+    return {
+      isLastAtom: false,
+      nextAtom: {
+        title: "Next atom in your learning sequence",
+        currentLevel: 1 // Most atoms start at level 1
+      }
+    };
+  };
+
+  const nextAtomInfo = getNextAtomInfo();
 
   // Level 1 popup state - track if user closed the failure popup
   const [level1PopupClosed, setLevel1PopupClosed] = React.useState(false);
@@ -374,11 +421,9 @@ export default function UnifiedSessionPage() {
 
                 {/* Skip Atom Button */}
                 <button
-                  onClick={() => {
-                    // TODO: Implement skip atom functionality
-                    console.log('Skip atom clicked');
-                  }}
-                  className="p-2 rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors"
+                  onClick={handleSkipAtomClick}
+                  disabled={isSubmitting}
+                  className="p-2 rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Skip Atom"
                 >
                   <SkipForward className="w-4 h-4" />
@@ -812,6 +857,17 @@ export default function UnifiedSessionPage() {
             </div>
           </div>
         )}
+
+        {/* Skip Atom Confirmation Modal */}
+        <SkipAtomConfirmation
+          isOpen={showSkipConfirmation}
+          onConfirm={handleSkipConfirm}
+          onCancel={handleSkipCancel}
+          atomTitle={currentAtom?.title}
+          currentLevel={currentAtom?.currentLevel}
+          nextAtom={nextAtomInfo?.nextAtom || undefined}
+          isLastAtom={nextAtomInfo?.isLastAtom || false}
+        />
       </div>
     </div>
   );
