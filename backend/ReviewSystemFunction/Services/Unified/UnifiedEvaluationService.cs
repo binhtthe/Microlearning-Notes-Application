@@ -201,7 +201,6 @@ namespace ReviewSystemFunction.Services.Unified
                     AppliedThinking = aiEvaluation.AppliedThinking,
                     DepthAndQuality = aiEvaluation.DepthAndQuality,
                     Communication = aiEvaluation.Communication,
-                    EvaluationReasoning = aiEvaluation.EvaluationReasoning,
 
                     // Actual Level 3 feedback fields from Python function
                     CorrectAspects = aiEvaluation.CorrectAspects ?? new List<string>(),
@@ -1986,6 +1985,29 @@ Respond in JSON format:
                         default:
                             result[property.Name] = property.Value.ToString();
                             break;
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Extract string list from JsonElement property
+        /// </summary>
+        private List<string> ExtractStringList(JsonElement jsonElement, string propertyName)
+        {
+            var result = new List<string>();
+
+            if (jsonElement.TryGetProperty(propertyName, out var property) &&
+                property.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in property.EnumerateArray())
+                {
+                    var stringValue = item.GetString();
+                    if (!string.IsNullOrEmpty(stringValue))
+                    {
+                        result.Add(stringValue);
                     }
                 }
             }

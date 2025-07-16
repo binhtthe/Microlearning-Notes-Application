@@ -366,12 +366,22 @@ export function useUnifiedSession(sessionId?: string) {
       }
 
       // Check if we need to wait for Level 1 question type selection
-      // Force waiting state ONLY for Level 1 atoms to ensure user must select question type first
-      const isLevel1Atom = sessionResponse.currentAtom?.currentLevel === 1;
-      const isWaitingForQuestionTypeSelection = isLevel1Atom && (sessionResponse.nextAction === 'select_question_type' || !sessionResponse.currentQuestion);
+      // Only force waiting state if the backend explicitly says to select question type
+      const isWaitingForQuestionTypeSelection = sessionResponse.nextAction === 'select_question_type';
 
-      // For Level 1, clear any existing question to force user selection
-      const currentQuestion = isLevel1Atom ? null : sessionResponse.currentQuestion;
+      // PRESERVE SESSION STATE - Don't clear existing questions when resuming
+      // This ensures seamless resume experience with exact pre-pause state
+      const currentQuestion = sessionResponse.currentQuestion;
+
+      // Log session restoration details for debugging
+      console.log('🔄 Session initialization:', {
+        sessionId: sessionResponse.sessionId,
+        currentLevel: sessionResponse.currentAtom?.currentLevel,
+        hasCurrentQuestion: !!currentQuestion,
+        questionId: currentQuestion?.questionId,
+        nextAction: sessionResponse.nextAction,
+        isWaitingForQuestionTypeSelection
+      });
 
       setState(prev => ({
         ...prev,

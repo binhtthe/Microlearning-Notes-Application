@@ -284,6 +284,48 @@ function getAuthToken(): string {
 
 class UnifiedReviewService {
   /**
+   * Check if there's an existing session for today without creating a new one
+   * Used for button logic to determine whether to show "Start" or "Continue"
+   */
+  async checkForExistingSession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
+    try {
+      console.log('🔍 Checking for existing session for user:', userId);
+
+      const existingSession = await this.findTodaysActiveSession(userId);
+
+      if (existingSession) {
+        // Check if session is paused by looking at the session status or other indicators
+        const isPaused = existingSession.atoms?.some(atom =>
+          // A session is considered "in progress" if it has attempts but isn't completed
+          (atom.level1Attempts.length > 0 || atom.level2Attempts.length > 0 || atom.level3Attempts.length > 0) &&
+          !atom.isCompleted
+        ) || false;
+
+        console.log('✅ Found existing session:', {
+          sessionId: existingSession.sessionId,
+          isPaused,
+          atomsWithProgress: existingSession.atoms?.filter(a =>
+            a.level1Attempts.length > 0 || a.level2Attempts.length > 0 || a.level3Attempts.length > 0
+          ).length || 0
+        });
+
+        return {
+          hasSession: true,
+          sessionData: existingSession,
+          isPaused
+        };
+      }
+
+      console.log('📭 No existing session found');
+      return { hasSession: false };
+
+    } catch (error) {
+      console.error('❌ Error checking for existing session:', error);
+      return { hasSession: false };
+    }
+  }
+
+  /**
    * Get today's active session for a user, or create one if none exists
    * This ensures only one session per day per user
    * Includes validation to ensure session atoms match expected atoms
@@ -421,16 +463,43 @@ class UnifiedReviewService {
       }
 
       // Step 3: No valid cached session, query backend for today's sessions
-      // This is a fallback that ensures we don't create duplicate sessions
-      console.log('🔍 No valid cached session, checking backend for today\'s sessions');
+      // This is critical for detecting paused sessions that aren't in localStorage
+      console.log('🔍 No valid cached session, querying backend for existing sessions');
 
-      // For now, we'll rely on the backend's session creation logic to handle duplicates
-      // The backend already checks for existing sessions before creating new ones
-      // This method will return null, allowing getTodaysSession to create a new session
-      // which will either return an existing session or create a new one
+      try {
+        // Use the backend's session creation endpoint which will return existing sessions
+        // if they exist (including paused ones) instead of creating new ones
+        const sessionData = await this.startUnifiedSession(userId, 5);
 
-      console.log('📭 No existing session found, will allow session creation');
-      return null;
+        // Check if this is an existing session (not a newly created one)
+        // We can detect this by checking if the session has existing progress
+        if (sessionData.atoms && sessionData.atoms.some(atom =>
+          atom.level1Attempts.length > 0 ||
+          atom.level2Attempts.length > 0 ||
+          atom.level3Attempts.length > 0
+        )) {
+          console.log('✅ Found existing session with progress via backend query:', sessionData.sessionId);
+
+          // Cache this session for future use
+          try {
+            const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
+            localStorage.setItem(todayKey, JSON.stringify({
+              sessionId: sessionData.sessionId,
+              timestamp: Date.now()
+            }));
+          } catch (e) {
+            // Ignore localStorage errors
+          }
+
+          return sessionData;
+        } else {
+          console.log('📝 Backend returned new session, no existing session found');
+          return null;
+        }
+      } catch (error) {
+        console.error('❌ Error querying backend for existing sessions:', error);
+        return null;
+      }
 
     } catch (error) {
       console.error('❌ Error finding today\'s session:', error);

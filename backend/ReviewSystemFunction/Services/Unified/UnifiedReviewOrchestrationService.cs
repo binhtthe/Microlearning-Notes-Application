@@ -117,13 +117,13 @@ namespace ReviewSystemFunction.Services.Unified
                         // Return existing session data in the expected format
                         var currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
 
-                        // For Level 1 atoms, clear any existing questions to force question type selection
-                        if (currentAtom != null && currentAtom.CurrentLevel == 1 && currentAtom.CurrentQuestion != null)
+                        // PRESERVE EXISTING SESSION STATE - Don't clear questions when resuming
+                        // This ensures the user sees exactly the same state as before pausing
+                        context.Logger.LogInformation($"[UnifiedReview] Preserving existing session state for seamless resume");
+
+                        if (currentAtom != null && currentAtom.CurrentQuestion != null)
                         {
-                            context.Logger.LogInformation($"[UnifiedReview] Clearing existing Level 1 question to force question type selection");
-                            currentAtom.CurrentQuestion = null;
-                            // Save the updated session
-                            await _sessionDataService.SaveUnifiedSessionAsync(existingSession, context);
+                            context.Logger.LogInformation($"[UnifiedReview] Preserving existing question for Level {currentAtom.CurrentLevel}: {currentAtom.CurrentQuestion.QuestionId}");
                         }
 
                         // Determine next action based on current atom level and question state
@@ -147,8 +147,8 @@ namespace ReviewSystemFunction.Services.Unified
                         }
                         else
                         {
-                            existingNextAction = "next_question";
-                            existingStatusMessage = "Question ready for answer";
+                            existingNextAction = "continue_with_question";
+                            existingStatusMessage = "Resuming session - question ready for answer";
                         }
 
                         return new UnifiedSessionResponse
@@ -317,21 +317,22 @@ namespace ReviewSystemFunction.Services.Unified
                         context.Logger.LogInformation($"[UnifiedReview] Session found: {session.SessionId} | Status: {session.Status} | Created: {session.StartTime:yyyy-MM-dd HH:mm:ss} | Atoms: {session.AtomProgresses?.Count ?? 0}");
                     }
 
-                    // Return the first active session found for today
-                    var activeSession = todaySessions.FirstOrDefault(s => s.Status == "active");
-                    if (activeSession != null)
+                    // Return the first active OR paused session found for today
+                    // This ensures we can resume paused sessions properly
+                    var resumableSession = todaySessions.FirstOrDefault(s => s.Status == "active" || s.Status == "paused");
+                    if (resumableSession != null)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING ACTIVE SESSION: {activeSession.SessionId}");
-                        context.Logger.LogInformation($"[UnifiedReview] Session details: Created={activeSession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={activeSession.AtomProgresses?.Count ?? 0}, Status={activeSession.Status}");
+                        context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING RESUMABLE SESSION: {resumableSession.SessionId}");
+                        context.Logger.LogInformation($"[UnifiedReview] Session details: Created={resumableSession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={resumableSession.AtomProgresses?.Count ?? 0}, Status={resumableSession.Status}");
                         context.Logger.LogInformation($"[UnifiedReview] === REUSING EXISTING SESSION ===");
-                        return activeSession;
+                        return resumableSession;
                     }
                     else
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Found {todaySessions.Count} sessions for today, but none are active");
+                        context.Logger.LogInformation($"[UnifiedReview] Found {todaySessions.Count} sessions for today, but none are active or paused");
                         foreach (var inactiveSession in todaySessions)
                         {
-                            context.Logger.LogInformation($"[UnifiedReview] Inactive session: {inactiveSession.SessionId} (Status: {inactiveSession.Status})");
+                            context.Logger.LogInformation($"[UnifiedReview] Non-resumable session: {inactiveSession.SessionId} (Status: {inactiveSession.Status})");
                         }
                     }
                 }

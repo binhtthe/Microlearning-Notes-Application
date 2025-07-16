@@ -469,6 +469,15 @@ namespace Common.Models
         public List<string> PracticeActivities { get; set; } = new List<string>();
         public string EvaluationReasoning { get; set; } = "";
 
+        // Enhanced Level 3 feedback fields
+        public List<string> ConceptGaps { get; set; } = new List<string>();
+        public List<string> LearningRecommendations { get; set; } = new List<string>();
+        public List<string> KeyInsights { get; set; } = new List<string>();
+        public List<string> MasteryIndicators { get; set; } = new List<string>();
+        public List<string> CommonMistakes { get; set; } = new List<string>();
+        public List<string> ResourceSuggestions { get; set; } = new List<string>();
+        public string ProfessionalRelevance { get; set; } = "";
+
         // Metadata for enhanced evaluation
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
     }

@@ -26,6 +26,8 @@ export default function TodaysAtomReviewPage() {
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [startingSession, setStartingSession] = useState(false)
+  const [hasExistingSession, setHasExistingSession] = useState(false)
+  const [isExistingSessionPaused, setIsExistingSessionPaused] = useState(false)
 
   // Pause session notification hook
   const { showNotification, NotificationContainer } = usePauseSessionNotification()
@@ -147,6 +149,32 @@ export default function TodaysAtomReviewPage() {
       window.history.replaceState({}, '', newUrl.toString());
     }
   }, [searchParams, showNotification]);
+
+  // Check for existing sessions to determine button state
+  useEffect(() => {
+    const checkExistingSession = async () => {
+      try {
+        const userId = getCurrentUserId();
+        const sessionCheck = await reviewService.checkForExistingSession(userId);
+
+        setHasExistingSession(sessionCheck.hasSession);
+        setIsExistingSessionPaused(sessionCheck.isPaused || false);
+
+        console.log('🔍 Session check result:', {
+          hasSession: sessionCheck.hasSession,
+          isPaused: sessionCheck.isPaused,
+          sessionId: sessionCheck.sessionData?.sessionId
+        });
+      } catch (error) {
+        console.error('❌ Error checking for existing session:', error);
+        // Default to no existing session on error
+        setHasExistingSession(false);
+        setIsExistingSessionPaused(false);
+      }
+    };
+
+    checkExistingSession();
+  }, []);
 
   // Fetch review atoms on component mount using Today's atom review priority system
   useEffect(() => {
@@ -345,6 +373,8 @@ export default function TodaysAtomReviewPage() {
           estimatedTime={reviewMetadata?.estimatedReviewTimeMinutes || reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)}
           onStartReview={handleStartReview}
           startingSession={startingSession}
+          hasExistingSession={hasExistingSession}
+          isExistingSessionPaused={isExistingSessionPaused}
         />
 
         {/* Progress Bar */}
