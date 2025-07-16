@@ -50,6 +50,46 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(400, "UserId is required as query parameter", context);
                 }
 
+                // Special case: if sessionId is "current" or "today", find the user's current session
+                if (sessionId.Equals("current", StringComparison.OrdinalIgnoreCase) ||
+                    sessionId.Equals("today", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Logger.LogInformation($"[GetUnifiedSession] Finding current session for user: {userId}");
+
+                    // Find today's active session for the user
+                    var currentSession = await _unifiedReviewService.FindTodaysActiveSessionAsync(userId, context);
+
+                    if (currentSession == null)
+                    {
+                        context.Logger.LogInformation($"[GetUnifiedSession] No current session found for user: {userId}");
+
+                        var noSessionResponse = new ApiResponse<UnifiedSessionResponse>
+                        {
+                            Success = true,
+                            Data = null,
+                            Message = "No current session found",
+                            Timestamp = DateTime.UtcNow
+                        };
+
+                        return new APIGatewayHttpApiV2ProxyResponse
+                        {
+                            StatusCode = 200,
+                            Body = JsonHelper.Serialize(noSessionResponse),
+                            Headers = new Dictionary<string, string>
+                            {
+                                { "Content-Type", "application/json" },
+                                { "Access-Control-Allow-Origin", "*" },
+                                { "Access-Control-Allow-Methods", "GET, OPTIONS" },
+                                { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                            }
+                        };
+                    }
+
+                    // Use the found session ID
+                    sessionId = currentSession.SessionId;
+                    context.Logger.LogInformation($"[GetUnifiedSession] Found current session: {sessionId}");
+                }
+
                 context.Logger.LogInformation($"[GetUnifiedSession] Getting session state for: {sessionId}");
 
                 // Get the unified session state

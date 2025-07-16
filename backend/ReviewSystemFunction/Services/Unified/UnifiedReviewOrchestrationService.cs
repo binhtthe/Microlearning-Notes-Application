@@ -283,8 +283,9 @@ namespace ReviewSystemFunction.Services.Unified
         /// Find existing active session for today for a user
         /// Enforces "1 session per day per user" rule
         /// Enhanced with comprehensive logging for debugging
+        /// Now public to support session detection via GET endpoint
         /// </summary>
-        private async Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(string userId, ILambdaContext context)
+        public async Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(string userId, ILambdaContext context)
         {
             try
             {

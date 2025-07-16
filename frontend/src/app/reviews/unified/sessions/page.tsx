@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -361,14 +361,41 @@ export default function UnifiedSessionPage() {
                 </div>
               )}
 
-              {/* Pause Session Button */}
-              <button
-                onClick={pauseSession}
-                className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors"
-                title="Pause Session"
-              >
-                <Pause className="w-4 h-4" />
-              </button>
+              {/* Action Buttons */}
+              <div className="flex items-center space-x-2">
+                {/* Pause Session Button */}
+                <button
+                  onClick={pauseSession}
+                  className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors"
+                  title="Pause Session"
+                >
+                  <Pause className="w-4 h-4" />
+                </button>
+
+                {/* Skip Atom Button */}
+                <button
+                  onClick={() => {
+                    // TODO: Implement skip atom functionality
+                    console.log('Skip atom clicked');
+                  }}
+                  className="p-2 rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors"
+                  title="Skip Atom"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+
+                {/* Report Button */}
+                <button
+                  onClick={() => {
+                    // TODO: Implement report functionality
+                    console.log('Report clicked');
+                  }}
+                  className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
+                  title="Report Issue"
+                >
+                  <Flag className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
 

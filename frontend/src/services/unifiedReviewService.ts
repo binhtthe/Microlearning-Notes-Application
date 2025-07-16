@@ -284,36 +284,54 @@ function getAuthToken(): string {
 
 class UnifiedReviewService {
   /**
-   * Check if there's an existing session for today without creating a new one
-   * Used for button logic to determine whether to show "Start" or "Continue"
+   * Check if there's an existing session for today WITHOUT creating a new one
+   * Uses the existing GET endpoint with "current" sessionId - truly READ-ONLY
+   * This approach never creates sessions and works across devices
    */
   async checkForExistingSession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
     try {
-      console.log('🔍 Checking for existing session for user:', userId);
+      console.log('🔍 Checking for existing session using GET endpoint (READ-only):', userId);
 
-      const existingSession = await this.findTodaysActiveSession(userId);
+      // Use the existing GET endpoint with special "current" sessionId
+      // This will find today's active session without creating a new one
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/current?userId=${userId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
 
-      if (existingSession) {
-        // Check if session is paused by looking at the session status or other indicators
-        const isPaused = existingSession.atoms?.some(atom =>
-          // A session is considered "in progress" if it has attempts but isn't completed
-          (atom.level1Attempts.length > 0 || atom.level2Attempts.length > 0 || atom.level3Attempts.length > 0) &&
-          !atom.isCompleted
-        ) || false;
+      if (response.ok) {
+        const result = await response.json();
 
-        console.log('✅ Found existing session:', {
-          sessionId: existingSession.sessionId,
-          isPaused,
-          atomsWithProgress: existingSession.atoms?.filter(a =>
-            a.level1Attempts.length > 0 || a.level2Attempts.length > 0 || a.level3Attempts.length > 0
-          ).length || 0
-        });
+        if (result.success && result.data && result.data.sessionId) {
+          console.log('✅ Found existing session:', {
+            sessionId: result.data.sessionId,
+            status: result.data.status,
+            hasCurrentAtom: !!result.data.currentAtom
+          });
 
-        return {
-          hasSession: true,
-          sessionData: existingSession,
-          isPaused
-        };
+          const isPaused = result.data.status === 'paused' || result.data.status === 'active';
+
+          return {
+            hasSession: true,
+            sessionData: {
+              sessionId: result.data.sessionId,
+              atoms: result.data.currentAtom ? [result.data.currentAtom] : [],
+              estimatedTimeMinutes: result.data.estimatedTimeMinutes || 0
+            },
+            isPaused
+          };
+        } else if (result.success && !result.data) {
+          // Backend returned success but no data = no current session
+          console.log('📭 No current session found');
+          return { hasSession: false };
+        }
+      } else if (response.status === 404) {
+        // Session not found is expected when no session exists
+        console.log('📭 No current session exists (404)');
+        return { hasSession: false };
       }
 
       console.log('📭 No existing session found');
@@ -462,44 +480,11 @@ class UnifiedReviewService {
         }
       }
 
-      // Step 3: No valid cached session, query backend for today's sessions
-      // This is critical for detecting paused sessions that aren't in localStorage
-      console.log('🔍 No valid cached session, querying backend for existing sessions');
-
-      try {
-        // Use the backend's session creation endpoint which will return existing sessions
-        // if they exist (including paused ones) instead of creating new ones
-        const sessionData = await this.startUnifiedSession(userId, 5);
-
-        // Check if this is an existing session (not a newly created one)
-        // We can detect this by checking if the session has existing progress
-        if (sessionData.atoms && sessionData.atoms.some(atom =>
-          atom.level1Attempts.length > 0 ||
-          atom.level2Attempts.length > 0 ||
-          atom.level3Attempts.length > 0
-        )) {
-          console.log('✅ Found existing session with progress via backend query:', sessionData.sessionId);
-
-          // Cache this session for future use
-          try {
-            const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
-            localStorage.setItem(todayKey, JSON.stringify({
-              sessionId: sessionData.sessionId,
-              timestamp: Date.now()
-            }));
-          } catch (e) {
-            // Ignore localStorage errors
-          }
-
-          return sessionData;
-        } else {
-          console.log('📝 Backend returned new session, no existing session found');
-          return null;
-        }
-      } catch (error) {
-        console.error('❌ Error querying backend for existing sessions:', error);
-        return null;
-      }
+      // Step 3: No valid cached session found
+      // Return null to indicate no existing session
+      // The backend will handle session detection when getTodaysSession is called
+      console.log('📭 No existing session found, will allow session creation');
+      return null;
 
     } catch (error) {
       console.error('❌ Error finding today\'s session:', error);

@@ -1,4 +1,4 @@
-import { Play, RotateCcw } from 'lucide-react'
+import { Play } from 'lucide-react'
 
 interface ReviewHeaderProps {
   totalAtoms: number
@@ -30,8 +30,8 @@ export default function ReviewHeader({
 
     if (hasExistingSession) {
       return {
-        icon: <RotateCcw className="w-3.5 h-3.5" />,
-        text: isExistingSessionPaused ? 'Continue Session' : 'Resume Session'
+        icon: <Play className="w-3.5 h-3.5" />, // Use Play icon for consistency
+        text: 'Continue Unified Session'
       };
     }
 

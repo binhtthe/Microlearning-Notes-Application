@@ -138,6 +138,14 @@ namespace ReviewSystemFunction.Services.Unified
         Task<Dictionary<string, object>> GenerateSessionSummaryAsync(
             UnifiedReviewSession session,
             ILambdaContext context);
+
+        /// <summary>
+        /// Find today's active session for a user (used for session detection)
+        /// Returns null if no active session exists for today
+        /// </summary>
+        Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(
+            string userId,
+            ILambdaContext context);
     }
 
     /// <summary>

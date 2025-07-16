@@ -150,17 +150,24 @@ export default function TodaysAtomReviewPage() {
     }
   }, [searchParams, showNotification]);
 
-  // Check for existing sessions to determine button state
+  // Check for existing sessions to determine button state (READ-ONLY operation)
+  // This only checks localStorage cache and doesn't create new sessions
   useEffect(() => {
     const checkExistingSession = async () => {
       try {
         const userId = getCurrentUserId();
+        if (!userId) {
+          console.log('⚠️ No user ID available, skipping session check');
+          return;
+        }
+
+        // This is a READ-ONLY check that only looks at localStorage cache
         const sessionCheck = await reviewService.checkForExistingSession(userId);
 
         setHasExistingSession(sessionCheck.hasSession);
         setIsExistingSessionPaused(sessionCheck.isPaused || false);
 
-        console.log('🔍 Session check result:', {
+        console.log('🔍 Session check result (READ-ONLY):', {
           hasSession: sessionCheck.hasSession,
           isPaused: sessionCheck.isPaused,
           sessionId: sessionCheck.sessionData?.sessionId
