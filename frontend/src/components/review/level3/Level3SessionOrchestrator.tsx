@@ -38,6 +38,8 @@ interface Level3SessionOrchestratorProps {
   onPauseSession?: () => void;
   onDifficultySelect?: (difficulty: 'easy' | 'medium' | 'hard') => void;
   onCloseCompletionChoice?: () => void;
+  currentAction?: string | null;
+  level3PopupClosed?: boolean;
 }
 
 export function Level3SessionOrchestrator({
@@ -54,7 +56,9 @@ export function Level3SessionOrchestrator({
   onContinueToNextAtom,
   onPauseSession,
   onDifficultySelect,
-  onCloseCompletionChoice
+  onCloseCompletionChoice,
+  currentAction,
+  level3PopupClosed
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
@@ -156,7 +160,7 @@ export function Level3SessionOrchestrator({
               score={state.feedback.score}
               level={3}
               isSuccess={state.feedback.score >= 50}
-              isOpen={state.showCompletionChoice || true}
+              isOpen={Boolean((currentAction === 'show_level3_feedback' || state.showCompletionChoice) && !level3PopupClosed)}
             />
           </div>
         </div>

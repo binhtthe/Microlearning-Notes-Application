@@ -77,7 +77,7 @@ export default function CompletionChoice({
 
         <div className="p-5">
       {/* Header - Success or Failure */}
-      <div className="text-center mb-5">
+      <div className="text-center mb-2">
         <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-3 ${
           isSuccess ? 'bg-green-100' : 'bg-red-100'
         }`}>
@@ -122,10 +122,10 @@ export default function CompletionChoice({
       </div>
 
       {/* Choice Section */}
+      <h3 className="text-base font-semibold text-gray-900 text-center" style={{ marginBottom: '0.75rem' }}>
+        What would you like to do next?
+      </h3>
       <div className="bg-gray-50 rounded-xl p-4 mb-4">
-        <h3 className="text-base font-semibold text-gray-900 mb-4 text-center">
-          What would you like to do next?
-        </h3>
         
         <div className="grid grid-cols-2 gap-3">
           {/* Continue Option */}

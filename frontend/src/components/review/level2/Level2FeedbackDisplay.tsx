@@ -68,6 +68,7 @@ interface Level2FeedbackDisplayProps {
   onPauseSession?: () => void;
   currentAction?: string; // Main response nextAction
   onCloseCompletionChoice?: () => void;
+  level2PopupClosed?: boolean; // Track if popup was closed
 }
 
 export function Level2FeedbackDisplay({
@@ -78,7 +79,8 @@ export function Level2FeedbackDisplay({
   onContinueToNextAtom,
   onPauseSession,
   currentAction,
-  onCloseCompletionChoice
+  onCloseCompletionChoice,
+  level2PopupClosed
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -437,7 +439,7 @@ export function Level2FeedbackDisplay({
         level={2}
         isSuccess={false}
         failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
-        isOpen={currentAction === 'show_level2_failure_feedback'}
+        isOpen={Boolean(currentAction === 'show_level2_failure_feedback' && !level2PopupClosed)}
       />
     </div>
   );
