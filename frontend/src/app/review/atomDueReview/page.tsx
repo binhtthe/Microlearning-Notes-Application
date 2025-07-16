@@ -1,6 +1,6 @@
 'use client'
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, useRef } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 import Sidebar from '@/components/Sidebar'
 import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/services/unifiedReviewService'
@@ -14,9 +14,11 @@ import ReviewProgressBar from '@/components/review/ReviewProgressBar'
 import AtomGrid from '@/components/review/AtomGrid'
 import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState, ErrorState, EmptyState } from '@/components/review/ReviewStates'
+import { usePauseSessionNotification } from '@/components/review/PauseSessionNotification'
 
 export default function TodaysAtomReviewPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [currentPage, setCurrentPage] = useState(1)
   const [reviewAtoms, setReviewAtoms] = useState<Atom[]>([])
   const [loading, setLoading] = useState(true)
@@ -24,6 +26,12 @@ export default function TodaysAtomReviewPage() {
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [startingSession, setStartingSession] = useState(false)
+
+  // Pause session notification hook
+  const { showNotification, NotificationContainer } = usePauseSessionNotification()
+
+  // Ref to track if notification has been shown to prevent duplicate notifications
+  const notificationShownRef = useRef(false)
 
   const atomsPerPage = 4
   const totalAtoms = reviewMetadata?.totalCount || reviewAtoms.length
@@ -102,6 +110,43 @@ export default function TodaysAtomReviewPage() {
       document.body.classList.remove('no-scroll-body');
     };
   }, []);
+
+  // Check for pause session notification on page load
+  useEffect(() => {
+    // Prevent duplicate notifications
+    if (notificationShownRef.current) {
+      return;
+    }
+
+    const fromPause = searchParams.get('fromPause');
+    const sessionId = searchParams.get('sessionId');
+    const atomTitle = searchParams.get('atomTitle');
+    const currentLevel = searchParams.get('currentLevel');
+
+    if (fromPause === 'true' && sessionId && atomTitle && currentLevel) {
+      console.log('🎯 Detected pause session redirect, showing notification');
+
+      // Mark notification as shown
+      notificationShownRef.current = true;
+
+      // Show the pause session notification
+      showNotification(
+        sessionId,
+        decodeURIComponent(atomTitle),
+        parseInt(currentLevel, 10) || 1
+      );
+
+      // Clean up URL parameters immediately to avoid showing notification on refresh
+      const newUrl = new URL(window.location.href);
+      newUrl.searchParams.delete('fromPause');
+      newUrl.searchParams.delete('sessionId');
+      newUrl.searchParams.delete('atomTitle');
+      newUrl.searchParams.delete('currentLevel');
+
+      // Replace the current URL without the pause parameters
+      window.history.replaceState({}, '', newUrl.toString());
+    }
+  }, [searchParams, showNotification]);
 
   // Fetch review atoms on component mount using Today's atom review priority system
   useEffect(() => {
@@ -281,6 +326,9 @@ export default function TodaysAtomReviewPage() {
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
+      {/* Pause Session Notification */}
+      <NotificationContainer />
+
       {/* Fixed Notion-style Sidebar */}
       <Sidebar
         todayReviewCount={totalAtoms - learnedToday}

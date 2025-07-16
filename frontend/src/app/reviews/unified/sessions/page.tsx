@@ -95,6 +95,23 @@ export default function UnifiedSessionPage() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
+  // Auto-redirect when session is paused
+  React.useEffect(() => {
+    if (status === 'paused') {
+      // Immediate redirect for smooth user experience
+      // The notification will be shown on the atomDueReview page
+      const params = new URLSearchParams({
+        fromPause: 'true',
+        sessionId: sessionId || '',
+        atomTitle: currentAtom?.title || 'Unknown Atom',
+        currentLevel: currentAtom?.currentLevel?.toString() || '1'
+      });
+
+      // Immediate redirect without any delay
+      router.push(`/review/atomDueReview?${params.toString()}`);
+    }
+  }, [status, router, sessionId, currentAtom]);
+
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
     if (currentQuestion && currentQuestion.level === 2 && !hasAnswered) {
@@ -263,6 +280,11 @@ export default function UnifiedSessionPage() {
     );
   }
 
+  // Remove the pause UI display - redirect happens immediately in useEffect above
+  if (status === 'paused') {
+    return null; // Don't render anything when paused, redirect happens immediately
+  }
+
   // Continue with the main session UI in the next part...
   return (
     <div className="min-h-screen bg-gray-50">
@@ -339,13 +361,13 @@ export default function UnifiedSessionPage() {
                 </div>
               )}
 
-              {/* End Session Button */}
+              {/* Pause Session Button */}
               <button
-                onClick={() => router.push('/reviews')}
-                className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
-                title="End Session"
+                onClick={pauseSession}
+                className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors"
+                title="Pause Session"
               >
-                <XCircle className="w-4 h-4" />
+                <Pause className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -723,11 +745,11 @@ export default function UnifiedSessionPage() {
                   level={1}
                   isSuccess={false}
                   failureReason="You've used all 3 attempts for this atom without getting a correct answer."
-                  isOpen={Boolean((currentAction === 'show_level1_failure_feedback' || (hasAnswered && feedback && !feedback.isCorrect && getCurrentAttemptNumber() >= getMaxAttempts())) && !level1PopupClosed)}
+                  isOpen={Boolean(currentAction === 'show_level1_failure_feedback' && !level1PopupClosed)}
                 />
 
                 {/* Show Continue and Pause buttons when popup is closed but failure action is still active */}
-                {Boolean((currentAction === 'show_level1_failure_feedback' && level1PopupClosed) || (hasAnswered && feedback && !feedback.isCorrect && level1PopupClosed)) && (
+                {Boolean(currentAction === 'show_level1_failure_feedback' && level1PopupClosed) && (
                   <div className="mt-6 flex justify-center space-x-3">
                     <button
                       onClick={() => {
