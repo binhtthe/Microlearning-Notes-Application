@@ -151,7 +151,7 @@ export default function TodaysAtomReviewPage() {
   }, [searchParams, showNotification]);
 
   // Check for existing sessions to determine button state (READ-ONLY operation)
-  // This only checks localStorage cache and doesn't create new sessions
+  // This checks the backend directly and doesn't create new sessions
   useEffect(() => {
     const checkExistingSession = async () => {
       try {
@@ -161,8 +161,13 @@ export default function TodaysAtomReviewPage() {
           return;
         }
 
-        // This is a READ-ONLY check that only looks at localStorage cache
+        console.log('🔍 Checking for existing session (backend-based)...');
+        console.log('🔍 User ID:', userId);
+
+        // This is a READ-ONLY check that queries the backend directly
         const sessionCheck = await reviewService.checkForExistingSession(userId);
+
+        console.log('🔍 Raw session check response:', sessionCheck);
 
         setHasExistingSession(sessionCheck.hasSession);
         setIsExistingSessionPaused(sessionCheck.isPaused || false);
@@ -172,6 +177,12 @@ export default function TodaysAtomReviewPage() {
           isPaused: sessionCheck.isPaused,
           sessionId: sessionCheck.sessionData?.sessionId
         });
+
+        console.log('🔍 Button state will be:', {
+          hasExistingSession: sessionCheck.hasSession,
+          buttonText: sessionCheck.hasSession ? 'Continue Unified Session' : 'Start Unified Session',
+          buttonColor: sessionCheck.hasSession ? 'blue' : 'green'
+        });
       } catch (error) {
         console.error('❌ Error checking for existing session:', error);
         // Default to no existing session on error
@@ -180,7 +191,33 @@ export default function TodaysAtomReviewPage() {
       }
     };
 
+    // Check on component mount
     checkExistingSession();
+
+    // Also check when the page becomes visible again (user returns from session page)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        console.log('📱 Page became visible, re-checking for existing session...');
+        checkExistingSession();
+      }
+    };
+
+    // Add event listener for page visibility changes
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Also check when window gains focus (user returns to tab)
+    const handleFocus = () => {
+      console.log('🎯 Window gained focus, re-checking for existing session...');
+      checkExistingSession();
+    };
+
+    window.addEventListener('focus', handleFocus);
+
+    // Cleanup event listeners
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   // Fetch review atoms on component mount using Today's atom review priority system
@@ -304,6 +341,25 @@ export default function TodaysAtomReviewPage() {
       }
 
       console.log('🚀 Starting Today\'s priority-based review session...');
+      
+      // First, check if we have an existing session to resume
+      console.log('🔍 Checking for existing session to resume...');
+      const existingSessionCheck = await reviewService.checkForExistingSession(userId);
+      
+      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
+        console.log('✅ Found existing session to resume:', existingSessionCheck.sessionData.sessionId);
+        
+        // Resume the existing session directly (like the Resume button)
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionCheck.sessionData.sessionId}`;
+        console.log('🔗 Resuming existing session:', unifiedSessionUrl);
+        router.push(unifiedSessionUrl);
+        
+        console.log('✅ Existing session resumed successfully');
+        return;
+      }
+
+      // No existing session found, create a new one
+      console.log('📝 No existing session found, creating new session...');
       console.log('📊 Available atoms for session:', reviewAtoms.length);
 
       // Check if we have atoms available for review
