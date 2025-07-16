@@ -1000,23 +1000,53 @@ export function useUnifiedSession(sessionId?: string) {
 
     // Utilities
     getCurrentAttemptNumber: () => {
-      if (!state.currentAtom || !state.currentQuestion) return 1;
+      if (!state.currentAtom) return 1;
 
-      switch (state.currentQuestion.level) {
-        case 1:
-          return state.currentAtom.level1Attempts.length + 1;
-        case 2:
-          return state.currentAtom.level2Attempts.length + 1;
-        case 3:
-          return state.currentAtom.level3Attempts.length + 1;
-        default:
-          return 1;
+      // If we have a current question, use its level
+      if (state.currentQuestion) {
+        switch (state.currentQuestion.level) {
+          case 1:
+            return state.currentAtom.level1Attempts.length + 1;
+          case 2:
+            return state.currentAtom.level2Attempts.length + 1;
+          case 3:
+            return state.currentAtom.level3Attempts.length + 1;
+          default:
+            return 1;
+        }
       }
+
+      // If no current question but we have an atom, use the atom's current level
+      // This handles the case when resuming and waiting for question type selection
+      if (state.currentAtom.currentLevel) {
+        switch (state.currentAtom.currentLevel) {
+          case 1:
+            return state.currentAtom.level1Attempts.length + 1;
+          case 2:
+            return state.currentAtom.level2Attempts.length + 1;
+          case 3:
+            return state.currentAtom.level3Attempts.length + 1;
+          default:
+            return 1;
+        }
+      }
+
+      return 1;
     },
 
     getMaxAttempts: () => {
-      if (!state.currentQuestion) return 1;
-      return state.currentQuestion.level === 1 ? 3 : 1;
+      // If we have a current question, use its level
+      if (state.currentQuestion) {
+        return state.currentQuestion.level === 1 ? 3 : 1;
+      }
+
+      // If no current question but we have an atom, use the atom's current level
+      // This handles the case when resuming and waiting for question type selection
+      if (state.currentAtom?.currentLevel) {
+        return state.currentAtom.currentLevel === 1 ? 3 : 1;
+      }
+
+      return 1;
     },
 
     // Level 3 completion choice methods - simplified

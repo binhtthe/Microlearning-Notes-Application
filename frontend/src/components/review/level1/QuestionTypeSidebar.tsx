@@ -105,7 +105,7 @@ export function QuestionTypeSidebar({
           );
         })}
 
-        {/* Attempt indicator - only show if user has made attempts and hasn't answered correctly yet */}
+        {/* Attempt indicator - show if user has made attempts and hasn't answered correctly yet, or when resuming with previous attempts */}
         {currentAttempt > 1 && !(hasAnswered && feedback && feedback.isCorrect) && (
           <div className={`mt-3 p-3 rounded-xl ${
             currentAttempt > maxAttempts
