@@ -328,9 +328,15 @@ namespace AtomManagementFunction.Services
             };
         }
 
-        public async Task<GetAllAtomsResponse> GetAtomsByNoteIdAsync(string noteId)
+        public async Task<GetAllAtomsResponse> GetAtomsByNoteIdAsync(string noteId, bool includeDeleted = false)
         {
-            var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
+            var atoms = await _atomRepository.GetByNoteIdAsync(noteId, includeDeleted);
+
+            // Thêm log để kiểm tra giá trị IsDeleted
+            foreach (var atom in atoms)
+            {
+                Console.WriteLine($"[DEBUG] AtomId: {atom.AtomId}, IsDeleted: {atom.IsDeleted}");
+            }
 
             var atomResponses = atoms.Select(atom => new AtomResponse
             {
@@ -353,7 +359,9 @@ namespace AtomManagementFunction.Services
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
-                IsArchived = atom.IsArchived
+                IsArchived = atom.IsArchived,
+                IsDeleted = atom.IsDeleted,
+                DeletedAt = atom.DeletedAt
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -865,7 +873,9 @@ namespace AtomManagementFunction.Services
                             Tags = atom.Tags?.ToList() ?? new List<string>(),
                             CreatedAt = atom.CreatedAt,
                             UpdatedAt = atom.UpdatedAt,
-                            IsArchived = atom.IsArchived
+                            IsArchived = atom.IsArchived,
+                            IsDeleted = atom.IsDeleted,
+                            DeletedAt = atom.DeletedAt
                         });
                     }
                     else

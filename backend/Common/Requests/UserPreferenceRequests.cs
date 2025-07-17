@@ -9,6 +9,7 @@ namespace Common.Requests
         public string LearningStyle { get; set; }
         public string ReviewMode { get; set; }
         public bool AutoExtractAtoms { get; set; }
+        public string Theme { get; set; } = "auto";
     }
 
     public class UpdateUserPreferenceRequest
@@ -20,5 +21,6 @@ namespace Common.Requests
         public string LearningStyle { get; set; }
         public string ReviewMode { get; set; }
         public bool AutoExtractAtoms { get; set; }
+        public string Theme { get; set; } = "auto";
     }
 }

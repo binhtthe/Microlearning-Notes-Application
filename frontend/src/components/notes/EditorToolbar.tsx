@@ -10,6 +10,7 @@ import {
   Type,
   MicOff,
   Mic,
+  Table2, // Add Table2 icon
 } from "lucide-react";
 import { Editor } from '@tiptap/core';
 import { isActive } from "@/utils/editorUtils";
@@ -180,10 +181,10 @@ export function EditorToolbar({
             {/* Insert Table */}
             <button
               onClick={() => onFormatting('insertTable')}
-              className="px-2 py-1 hover:bg-[var(--accent)] rounded-md transition-colors text-sm font-medium text-[var(--foreground-secondary)]"
+              className="p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-[var(--foreground-secondary)]"
               title="Insert Table"
             >
-              Table
+              <Table2 className="w-4 h-4" />
             </button>
 
             {/* Separator */}

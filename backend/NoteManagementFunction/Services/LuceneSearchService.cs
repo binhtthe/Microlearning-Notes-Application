@@ -437,14 +437,23 @@ namespace NoteManagementFunction.Services
                     var doc = searcher.Doc(hit.Doc);
                     Console.WriteLine($"[DEBUG] Processing result {i + 1}: Score={hit.Score}, NoteId={doc.Get("id")}");
 
+                    var createdAtStr = doc.Get("createdAt");
+                    var updatedAtStr = doc.Get("updatedAt");
+                    DateTime createdAt = DateTime.MinValue;
+                    DateTime? updatedAt = null;
+                    if (!string.IsNullOrEmpty(createdAtStr) && DateTime.TryParse(createdAtStr, out var ca))
+                        createdAt = ca;
+                    if (!string.IsNullOrEmpty(updatedAtStr) && DateTime.TryParse(updatedAtStr, out var ua))
+                        updatedAt = ua;
+
                     var note = new Note
                     {
                         NoteId = doc.Get("id"),
                         Title = doc.Get("title"),
                         Content = doc.Get("content"),
                         UserId = doc.Get("userId"),
-                        CreatedAt = DateTime.Parse(doc.Get("createdAt")),
-                        UpdatedAt = DateTime.Parse(doc.Get("updatedAt")),
+                        CreatedAt = createdAt,
+                        UpdatedAt = updatedAt,
                         IsArchived = bool.Parse(doc.Get("isArchived")),
                         Tags = new HashSet<string>(doc.GetFields("tags").Select(f => f.GetStringValue()))
                     };

@@ -183,4 +183,12 @@ public class AtomRequests
     {
         public string UserId { get; set; }
     }
+
+    public class ExportAtomRequest
+    {
+        public string AtomId { get; set; }
+        public string UserId { get; set; }
+        public string Format { get; set; } // "docx", "pdf", "gdocs"
+        public string AccessToken { get; set; } // For Google Docs export
+    }
 }

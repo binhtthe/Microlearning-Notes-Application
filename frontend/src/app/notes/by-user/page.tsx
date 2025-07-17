@@ -13,6 +13,8 @@ import { toast } from 'react-toastify';
 import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
 import React from 'react';
+import { uniq } from 'lodash';
+import DeleteNoteWithAtomsModal from '@/components/notes/DeleteNoteWithAtomsModal';
 
 
 interface ApiNote {
@@ -51,17 +53,17 @@ export default function NotesListPage() {
   const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  // Xóa các state liên quan đến tag filter
-  // const [selectedTag, setSelectedTag] = useState<string>('All');
-  // const [tags, setTags] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
   const [notification, setNotification] = useState<NotificationData | null>(null);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [showDeleteAtomsModal, setShowDeleteAtomsModal] = useState(false);
-  const [pendingDeleteNoteId, setPendingDeleteNoteId] = useState<string | null>(null);
+  const [showDeleteNoteWithAtomsModal, setShowDeleteNoteWithAtomsModal] = useState(false);
+  const [pendingDeleteNoteIdForAtoms, setPendingDeleteNoteIdForAtoms] = useState<string | null>(null);
+  const [allTags, setAllTags] = useState<string[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string>('All');
+
   const fetchNotes = useCallback(async () => {
     setLoading(true);
     try {
@@ -118,7 +120,6 @@ export default function NotesListPage() {
  
       setNotes(sorted);
       setFilteredNotes(sorted);
-      // Xóa fetchNotesWithTagFilter và extractTags
     } catch (error) {
       console.error('Failed to fetch notes', error);
       toast.error('Failed to fetch notes');
@@ -127,8 +128,13 @@ export default function NotesListPage() {
     }
   }, []);
 
-  // Xóa fetchNotesWithTagFilter và extractTags
-
+  // Extract unique tags from notes
+  useEffect(() => {
+    const tags = uniq(
+      notes.flatMap(note => note.tags || [])
+    );
+    setAllTags(tags);
+  }, [notes]);
 
   useEffect(() => {
     fetchNotes();
@@ -145,9 +151,6 @@ export default function NotesListPage() {
   }, [searchTimeout]);
 
 
-  // Xóa extractTags
-
-
   const handleArchiveToggle = (noteId: string) => {
     setSelectedNoteIdToArchive(noteId);
   };
@@ -160,13 +163,14 @@ export default function NotesListPage() {
 
 
   const confirmDeleteNote = (noteId: string) => {
-    setPendingDeleteNoteId(noteId);
-    setShowDeleteAtomsModal(true);
+    setPendingDeleteNoteIdForAtoms(noteId);
+    setShowDeleteNoteWithAtomsModal(true);
   };
 
 
-  const handleDeleteWithAtomsChoice = async (deleteAtoms: boolean) => {
-    if (!pendingDeleteNoteId) return;
+  // Hàm xử lý xác nhận xóa note với danh sách atomId đã chọn
+  const handleDeleteNoteWithAtoms = async (selectedAtomIds: string[]) => {
+    if (!pendingDeleteNoteIdForAtoms) return;
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -181,9 +185,9 @@ export default function NotesListPage() {
         userId = token;
       }
       await axios.post(`${API_URL}/notes/soft-delete`, {
-        NoteId: pendingDeleteNoteId,
+        NoteId: pendingDeleteNoteIdForAtoms,
         UserId: userId,
-        DeleteAtoms: deleteAtoms
+        AtomIds: selectedAtomIds // truyền danh sách atomId đã chọn
       }, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -195,17 +199,37 @@ export default function NotesListPage() {
         type: 'success'
       });
       setNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
       );
       setFilteredNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteId)
+        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
       );
-      setPendingDeleteNoteId(null);
-      setShowDeleteAtomsModal(false);
+      setPendingDeleteNoteIdForAtoms(null);
+      setShowDeleteNoteWithAtomsModal(false);
     } catch (error) {
       console.error('Error moving note to recycle bin', error);
-      toast.error('Failed to move note to recycle bin');
+      setNotification({
+        title: 'Failed',
+        message: 'Failed to move note to recycle bin',
+        type: 'error'
+      });
     }
+  };
+
+  // Tag filter function
+  const handleTagFilter = (tag: string) => {
+    setSelectedTag(tag);
+    setCurrentPage(1);
+    
+    if (tag === 'All') {
+      setFilteredNotes(notes);
+      return;
+    }
+    
+    const filtered = notes.filter(note => 
+      note.tags && note.tags.includes(tag)
+    );
+    setFilteredNotes(filtered);
   };
 
 
@@ -315,15 +339,58 @@ export default function NotesListPage() {
   };
 
 
-  // Xóa handleTagFilterDropdown
-
-
   const indexOfLastNote = currentPage * notesPerPage;
   const indexOfFirstNote = indexOfLastNote - notesPerPage;
   const currentNotes = filteredNotes.slice(indexOfFirstNote, indexOfLastNote);
   const totalPages = Math.ceil(filteredNotes.length / notesPerPage);
 
+  // Pagination display logic
+  const startIndex = (currentPage - 1) * notesPerPage;
+  const endIndex = Math.min(startIndex + notesPerPage, filteredNotes.length);
+  const totalNotes = filteredNotes.length;
 
+  // Generate page numbers to show (max 3 pages)
+  const getPageNumbers = () => {
+    const pages = [];
+    const maxVisiblePages = 3;
+    
+    if (totalPages <= maxVisiblePages) {
+      // Show all pages if total is 3 or less
+      for (let i = 1; i <= totalPages; i++) {
+        pages.push(i);
+      }
+    } else {
+      // Show max 3 pages with smart positioning
+      if (currentPage <= 2) {
+        // Near start: show pages 1, 2, 3
+        pages.push(1, 2, 3);
+      } else if (currentPage >= totalPages - 1) {
+        // Near end: show last 3 pages
+        pages.push(totalPages - 2, totalPages - 1, totalPages);
+      } else {
+        // Middle: show current page and neighbors
+        pages.push(currentPage - 1, currentPage, currentPage + 1);
+      }
+    }
+    
+    return pages;
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
+  const handlePreviousPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage(currentPage - 1);
+    }
+  };
+
+  const handleNextPage = () => {
+    if (currentPage < totalPages) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
 
 
   return (
@@ -350,8 +417,8 @@ export default function NotesListPage() {
             </Link>
           </div>
           {/* Search + Tags */}
-          <div className="mb-6 flex flex-col gap-4">
-            <div className="relative w-full">
+          <div className="flex items-center justify-between mb-6">
+            <div className="relative w-full max-w-xl">
               <input
                 type="text"
                 value={searchTerm}
@@ -361,8 +428,21 @@ export default function NotesListPage() {
               />
               <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
             </div>
-            {/* Tag filter dropdown giống atoms/all */}
-            {/* Xóa dropdown filter tag trong JSX */}
+            {/* Tag filter dropdown */}
+            <div className="flex items-center gap-2">
+              <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
+              <select
+                id="tag-filter"
+                className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+                value={selectedTag}
+                onChange={e => handleTagFilter(e.target.value)}
+              >
+                <option value="All">All</option>
+                {allTags.map(tag => (
+                  <option key={tag} value={tag}>{tag}</option>
+                ))}
+              </select>
+            </div>
           </div>
           {/* Notes list + Pagination */}
           <div className="flex-1 flex flex-col min-h-0">
@@ -386,20 +466,55 @@ export default function NotesListPage() {
             )}
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex justify-center mt-8 space-x-2">
-                {Array.from({ length: totalPages }, (_, index) => (
+              <div className="flex items-center justify-between mt-2.5">
+                {/* Pagination Info */}
+                <div className="text-sm text-[var(--foreground-secondary)]">
+                  Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
+                </div>
+                
+                {/* Pagination Controls */}
+                <div className="flex items-center space-x-2">
+                  {/* Previous Button */}
                   <button
-                    key={index}
-                    onClick={() => setCurrentPage(index + 1)}
+                    onClick={handlePreviousPage}
+                    disabled={currentPage === 1}
                     className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                      currentPage === index + 1
-                        ? 'bg-[var(--primary)] text-white'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                      currentPage === 1
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                     }`}
                   >
-                    {index + 1}
+                    &lt;
                   </button>
-                ))}
+                  
+                  {/* Page Numbers */}
+                  {getPageNumbers().map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      onClick={() => handlePageChange(pageNum)}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                        currentPage === pageNum
+                          ? 'bg-[var(--primary)] text-white'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  
+                  {/* Next Button */}
+                  <button
+                    onClick={handleNextPage}
+                    disabled={currentPage === totalPages}
+                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === totalPages
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    &gt;
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -415,7 +530,7 @@ export default function NotesListPage() {
           )}
 
           {/* Modal xác nhận xóa atom */}
-          {showDeleteAtomsModal && (
+          {/* {showDeleteAtomsModal && (
             <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
               <div className="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-[90vw] flex flex-col items-center animate-fadeIn">
                 <h3 className="text-lg font-semibold mb-4 text-yellow-700 flex items-center gap-2">
@@ -459,6 +574,15 @@ export default function NotesListPage() {
                 .animate-fadeInOverlay { animation: fadeInOverlay 0.25s ease; }
               `}</style>
             </div>
+          )} */}
+
+          {/* Modal chọn atom mới */}
+          {showDeleteNoteWithAtomsModal && pendingDeleteNoteIdForAtoms && (
+            <DeleteNoteWithAtomsModal
+              noteId={pendingDeleteNoteIdForAtoms}
+              onCancel={() => { setShowDeleteNoteWithAtomsModal(false); setPendingDeleteNoteIdForAtoms(null); }}
+              onConfirm={handleDeleteNoteWithAtoms}
+            />
           )}
 
           {/* Notification */}

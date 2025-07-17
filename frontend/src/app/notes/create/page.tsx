@@ -201,8 +201,6 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
 
   return (
     <>
-      {/* Log vị trí icon hàng và icon cột */}
-      {console.log('rowIconPos', rowIconPos, 'colIconPos', colIconPos)}
       {/* Icon control hàng */}
       {rowIconPos && (
         <div
@@ -506,8 +504,6 @@ function CreateNotePage() {
     if (searchParams.get('imported') === '1') {
       const importedContent = localStorage.getItem('importedNoteContent') || '';
       const importedFormat = localStorage.getItem('importedNoteFormat') || 'plain';
-      console.log('Imported content:', importedContent);
-      console.log('Imported format:', importedFormat);
 
       let contentToSet = importedContent;
       if (importedFormat === 'html') {
@@ -515,7 +511,6 @@ function CreateNotePage() {
         bodyContent = sanitizeHtmlForTiptap(bodyContent);
         contentToSet = bodyContent;
       }
-      console.log('Final content to set in editor:', contentToSet);
       if (contentToSet) {
         setTimeout(() => {
           editor.commands.setContent(contentToSet);
@@ -525,7 +520,6 @@ function CreateNotePage() {
       localStorage.removeItem('importedNoteFormat');
     } else if (initialContent) {
       // Fallback: still support legacy query string import
-      console.log('Initial content:', initialContent);
       setTimeout(() => {
         editor.commands.setContent(initialContent);
       }, 50);
@@ -573,24 +567,21 @@ function CreateNotePage() {
     await saveAllAtoms(savedNoteId, showNotification);
   };
 
-  const handleCreateLink = (atomId: string) => {
-    console.log("Create link for atom:", atomId);
+  // Sửa các hàm không dùng tham số
+  const handleCreateLink = () => {
     // Implementation would handle linking atoms together
   };
 
-  const handleAddToCollection = (atomId: string) => {
-    console.log("Add to collection:", atomId);
+  const handleAddToCollection = () => {
     // Implementation would add atom to a collection
   };
 
   // Handlers for AI suggestions
-  const handleAcceptSuggestion = (suggestion: unknown) => {
-    console.log("Accept suggestion:", suggestion);
+  const handleAcceptSuggestion = () => {
     // Implementation would apply the suggestion
   };
 
-  const handleRejectSuggestion = (suggestionId: string) => {
-    console.log("Reject suggestion:", suggestionId);
+  const handleRejectSuggestion = () => {
     // Implementation would reject and possibly learn from the rejection
   };
 
@@ -655,7 +646,7 @@ function CreateNotePage() {
         const res = await fetch(EXPORT_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ noteId: savedNoteId, userId: getCurrentUserId?.(), format: type }),
+          body: JSON.stringify({ NoteId: savedNoteId, UserId: getCurrentUserId(), Format: type }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
@@ -671,7 +662,7 @@ function CreateNotePage() {
         const res = await fetch(EXPORT_GDOCS_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ noteId: savedNoteId, userId: getCurrentUserId?.(), accessToken: token }),
+          body: JSON.stringify({ NoteId: savedNoteId, UserId: getCurrentUserId(), AccessToken: token }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
@@ -689,13 +680,13 @@ function CreateNotePage() {
 
   // Export modal
   const renderExportModal = () => (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-[2px] flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative">
-        <h2 className="text-xl font-bold mb-6 text-center flex items-center gap-2">
+    <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex items-center justify-center z-50 animate-fadeInOverlay">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative animate-fadeIn">
+        <h2 className="text-xl font-bold mb-10 text-center flex items-center gap-2">
           Export Note
         </h2>
         <div className="flex flex-col gap-4 w-full">
-          <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group" onClick={() => handleExport('docx')} disabled={exportLoading}>
+          <button className="mt-6 flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group" onClick={() => handleExport('docx')} disabled={exportLoading}>
             Export Word (.docx)
           </button>
           <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-green-500 text-green-700 font-medium bg-green-50 hover:bg-green-100 transition-colors group" onClick={() => handleExport('pdf')} disabled={exportLoading}>
@@ -715,6 +706,32 @@ function CreateNotePage() {
           Close
         </button>
       </div>
+      <style jsx global>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+        .animate-fadeIn {
+          animation: fadeIn 0.25s ease;
+        }
+        @keyframes fadeInOverlay {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .animate-fadeInOverlay {
+          animation: fadeInOverlay 0.25s ease;
+        }
+      `}</style>
     </div>
   );
 
@@ -736,12 +753,17 @@ function CreateNotePage() {
 
   // Hàm xử lý khi import thành công
   const handleImportSuccess = (content: string, format: string) => {
+    console.log('[IMPORT DEBUG] Imported content:', content);
+    console.log('[IMPORT DEBUG] Imported format:', format);
     if (!editor) return;
     let htmlToSet = content;
     if (format === "html") {
       let bodyContent = extractBodyInnerHTML(content);
       bodyContent = sanitizeHtmlForTiptap(bodyContent);
       htmlToSet = bodyContent;
+    } else if (format === "plain") {
+      const html = content.includes("<br>") ? content : content.replace(/\n/g, "<br>");
+      htmlToSet = `<div>${html}</div>`;
     }
     editor.commands.setContent(htmlToSet);
     setEditorContent(htmlToSet);
@@ -779,8 +801,14 @@ function CreateNotePage() {
         <SlideOutMenu 
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
-          onImportClick={() => setShowImportModal(true)}
-          onExportClick={() => setShowExportModal(true)}
+          onImportClick={() => {
+            setShowExportModal(false); // Đóng export nếu đang mở
+            setShowImportModal(true);
+          }}
+          onExportClick={() => {
+            setShowImportModal(false); // Đóng import nếu đang mở
+            setShowExportModal(true);
+          }}
           onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
           onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
           canUndo={!!editor?.can().undo()}

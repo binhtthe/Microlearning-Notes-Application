@@ -23,6 +23,7 @@ namespace NoteManagementFunction.Handlers
         {
             try
             {
+                Console.WriteLine($"[RestoreNoteFromTrashHandler] Raw request body: {request.Body}");
                 if (string.IsNullOrEmpty(request.Body))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -41,6 +42,7 @@ namespace NoteManagementFunction.Handlers
                 {
                     PropertyNameCaseInsensitive = true
                 });
+                Console.WriteLine($"[RestoreNoteFromTrashHandler] Deserialized payload: NoteId={restoreRequest?.NoteId}, UserId={restoreRequest?.UserId}, AtomIds={string.Join(",", restoreRequest?.AtomIds ?? new List<string>())}");
 
                 if (string.IsNullOrEmpty(restoreRequest?.NoteId) || string.IsNullOrEmpty(restoreRequest?.UserId))
                 {
@@ -56,7 +58,9 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId, restoreRequest.RestoreAtoms);
+                Console.WriteLine($"[RestoreNoteFromTrashHandler] Calling RestoreNoteAsync with NoteId={restoreRequest.NoteId}, UserId={restoreRequest.UserId}, AtomIds={string.Join(",", restoreRequest.AtomIds ?? new List<string>())}");
+                var result = await _noteService.RestoreNoteAsync(restoreRequest.NoteId, restoreRequest.UserId, restoreRequest.RestoreAtoms, restoreRequest.AtomIds);
+                Console.WriteLine($"[RestoreNoteFromTrashHandler] RestoreNoteAsync result: {result}");
 
                 if (result)
                 {
@@ -73,6 +77,7 @@ namespace NoteManagementFunction.Handlers
                 }
                 else
                 {
+                    Console.WriteLine($"[RestoreNoteFromTrashHandler] Restore failed: Note not found in trash or could not be restored");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
@@ -87,6 +92,7 @@ namespace NoteManagementFunction.Handlers
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[RestoreNoteFromTrashHandler] Exception: {ex.Message}\n{ex.StackTrace}");
                 Console.WriteLine($"[ERROR] Failed to restore note from trash: {ex.Message}");
                 return new APIGatewayHttpApiV2ProxyResponse
                 {

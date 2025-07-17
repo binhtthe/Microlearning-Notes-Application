@@ -123,8 +123,8 @@ export default function MindmapModal({
       mode
     );
     if (!noteId || !mode) {
-    return;
-  }
+      return;
+    }
     if (isFetchingRef.current) {
       return;
     }
@@ -275,28 +275,34 @@ export default function MindmapModal({
               <div className="text-5xl animate-pulse">🧠</div>
             )}
             <p className="mt-4 text-base">
-              Đang tạo mindmap từ ghi chú của bạn...
+              Generating mindmap from your note...
             </p>
             <p className="text-sm text-gray-400">
-              Quá trình này có thể mất 1-2 phút
+              This process may take 1-2 minutes
             </p>
           </div>
         ) : atoms.length === 0 ? (
           <div className="text-center text-gray-500 pt-20">
-            ❌ Không có dữ liệu mindmap.
+            ❌ No mindmap data.
           </div>
         ) : (
           <MindmapCanvas
             atoms={atoms}
             readOnly={readOnly}
             onNodeEdit={readOnly ? undefined : (node, mode) => {
-              setSelectedNode(node);
-              setEditMode(mode as "edit" | "create");
+              if (mode === 'edit' || mode === 'create') {
+                setSelectedNode(node);
+                setEditMode(mode);
+              } else if (mode === 'delete') {
+                setSelectedNode(node);
+                handleDeleteNode(); // Actually delete the node
+              }
             }}
             onNodeClick={readOnly ? undefined : handleNodeClick}
             onGraphReady={(graph) => {
               graphRef.current = graph;
             }}
+            onNodeUpdated={fetchAtoms}
           />
         )}
 
@@ -311,8 +317,6 @@ export default function MindmapModal({
             onDelete={editMode === "edit" ? handleDeleteNode : undefined}
             onCancel={() => setEditMode(null)}
             graph={graphRef.current || undefined}
-            atoms={atoms}
-            onChangeParentSuccess={fetchAtoms}
           />
         )}
         {/* Toolbar and export features would also be hidden if readOnly */}
