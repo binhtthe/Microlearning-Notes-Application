@@ -466,7 +466,29 @@ function MatchingQuestion({
       correctMatches,
       totalPairs,
       isCorrect,
-      matches
+      matches,
+      pairs,
+      shuffledDescriptions
+    });
+
+    // Debug each match
+    pairs?.forEach((pair, termIndex) => {
+      const matchedDescIndex = matches[termIndex];
+      if (matchedDescIndex !== undefined) {
+        const shuffledDesc = shuffledDescriptions[matchedDescIndex];
+        const isCorrectMatch = shuffledDesc?.originalIndex === termIndex;
+
+        console.log(`🔍 Term ${termIndex} (${pair.term}):`, {
+          matchedDescIndex,
+          shuffledDesc,
+          expectedOriginalIndex: termIndex,
+          actualOriginalIndex: shuffledDesc?.originalIndex,
+          isCorrectMatch,
+          expectedDescription: pair.description,
+          actualDescription: shuffledDesc?.description,
+          descriptionsMatch: pair.description === shuffledDesc?.description
+        });
+      }
     });
 
     // Create a detailed answer string for matching questions

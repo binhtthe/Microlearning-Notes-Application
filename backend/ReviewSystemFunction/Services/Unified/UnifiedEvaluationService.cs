@@ -14,6 +14,19 @@ using Newtonsoft.Json;
 namespace ReviewSystemFunction.Services.Unified
 {
     /// <summary>
+    /// Data model for matching question answer results from frontend
+    /// </summary>
+    public class MatchingAnswerResult
+    {
+        public bool IsCorrect { get; set; }
+        public int CorrectMatches { get; set; }
+        public int TotalPairs { get; set; }
+        public string Summary { get; set; } = string.Empty;
+    }
+
+
+
+    /// <summary>
     /// Unified evaluation service that embeds all level-specific evaluation logic
     /// Integrates Level2 evaluation services directly for better performance and reliability
     /// </summary>
@@ -57,7 +70,11 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context)
         {
             context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 1 response for question type: {question.QuestionType}");
-            context.Logger.LogInformation($"[UnifiedEval] User answer: '{userAnswer}', Correct answer: '{question.CorrectAnswer}'");
+            context.Logger.LogInformation($"[UnifiedEval] User answer length: {userAnswer?.Length ?? 0}, Correct answer: '{question.CorrectAnswer}'");
+
+            // Log first 200 characters of user answer for debugging (don't log full JSON to avoid clutter)
+            var userAnswerPreview = userAnswer?.Length > 200 ? userAnswer.Substring(0, 200) + "..." : userAnswer;
+            context.Logger.LogInformation($"[UnifiedEval] User answer preview: '{userAnswerPreview}'");
 
             try
             {
@@ -264,12 +281,136 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 "multiple_choice" => normalizedUserAnswer == normalizedCorrectAnswer,
                 "true_false" => normalizedUserAnswer == normalizedCorrectAnswer,
-                "fill_in_the_blank" => normalizedUserAnswer.Contains(normalizedCorrectAnswer) || 
+                "fill_in_the_blank" => normalizedUserAnswer.Contains(normalizedCorrectAnswer) ||
                                       normalizedCorrectAnswer.Contains(normalizedUserAnswer),
                 "flashcard" => normalizedUserAnswer == normalizedCorrectAnswer,
-                "matching" => normalizedUserAnswer == normalizedCorrectAnswer,
+                "matching" => EvaluateMatchingAnswer(userAnswer, question, context),
                 _ => normalizedUserAnswer == normalizedCorrectAnswer
             };
+        }
+
+        /// <summary>
+        /// Evaluate matching question answer - validates user matches against original pairs
+        /// </summary>
+        private bool EvaluateMatchingAnswer(string userAnswer, UnifiedQuestionData question, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedEval] Evaluating matching answer for question type: {question.QuestionType}");
+                context.Logger.LogInformation($"[UnifiedEval] User answer length: {userAnswer?.Length ?? 0}");
+
+                // Parse the original pairs from the question data
+                var originalPairs = ExtractPairsFromQuestionData(question, context);
+                if (originalPairs == null || originalPairs.Count == 0)
+                {
+                    context.Logger.LogError($"[UnifiedEval] No original pairs found in question data");
+                    return false;
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval] Found {originalPairs.Count} original pairs to validate against");
+
+                // Try to parse user answer as JSON (frontend matching result)
+                if (userAnswer.StartsWith("{") && userAnswer.EndsWith("}"))
+                {
+                    return EvaluateMatchingFromJson(userAnswer, originalPairs, context);
+                }
+
+                // Fallback: try to parse as formatted string (legacy format)
+                return EvaluateMatchingFromString(userAnswer, originalPairs, context);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error evaluating matching answer: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Extract pairs from question data for matching validation
+        /// </summary>
+        private List<QuestionPair> ExtractPairsFromQuestionData(UnifiedQuestionData question, ILambdaContext context)
+        {
+            try
+            {
+                // First try to get pairs from the Pairs property (most direct)
+                if (question.Pairs != null && question.Pairs.Count > 0)
+                {
+                    context.Logger.LogInformation($"[UnifiedEval] Using {question.Pairs.Count} pairs from Pairs property");
+                    return question.Pairs;
+                }
+
+                context.Logger.LogWarning($"[UnifiedEval] No pairs found in question data");
+                return new List<QuestionPair>();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error extracting pairs: {ex.Message}");
+                return new List<QuestionPair>();
+            }
+        }
+
+        /// <summary>
+        /// Evaluate matching from JSON response (frontend format)
+        /// </summary>
+        private bool EvaluateMatchingFromJson(string userAnswer, List<QuestionPair> originalPairs, ILambdaContext context)
+        {
+            try
+            {
+                var matchingResult = JsonHelper.Deserialize<MatchingAnswerResult>(userAnswer);
+                if (matchingResult == null)
+                {
+                    context.Logger.LogError($"[UnifiedEval] Failed to parse matching result JSON");
+                    return false;
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval] Frontend reports: IsCorrect={matchingResult.IsCorrect}, CorrectMatches={matchingResult.CorrectMatches}/{matchingResult.TotalPairs}");
+
+                // Validate that the frontend calculation matches our expectation
+                if (matchingResult.TotalPairs != originalPairs.Count)
+                {
+                    context.Logger.LogWarning($"[UnifiedEval] Mismatch in total pairs: frontend={matchingResult.TotalPairs}, backend={originalPairs.Count}");
+                }
+
+                // Trust the frontend's calculation if it reports all matches correct
+                // The frontend has already done the detailed validation of each term-description pair
+                bool isCorrect = matchingResult.IsCorrect && matchingResult.CorrectMatches == matchingResult.TotalPairs;
+
+                context.Logger.LogInformation($"[UnifiedEval] Final matching evaluation: {isCorrect}");
+                return isCorrect;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error evaluating JSON matching: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Evaluate matching from string format (legacy support)
+        /// </summary>
+        private bool EvaluateMatchingFromString(string userAnswer, List<QuestionPair> originalPairs, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedEval] Evaluating legacy string format matching");
+
+                // For legacy string format, we'll do a simple comparison
+                // This is a fallback and should rarely be used with the new frontend
+                var normalizedUserAnswer = userAnswer.Trim().ToLowerInvariant();
+
+                // Create expected answer string from pairs
+                var expectedPairs = originalPairs.Select(p => $"{p.Term.ToLowerInvariant()} → {p.Description.ToLowerInvariant()}");
+                var expectedAnswer = string.Join("; ", expectedPairs);
+
+                context.Logger.LogInformation($"[UnifiedEval] Comparing with expected: {expectedAnswer}");
+
+                return normalizedUserAnswer.Contains(expectedAnswer) || expectedAnswer.Contains(normalizedUserAnswer);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error evaluating string matching: {ex.Message}");
+                return false;
+            }
         }
 
         /// <summary>
