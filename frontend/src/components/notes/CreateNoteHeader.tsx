@@ -71,9 +71,11 @@ export function CreateNoteHeader({
               ) : (
                 <button
                   onClick={onTitleClick}
-                  className="text-[var(--foreground)] hover:bg-[var(--accent)] px-2 py-1 rounded text-sm font-medium transition-colors"
+                  className="hover:bg-[var(--accent)] px-2 py-1 rounded text-sm transition-colors"
                 >
-                  {documentTitle}
+                  <span className={documentTitle === "Untitled document" ? "text-black" : "text-[var(--foreground)] font-medium"}>
+                    {documentTitle}
+                  </span>
                 </button>
               )}
             </div>
