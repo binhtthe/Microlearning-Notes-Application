@@ -621,6 +621,9 @@ namespace ReviewSystemFunction.Services.Unified
                                 atomId = atomId,
                                 level = 1,
                                 options = level1Question.Options,
+                                pairs = level1Question.Pairs?.Select(p => new { term = p.Term, description = p.Description }).Cast<object>().ToList() ?? new List<object>(),
+                                front = level1Question.Front,
+                                back = level1Question.Back,
                                 metadata = level1Question.Metadata,
                                 generatedAt = level1Question.GeneratedAt
                             },
@@ -790,13 +793,32 @@ namespace ReviewSystemFunction.Services.Unified
                     {
                         unifiedQuestion.Hints = new List<string> { hintElement.GetString() };
                     }
+                    if (questionElement.TryGetProperty("pairs", out var pairsElement))
+                    {
+                        try
+                        {
+                            var pairsData = JsonHelper.Deserialize<List<Dictionary<string, string>>>(pairsElement.GetRawText());
+                            unifiedQuestion.Pairs = pairsData?.Select(p => new QuestionPair
+                            {
+                                Term = p.GetValueOrDefault("term", ""),
+                                Description = p.GetValueOrDefault("description", "")
+                            }).ToList() ?? new List<QuestionPair>();
+
+                            context.Logger.LogInformation($"[UnifiedReview] Parsed {unifiedQuestion.Pairs.Count} pairs for matching question");
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger.LogWarning($"[UnifiedReview] Error parsing pairs: {ex.Message}");
+                            unifiedQuestion.Pairs = new List<QuestionPair>();
+                        }
+                    }
                     if (questionElement.TryGetProperty("front", out var frontElement))
                     {
-                        unifiedQuestion.Question = frontElement.GetString();
+                        unifiedQuestion.Front = frontElement.GetString();
                     }
                     if (questionElement.TryGetProperty("back", out var backElement))
                     {
-                        unifiedQuestion.CorrectAnswer = backElement.GetString();
+                        unifiedQuestion.Back = backElement.GetString();
                     }
                 }
 
