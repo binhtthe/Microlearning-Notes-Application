@@ -365,9 +365,31 @@ export function Level1SessionContent() {
                               <p className="text-xs font-medium text-red-700 mb-1">
                                 💡 Correct Answer:
                               </p>
-                              <p className="text-sm font-semibold text-red-700">
-                                {currentQuestion.correctAnswer}
-                              </p>
+                              {currentQuestion.questionType === 'matching' ? (
+                                currentQuestion.correctAnswer === 'See pairs' || !currentQuestion.correctAnswer.includes('→') ? (
+                                  // Fallback for old format or missing pairs - show the actual pairs from the question
+                                  <div className="text-sm font-semibold text-red-700">
+                                    {currentQuestion.pairs?.map((pair, index) => (
+                                      <div key={index} className="mb-1">
+                                        {pair.term} → {pair.description}
+                                      </div>
+                                    )) || <span>See pairs</span>}
+                                  </div>
+                                ) : (
+                                  // New format with formatted pairs
+                                  <div className="text-sm font-semibold text-red-700">
+                                    {currentQuestion.correctAnswer.split(';').map((pair, index) => (
+                                      <div key={index} className="mb-1">
+                                        {pair.trim()}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )
+                              ) : (
+                                <p className="text-sm font-semibold text-red-700">
+                                  {currentQuestion.correctAnswer}
+                                </p>
+                              )}
                             </div>
                           )}
 
@@ -404,7 +426,7 @@ export function Level1SessionContent() {
                     <div className="flex space-x-2">
                       {!hasAnswered && selectedAnswer && currentQuestion.questionType !== 'flashcard' && currentQuestion.questionType !== 'matching' && (
                         <button
-                          onClick={submitAnswer}
+                          onClick={() => submitAnswer()}
                           disabled={isSubmitting}
                           className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 text-sm"
                         >

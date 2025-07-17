@@ -800,12 +800,26 @@ ENGLISH LANGUAGE REQUIREMENTS:
                 )
 
             elif question_type == "matching":
+                # Generate a proper correct answer showing all the correct pairs
+                pairs = data.get("pairs", [])
+                if pairs:
+                    correct_pairs = []
+                    for pair in pairs:
+                        term = pair.get("term", "")
+                        description = pair.get("description", "")
+                        if term and description:
+                            correct_pairs.append(f"{term} → {description}")
+
+                    correct_answer = "; ".join(correct_pairs) if correct_pairs else "See pairs"
+                else:
+                    correct_answer = "See pairs"
+
                 return GeneratedQuestion(
                     atom_id=atom_id,
                     question_type=question_type,
                     question_text=data.get("question", "Match the following"),
-                    correct_answer="See pairs",
-                    pairs=data.get("pairs", []),
+                    correct_answer=correct_answer,
+                    pairs=pairs,
                     hint=data.get("hint", ""),
                     guidance=data.get("guidance", "")
                 )
