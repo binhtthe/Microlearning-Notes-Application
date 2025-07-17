@@ -41,12 +41,9 @@ export const atomService = {
         // Additional metadata
         noteId: data.NoteId || data.noteId,
         createdAt: data.CreatedAt || data.createdAt,
-        updatedAt: data.UpdatedAt || data.updatedAt,
-        reviewCount: data.ReviewCount || data.reviewCount || 0,
-        nextReviewDate: data.NextReviewDate || data.nextReviewDate,
-        lastReviewDate: data.LastReviewDate || data.lastReviewDate,
-        easeFactor: data.EaseFactor || data.easeFactor || 2.5,
-        currentInterval: data.CurrentInterval || data.currentInterval || 1
+        updatedAt: data.UpdatedAt || data.updatedAt
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
       };
 
       console.log('🔄 Transformed atom for UI:', JSON.stringify(transformedAtom, null, 2));
@@ -310,11 +307,8 @@ export const atomService = {
         noteTitle?: string; // Add noteTitle field from backend
         createdAt?: string;
         updatedAt?: string;
-        reviewCount?: number;
-        nextReviewDate?: string;
-        lastReviewDate?: string;
-        easeFactor?: number;
-        currentInterval?: number;
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
         type?: string;
         level?: number;
       }) => ({
@@ -330,12 +324,9 @@ export const atomService = {
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1, // Use actual review level from database
         createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt,
-        reviewCount: atom.reviewCount || 0,
-        nextReviewDate: atom.nextReviewDate,
-        lastReviewDate: atom.lastReviewDate,
-        easeFactor: atom.easeFactor || 2.5,
-        currentInterval: atom.currentInterval || 1
+        updatedAt: atom.updatedAt
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
       }));
     } catch (error) {
       console.error('Error fetching all atoms by user:', error);
@@ -427,12 +418,9 @@ export const atomService = {
         noteId: atom.noteId || atom.NoteId,
         noteTitle: 'Manual Entry',
         createdAt: atom.createdAt || atom.CreatedAt,
-        updatedAt: atom.updatedAt || atom.UpdatedAt,
-        reviewCount: atom.reviewCount || atom.ReviewCount || 0,
-        nextReviewDate: atom.nextReviewDate || atom.NextReviewDate,
-        lastReviewDate: atom.lastReviewDate || atom.LastReviewDate,
-        easeFactor: atom.easeFactor || atom.EaseFactor || 2.5,
-        currentInterval: atom.currentInterval || atom.CurrentInterval || 1
+        updatedAt: atom.updatedAt || atom.UpdatedAt
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
       };
     } catch (error) {
       console.error('Error creating atom:', error);
@@ -610,11 +598,8 @@ export const atomService = {
         noteTitle?: string; // Add noteTitle field from backend
         createdAt?: string;
         updatedAt?: string;
-        reviewCount?: number;
-        nextReviewDate?: string;
-        lastReviewDate?: string;
-        easeFactor?: number;
-        currentInterval?: number;
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
         type?: string;
         level?: number;
       }) => ({
@@ -629,12 +614,9 @@ export const atomService = {
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1,
         createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt,
-        reviewCount: atom.reviewCount || 0,
-        nextReviewDate: atom.nextReviewDate,
-        lastReviewDate: atom.lastReviewDate,
-        easeFactor: atom.easeFactor || 2.5,
-        currentInterval: atom.currentInterval || 1
+        updatedAt: atom.updatedAt
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
       }));
 
       return {

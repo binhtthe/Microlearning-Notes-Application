@@ -69,11 +69,8 @@ export interface ReviewAtom {
   type?: string;
   importanceScore?: number;
   difficultyScore?: number;
-  currentInterval?: number;
-  easeFactor?: number;
-  reviewCount?: number;
-  lastReviewDate?: string;
-  lastReviewedToday?: string;
+  // Legacy review fields removed - calculated dynamically from backend:
+  // - currentInterval, easeFactor, reviewCount, lastReviewDate, lastReviewedToday
   tags?: string[];
   createdAt?: string;
   updatedAt?: string;
@@ -271,10 +268,8 @@ function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom
     type: reviewAtom.type || 'concept',
     importanceScore: reviewAtom.importanceScore || 0.5,
     difficultyScore: reviewAtom.difficultyScore || 0.5,
-    currentInterval: reviewAtom.currentInterval || 1,
-    easeFactor: reviewAtom.easeFactor || 2.5,
-    reviewCount: reviewAtom.reviewCount || 0,
-    lastReviewDate: reviewAtom.lastReviewDate,
+    // Legacy review fields removed - calculated dynamically from backend:
+    // - currentInterval, easeFactor, reviewCount, lastReviewDate
     tags: reviewAtom.tags || [],
     createdAt: reviewAtom.createdAt || new Date().toISOString(),
     updatedAt: reviewAtom.updatedAt || new Date().toISOString(),
@@ -427,7 +422,7 @@ class UnifiedReviewService {
    * This ensures only one session per day per user
    * Includes validation to ensure session atoms match expected atoms
    */
-  async getTodaysSession(userId: string, maxAtoms: number = 5): Promise<UnifiedSessionData> {
+  async getTodaysSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionData> {
     try {
       console.log('🔍 Getting or creating today\'s session for user:', userId);
       console.log('⚠️ WARNING: getTodaysSession called - this will create a session if none exists!');
@@ -906,10 +901,8 @@ class UnifiedReviewService {
         type: 'concept',
         importanceScore: atom.importanceScore || 0.5,
         difficultyScore: atom.difficultyScore || 0.5,
-        currentInterval: 1,
-        easeFactor: 2.5,
-        reviewCount: 0,
-        lastReviewDate: undefined,
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - currentInterval, easeFactor, reviewCount, lastReviewDate
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -961,10 +954,8 @@ class UnifiedReviewService {
         type: 'concept',
         importanceScore: atom.importanceScore || 0.5,
         difficultyScore: atom.difficultyScore || 0.5,
-        currentInterval: 1,
-        easeFactor: 2.5,
-        reviewCount: 0,
-        lastReviewDate: undefined,
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - currentInterval, easeFactor, reviewCount, lastReviewDate
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -1109,10 +1100,8 @@ class UnifiedReviewService {
         type: 'concept',
         importanceScore: atom.importanceScore || 0.5,
         difficultyScore: atom.difficultyScore || 0.5,
-        currentInterval: 1,
-        easeFactor: 2.5,
-        reviewCount: 0,
-        lastReviewDate: undefined,
+        // Legacy review fields removed - calculated dynamically from backend:
+        // - currentInterval, easeFactor, reviewCount, lastReviewDate
         tags: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -1290,8 +1279,9 @@ class UnifiedReviewService {
         return dueDate < now;
       }).length;
 
-      const totalMastery = metadata.dueAtoms.reduce((sum, atom) => sum + (atom.easeFactor || 0), 0);
-      const averageMastery = metadata.dueAtoms.length > 0 ? Math.round((totalMastery / metadata.dueAtoms.length) * 20) : 0; // Convert to percentage
+      // Legacy mastery calculation removed - easeFactor field no longer available
+      // Use default mastery level until backend provides calculated mastery data
+      const averageMastery = 50; // Default mastery level
 
       return {
         totalAtoms: metadata.totalCount,

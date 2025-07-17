@@ -64,10 +64,10 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
       tags: reviewAtom.tags || [],
       source: `Note ${reviewAtom.noteId || 'Unknown'}`,
       difficulty: Math.round((reviewAtom.difficultyScore || 0.5) * 5),
-      masteryLevel: Math.round((reviewAtom.easeFactor || 2.5) * 20),
-      lastReviewed: reviewAtom.lastReviewDate || null,
+      masteryLevel: 50, // Legacy easeFactor field removed - using default mastery level
+      lastReviewed: null, // Legacy lastReviewDate field removed
       nextReview: null, // Using priority-based algorithm instead of fixed dates
-      reviewCount: reviewAtom.reviewCount || 0
+      // Legacy reviewCount field removed
     };
   };
 
@@ -101,10 +101,10 @@ export function ReviewSessionProvider({ children }: ReviewSessionProviderProps) 
             tags: atom.tags || [],
             source: `Note ${atom.noteId || 'Unknown'}`,
             difficulty: Math.round((atom.difficultyScore || 0.5) * 5),
-            masteryLevel: Math.round((atom.easeFactor || 2.5) * 20),
-            lastReviewed: atom.lastReviewDate || null,
+            masteryLevel: 50, // Legacy easeFactor field removed - using default mastery level
+            lastReviewed: null, // Legacy lastReviewDate field removed
             nextReview: null, // Using priority-based algorithm instead of fixed dates
-            reviewCount: atom.reviewCount || 0
+            // Legacy reviewCount field removed
           }));
         } else {
           // Fallback to due atoms

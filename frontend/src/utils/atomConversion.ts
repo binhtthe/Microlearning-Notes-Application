@@ -1,6 +1,6 @@
-import { ReviewAtom } from '@/services/reviewService'
+import { ReviewAtom } from '@/services/unifiedReviewService'
 import { UIAtom } from '@/types/atom'
-import { formatRelativeTime } from '@/utils/timezone'
+// Legacy import removed - formatRelativeTime no longer used
 // isOverdue removed - using priority-based algorithm
 
 // Interface for the converted atom used in the review pages
@@ -12,10 +12,10 @@ export interface Atom {
   source: string
   difficulty: number
   importance: number // Add importance field
-  lastReview: string
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - lastReview, reviewCount
   masteryLevel: number
   category: string
-  reviewCount: number
   // nextReview removed - using priority-based algorithm
   reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
   reviewedToday: boolean // Whether this atom has been reviewed today
@@ -38,7 +38,7 @@ export interface Atom {
 
 // Function to convert ReviewAtom to Atom interface
 export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): Atom => {
-  const masteryLevel = Math.round((reviewAtom.easeFactor || 2.5) * 20); // Convert ease factor to percentage
+  const masteryLevel = 50; // Legacy easeFactor field removed - using default mastery level
   
   // Handle difficulty: use difficultyScore directly (already in 1-5 scale) or default to 3
   const difficulty = reviewAtom.difficultyScore || 3;
@@ -56,9 +56,8 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
 
   const content = reviewAtom.content || 'No content available';
 
-  // Check if atom has been reviewed today
-  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
-  const reviewedToday = reviewAtom.lastReviewedToday === today;
+  // Legacy lastReviewedToday field removed - review status now handled by backend
+  const reviewedToday = false; // Will be calculated by backend when needed
 
   // Use title field if available, otherwise extract from content
   const getTitle = (): string => {
@@ -121,10 +120,10 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     source: reviewAtom.noteTitle || `Note ${reviewAtom.noteId || 'Unknown'}`,
     difficulty,
     importance,
-    lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
+    // Legacy review fields removed - will be calculated by backend when needed:
+    // - lastReview, reviewCount
     masteryLevel,
     category: reviewAtom.type || 'General',
-    reviewCount: reviewAtom.reviewCount || 0,
     // nextReview removed - using priority-based algorithm
     reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
     reviewedToday, // Whether this atom has been reviewed today
@@ -145,15 +144,13 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
 
 // Function to convert UIAtom to Atom interface for display
 export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
-  const masteryLevel = Math.round((uiAtom.easeFactor || 2.5) * 20); // Convert ease factor to percentage
+  const masteryLevel = 50; // Legacy easeFactor field removed - using default mastery level
   const difficulty = uiAtom.difficulty || 3; // Already in 1-5 scale
 
   const content = uiAtom.content || 'No content available';
 
-  // Check if atom has been reviewed today
-  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
-  const reviewedToday = uiAtom.lastReviewDate ?
-    new Date(uiAtom.lastReviewDate).toISOString().split('T')[0] === today : false;
+  // Legacy lastReviewDate field removed - using default value
+  const reviewedToday = false; // Default to not reviewed today
 
   // Use title field if available, otherwise extract from content
   const getTitle = (): string => {
@@ -208,10 +205,10 @@ export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
     source: uiAtom.noteTitle || 'Unknown Note', // Use note title instead of noteId
     difficulty,
     importance: uiAtom.importance || 3, // Use actual importance from database
-    lastReview: uiAtom.lastReviewDate ? formatRelativeTime(uiAtom.lastReviewDate) : 'Never',
+    // Legacy review fields removed - will be calculated by backend when needed:
+    // - lastReview, reviewCount
     masteryLevel,
     category: uiAtom.atomType || 'concept', // Use actual atom type
-    reviewCount: uiAtom.reviewCount || 0, // Use actual review count from database
     reviewLevel: uiAtom.reviewLevel || 1, // Use actual review level from database
     reviewedToday,
     details: {

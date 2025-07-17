@@ -220,6 +220,53 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Check if an atom was reviewed today using UnifiedAttempts table
+        /// Replaces the LastReviewedToday field from Atom model
+        /// </summary>
+        public async Task<bool> WasAtomReviewedTodayAsync(string atomId, string userId, ILambdaContext context)
+        {
+            try
+            {
+                var today = DateTime.UtcNow.Date;
+                var todayStart = today.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+                var todayEnd = today.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Checking if atom {atomId} was reviewed today ({todayStart} to {todayEnd})");
+
+                // Scan UnifiedAttempts table for today's attempts for this atom
+                // Note: This could be optimized with a GSI on AtomId-Timestamp in the future
+                var request = new ScanRequest
+                {
+                    TableName = _unifiedAttemptsTableName,
+                    FilterExpression = "AtomId = :atomId AND #timestamp >= :todayStart AND #timestamp < :todayEnd",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#timestamp"] = "Timestamp"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":atomId"] = new AttributeValue { S = atomId },
+                        [":todayStart"] = new AttributeValue { S = todayStart },
+                        [":todayEnd"] = new AttributeValue { S = todayEnd }
+                    },
+                    Limit = 1 // We only need to know if any attempts exist
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(request);
+                bool wasReviewed = response.Items.Count > 0;
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Atom {atomId} was reviewed today: {wasReviewed}");
+                return wasReviewed;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error checking if atom was reviewed today: {ex.Message}");
+                // Return false on error to be safe (allow review)
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Save atom attempt to database
         /// </summary>
         public async Task SaveAtomAttemptAsync(string sessionId, string atomId, UnifiedAttempt attempt, ILambdaContext context)
@@ -307,7 +354,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Tags = item.ContainsKey("Tags") ? item["Tags"].SS?.ToList() ?? new List<string>() : new List<string>(),
                         CurrentLevel = item.ContainsKey("CurrentLevel") ? int.Parse(item["CurrentLevel"].N) : 1,
                         MaxLevel = item.ContainsKey("MaxLevel") ? int.Parse(item["MaxLevel"].N) : 3,
-                        Priority = item.ContainsKey("Priority") ? double.Parse(item["Priority"].N) : 0.5,
+                        // Priority field removed - calculated dynamically from UnifiedAttempts table
                         LastReviewDate = item.ContainsKey("LastReviewDate") ? item["LastReviewDate"].S : null,
 
                         // Priority calculation factors
@@ -319,35 +366,41 @@ namespace ReviewSystemFunction.Services.Unified
                         Level2Status = item.ContainsKey("Level2Status") ? item["Level2Status"].S : "locked",
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "locked",
                         
-                        // Level-specific attempt tracking
-                        Level1AttemptCount = item.ContainsKey("Level1AttemptCount") ? int.Parse(item["Level1AttemptCount"].N) : 0,
-                        Level1CorrectCount = item.ContainsKey("Level1CorrectCount") ? int.Parse(item["Level1CorrectCount"].N) : 0,
-                        LastLevel1QuestionType = item.ContainsKey("LastLevel1QuestionType") ? item["LastLevel1QuestionType"].S : null,
-                        LastLevel1Date = item.ContainsKey("LastLevel1Date") ? item["LastLevel1Date"].S : null,
-                        BestLevel1Score = item.ContainsKey("BestLevel1Score") ? int.Parse(item["BestLevel1Score"].N) : 0,
-                        
-                        LastLevel2QuestionType = item.ContainsKey("LastLevel2QuestionType") ? item["LastLevel2QuestionType"].S : null,
-                        LastLevel2Date = item.ContainsKey("LastLevel2Date") ? item["LastLevel2Date"].S : null,
-                        BestLevel2Score = item.ContainsKey("BestLevel2Score") ? int.Parse(item["BestLevel2Score"].N) : 0,
-                        Level3Unlocked = item.ContainsKey("Level3Unlocked") ? (item["Level3Unlocked"].BOOL ?? false) : false,
-                        
-                        LastLevel3QuestionType = item.ContainsKey("LastLevel3QuestionType") ? item["LastLevel3QuestionType"].S : null,
-                        LastLevel3Date = item.ContainsKey("LastLevel3Date") ? item["LastLevel3Date"].S : null,
-                        LastLevel3Score = item.ContainsKey("LastLevel3Score") ? int.Parse(item["LastLevel3Score"].N) : 0,
-                        Level3Mastered = item.ContainsKey("Level3Mastered") ? (item["Level3Mastered"].BOOL ?? false) : false,
-                        
-                        // Mastery tracking
-                        Level1Mastery = item.ContainsKey("Level1Mastery") ? double.Parse(item["Level1Mastery"].N) : 0.0,
-                        Level2Mastery = item.ContainsKey("Level2Mastery") ? double.Parse(item["Level2Mastery"].N) : 0.0,
-                        Level3Mastery = item.ContainsKey("Level3Mastery") ? double.Parse(item["Level3Mastery"].N) : 0.0,
-                        HasAchievedFullMastery = item.ContainsKey("HasAchievedFullMastery") ? (item["HasAchievedFullMastery"].BOOL ?? false) : false
+                        // Legacy fields - will be calculated from UnifiedAttempts table after atom creation
+                        Level1AttemptCount = 0, // Will be calculated from UnifiedAttempts
+                        Level1CorrectCount = 0, // Will be calculated from UnifiedAttempts
+                        LastLevel1QuestionType = null, // Will be calculated from UnifiedAttempts
+                        LastLevel1Date = null, // Will be calculated from UnifiedAttempts
+                        BestLevel1Score = 0, // Will be calculated from UnifiedAttempts
+
+                        LastLevel2QuestionType = null, // Will be calculated from UnifiedAttempts
+                        LastLevel2Date = null, // Will be calculated from UnifiedAttempts
+                        BestLevel2Score = 0, // Will be calculated from UnifiedAttempts
+                        Level3Unlocked = false, // Will be calculated from UnifiedAttempts
+
+                        LastLevel3QuestionType = null, // Will be calculated from UnifiedAttempts
+                        LastLevel3Date = null, // Will be calculated from UnifiedAttempts
+                        LastLevel3Score = 0, // Will be calculated from UnifiedAttempts
+                        Level3Mastered = false, // Will be calculated from UnifiedAttempts
+
+                        // Mastery tracking - will be calculated from UnifiedAttempts table
+                        Level1Mastery = 0.0, // Will be calculated from UnifiedAttempts
+                        Level2Mastery = 0.0, // Will be calculated from UnifiedAttempts
+                        Level3Mastery = 0.0, // Will be calculated from UnifiedAttempts
+                        HasAchievedFullMastery = false // Will be calculated from UnifiedAttempts
                     };
 
                     atoms.Add(atom);
                 }
 
-                // Sort by priority and take the requested number
-                var sortedAtoms = atoms.OrderByDescending(a => a.Priority).Take(maxAtoms).ToList();
+                // Calculate legacy field values from UnifiedAttempts table for each atom
+                foreach (var atom in atoms)
+                {
+                    await PopulateLegacyFieldsFromUnifiedAttemptsAsync(atom, userId, context);
+                }
+
+                // Sort by difficulty and importance scores (priority calculation moved to dedicated service)
+                var sortedAtoms = atoms.OrderByDescending(a => a.DifficultyScore + a.ImportanceScore).Take(maxAtoms).ToList();
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Loaded {sortedAtoms.Count} atoms for review");
                 return sortedAtoms;
@@ -370,6 +423,81 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Populate legacy fields from UnifiedAttempts table for priority calculation compatibility
+        /// Calculates Level1AttemptCount, Level2Mastery, Level3Mastery, etc. from attempt history
+        /// </summary>
+        private async Task PopulateLegacyFieldsFromUnifiedAttemptsAsync(UnifiedAtomForReview atom, string userId, ILambdaContext context)
+        {
+            try
+            {
+                // Query UnifiedAttempts table for this atom's attempt history
+                var request = new ScanRequest
+                {
+                    TableName = _unifiedAttemptsTableName,
+                    FilterExpression = "AtomId = :atomId AND UserId = :userId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":atomId"] = new AttributeValue { S = atom.AtomId },
+                        [":userId"] = new AttributeValue { S = userId }
+                    }
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(request);
+                var attempts = new List<UnifiedAttempt>();
+
+                // Parse attempts from DynamoDB response
+                foreach (var item in response.Items)
+                {
+                    var attempt = new UnifiedAttempt
+                    {
+                        AttemptId = item.GetValueOrDefault("AttemptId")?.S ?? "",
+                        Level = item.ContainsKey("Level") ? int.Parse(item["Level"].N) : 1,
+                        IsCorrect = item.GetValueOrDefault("IsCorrect")?.BOOL ?? false,
+                        Score = item.ContainsKey("Score") ? int.Parse(item["Score"].N) : 0,
+                        Timestamp = item.ContainsKey("Timestamp") ? DateTime.Parse(item["Timestamp"].S) : DateTime.UtcNow,
+                        QuestionType = item.GetValueOrDefault("QuestionType")?.S ?? ""
+                    };
+                    attempts.Add(attempt);
+                }
+
+                // Calculate Level 1 statistics
+                var level1Attempts = attempts.Where(a => a.Level == 1).ToList();
+                atom.Level1AttemptCount = level1Attempts.Count;
+                atom.Level1CorrectCount = level1Attempts.Count(a => a.IsCorrect);
+                atom.BestLevel1Score = level1Attempts.Any() ? level1Attempts.Max(a => a.Score) : 0;
+                atom.LastLevel1Date = level1Attempts.Any() ? level1Attempts.Max(a => a.Timestamp).ToString("yyyy-MM-dd") : null;
+                atom.LastLevel1QuestionType = level1Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault()?.QuestionType;
+                atom.Level1Mastery = level1Attempts.Any() ? level1Attempts.Max(a => a.Score) / 100.0 : 0.0;
+
+                // Calculate Level 2 statistics
+                var level2Attempts = attempts.Where(a => a.Level == 2).ToList();
+                atom.BestLevel2Score = level2Attempts.Any() ? level2Attempts.Max(a => a.Score) : 0;
+                atom.LastLevel2Date = level2Attempts.Any() ? level2Attempts.Max(a => a.Timestamp).ToString("yyyy-MM-dd") : null;
+                atom.LastLevel2QuestionType = level2Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault()?.QuestionType;
+                atom.Level2Mastery = level2Attempts.Any() ? level2Attempts.Max(a => a.Score) / 100.0 : 0.0;
+
+                // Calculate Level 3 statistics
+                var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
+                atom.LastLevel3Score = level3Attempts.Any() ? level3Attempts.Max(a => a.Score) : 0;
+                atom.LastLevel3Date = level3Attempts.Any() ? level3Attempts.Max(a => a.Timestamp).ToString("yyyy-MM-dd") : null;
+                atom.LastLevel3QuestionType = level3Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault()?.QuestionType;
+                atom.Level3Mastery = level3Attempts.Any() ? level3Attempts.Max(a => a.Score) / 100.0 : 0.0;
+                atom.Level3Mastered = atom.Level3Mastery >= 0.5; // 50% mastery threshold (>= 50 score)
+                atom.Level3Unlocked = level2Attempts.Any(a => a.Score >= 70); // Level 3 unlocked if Level 2 score >= 70
+
+                // Calculate overall mastery
+                atom.HasAchievedFullMastery = atom.Level1Mastery >= 0.8 && atom.Level2Mastery >= 0.8 && atom.Level3Mastery >= 0.5;
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Populated legacy fields for atom {atom.AtomId}: L1={atom.Level1AttemptCount} attempts, L2={atom.Level2Mastery:F2} mastery, L3={atom.Level3Mastery:F2} mastery");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error populating legacy fields for atom {atom.AtomId}: {ex.Message}");
+                // Leave default values on error
+            }
+        }
+
+        /// <summary>
         /// Update atom progression in the main atoms table
         /// Embeds logic from individual level services
         /// </summary>
@@ -383,69 +511,17 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                var updateExpression = "SET #lastReviewDate = :lastReviewDate, #priority = :priority";
-                var expressionAttributeNames = new Dictionary<string, string>
-                {
-                    ["#lastReviewDate"] = "LastReviewDate",
-                    ["#priority"] = "Priority",
-                    ["#userId"] = "UserId"
-                };
-                var expressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    [":lastReviewDate"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                    [":priority"] = new AttributeValue { N = "0.5" }, // Will be calculated based on performance
-                    [":userId"] = new AttributeValue { S = userId }
-                };
+                // Daily review tracking removed - now handled by UnifiedAttempts table
+                // No need to update Atom table fields since review data is stored in UnifiedAttempts
+                context.Logger.LogInformation($"[UnifiedSessionData] Atom progression tracking moved to UnifiedAttempts table");
 
-                // Update level-specific status based on progression
-                if (atomProgress.Level1Passed)
-                {
-                    updateExpression += ", #level1Status = :level1Status, #level1Date = :level1Date";
-                    expressionAttributeNames["#level1Status"] = "Level1Status";
-                    expressionAttributeNames["#level1Date"] = "LastLevel1Date";
-                    expressionAttributeValues[":level1Status"] = new AttributeValue { S = "completed" };
-                    expressionAttributeValues[":level1Date"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") };
-                }
-
-                if (atomProgress.Level2Passed)
-                {
-                    updateExpression += ", #level2Status = :level2Status, #level2Date = :level2Date";
-                    expressionAttributeNames["#level2Status"] = "Level2Status";
-                    expressionAttributeNames["#level2Date"] = "LastLevel2Date";
-                    expressionAttributeValues[":level2Status"] = new AttributeValue { S = "completed" };
-                    expressionAttributeValues[":level2Date"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") };
-                }
-
-                if (atomProgress.Level3Passed)
-                {
-                    updateExpression += ", #level3Status = :level3Status, #level3Date = :level3Date";
-                    expressionAttributeNames["#level3Status"] = "Level3Status";
-                    expressionAttributeNames["#level3Date"] = "LastLevel3Date";
-                    expressionAttributeValues[":level3Status"] = new AttributeValue { S = "completed" };
-                    expressionAttributeValues[":level3Date"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") };
-                }
-
-                var request = new UpdateItemRequest
-                {
-                    TableName = _atomsTableName,
-                    Key = new Dictionary<string, AttributeValue>
-                    {
-                        ["AtomId"] = new AttributeValue { S = atomId }
-                        // Note: UserId is not part of the key schema for Atoms table
-                    },
-                    UpdateExpression = updateExpression,
-                    ExpressionAttributeNames = expressionAttributeNames,
-                    ExpressionAttributeValues = expressionAttributeValues,
-                    // Add condition to ensure we're updating the correct user's atom
-                    ConditionExpression = "#userId = :userId",
-                };
-
-                await _dynamoDbClient.UpdateItemAsync(request);
-                context.Logger.LogInformation($"[UnifiedSessionData] Successfully updated atom progression: {atomId}");
+                // For now, we'll skip the database update since all review data is in UnifiedAttempts
+                // In the future, this method could update other atom metadata if needed
+                return;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedSessionData] Error updating atom progression: {ex.Message}");
+                context.Logger.LogError($"[UnifiedSessionData] Error in atom progression update: {ex.Message}");
                 throw;
             }
         }

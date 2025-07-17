@@ -29,6 +29,13 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Calculate atom priority using unified attempt data
+        /// Priority = elapsed_time * level_priority * performance_factor * difficulty_factor * importance_factor
+        /// Uses data from UnifiedAttempts table for enhanced accuracy
+        /// </summary>
+        Task<double> CalculateAtomPriorityFromUnifiedDataAsync(UnifiedAtomForReview atom, ILambdaContext context);
+
+        /// <summary>
         /// Get atoms for review ordered by priority
         /// Combines data loading with priority calculation and sorting
         /// </summary>

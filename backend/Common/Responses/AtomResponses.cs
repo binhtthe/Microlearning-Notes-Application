@@ -26,12 +26,14 @@ public class AtomResponses
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }
         public decimal? DifficultyScore { get; set; }
-        public int CurrentInterval { get; set; }
-        public decimal EaseFactor { get; set; }
-        public int ReviewCount { get; set; }
-        public string LastReviewDate { get; set; }
-        public double Priority { get; set; }
-        public int Level { get; set; }
+        // Priority field removed - calculated dynamically from UnifiedAttempts table
+
+        // Legacy fields removed - now calculated from UnifiedAttempts table:
+        // - CurrentInterval (spaced repetition interval)
+        // - EaseFactor (SuperMemo ease factor)
+        // - ReviewCount (total review count)
+        // - LastReviewDate (last review timestamp)
+        // - Level (current level)
         public List<string> Tags { get; set; } = new List<string>();
         public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }

@@ -50,7 +50,7 @@ export default function ReviewHeader({
             <div>
               <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Today&apos;s Learning</h1>
               <p className="text-sm text-[var(--foreground-secondary)]">
-                Your unified session will contain {Math.min(5, totalAtoms - learnedToday)} priority atoms • ~{Math.ceil(estimatedTime / (totalAtoms || 1) * Math.min(5, totalAtoms - learnedToday))} min session
+                Your unified session will contain {Math.min(15, totalAtoms - learnedToday)} priority atoms • ~{Math.ceil(estimatedTime / (totalAtoms || 1) * Math.min(15, totalAtoms - learnedToday))} min session
               </p>
             </div>
           </div>

@@ -81,15 +81,13 @@ namespace ReviewSystemFunction.Handlers.Unified
                     Type = atom.Type ?? "concept",
                     ImportanceScore = (decimal?)atom.ImportanceScore,
                     DifficultyScore = (decimal?)atom.DifficultyScore,
-                    CurrentInterval = 1, // Default value since UnifiedAtomForReview doesn't have this
-                    EaseFactor = 2.5m, // Default value since UnifiedAtomForReview doesn't have this
-                    ReviewCount = 0, // Default value since UnifiedAtomForReview doesn't have this
-                    LastReviewDate = atom.LastReviewDate ?? string.Empty,
                     Tags = atom.Tags ?? new List<string>(),
                     CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     NoteId = atom.NoteId ?? string.Empty,
-                    ReviewLevel = atom.CurrentLevel
+                    ReviewLevel = atom.CurrentLevel,
+                    // Legacy fields removed - now calculated from UnifiedAttempts table:
+                    // CurrentInterval, EaseFactor, ReviewCount, LastReviewDate
                 }).ToList();
 
                 // Calculate level counts

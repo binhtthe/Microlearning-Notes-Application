@@ -276,7 +276,7 @@ namespace Common.Models
         // Current progression state
         public int CurrentLevel { get; set; } = 1; // 1, 2, or 3
         public int MaxLevel { get; set; } = 3;
-        public double Priority { get; set; } = 0.5;
+        // Priority field removed - calculated dynamically from UnifiedAttempts table
         public string LastReviewDate { get; set; }
 
         // Priority calculation factors

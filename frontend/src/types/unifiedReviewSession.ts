@@ -17,11 +17,27 @@ export interface QuestionTypeOption {
 }
 
 export interface LevelResult {
+  level: number; // 1, 2, or 3
   score: number; // 0-100 percentage
   timeSpent: number; // in seconds
   passed: boolean;
   gaveUp: boolean;
   attempts?: number;
+  feedback?: string;
+}
+
+export interface AtomReviewResult {
+  atomId: string;
+  completed: boolean;
+  finalScore: number;
+  timeSpent: number;
+  levelResults: LevelResult[];
+}
+
+export interface SelfEvaluationData {
+  understanding: number; // 1-5 scale
+  difficulty: number; // 1-5 scale
+  confidence: number; // 1-5 scale
   feedback?: string;
 }
 

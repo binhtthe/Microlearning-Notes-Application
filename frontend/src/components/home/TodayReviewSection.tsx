@@ -7,7 +7,7 @@ import {
   Brain,
   Zap,
   ChevronRight,
-  BarChart3,
+
   Star
 } from 'lucide-react'
 import { UIReviewAtom, getTagColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
@@ -124,7 +124,7 @@ export default function TodayReviewSection({
                   ) : todayReviewAtoms.length === 0 ? (
                     'No atoms to review today'
                   ) : (
-                    `Your daily unified session will contain ${Math.min(5, todayReviewAtoms.length)} priority atoms`
+                    `Your daily unified session will contain ${Math.min(15, todayReviewAtoms.length)} priority atoms`
                   )}
                   {reviewMetadata && reviewMetadata.estimatedReviewTimeMinutes > 0 && (
                     <span className="text-gray-500"> • ~{reviewMetadata.estimatedReviewTimeMinutes} min</span>
@@ -282,10 +282,7 @@ export default function TodayReviewSection({
                         <DifficultyIndicator level={atom.difficulty} />
                         {/* Importance Indicator */}
                         <ImportanceIndicator level={atom.importance} />
-                        <div className="flex items-center space-x-1">
-                          <BarChart3 className="w-4 h-4" />
-                          <span>{atom.reviewCount} reviews</span>
-                        </div>
+                        {/* Review count removed - no longer tracked in legacy format */}
                       </div>
                     </div>
                   </div>
@@ -300,7 +297,7 @@ export default function TodayReviewSection({
               <Link href="/reviews/unified/atomDueReview">
                 <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
                   <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                  <span>Start Daily Review Session ({Math.min(5, todayReviewAtoms.length)} atoms)</span>
+                  <span>Start Daily Review Session ({Math.min(15, todayReviewAtoms.length)} atoms)</span>
                   <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
                 </button>
               </Link>

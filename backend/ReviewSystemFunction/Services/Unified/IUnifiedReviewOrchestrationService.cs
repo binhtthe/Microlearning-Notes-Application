@@ -146,6 +146,15 @@ namespace ReviewSystemFunction.Services.Unified
         Task<UnifiedReviewSession> FindTodaysActiveSessionAsync(
             string userId,
             ILambdaContext context);
+
+        /// <summary>
+        /// Get atoms for unified review using unified attempt data for priority calculation
+        /// NEW VERSION - Uses data from UnifiedAttempts table instead of legacy Atoms table fields
+        /// </summary>
+        Task<List<UnifiedAtomForReview>> GetAtomsForUnifiedReviewWithUnifiedDataAsync(
+            string userId,
+            int maxAtoms,
+            ILambdaContext context);
     }
 
     /// <summary>
@@ -260,6 +269,15 @@ namespace ReviewSystemFunction.Services.Unified
             string userId,
             DateTime startDate,
             DateTime endDate,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Check if an atom was reviewed today using UnifiedAttempts table
+        /// Replaces the LastReviewedToday field from Atom model
+        /// </summary>
+        Task<bool> WasAtomReviewedTodayAsync(
+            string atomId,
+            string userId,
             ILambdaContext context);
 
         /// <summary>

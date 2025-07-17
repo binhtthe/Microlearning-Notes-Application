@@ -247,7 +247,7 @@ export default function TodaysAtomReviewPage() {
         console.log('📡 Getting Today\'s due review atoms (GET request)...');
 
         // Use GET method to retrieve today's atoms without starting a session
-        // Get more atoms for the full list view, but session will use top 5
+        // Get more atoms for the full list view, but session will use top 15
         const metadata = await reviewService.getTodayReviewAtoms(userId, 20);
 
         console.log('📦 Received due atoms metadata:', metadata);
@@ -369,8 +369,8 @@ export default function TodaysAtomReviewPage() {
 
       console.log('🎯 Creating new unified session with Today\'s priority-ordered atoms');
 
-      // Get or reuse today's unified session (5 atoms for daily session)
-      const sessionResponse = await reviewService.getTodaysSession(userId, 5);
+      // Get or reuse today's unified session (15 atoms for daily session)
+      const sessionResponse = await reviewService.getTodaysSession(userId, 15);
 
       console.log('✅ Today\'s priority-based session created:', sessionResponse.sessionId);
       console.log('📊 Session contains atoms:', sessionResponse.atoms.length);

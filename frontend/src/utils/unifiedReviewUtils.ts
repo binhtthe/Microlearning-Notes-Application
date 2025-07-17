@@ -8,11 +8,11 @@ export interface UIReviewAtom {
   content: string
   difficulty: number
   importance: number
-  lastReview: string
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - lastReview, reviewCount
   masteryLevel: number
   category: string
   tags: string[]
-  reviewCount: number
   nextReview: string
   reviewLevel: number
 }
@@ -33,12 +33,11 @@ export const formatRelativeTime = (date: Date): string => {
 
 // Helper function to convert ReviewAtom to UIReviewAtom
 export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
-  // Calculate mastery level from ease factor (2.5 is default, higher is better)
-  const masteryLevel = Math.min(Math.round(((atom.easeFactor || 2.5) - 1.3) * 50), 100)
+  // Legacy easeFactor field removed - using default mastery level
+  const masteryLevel = 50; // Default mastery level until backend provides calculated value
 
-  // Format last review date
-  const lastReviewDate = atom.lastReviewDate ? new Date(atom.lastReviewDate) : null
-  const lastReview = lastReviewDate ? formatRelativeTime(lastReviewDate) : 'Never'
+  // Legacy lastReviewDate field removed
+  const lastReview = 'Never'; // Will be calculated by backend when needed
 
   // Using priority-based algorithm - atoms are already filtered to be due for review
   const isOverdue = false // All atoms in due review list are ready for review
@@ -73,11 +72,11 @@ export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
     content: atom.content || 'No content available',
     difficulty: (atom.difficultyScore && atom.difficultyScore >= 1) ? atom.difficultyScore : (atom.difficultyScore || 0.5) * 5, // Preserve decimal values
     importance: (atom.importanceScore && atom.importanceScore >= 1) ? atom.importanceScore : (atom.importanceScore || 0.5) * 5, // Preserve decimal values
-    lastReview,
+    // Legacy lastReview field removed
     masteryLevel: Math.max(0, masteryLevel),
     category,
     tags: tags,
-    reviewCount: atom.reviewCount || 0,
+    // Legacy reviewCount field removed - will be calculated by backend when needed
     nextReview: isOverdue ? 'Overdue' : 'Today',
     reviewLevel: atom.reviewLevel || 1 // Default to Level 1 if not specified
   }
