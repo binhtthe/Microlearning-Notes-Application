@@ -414,8 +414,6 @@ export default function RecycleBinPage() {
                   setShowRestoreModalAtom(false);
                   setPendingRestoreIdAtom(null);
                 }}
-                customTitle="Restore Atom"
-                customMessage="Are you sure you want to restore this atom from the recycle bin?"
                 confirmText="Restore"
                 confirmColor="green"
               />
@@ -442,8 +440,6 @@ export default function RecycleBinPage() {
                   setShowDeleteModalAtom(false);
                   setPendingDeleteIdAtom(null);
                 }}
-                customTitle="Delete Atom"
-                customMessage="Are you sure you want to permanently delete this atom? This action cannot be undone."
                 confirmText="Delete"
                 confirmColor="red"
               />
@@ -470,10 +466,9 @@ export default function RecycleBinPage() {
                   setShowDeleteModalNote(false);
                   setPendingDeleteIdNote(null);
                 }}
-                customTitle="Delete Note"
-                customMessage="Are you sure you want to permanently delete this note? This action cannot be undone."
                 confirmText="Delete"
                 confirmColor="red"
+                confirmType="note"
               />
             </div>
           )}
