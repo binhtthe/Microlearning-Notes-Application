@@ -12,8 +12,9 @@ import CompletionChoice from '@/components/review/CompletionChoice';
 import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
 import SkipLoadingOverlay from '@/components/review/SkipLoadingOverlay';
 import ReportPopup from '@/components/review/ReportPopup';
+import { NotificationSystem, useNotifications } from '@/components/notes/NotificationSystem';
 import { QuestionType } from '@/types/unifiedReviewSession';
-import { SubmitReportRequest } from '@/types/report';
+import { SubmitReportRequest, SubmitReportResponse } from '@/types/report';
 import reportService from '@/services/reportService';
 
 
@@ -79,6 +80,13 @@ export default function UnifiedSessionPage() {
   // Report popup state
   const [showReportPopup, setShowReportPopup] = React.useState(false);
   const [isSubmittingReport, setIsSubmittingReport] = React.useState(false);
+
+  // Notification system
+  const {
+    notifications,
+    showNotification,
+    removeNotification,
+  } = useNotifications();
 
   // Skip confirmation handlers
   const handleSkipAtomClick = () => {
@@ -150,12 +158,27 @@ export default function UnifiedSessionPage() {
   const handleReportSubmit = async (reportRequest: SubmitReportRequest) => {
     setIsSubmittingReport(true);
     try {
-      await reportService.submitReport(reportRequest);
-      // Show success message (you might want to add a toast notification here)
-      console.log('Report submitted successfully');
-    } catch (error) {
+      const response: SubmitReportResponse = await reportService.submitReport(reportRequest);
+
+      // Show success notification with report ID
+      showNotification(
+        'Report Submitted Successfully',
+        `${response.message || 'Thank you for your feedback!'} Report ID: ${response.reportId}`,
+        'success'
+      );
+
+      console.log('Report submitted successfully:', response);
+    } catch (error: any) {
       console.error('Failed to submit report:', error);
-      // Show error message (you might want to add a toast notification here)
+
+      // Show error notification
+      const errorMessage = error.message || 'Failed to submit report. Please try again.';
+      showNotification(
+        'Report Submission Failed',
+        errorMessage,
+        'error'
+      );
+
       throw error; // Re-throw to let the popup handle the error
     } finally {
       setIsSubmittingReport(false);
@@ -968,6 +991,12 @@ export default function UnifiedSessionPage() {
           questionText={currentQuestion?.question || currentQuestion?.text}
           userAnswer={userAnswer}
           feedback={feedback?.feedback}
+        />
+
+        {/* Notifications */}
+        <NotificationSystem
+          notifications={notifications}
+          onRemoveNotification={removeNotification}
         />
       </div>
     </div>
