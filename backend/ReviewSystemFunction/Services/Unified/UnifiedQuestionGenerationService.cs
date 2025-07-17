@@ -81,11 +81,33 @@ namespace ReviewSystemFunction.Services.Unified
                     Options = question.Options ?? new List<string>(),
                     CorrectAnswer = question.CorrectAnswer,
                     Hints = !string.IsNullOrEmpty(question.Hint) ? new List<string> { question.Hint } : new List<string>(),
+
+                    // Level 1 specific fields
+                    Pairs = question.Pairs ?? new List<QuestionPair>(), // Transfer matching pairs
+                    Front = question.Front, // Transfer flashcard front
+                    Back = question.Back,   // Transfer flashcard back
+
                     GeneratedAt = DateTime.UtcNow,
                     Metadata = new Dictionary<string, object>
                     {
                         ["difficulty"] = "medium", // Default since LevelQuestionData doesn't have Difficulty
-                        ["explanation"] = question.Guidance ?? "" // Use Guidance as explanation
+                        ["explanation"] = question.Guidance ?? "", // Use Guidance as explanation
+                        ["originalQuestionData"] = question, // Store original question data for access to Pairs, Front, Back, etc.
+                        ["pythonLambdaResponse"] = new
+                        {
+                            atomId = atomId,
+                            level = 1,
+                            options = question.Options ?? new List<string>(),
+                            pairs = question.Pairs?.Select(p => new { term = p.Term, description = p.Description }).Cast<object>().ToList() ?? new List<object>(),
+                            front = question.Front,
+                            back = question.Back,
+                            metadata = new
+                            {
+                                difficulty = "medium",
+                                explanation = question.Guidance ?? ""
+                            },
+                            generatedAt = DateTime.UtcNow
+                        }
                     }
                 };
 
@@ -1060,6 +1082,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             var apiResponse = JsonConvert.DeserializeObject<dynamic>(responseContent);
 
+            // Log the raw response for debugging
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Raw Python response: {responseContent}");
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {apiResponse.questionType}");
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {apiResponse.pairs != null}");
+
             var questionData = new LevelQuestionData
             {
                 Level = 1,
@@ -1075,17 +1102,25 @@ namespace ReviewSystemFunction.Services.Unified
             // Handle matching questions - convert pairs to QuestionPair objects
             if (apiResponse.pairs != null)
             {
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Processing pairs: {apiResponse.pairs}");
                 var pairs = apiResponse.pairs.ToObject<List<dynamic>>();
                 var questionPairs = new List<QuestionPair>();
                 foreach (var pair in pairs)
                 {
-                    questionPairs.Add(new QuestionPair
+                    var questionPair = new QuestionPair
                     {
                         Term = pair.term?.ToString() ?? "",
                         Description = pair.description?.ToString() ?? ""
-                    });
+                    };
+                    questionPairs.Add(questionPair);
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Added pair: {questionPair.Term} -> {questionPair.Description}");
                 }
                 questionData.Pairs = questionPairs;
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Total pairs added: {questionData.Pairs.Count}");
+            }
+            else
+            {
+                context.Logger.LogInformation($"[UnifiedQuestionGen] No pairs found in response");
             }
 
             // Handle flashcard questions

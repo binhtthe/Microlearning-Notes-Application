@@ -804,9 +804,9 @@ namespace ReviewSystemFunction.Services.Unified
                 var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, level);
                 var isRetryAttempt = level == 1 && currentAttemptNumber >= 2;
 
-                // For Level 3, store the complete unified question data (including evaluation criteria)
-                // For other levels, store the original Python response data
-                var questionDataToStore = level == 3 ? JsonHelper.Serialize(unifiedQuestion) : JsonHelper.Serialize(pythonResponse.QuestionData);
+                // Store the complete unified question data for all levels to preserve parsed fields like Pairs
+                // This ensures that Level 1 matching questions retain their pairs data
+                var questionDataToStore = JsonHelper.Serialize(unifiedQuestion);
 
                 var dbQuestion = new UnifiedSessionQuestion
                 {
@@ -937,8 +937,10 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     var questionElement = JsonHelper.Deserialize<JsonElement>(dbQuestion.QuestionData);
 
-                    // For Level 3, check if this is a complete UnifiedQuestionData object
-                    if (dbQuestion.Level == 3 && questionElement.TryGetProperty("evaluationCriteria", out var _))
+                    // Check if this is a complete UnifiedQuestionData object (for all levels now)
+                    if (questionElement.TryGetProperty("questionId", out var _) ||
+                        questionElement.TryGetProperty("evaluationCriteria", out var _) ||
+                        questionElement.TryGetProperty("pairs", out var _))
                     {
                         // This is a complete UnifiedQuestionData object, deserialize it directly
                         var storedQuestion = JsonHelper.Deserialize<UnifiedQuestionData>(dbQuestion.QuestionData);
@@ -954,7 +956,7 @@ namespace ReviewSystemFunction.Services.Unified
                             storedQuestion.GeneratedAt = dbQuestion.GeneratedAt;
                             storedQuestion.AtomContent = atomContent; // Add atom content for evaluation
 
-                            Console.WriteLine($"[ConvertToUnifiedQuestionData] Level 3 question restored from complete object with {storedQuestion.EvaluationCriteria?.Count ?? 0} evaluation criteria");
+                            Console.WriteLine($"[ConvertToUnifiedQuestionData] Level {dbQuestion.Level} question restored from complete object with {storedQuestion.Pairs?.Count ?? 0} pairs, {storedQuestion.EvaluationCriteria?.Count ?? 0} evaluation criteria");
                             return storedQuestion;
                         }
                     }

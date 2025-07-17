@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Common.Responses;
 using Common.Enums;
 
 namespace Common.Models
@@ -106,6 +107,11 @@ namespace Common.Models
         public List<string> Options { get; set; } = new List<string>();
         public string CorrectAnswer { get; set; }
         public List<string> Hints { get; set; } = new List<string>();
+
+        // Level 1 specific fields for different question types
+        public List<QuestionPair> Pairs { get; set; } = new List<QuestionPair>(); // For matching questions
+        public string Front { get; set; } // For flashcard questions
+        public string Back { get; set; }  // For flashcard questions
 
         // Atom content field (used by Level 2 for evaluation)
         public string AtomContent { get; set; } // The actual atom content for Level 2 evaluation

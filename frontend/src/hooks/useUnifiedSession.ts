@@ -75,6 +75,7 @@ export interface UnifiedQuestionData {
 
   // Level 1 specific (matching)
   pairs?: Array<{ term: string; description: string }>;
+
   // Level 2 fields
   noteParagraph?: string;
   keyConcepts?: string[];

@@ -143,6 +143,12 @@ export interface UnifiedQuestionData {
   options?: string[];
   correctAnswer?: string;
   hints?: string[];
+
+  // Level 1 specific fields
+  pairs?: Array<{ term: string; description: string }>; // For matching questions
+  front?: string; // For flashcard questions
+  back?: string;  // For flashcard questions
+
   noteParagraph?: string;
   keyConcepts?: string[];
   questionStyle?: string;
