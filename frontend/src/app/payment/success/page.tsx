@@ -172,7 +172,7 @@ function PaymentSuccessContent() {
             {/* Thank you message */}
             <div className="bg-gradient-to-r from-green-50 to-blue-50 border border-green-200 rounded-lg p-6 mb-8">
               <div className="text-center">
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">🎉 Thank you for choosing Premium!</h3>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">Thank you for choosing Premium!</h3>
                 <p className="text-gray-600">
                 You&apos;re all set! We&apos;re excited to help you make the most of your premium experience.
 
