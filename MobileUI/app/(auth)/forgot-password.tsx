@@ -27,14 +27,34 @@ export default function ForgotPasswordScreen() {
   const [error, setError] = useState('');
   
   
-  // Validate email
+  // Enhanced email validation matching web frontend
+  const validTLDs = [
+    'com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'co', 'io', 'ai',
+    'us', 'uk', 'ca', 'au', 'de', 'fr', 'jp', 'cn', 'in', 'br', 'mx',
+    'info', 'biz', 'name', 'pro', 'museum', 'coop', 'aero', 'jobs',
+    'mobi', 'travel', 'tel', 'asia', 'cat', 'post', 'xxx', 'arpa',
+    'vn', 'sg', 'my', 'th', 'ph', 'id', 'kr', 'tw', 'hk', 'mo'
+  ];
+  
   const validateEmail = () => {
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    
     if (!email) {
       setError('Email is required');
       return false;
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      setError('Email is invalid');
+    } else if (!emailRegex.test(email)) {
+      setError('Please enter a valid email address');
       return false;
+    }
+    
+    // Check TLD validity
+    const domain = email.split('@')[1];
+    if (domain) {
+      const tld = domain.split('.').pop()?.toLowerCase();
+      if (tld && !validTLDs.includes(tld)) {
+        setError('Please enter an email with a valid domain');
+        return false;
+      }
     }
     
     setError('');
@@ -106,7 +126,7 @@ export default function ForgotPasswordScreen() {
               Forgot Password
             </Text>
             <Text style={[styles.subtitle, { color: currentColors.foregroundSecondary }]}>
-              Enter your email to receive a password reset link
+              Enter the email associated with your account and we'll send you a new password.
             </Text>
             
             <View style={styles.formContainer}>
@@ -142,7 +162,7 @@ export default function ForgotPasswordScreen() {
             </Text>
             
             <Text style={[styles.successMessage, { color: currentColors.foregroundSecondary }]}>
-              We&apos;ve sent a password reset link to:
+              We&apos;ve sent a new password to:
             </Text>
             
             <Text style={[styles.emailText, { color: currentColors.primary }]}>
@@ -150,7 +170,7 @@ export default function ForgotPasswordScreen() {
             </Text>
             
             <Text style={[styles.instructionText, { color: currentColors.muted }]}>
-              Please check your email and follow the instructions to reset your password.
+              Please check your email for your new password. You can use it to log in immediately.
             </Text>
             
             <Button
@@ -167,7 +187,7 @@ export default function ForgotPasswordScreen() {
               onPress={handleResetPassword}
             >
               <Text style={[styles.resendText, { color: currentColors.primary }]}>
-                Didn&apos;t receive the email? Resend
+                Didn&apos;t receive the email? Send Again
               </Text>
             </TouchableOpacity>
           </View>

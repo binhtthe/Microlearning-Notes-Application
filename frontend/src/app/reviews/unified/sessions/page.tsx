@@ -256,7 +256,7 @@ export default function UnifiedSessionPage() {
       });
 
       // Immediate redirect without any delay
-      router.push(`/review/atomDueReview?${params.toString()}`);
+      router.push(`/reviews/unified/atomDueReview?${params.toString()}`);
     }
   }, [status, router, sessionId, currentAtom]);
 

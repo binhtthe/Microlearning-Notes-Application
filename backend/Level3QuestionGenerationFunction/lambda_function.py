@@ -4,6 +4,8 @@ import urllib.request
 import urllib.parse
 import logging
 import random
+import re
+import unicodedata
 from datetime import datetime
 
 # Configure logging
@@ -12,6 +14,42 @@ logger.setLevel(logging.INFO)
 
 # Get OpenAI API key from environment
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+
+# Vietnamese language support functions
+def detect_language(text: str) -> str:
+    """Detect if text is Vietnamese, English, or mixed"""
+    if not text:
+        return "unknown"
+
+    # Count Vietnamese-specific characters
+    vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', text)
+    vietnamese_ratio = len(vietnamese_chars) / len(text) if text else 0
+
+    # Vietnamese words patterns
+    vietnamese_words = re.findall(r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo)\b', text.lower())
+    vietnamese_word_ratio = len(vietnamese_words) / len(text.split()) if text.split() else 0
+
+    if vietnamese_ratio > 0.02 or vietnamese_word_ratio > 0.15:
+        return "vietnamese"
+    elif vietnamese_ratio > 0.01 or vietnamese_word_ratio > 0.05:
+        return "mixed"
+    else:
+        return "english"
+
+def normalize_vietnamese_text(text: str) -> str:
+    """Normalize Vietnamese text for better processing"""
+    if not text:
+        return text
+
+    # Normalize Unicode (NFC form for Vietnamese)
+    text = unicodedata.normalize('NFC', text)
+
+    # First preserve paragraph breaks, then normalize spaces
+    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)  # Multiple line breaks to double
+    text = re.sub(r'(?<!\n) +', ' ', text)  # Multiple spaces to single (but not after newlines)
+    text = re.sub(r' +(?=\n)', '', text)  # Remove trailing spaces before newlines
+
+    return text.strip()
 
 def lambda_handler(event, context):
     """
@@ -99,44 +137,125 @@ def create_response(status_code, body):
 
 def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
                                  industry_focus="auto", include_real_world=True, multi_step=False):
-    """Generate question using OpenAI with creative intelligence"""
+    """Generate question using OpenAI with creative intelligence and Vietnamese language support"""
 
-    # Add randomization to ensure variety in questions
-    approaches = [
-        "Think like a consultant who needs to solve a complex problem",
-        "Approach this as a researcher investigating a new phenomenon",
-        "Consider this from the perspective of someone implementing a solution",
-        "Think about this as someone who needs to explain it to stakeholders",
-        "Approach this as someone designing a system or process"
-    ]
+    # Detect language and normalize content
+    content = normalize_vietnamese_text(content)
+    language = detect_language(content)
 
-    contexts = [
-        "in a startup environment with limited resources",
-        "in a large organization with complex constraints",
-        "in an academic research setting",
-        "in a consulting project with tight deadlines",
-        "in a cross-functional team environment"
-    ]
+    logger.info(f"Detected language: {language} for Level 3 question generation")
+
+    # Language-specific approaches and contexts
+    if language == "vietnamese":
+        approaches = [
+            "Hãy suy nghĩ như một chuyên gia tư vấn cần giải quyết vấn đề phức tạp",
+            "Tiếp cận vấn đề như một nhà nghiên cứu đang khám phá hiện tượng mới",
+            "Xem xét từ góc độ của người triển khai giải pháp thực tế",
+            "Suy nghĩ như người cần giải thích cho các bên liên quan",
+            "Tiếp cận như người thiết kế hệ thống hoặc quy trình"
+        ]
+
+        contexts = [
+            "trong môi trường startup với nguồn lực hạn chế",
+            "trong tổ chức lớn với nhiều ràng buộc phức tạp",
+            "trong môi trường nghiên cứu học thuật",
+            "trong dự án tư vấn với thời hạn gấp",
+            "trong môi trường nhóm đa chức năng"
+        ]
+    else:
+        approaches = [
+            "Think like a consultant who needs to solve a complex problem",
+            "Approach this as a researcher investigating a new phenomenon",
+            "Consider this from the perspective of someone implementing a solution",
+            "Think about this as someone who needs to explain it to stakeholders",
+            "Approach this as someone designing a system or process"
+        ]
+
+        contexts = [
+            "in a startup environment with limited resources",
+            "in a large organization with complex constraints",
+            "in an academic research setting",
+            "in a consulting project with tight deadlines",
+            "in a cross-functional team environment"
+        ]
 
     selected_approach = random.choice(approaches)
     selected_context = random.choice(contexts)
     timestamp_seed = str(datetime.utcnow().timestamp())[-4:]  # Use last 4 digits as variation seed
 
-    # Adjust approach and complexity based on difficulty level
-    if difficulty_level == "easy":
-        complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
-        time_estimate = "10-15 minutes"
-        depth_requirement = "basic application with clear steps"
-    elif difficulty_level == "hard":
-        complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
-        time_estimate = "20-30 minutes"
-        depth_requirement = "advanced analysis with multiple considerations"
-    else:  # medium (default)
-        complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
-        time_estimate = "15-20 minutes"
-        depth_requirement = "moderate analysis with practical application"
+    # Adjust approach and complexity based on difficulty level with language support
+    if language == "vietnamese":
+        if difficulty_level == "easy":
+            complexity_instruction = "Tạo tình huống ứng dụng đơn giản với hướng dẫn rõ ràng và độ phức tạp có thể quản lý được. Tập trung vào ứng dụng cơ bản của các khái niệm với một số hỗ trợ."
+            time_estimate = "10-15 phút"
+            depth_requirement = "ứng dụng cơ bản với các bước rõ ràng"
+        elif difficulty_level == "hard":
+            complexity_instruction = "Tạo tình huống phức tạp, đa chiều yêu cầu phân tích nâng cao, tư duy chiến lược và xử lý nhiều biến số hoặc ràng buộc. Thách thức hiểu biết ở cấp độ chuyên gia."
+            time_estimate = "20-30 phút"
+            depth_requirement = "phân tích nâng cao với nhiều cân nhắc"
+        else:  # medium (default)
+            complexity_instruction = "Tạo tình huống có độ phức tạp vừa phải yêu cầu tư duy phân tích và giải quyết vấn đề thực tế. Cân bằng giữa thách thức và khả năng thực hiện."
+            time_estimate = "15-20 phút"
+            depth_requirement = "phân tích vừa phải với ứng dụng thực tế"
+    else:
+        if difficulty_level == "easy":
+            complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
+            time_estimate = "10-15 minutes"
+            depth_requirement = "basic application with clear steps"
+        elif difficulty_level == "hard":
+            complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
+            time_estimate = "20-30 minutes"
+            depth_requirement = "advanced analysis with multiple considerations"
+        else:  # medium (default)
+            complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
+            time_estimate = "15-20 minutes"
+            depth_requirement = "moderate analysis with practical application"
 
-    prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
+    # Create language-appropriate prompt
+    if language == "vietnamese":
+        prompt = f"""Bạn là một chuyên gia giáo dục đang tạo câu hỏi #{timestamp_seed}. {selected_approach} {selected_context}.
+
+Tôi sẽ cung cấp cho bạn nội dung học tập, và tôi muốn bạn tạo một câu hỏi ứng dụng sâu sắc.
+
+Đây là nội dung:
+{content}
+
+Mức độ khó: {difficulty_level.upper()}
+{complexity_instruction}
+
+Hãy suy nghĩ từng bước:
+
+1. Nội dung này thực sự nói về điều gì? Bản chất là gì?
+2. Các chuyên gia thực sự sử dụng kiến thức này trong đời sống thực như thế nào?
+3. Điều gì sẽ thách thức phù hợp với người ở cấp độ {difficulty_level}?
+4. Làm thế nào bạn có thể tạo ra tình huống phù hợp với độ phức tạp {difficulty_level}?
+
+Tạo câu hỏi:
+- Khiến người ta suy nghĩ và áp dụng khái niệm (không chỉ nhớ lại)
+- Kết nối với thách thức nghề nghiệp thực tế
+- Yêu cầu giải quyết vấn đề phù hợp với cấp độ {difficulty_level}
+- Phù hợp với yêu cầu độ phức tạp: {depth_requirement}
+- Thời gian ước tính: {time_estimate}
+
+Đừng theo bất kỳ công thức nào. Chỉ cần nghĩ: "Nếu tôi đang tuyển dụng ai đó và muốn kiểm tra xem họ có thực sự hiểu khái niệm này và có thể áp dụng một cách sáng tạo không, tôi sẽ hỏi gì?"
+
+QUAN TRỌNG: Tạo TẤT CẢ nội dung bằng tiếng Việt, bao gồm câu hỏi, tình huống và giải thích.
+
+Hãy suy nghĩ tự do, sau đó trả lời bằng định dạng JSON:
+{{
+  "thought_process": "Suy nghĩ của bạn về điều gì làm cho nội dung này thách thức",
+  "question_approach": "Tại sao bạn chọn góc độ đặc biệt này",
+  "scenario": "Tình huống bạn đã tạo ra",
+  "main_question": "Câu hỏi chính của bạn",
+  "follow_up_questions": ["Các câu hỏi làm sâu sắc thêm thách thức"],
+  "what_good_answer_shows": "Điều gì thể hiện sự hiểu biết thực sự",
+  "time_needed": "Phút ước tính",
+  "why_this_is_hard": "Điều gì làm cho điều này thách thức"
+}}
+
+Hãy sáng tạo. Hãy làm tôi ngạc nhiên với câu hỏi của bạn."""
+    else:
+        prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
 
 I'm going to give you some learning content, and I want you to create a thoughtful application question.
 
