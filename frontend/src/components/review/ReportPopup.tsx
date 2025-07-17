@@ -77,7 +77,7 @@ export default function ReportPopup({
     }
 
     if (!formData.reason) {
-      newErrors.reason = 'Please select a reason for your report';
+      newErrors.reason = 'Please select a reason for your report' as any;
     }
 
     setErrors(newErrors);
@@ -137,15 +137,15 @@ export default function ReportPopup({
         <div className="p-6">
           {/* Header */}
           <div className="text-center mb-6">
-            <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 bg-red-100">
-              <Flag className="w-6 h-6 text-red-600" />
+            <div className="w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-3 bg-red-100">
+              <Flag className="w-5 h-5 text-red-600" />
             </div>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">Report an Issue</h2>
-            <p className="text-sm text-gray-600">
+            <h2 className="text-lg font-bold text-gray-900 mb-1">Report an Issue</h2>
+            <p className="text-xs text-gray-600">
               Help us improve by reporting problems with AI-generated questions or evaluations
             </p>
             {atomTitle && (
-              <div className="mt-3 p-3 bg-gray-50 rounded-lg border">
+              <div className="mt-3 p-3 bg-amber-50 rounded-lg border border-amber-100">
                 <p className="text-xs text-gray-500 mb-1">Reporting issue for:</p>
                 <p className="text-sm font-medium text-gray-900">{atomTitle}</p>
                 <p className="text-xs text-gray-500">Level {currentLevel}</p>
@@ -154,26 +154,26 @@ export default function ReportPopup({
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {/* Report Reason */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                What type of issue are you reporting? *
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                What type of issue are you reporting? <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setShowReasonDropdown(!showReasonDropdown)}
-                  className={`w-full p-3 text-left border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors ${
-                    errors.reason ? 'border-red-300 bg-red-50' : 'border-gray-300 hover:border-gray-400'
+                  className={`w-full p-2 text-left border rounded-lg shadow-sm focus:outline-none focus:ring-2 transition-colors ${
+                    errors.reason ? 'border-red-300 bg-red-50 focus:ring-red-500' : 'border-gray-300 hover:border-gray-400 focus:ring-indigo-500'
                   }`}
                   disabled={isSubmitting}
                 >
                   <div className="flex items-center justify-between">
-                    <span className={selectedReason ? 'text-gray-900' : 'text-gray-500'}>
+                    <span className={selectedReason ? 'text-gray-900 text-sm' : 'text-gray-500 text-sm'}>
                       {selectedReason ? selectedReason.label : 'Select a reason...'}
                     </span>
-                    <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${
+                    <ChevronDown className={`w-3 h-3 text-gray-400 transition-transform ${
                       showReasonDropdown ? 'rotate-180' : ''
                     }`} />
                   </div>
@@ -190,7 +190,7 @@ export default function ReportPopup({
                           setShowReasonDropdown(false);
                           setErrors(prev => ({ ...prev, reason: undefined }));
                         }}
-                        className="w-full p-3 text-left hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
+                        className="w-full p-2 text-left hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
                         disabled={isSubmitting}
                       >
                         <div className="flex flex-col">
@@ -213,8 +213,8 @@ export default function ReportPopup({
 
             {/* Report Title */}
             <div>
-              <label htmlFor="report-title" className="block text-sm font-medium text-gray-700 mb-2">
-                Report Title *
+              <label htmlFor="report-title" className="block text-sm font-medium text-gray-700 mb-1">
+                Report Title <span className="text-red-500">*</span>
               </label>
               <input
                 id="report-title"
@@ -225,8 +225,8 @@ export default function ReportPopup({
                   setErrors(prev => ({ ...prev, title: undefined }));
                 }}
                 placeholder="Brief summary of the issue..."
-                className={`w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors ${
-                  errors.title ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                className={`w-full p-2 text-sm border rounded-lg shadow-sm focus:outline-none focus:ring-2 transition-colors ${
+                  errors.title ? 'border-red-300 bg-red-50 focus:ring-red-500' : 'border-gray-300 focus:ring-indigo-500'
                 }`}
                 disabled={isSubmitting}
                 maxLength={200}
@@ -246,8 +246,8 @@ export default function ReportPopup({
 
             {/* Report Description */}
             <div>
-              <label htmlFor="report-description" className="block text-sm font-medium text-gray-700 mb-2">
-                Detailed Description *
+              <label htmlFor="report-description" className="block text-sm font-medium text-gray-700 mb-1">
+                Detailed Description <span className="text-red-500">*</span>
               </label>
               <textarea
                 id="report-description"
@@ -257,9 +257,9 @@ export default function ReportPopup({
                   setErrors(prev => ({ ...prev, description: undefined }));
                 }}
                 placeholder="Please provide detailed information about the issue. Include what you expected vs. what actually happened..."
-                rows={4}
-                className={`w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-colors resize-none ${
-                  errors.description ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                rows={5}
+                className={`w-full p-2 text-sm border rounded-lg shadow-sm focus:outline-none focus:ring-2 transition-colors resize-none ${
+                  errors.description ? 'border-red-300 bg-red-50 focus:ring-red-500' : 'border-gray-300 focus:ring-indigo-500'
                 }`}
                 disabled={isSubmitting}
                 maxLength={2000}
@@ -278,28 +278,28 @@ export default function ReportPopup({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+            <div className="flex justify-end space-x-3 border-t border-gray-200">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-sm text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                className="px-4 py-1.5 bg-red-600 text-sm text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-1.5"
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                     <span>Submitting...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4" />
+                    <Send className="w-3 h-3" />
                     <span>Submit Report</span>
                   </>
                 )}

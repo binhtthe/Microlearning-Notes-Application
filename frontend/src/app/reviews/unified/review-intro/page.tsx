@@ -71,10 +71,10 @@ export default function ReviewIntroPage() {
   const handleStartReview = useCallback(async () => {
     setLoading(true)
     try {
-      router.push('/review/atomDueReview')
+      router.push('/reviews/unified/atomDueReview')
     } catch (error) {
       console.error('Error navigating to review:', error)
-      router.push('/review/atomDueReview')
+      router.push('/reviews/unified/atomDueReview')
     } finally {
       setLoading(false)
     }
