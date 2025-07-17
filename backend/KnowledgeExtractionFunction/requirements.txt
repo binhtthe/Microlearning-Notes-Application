@@ -2,6 +2,9 @@ openai==1.11.0
 boto3==1.34.0
 requests>=2.25.1
 
+# Vietnamese language support
+# unicodedata is built-in, no additional dependencies needed for basic Vietnamese processing
+
 # Knowledge Extraction Function - Updated
 # 
 # MAJOR CHANGES:

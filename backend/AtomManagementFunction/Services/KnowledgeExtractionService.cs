@@ -26,18 +26,23 @@ public class KnowledgeExtractionService
         _pythonLambdaFunctionName = functionName ?? "KnowledgeExtractionFunction";
     }
 
-    public async Task<ExtractAtomsResponse> ExtractAtomsFromTextAsync(string text, string userId, string noteId = null, int chunkSize = 800, int chunkOverlap = 100)
+    public async Task<ExtractAtomsResponse> ExtractAtomsFromTextAsync(string text, string userId, string noteId = null, int chunkSize = 800, int chunkOverlap = 100, bool enableDensityControl = true)
     {
         try
         {
-            // Prepare the request payload for the Python Lambda function
+            // Log extraction parameters for monitoring
+            Console.WriteLine($"ExtractAtomsFromTextAsync: Content length: {text.Length} chars, User: {userId}");
+            Console.WriteLine($"Parameters: chunkSize={chunkSize}, chunkOverlap={chunkOverlap}, densityControl={enableDensityControl}");
+
+            // Prepare the request payload for the Python Lambda function with density control
             var requestPayload = new
             {
                 content = text,
                 userId = userId,
                 noteId = noteId,
                 chunkSize = chunkSize,
-                chunkOverlap = chunkOverlap
+                chunkOverlap = chunkOverlap,
+                enableDensityControl = enableDensityControl
             };
 
             var jsonPayload = JsonSerializer.Serialize(requestPayload);
@@ -113,7 +118,20 @@ public class KnowledgeExtractionService
                 };
             }
 
+            // Log extraction results with improvements
             Console.WriteLine($"Successfully extracted {extractionResult.TotalConcepts} concepts");
+            Console.WriteLine($"Language detected: {extractionResult.Language}");
+            Console.WriteLine($"Chunks processed: {extractionResult.ChunksProcessed}");
+
+            if (extractionResult.Improvements != null)
+            {
+                Console.WriteLine($"Improvements applied:");
+                Console.WriteLine($"  - Deduplication: {extractionResult.Improvements.DeduplicationEnabled} (removed {extractionResult.Improvements.DuplicatesRemoved})");
+                Console.WriteLine($"  - Density Control: {extractionResult.Improvements.DensityControlEnabled} (target: {extractionResult.Improvements.TargetAtoms})");
+                Console.WriteLine($"  - Score Validation: {extractionResult.Improvements.ScoreValidationEnabled}");
+                Console.WriteLine($"  - Language Consistency: {extractionResult.Improvements.LanguageConsistencyEnabled}");
+            }
+
             return extractionResult;
         }
         catch (Exception ex)

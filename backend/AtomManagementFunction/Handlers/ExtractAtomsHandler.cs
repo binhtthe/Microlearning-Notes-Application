@@ -87,13 +87,14 @@ public class ExtractAtomsHandler
 
             context.Logger.LogInformation($"ExtractAtomsHandler: Using chunk size: {optimalChunkSize}, overlap: {optimalChunkOverlap}");
 
-            // Extract atoms from the content
+            // Extract atoms from the content with density control enabled
             var result = await _knowledgeExtractionService.ExtractAtomsFromTextAsync(
                 extractRequest.Content,
                 extractRequest.UserId,
                 extractRequest.NoteId,
                 optimalChunkSize,
-                optimalChunkOverlap
+                optimalChunkOverlap,
+                enableDensityControl: true  // Enable density control by default
             );
 
             if (result.Success)

@@ -67,10 +67,24 @@ public class AtomResponses
         public int TotalConcepts { get; set; }
         public int OriginalCount { get; set; }
         public int MergedCount { get; set; }
+        public int ChunksProcessed { get; set; }
+        public string Language { get; set; }
+        public ExtractionImprovements Improvements { get; set; } = new ExtractionImprovements();
         public List<ExtractedConcept> Concepts { get; set; } = new List<ExtractedConcept>();
         public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
         public string Error { get; set; }
+    }
+
+    public class ExtractionImprovements
+    {
+        public bool DeduplicationEnabled { get; set; }
+        public bool ScoreValidationEnabled { get; set; }
+        public bool LanguageConsistencyEnabled { get; set; }
+        public bool DensityControlEnabled { get; set; }
+        public int DuplicatesRemoved { get; set; }
+        public int TargetAtoms { get; set; }
+        public int MaxAtomsPerChunk { get; set; }
     }
 
     public class ExtractedConcept
