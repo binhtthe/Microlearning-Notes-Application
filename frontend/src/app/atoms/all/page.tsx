@@ -484,8 +484,6 @@ export default function AllAtomsPage() {
                 noteId={pendingDeleteId || ''}
                 onCancel={handleCancelDelete}
                 onConfirm={() => handleConfirmDelete()}
-                customTitle="Move Atom to Recycle Bin?"
-                customMessage="Are you sure you want to move this atom to the recycle bin? You can restore it later from the Recycle Bin."
                 confirmText="Move to Recycle Bin"
                 confirmColor="yellow"
               />
