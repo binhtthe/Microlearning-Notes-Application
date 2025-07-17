@@ -407,14 +407,33 @@ export function useUnifiedSession(sessionId?: string) {
   }, [sessionId]);
 
   // Submit answer - unified for all levels
-  const submitAnswer = useCallback(async () => {
+  const submitAnswer = useCallback(async (overrideAnswer?: string) => {
     if (!state.currentAtom || !state.currentQuestion || !state.sessionId) return;
 
     setState(prev => ({ ...prev, isSubmitting: true }));
 
     try {
       const responseTime = state.responseStartTime ? Date.now() - state.responseStartTime : 0;
-      const answer = state.currentQuestion.level === 1 ? state.selectedAnswer : state.userAnswer;
+      let answer = overrideAnswer || (state.currentQuestion.level === 1 ? state.selectedAnswer : state.userAnswer);
+
+      // Handle empty answer case - especially for matching questions
+      if (!answer || answer.trim() === '') {
+        console.warn('🚨 Submit Answer: Empty answer detected, using fallback');
+        answer = state.currentQuestion.questionType === 'matching' ? 'matching_incomplete' : 'no_answer_provided';
+      }
+
+      console.log('📤 Submit Answer: Sending to API', {
+        sessionId: state.sessionId,
+        atomId: state.currentAtom.atomId,
+        level: state.currentQuestion.level,
+        questionType: state.currentQuestion.questionType,
+        answer: answer,
+        answerLength: answer.length,
+        answerSource: overrideAnswer ? 'override' : 'state',
+        originalSelectedAnswer: state.selectedAnswer,
+        originalUserAnswer: state.userAnswer,
+        responseTime: responseTime
+      });
 
       // Get authenticated user ID
       const { getCurrentUserId } = await import('@/utils/auth');

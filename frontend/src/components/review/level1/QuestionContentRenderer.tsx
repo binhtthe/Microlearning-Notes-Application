@@ -14,7 +14,7 @@ interface QuestionContentRendererProps {
   currentAttempt: number;
   maxAttempts: number;
   onFlashcardAnswer: (remembered: boolean) => void;
-  onSubmitAnswer?: () => void;
+  onSubmitAnswer?: (answer?: string) => void;
 }
 
 export function QuestionContentRenderer({
@@ -86,7 +86,7 @@ export function QuestionContentRenderer({
           {!hasAnswered && selectedAnswer && onSubmitAnswer && (
             <div className="text-center pt-4 border-t border-gray-200">
               <button
-                onClick={onSubmitAnswer}
+                onClick={() => onSubmitAnswer()}
                 className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
               >
                 Submit Answer
@@ -135,7 +135,7 @@ export function QuestionContentRenderer({
           {!hasAnswered && selectedAnswer && onSubmitAnswer && (
             <div className="text-center pt-4 border-t border-gray-200">
               <button
-                onClick={onSubmitAnswer}
+                onClick={() => onSubmitAnswer()}
                 className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
               >
                 Submit Answer
@@ -161,7 +161,7 @@ export function QuestionContentRenderer({
           {!hasAnswered && selectedAnswer && selectedAnswer.trim() && onSubmitAnswer && (
             <div className="text-center pt-4 border-t border-gray-200">
               <button
-                onClick={onSubmitAnswer}
+                onClick={() => onSubmitAnswer()}
                 className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors font-medium shadow-sm"
               >
                 Submit Answer
@@ -237,6 +237,7 @@ export function QuestionContentRenderer({
         maxAttempts={maxAttempts}
         setSelectedAnswer={setSelectedAnswer}
         pairs={pairs}
+        onSubmitAnswer={onSubmitAnswer}
       />;
 
     default:
@@ -256,6 +257,7 @@ interface MatchingQuestionProps {
   maxAttempts: number;
   setSelectedAnswer: (answer: string) => void;
   pairs: Array<{ term: string; description: string }>;
+  onSubmitAnswer?: (answer?: string) => void;
 }
 
 function MatchingQuestion({
@@ -264,7 +266,8 @@ function MatchingQuestion({
   currentAttempt,
   maxAttempts,
   setSelectedAnswer,
-  pairs
+  pairs,
+  onSubmitAnswer
 }: MatchingQuestionProps) {
   const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
   const [selectedDescription, setSelectedDescription] = useState<number | null>(null);
@@ -444,6 +447,7 @@ function MatchingQuestion({
   };
 
   const submitAnswer = () => {
+    console.log('🎯 Matching Question: Submit Matches button clicked');
     setShowResults(true);
 
     // Calculate correctness
@@ -458,8 +462,48 @@ function MatchingQuestion({
     const totalPairs = pairs?.length || 0;
     const isCorrect = correctMatches === totalPairs;
 
-    // Submit the answer using setSelectedAnswer
-    setSelectedAnswer(isCorrect ? (currentQuestion.correctAnswer || 'correct') : 'incorrect');
+    console.log('🎯 Matching Question: Calculated results', {
+      correctMatches,
+      totalPairs,
+      isCorrect,
+      matches
+    });
+
+    // Create a detailed answer string for matching questions
+    const matchingResults = pairs?.map((pair, termIndex) => {
+      const matchedDescIndex = matches[termIndex];
+      const isCorrectMatch = matchedDescIndex !== undefined &&
+        shuffledDescriptions[matchedDescIndex]?.originalIndex === termIndex;
+
+      return {
+        term: pair.term,
+        selectedDescription: matchedDescIndex !== undefined ? shuffledDescriptions[matchedDescIndex]?.description : 'No match',
+        correctDescription: pair.description,
+        isCorrect: isCorrectMatch
+      };
+    }) || [];
+
+    // Create a comprehensive answer string that includes the matching results
+    const answerValue = JSON.stringify({
+      isCorrect,
+      correctMatches,
+      totalPairs,
+      matches: matchingResults,
+      summary: isCorrect ? 'All pairs matched correctly' : `${correctMatches}/${totalPairs} pairs matched correctly`
+    });
+
+    console.log('🎯 Matching Question: Generated answer value:', answerValue);
+
+    // Set the selected answer for local state management
+    setSelectedAnswer(answerValue);
+
+    // Call the actual API submission if available, passing the calculated answer directly
+    if (onSubmitAnswer) {
+      console.log('🎯 Matching Question: Calling onSubmitAnswer with calculated answer');
+      onSubmitAnswer(answerValue);
+    } else {
+      console.warn('🎯 Matching Question: onSubmitAnswer not available - API call will not be made');
+    }
   };
 
   if (!pairs || pairs.length === 0) {

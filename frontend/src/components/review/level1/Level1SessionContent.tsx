@@ -315,6 +315,7 @@ export function Level1SessionContent() {
                     currentAttempt={getCurrentAttemptNumber()}
                     maxAttempts={getMaxAttempts()}
                     onFlashcardAnswer={handleFlashcardAnswer}
+                    onSubmitAnswer={submitAnswer}
                   />
 
                   {/* Enhanced Feedback Section */}
