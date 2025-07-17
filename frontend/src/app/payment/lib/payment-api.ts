@@ -1,9 +1,11 @@
 // app/payment/lib/payment-api.ts - CẬP NHẬT FILE HIỆN TẠI
 import {
-  CreatePaymentRequest,
-  CreatePaymentResponse,
   PaymentTransaction,
   SubscriptionInfo,
+  CreateStripePaymentRequest,
+  CreateStripePaymentResponse,
+  ConfirmPaymentRequest,
+  StripePaymentResponse,
   PaymentStats,
   UserActivePlansResponse
 } from '../types/payment';
@@ -59,7 +61,7 @@ interface ExpiredPlansResponse {
 }
 
 export class PaymentAPI {
-  static async createPayment(request: CreatePaymentRequest): Promise<CreatePaymentResponse> {
+   static async createPayment(request: CreateStripePaymentRequest): Promise<CreateStripePaymentResponse> {
     const response = await fetch(`${API_BASE_URL}/payment/create`, {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -69,6 +71,20 @@ export class PaymentAPI {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.message || `Failed to create payment: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+   static async confirmPayment(request: ConfirmPaymentRequest): Promise<StripePaymentResponse> {
+    const response = await fetch(`${API_BASE_URL}/payment/confirm`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(request)
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to confirm payment: ${response.statusText}`);
     }
 
     return response.json();

@@ -35,13 +35,11 @@ namespace PaymentFunction
 
             APIGatewayHttpApiV2ProxyResponse response;
 
-            // Payment routing
+            // Payment routing - C?P NH?T CHO STRIPE
             if (path == "/payment/create" && method == "POST")
                 response = await _paymentHandler.CreatePaymentAsync(request, context);
-            else if (path == "/payment/callback" && method == "GET")
-                response = await _paymentHandler.PaymentCallbackAsync(request, context);
-            else if (path.StartsWith("/payment/status/ref/") && method == "GET") // ? THÊM DÒNG NÀY
-                response = await _paymentHandler.GetPaymentStatusByRefAsync(request, context);
+            else if (path == "/payment/confirm" && method == "POST") // ? THÊM M?I
+                response = await _paymentHandler.ConfirmPaymentAsync(request, context);
             else if (path.StartsWith("/payment/status/") && method == "GET")
                 response = await _paymentHandler.GetPaymentStatusAsync(request, context);
             else if (path.StartsWith("/payment/verify/") && method == "POST")
@@ -88,14 +86,6 @@ namespace PaymentFunction
             // Add CORS headers to all responses
             response.Headers = corsHeaders;
             return response;
-        }
-
-        /// <summary>
-        /// Legacy method - kept for backward compatibility
-        /// </summary>
-        public string FunctionHandlerLegacy(string input, ILambdaContext context)
-        {
-            return input.ToUpper();
         }
     }
 }

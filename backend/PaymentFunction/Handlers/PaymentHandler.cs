@@ -19,7 +19,7 @@ namespace PaymentFunction.Handlers
     public class PaymentHandler
     {
         private readonly IPaymentRepository _paymentRepository;
-        private readonly VNPayService _vnPayService;
+        private readonly StripeService _stripeService; // Thay thế VNPayService
         private readonly UserService _userService;
         private readonly IUserRepository _userRepository;
 
@@ -30,24 +30,211 @@ namespace PaymentFunction.Handlers
             _userRepository = new UserRepository(dynamoDbClient);
             _userService = new UserService(_userRepository);
 
-            // VNPay configuration với thông tin test thực tế của bạn
-            var tmnCode = Environment.GetEnvironmentVariable("VNPAY_TMN_CODE") ?? "R1XED7O6";
-            var hashSecret = Environment.GetEnvironmentVariable("VNPAY_HASH_SECRET") ?? "68LDJFA0SCPJ7OUKOM9OI21JX0N8VEMA";
-            var baseUrl = Environment.GetEnvironmentVariable("VNPAY_BASE_URL") ?? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-            var returnUrl = Environment.GetEnvironmentVariable("VNPAY_RETURN_URL") ?? "https://microlearning-note-study-app.vercel.app/payment/callback";
+            // Stripe configuration với test keys của bạn
+            var secretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY") ?? "sk_test_51Rkht6EEYxmGNZD1b1isKZRtRgowyDG3vSXkyyYk7VyCcYYz92MzgUwaQ7xHyOOEcDspjxCpOUfXLKQliTEXpvme00RGxyalKV";
+            var webhookSecret = Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET") ?? "whsec_test_secret"; // Bạn sẽ có sau khi setup webhook
 
-            _vnPayService = new VNPayService(tmnCode, hashSecret, baseUrl, returnUrl);
+            _stripeService = new StripeService(secretKey, webhookSecret);
         }
 
         /// <summary>
         /// API: POST /payment/create
-        /// Tạo URL thanh toán VNPay
+        /// Tạo Stripe Payment Intent
         /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> CreatePaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Processing create payment request");
+
+                var createPaymentRequest = JsonHelper.Deserialize<CreatePaymentRequest>(request.Body);
+
+                // Validate request
+                if (createPaymentRequest == null || createPaymentRequest.Amount <= 0)
+                {
+                    context.Logger.LogError("Invalid payment request");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid payment request");
+                }
+
+                context.Logger.LogInformation($"Creating payment for user: {createPaymentRequest.UserId}, amount: {createPaymentRequest.Amount}");
+
+                // Create payment transaction
+                var transaction = new PaymentTransaction
+                {
+                    UserId = createPaymentRequest.UserId,
+                    Amount = createPaymentRequest.Amount,
+                    SubscriptionType = createPaymentRequest.SubscriptionType,
+                    BillingCycle = createPaymentRequest.BillingCycle,
+                    PaymentStatus = PaymentStatus.Pending
+                };
+
+                // Save transaction to get TransactionId
+                await _paymentRepository.CreatePaymentTransactionAsync(transaction);
+                context.Logger.LogInformation($"Created transaction: {transaction.TransactionId}");
+
+                // Create Stripe Payment Intent
+                var stripeResponse = await _stripeService.CreatePaymentIntentAsync(createPaymentRequest, transaction.TransactionId);
+
+                if (!stripeResponse.Success)
+                {
+                    context.Logger.LogError($"Stripe payment intent creation failed: {stripeResponse.Message}");
+                    return CreateErrorResponse(HttpStatusCode.InternalServerError, stripeResponse.Message);
+                }
+
+                // Update transaction with Stripe info
+                transaction.StripePaymentIntentId = stripeResponse.PaymentIntentId;
+                transaction.StripeClientSecret = stripeResponse.ClientSecret;
+                await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
+
+                context.Logger.LogInformation($"Generated Stripe Payment Intent for transaction: {transaction.TransactionId}");
+
+                var response = new CreateStripePaymentResponse
+                {
+                    ClientSecret = stripeResponse.ClientSecret,
+                    PaymentIntentId = stripeResponse.PaymentIntentId,
+                    TransactionId = transaction.TransactionId,
+                    Success = true,
+                    Message = "Payment intent created successfully"
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error creating payment: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
         /// <summary>
-        /// API: GET /payment/status/ref/{vnpTxnRef}
-        /// Lấy trạng thái thanh toán theo VnpTxnRef
+        /// API: POST /payment/confirm
+        /// Confirm payment status from client-side
         /// </summary>
-        /// 
+        public async Task<APIGatewayHttpApiV2ProxyResponse> ConfirmPaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation("Processing payment confirmation");
+
+                var confirmRequest = JsonHelper.Deserialize<ConfirmPaymentRequest>(request.Body);
+                if (confirmRequest == null || string.IsNullOrEmpty(confirmRequest.PaymentIntentId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid confirmation request");
+                }
+
+                // Get payment intent from Stripe
+                var stripeResponse = await _stripeService.GetPaymentIntentAsync(confirmRequest.PaymentIntentId);
+
+                // Find transaction by Stripe Payment Intent ID
+                var transaction = await _paymentRepository.GetPaymentTransactionByStripeIdAsync(confirmRequest.PaymentIntentId);
+                if (transaction == null)
+                {
+                    context.Logger.LogError($"Transaction not found for Payment Intent: {confirmRequest.PaymentIntentId}");
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                // Update transaction status
+                transaction.StripeStatus = stripeResponse.Status;
+                transaction.UpdatedAt = DateTime.UtcNow;
+
+                if (stripeResponse.Success && stripeResponse.Status == "succeeded")
+                {
+                    transaction.PaymentStatus = PaymentStatus.Completed;
+                    transaction.CompletedAt = DateTime.UtcNow;
+                    context.Logger.LogInformation($"Payment completed successfully: {transaction.TransactionId}");
+
+                    // Update user subscription
+                    try
+                    {
+                        context.Logger.LogInformation($"Updating user subscription for user: {transaction.UserId}");
+
+                        var updatedUser = await _userService.RefreshUserSubscriptionAsync(
+                            transaction.UserId,
+                            transaction.SubscriptionType,
+                            transaction.BillingCycle
+                        );
+
+                        context.Logger.LogInformation($"User subscription updated successfully for user: {transaction.UserId}");
+                    }
+                    catch (Exception userUpdateEx)
+                    {
+                        context.Logger.LogError($"Failed to update user subscription: {userUpdateEx.Message}");
+                    }
+                }
+                else
+                {
+                    transaction.PaymentStatus = PaymentStatus.Failed;
+                    transaction.FailureReason = stripeResponse.Message ?? "Payment failed";
+                    context.Logger.LogWarning($"Payment failed: {transaction.TransactionId}, Reason: {stripeResponse.Message}");
+                }
+
+                await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
+
+                var response = new StripePaymentResponse
+                {
+                    Success = stripeResponse.Success,
+                    PaymentIntentId = stripeResponse.PaymentIntentId,
+                    Status = stripeResponse.Status,
+                    Message = stripeResponse.Success ? "Payment confirmed successfully" : stripeResponse.Message
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error confirming payment: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: GET /payment/status/{transactionId}
+        /// Lấy trạng thái thanh toán
+        /// </summary>
+        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                var transactionId = request.PathParameters?["transactionId"];
+                if (string.IsNullOrEmpty(transactionId))
+                {
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
+                }
+
+                context.Logger.LogInformation($"Getting payment status for: {transactionId}");
+
+                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
+                if (transaction == null)
+                {
+                    context.Logger.LogWarning($"Transaction not found: {transactionId}");
+                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
+                }
+
+                var response = new PaymentStatusResponse
+                {
+                    TransactionId = transaction.TransactionId,
+                    Status = transaction.Status,
+                    Amount = transaction.Amount,
+                    SubscriptionType = transaction.SubscriptionType,
+                    BillingCycle = transaction.BillingCycle,
+                    CreatedAt = transaction.CreatedAt,
+                    CompletedAt = transaction.CompletedAt,
+                    FailureReason = transaction.FailureReason
+                };
+
+                return CreateSuccessResponse(response);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"Error getting payment status: {ex.Message}");
+                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
+            }
+        }
+
+        /// <summary>
+        /// API: DELETE /payment/transaction/{transactionId}
+        /// Xóa transaction
+        /// </summary>
         public async Task<APIGatewayHttpApiV2ProxyResponse> DeleteTransactionAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
@@ -187,243 +374,7 @@ namespace PaymentFunction.Handlers
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
             }
         }
-        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusByRefAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                var vnpTxnRef = request.PathParameters?["vnpTxnRef"];
-                if (string.IsNullOrEmpty(vnpTxnRef))
-                {
-                    return CreateErrorResponse(HttpStatusCode.BadRequest, "VnpTxnRef is required");
-                }
 
-                context.Logger.LogInformation($"Getting payment status by VnpTxnRef: {vnpTxnRef}");
-
-                var transaction = await _paymentRepository.GetPaymentTransactionByTxnRefAsync(vnpTxnRef);
-                if (transaction == null)
-                {
-                    context.Logger.LogWarning($"Transaction not found by VnpTxnRef: {vnpTxnRef}");
-                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
-                }
-
-                var response = new PaymentStatusResponse
-                {
-                    TransactionId = transaction.TransactionId,
-                    Status = transaction.Status,
-                    Amount = transaction.Amount,
-                    SubscriptionType = transaction.SubscriptionType,
-                    BillingCycle = transaction.BillingCycle,
-                    CreatedAt = transaction.CreatedAt,
-                    CompletedAt = transaction.CompletedAt,
-                    FailureReason = transaction.FailureReason
-                };
-
-                context.Logger.LogInformation($"Found transaction by VnpTxnRef: {vnpTxnRef}, TransactionId: {transaction.TransactionId}");
-                return CreateSuccessResponse(response);
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error getting payment status by ref: {ex.Message}");
-                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
-            }
-        }
-        public async Task<APIGatewayHttpApiV2ProxyResponse> CreatePaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation("Processing create payment request");
-
-                var createPaymentRequest = JsonHelper.Deserialize<CreatePaymentRequest>(request.Body);
-
-                // Validate request
-                if (createPaymentRequest == null || createPaymentRequest.Amount <= 0)
-                {
-                    context.Logger.LogError("Invalid payment request");
-                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid payment request");
-                }
-
-                context.Logger.LogInformation($"Creating payment for user: {createPaymentRequest.UserId}, amount: {createPaymentRequest.Amount}");
-
-                // Create payment transaction
-                var transaction = new PaymentTransaction
-                {
-                    UserId = createPaymentRequest.UserId,
-                    Amount = createPaymentRequest.Amount,
-                    SubscriptionType = createPaymentRequest.SubscriptionType,
-                    BillingCycle = createPaymentRequest.BillingCycle,
-                    VnpTxnRef = GenerateTxnRef(),
-                    VnpOrderInfo = $"Thanh toan {createPaymentRequest.SubscriptionType} - {createPaymentRequest.BillingCycle} thang",
-                    PaymentStatus = PaymentStatus.Pending
-                };
-
-                await _paymentRepository.CreatePaymentTransactionAsync(transaction);
-                context.Logger.LogInformation($"Created transaction: {transaction.TransactionId}");
-
-                // Create VNPay payment URL
-                var vnpayRequest = new VnPayPaymentRequest
-                {
-                    TxnRef = transaction.VnpTxnRef,
-                    Amount = transaction.Amount,
-                    OrderInfo = transaction.VnpOrderInfo,
-                    CreatedDate = DateTime.Now,
-                    IpAddress = GetClientIpAddress(request)
-                };
-
-                var paymentUrl = _vnPayService.CreatePaymentUrl(vnpayRequest);
-                context.Logger.LogInformation($"Generated payment URL for transaction: {transaction.TransactionId}");
-
-                var response = new CreatePaymentResponse
-                {
-                    PaymentUrl = paymentUrl,
-                    TransactionId = transaction.TransactionId,
-                    Success = true,
-                    Message = "Payment URL created successfully"
-                };
-
-                return CreateSuccessResponse(response);
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error creating payment: {ex.Message}");
-                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
-            }
-        }
-
-        /// <summary>
-        /// API: POST /payment/callback
-        /// Xử lý callback từ VNPay
-        /// </summary>
-        public async Task<APIGatewayHttpApiV2ProxyResponse> PaymentCallbackAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation("Processing payment callback");
-
-                var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
-                context.Logger.LogInformation($"Callback params count: {queryParams.Count}");
-
-                IDictionary<string, string> vnpParams = queryParams;
-                var paymentResponse = _vnPayService.ProcessPaymentReturn(vnpParams);
-                context.Logger.LogInformation($"VNPay response processed: {paymentResponse.VnpTxnRef}, Success: {paymentResponse.Success}");
-                if (string.IsNullOrWhiteSpace(paymentResponse.VnpTxnRef))
-                {
-                    context.Logger.LogError("❌ vnp_TxnRef is missing or empty!");
-                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Missing or invalid vnp_TxnRef");
-                }
-                var transaction = await _paymentRepository.GetPaymentTransactionByTxnRefAsync(paymentResponse.VnpTxnRef);
-                if (transaction == null)
-                {
-                    context.Logger.LogError($"Transaction not found: {paymentResponse.VnpTxnRef}");
-                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
-                }
-
-                transaction.VnpTransactionNo = paymentResponse.VnpTransactionNo;
-                transaction.VnpResponseCode = paymentResponse.VnpResponseCode;
-                transaction.UpdatedAt = DateTime.UtcNow;
-
-                if (paymentResponse.Success)
-                {
-                    transaction.PaymentStatus = PaymentStatus.Completed;
-                    transaction.CompletedAt = DateTime.UtcNow;
-                    context.Logger.LogInformation($"Payment completed successfully: {transaction.TransactionId}");
-                    // 🎯 CẬP NHẬT USER ROLE VÀ SUBSCRIPTION SAU KHI THANH TOÁN THÀNH CÔNG
-                    try
-                    {
-                        context.Logger.LogInformation($"🔄 Updating user subscription for user: {transaction.UserId}");
-                        context.Logger.LogInformation($"   - SubscriptionType: {transaction.SubscriptionType}");
-                        context.Logger.LogInformation($"   - BillingCycle: {transaction.BillingCycle}");
-
-                        var updatedUser = await _userService.RefreshUserSubscriptionAsync(
-                         transaction.UserId,
-                        transaction.SubscriptionType,
-                         transaction.BillingCycle
-                         );
-
-                        context.Logger.LogInformation($"✅ User roles updated: {updatedUser.Role}");
-                        context.Logger.LogInformation($"✅ User tier updated: {updatedUser.SubscriptionTier}");
-
-                        context.Logger.LogInformation($"✅ User subscription updated successfully for user: {transaction.UserId}");
-                        context.Logger.LogInformation($"   - New tier: {transaction.SubscriptionType}");
-                        context.Logger.LogInformation($"   - Billing cycle: {transaction.BillingCycle} months");
-                    }
-                    catch (Exception userUpdateEx)
-                    {
-                        context.Logger.LogError($"❌ Failed to update user subscription: {userUpdateEx.Message}");
-                        context.Logger.LogError($"   Stack trace: {userUpdateEx.StackTrace}");
-                        // Note: Payment is still successful, just log the user update error
-                    }
-                }
-                else
-                {
-                    transaction.PaymentStatus = PaymentStatus.Failed;
-                    transaction.FailureReason = paymentResponse.Message;
-                    context.Logger.LogWarning($"Payment failed: {transaction.TransactionId}, Reason: {paymentResponse.Message}");
-                }
-
-                await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
-
-                var response = new VnPayPaymentResponse
-                {
-                    Success = paymentResponse.Success,
-                    VnpTxnRef = paymentResponse.VnpTxnRef,
-                    VnpTransactionNo = paymentResponse.VnpTransactionNo,
-                    VnpResponseCode = paymentResponse.VnpResponseCode,
-                    IsValidSignature = paymentResponse.IsValidSignature,
-                    Message = paymentResponse.Message
-                };
-
-                return CreateSuccessResponse(response);
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error processing payment callback: {ex.Message}");
-                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
-            }
-        }
-
-        /// <summary>
-        /// API: GET /payment/status/{transactionId}
-        /// Lấy trạng thái thanh toán
-        /// </summary>
-        public async Task<APIGatewayHttpApiV2ProxyResponse> GetPaymentStatusAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
-        {
-            try
-            {
-                var transactionId = request.PathParameters?["transactionId"];
-                if (string.IsNullOrEmpty(transactionId))
-                {
-                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Transaction ID is required");
-                }
-
-                context.Logger.LogInformation($"Getting payment status for: {transactionId}");
-
-                var transaction = await _paymentRepository.GetPaymentTransactionAsync(transactionId);
-                if (transaction == null)
-                {
-                    context.Logger.LogWarning($"Transaction not found: {transactionId}");
-                    return CreateErrorResponse(HttpStatusCode.NotFound, "Transaction not found");
-                }
-
-                var response = new PaymentStatusResponse
-                {
-                    TransactionId = transaction.TransactionId,
-                    Status = transaction.Status,
-                    Amount = transaction.Amount,
-                    SubscriptionType = transaction.SubscriptionType,
-                    BillingCycle = transaction.BillingCycle,
-                    CreatedAt = transaction.CreatedAt,
-                    CompletedAt = transaction.CompletedAt,
-                    FailureReason = transaction.FailureReason
-                };
-
-                return CreateSuccessResponse(response);
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"Error getting payment status: {ex.Message}");
-                return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
-            }
-        }
         /// <summary>
         /// API: GET /payment/user/{userId}/active-plans
         /// Lấy danh sách các plan đang active của user (chưa hết hạn)
@@ -485,7 +436,6 @@ namespace PaymentFunction.Handlers
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
             }
         }
-
 
         /// <summary>
         /// API: GET /payment/subscriptions/{userId}
@@ -582,6 +532,11 @@ namespace PaymentFunction.Handlers
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, "Internal server error");
             }
         }
+
+        /// <summary>
+        /// API: POST /payment/verify/{transactionId}
+        /// Verify payment
+        /// </summary>
         public async Task<APIGatewayHttpApiV2ProxyResponse> VerifyPaymentAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try
@@ -615,18 +570,40 @@ namespace PaymentFunction.Handlers
                     return CreateSuccessResponse(response);
                 }
 
-                // For pending transactions, you could implement VNPay query API here
-                // This would require additional VNPay API integration for transaction verification
+                // For pending transactions, check with Stripe
+                if (!string.IsNullOrEmpty(transaction.StripePaymentIntentId))
+                {
+                    var stripeResponse = await _stripeService.GetPaymentIntentAsync(transaction.StripePaymentIntentId);
 
-                context.Logger.LogInformation($"Transaction {transactionId} is still pending");
+                    // Update transaction based on Stripe status
+                    transaction.StripeStatus = stripeResponse.Status;
+                    transaction.UpdatedAt = DateTime.UtcNow;
+
+                    if (stripeResponse.Success && stripeResponse.Status == "succeeded")
+                    {
+                        transaction.PaymentStatus = PaymentStatus.Completed;
+                        transaction.CompletedAt = DateTime.UtcNow;
+                    }
+                    else if (stripeResponse.Status == "canceled" || stripeResponse.Status == "payment_failed")
+                    {
+                        transaction.PaymentStatus = PaymentStatus.Failed;
+                        transaction.FailureReason = stripeResponse.Message ?? "Payment failed";
+                    }
+
+                    await _paymentRepository.UpdatePaymentTransactionAsync(transaction);
+                }
+
+                context.Logger.LogInformation($"Transaction {transactionId} status: {transaction.Status}");
 
                 var pendingResponse = new PaymentVerificationResponse
                 {
                     TransactionId = transaction.TransactionId,
                     Status = transaction.Status,
-                    IsVerified = false,
-                    Message = "Transaction is still pending verification",
-                    VerifiedAt = null
+                    IsVerified = transaction.PaymentStatus == PaymentStatus.Completed,
+                    Message = transaction.PaymentStatus == PaymentStatus.Completed ? "Payment verified successfully" :
+                             transaction.PaymentStatus == PaymentStatus.Failed ? $"Payment failed: {transaction.FailureReason}" :
+                             "Transaction is still pending verification",
+                    VerifiedAt = transaction.PaymentStatus == PaymentStatus.Completed ? DateTime.UtcNow : null
                 };
 
                 return CreateSuccessResponse(pendingResponse);
@@ -808,38 +785,6 @@ namespace PaymentFunction.Handlers
             }
         }
 
-        // Helper Methods
-        private string GenerateTxnRef()
-        {
-            return DateTime.Now.ToString("yyyyMMddHHmmss") + new Random().Next(1000, 9999);
-        }
-
-        private string GetClientIpAddress(APIGatewayHttpApiV2ProxyRequest request)
-        {
-            // HTTP API v2 có cấu trúc khác
-            return request.Headers?.ContainsKey("x-forwarded-for") == true
-                ? request.Headers["x-forwarded-for"].Split(',')[0].Trim()
-                : request.RequestContext?.Http?.SourceIp ?? "127.0.0.1";
-        }
-
-        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
-        {
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = (int)HttpStatusCode.OK,
-                Body = JsonSerializer.Serialize(data, new JsonSerializerOptions
-                {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-                }),
-                Headers = new Dictionary<string, string>
-                {
-                    { "Content-Type", "application/json" },
-                    { "Access-Control-Allow-Origin", "*" },
-                    { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
-                    { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
-                }
-            };
-        }
         /// <summary>
         /// API: GET /payment/user/{userId}/profile
         /// Lấy thông tin user profile bao gồm role và subscription info
@@ -905,6 +850,34 @@ namespace PaymentFunction.Handlers
                 context.Logger.LogError($"Error downgrading user: {ex.Message}");
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, ex.Message);
             }
+        }
+
+        // Helper Methods
+        private string GetClientIpAddress(APIGatewayHttpApiV2ProxyRequest request)
+        {
+            // HTTP API v2 có cấu trúc khác
+            return request.Headers?.ContainsKey("x-forwarded-for") == true
+                ? request.Headers["x-forwarded-for"].Split(',')[0].Trim()
+                : request.RequestContext?.Http?.SourceIp ?? "127.0.0.1";
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse<T>(T data)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = (int)HttpStatusCode.OK,
+                Body = JsonSerializer.Serialize(data, new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                }),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" },
+                    { "Access-Control-Allow-Origin", "*" },
+                    { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                    { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" }
+                }
+            };
         }
 
         private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(HttpStatusCode statusCode, string message)

@@ -9,6 +9,8 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  showOverlay?: boolean; // ✨ Thêm prop mới
+  overlayBlur?: boolean; // ✨ Thêm prop để control blur
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -16,7 +18,9 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   children,
-  size = 'md'
+  size = 'md',
+  showOverlay = true, // ✨ Mặc định hiển thị overlay
+  overlayBlur = true   // ✨ Mặc định có blur
 }) => {
   const sizeClasses = {
     sm: 'max-w-md',
@@ -50,12 +54,27 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-        {/* Overlay */}
-        <div 
-          className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75 backdrop-blur-sm"
-          onClick={onClose}
-          aria-hidden="true"
-        />
+        {/* ✨ Conditional Overlay */}
+        {showOverlay && (
+          <div 
+            className={`fixed inset-0 transition-opacity ${
+              overlayBlur 
+                ? 'bg-gray-500 bg-opacity-75 backdrop-blur-sm' 
+                : 'bg-gray-500 bg-opacity-75'
+            }`}
+            onClick={onClose}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* ✨ Overlay tắt hoàn toàn - chỉ để click outside close */}
+        {!showOverlay && (
+          <div 
+            className="fixed inset-0 bg-transparent"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+        )}
 
         {/* Modal positioning */}
         <span 
@@ -69,6 +88,7 @@ export const Modal: React.FC<ModalProps> = ({
         <div className={`
           inline-block w-full ${sizeClasses[size]} p-6 my-8 overflow-hidden text-left align-middle 
           transition-all transform bg-white shadow-xl rounded-2xl relative
+          ${!showOverlay ? 'border-2 border-gray-300 shadow-2xl' : ''} 
         `}>
           {/* Header */}
           <div className="flex items-center justify-between mb-6">

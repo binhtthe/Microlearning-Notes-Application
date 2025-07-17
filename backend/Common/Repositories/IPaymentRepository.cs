@@ -14,5 +14,6 @@ namespace Common.Repositories
         Task<List<PaymentTransaction>> GetUserPaymentHistoryAsync(string userId);
         Task<List<PaymentTransaction>> GetActiveSubscriptionsAsync(string userId);
         Task<bool> DeletePaymentTransactionAsync(string transactionId);
+        Task<PaymentTransaction> GetPaymentTransactionByStripeIdAsync(string stripePaymentIntentId);
     }
 }

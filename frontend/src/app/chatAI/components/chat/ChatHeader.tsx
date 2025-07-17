@@ -1,8 +1,7 @@
-// components/chat/ChatHeader.tsx
-// Tạo file components/chat/ChatHeader.tsx và copy toàn bộ nội dung này vào
+// components/chat/ChatHeader.tsx - SIMPLIFIED VERSION
 
 import React from "react";
-import { Bot, Brain, Search, BookOpen, Lightbulb, FileText, MessageCircle } from "lucide-react";
+import { Bot, Brain } from "lucide-react";
 import { MemoryContext } from "../../types/chat.types";
 
 interface ChatHeaderProps {
@@ -14,45 +13,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   waitingForApproval,
   memoryContext
 }) => {
-  const features = [
-    {
-      icon: Search,
-      title: "Smart Search",
-      desc: "Context-aware search",
-      color: "bg-blue-100 text-blue-600",
-    },
-    {
-      icon: BookOpen,
-      title: "Research",
-      desc: "Deep knowledge exploration",
-      color: "bg-green-100 text-green-600",
-    },
-    {
-      icon: Lightbulb,
-      title: "Examples",
-      desc: "Concrete illustrations",
-      color: "bg-yellow-100 text-yellow-600",
-    },
-    {
-      icon: FileText,
-      title: "Summarize",
-      desc: "Content summaries",
-      color: "bg-purple-100 text-purple-600",
-    },
-    {
-      icon: Brain,
-      title: "Memory",
-      desc: "Personalized learning",
-      color: "bg-pink-100 text-pink-600",
-    },
-    {
-      icon: MessageCircle,
-      title: "Chat",
-      desc: "Natural conversation",
-      color: "bg-indigo-100 text-indigo-600",
-    },
-  ];
-
   return (
     <div className="border-b border-gray-200 bg-white px-8 py-6">
       <div className="text-center max-w-4xl mx-auto">
@@ -83,24 +43,14 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           </div>
         </div>
 
-        <p className="text-lg text-gray-600 mb-6">
-          Powered by LangGraph Intelligence with Cross-Session Memory
-        </p>
+        
 
-        {/* Features Grid */}
+        {/* ✅ REMOVED: Features Grid - This was the 6 icons section */}
+        {/* 
         <div className="grid grid-cols-2 md:grid-cols-6 gap-4 max-w-5xl mx-auto">
-          {features.map((feature, idx) => (
-            <div key={idx} className="text-center p-3">
-              <div className={`inline-flex p-3 rounded-lg mb-2 ${feature.color}`}>
-                <feature.icon size={18} />
-              </div>
-              <div className="font-medium text-sm mb-1 text-gray-900">
-                {feature.title}
-              </div>
-              <div className="text-xs text-gray-500">{feature.desc}</div>
-            </div>
-          ))}
+          ...features grid content...
         </div>
+        */}
       </div>
     </div>
   );

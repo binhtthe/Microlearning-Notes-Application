@@ -19,26 +19,25 @@ namespace Common.Models
         public decimal Amount { get; set; }
 
         [DynamoDBProperty]
-        public string Currency { get; set; } = "VND";
+        public string Currency { get; set; } = "USD";
 
         [DynamoDBProperty]
-        public string PaymentMethod { get; set; } = "VNPay";
+        public string PaymentMethod { get; set; } = "Stripe";
 
         [DynamoDBProperty]
-        public string Status { get; set; } = "Pending"; // Store as string instead of enum
+        public string Status { get; set; } = "Pending";
+
+        // Stripe-specific fields (thay thế VNPay fields)
+        [DynamoDBProperty]
+        public string StripePaymentIntentId { get; set; }
 
         [DynamoDBProperty]
-        public string VnpTxnRef { get; set; }
+        public string StripeClientSecret { get; set; }
 
         [DynamoDBProperty]
-        public string VnpTransactionNo { get; set; }
+        public string StripeStatus { get; set; }
 
-        [DynamoDBProperty]
-        public string VnpResponseCode { get; set; }
-
-        [DynamoDBProperty]
-        public string VnpOrderInfo { get; set; }
-
+        // Giữ lại các fields chung
         [DynamoDBProperty]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
@@ -52,12 +51,12 @@ namespace Common.Models
         public string FailureReason { get; set; }
 
         [DynamoDBProperty]
-        public string SubscriptionType { get; set; } // "Sync" hoặc "Publish"
+        public string SubscriptionType { get; set; }
 
         [DynamoDBProperty]
-        public int BillingCycle { get; set; } // 1 = monthly, 12 = yearly
+        public int BillingCycle { get; set; }
 
-        // Helper property to work with enum (not stored in DynamoDB)
+        // Helper property để work with enum
         [DynamoDBIgnore]
         public PaymentStatus PaymentStatus
         {

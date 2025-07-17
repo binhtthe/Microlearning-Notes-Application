@@ -21,7 +21,7 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "",
+    "environment-variables"    : "\"STRIPE_SECRET_KEY\"=\"sk_test_51Rkht6EEYxmGNZD1b1isKZRtRgowyDG3vSXkyyYk7VyCcYYz92MzgUwaQ7xHyOOEcDspjxCpOUfXLKQliTEXpvme00RGxyalKV\";\"STRIPE_WEBHOOK_SECRET\"=\"whsec_test_secret\"",
     "image-tag"                : "",
     "function-description"     : ""
 }

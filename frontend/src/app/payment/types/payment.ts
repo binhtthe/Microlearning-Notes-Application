@@ -29,12 +29,6 @@ export interface CreatePaymentRequest {
   billingCycle: number;
 }
 
-export interface CreatePaymentResponse {
-  paymentUrl: string;
-  transactionId: string;
-  success: boolean;
-  message: string;
-}
 export interface ActivePlan {
   subscriptionType: string;
   isActive: boolean;
@@ -111,7 +105,6 @@ export interface VnPayCallbackParams {
   vnp_TxnRef?: string;
   vnp_SecureHash?: string;
 }
-// THÊM VÀO CUỐI FILE app/payment/types/payment.ts
 
 export interface UserProfile {
   userId: string;
@@ -124,6 +117,7 @@ export interface UserProfile {
   isActive: boolean;
   daysUntilExpiry?: number;
 }
+
 export interface ExpiredPlan {
   transactionId: string;
   subscriptionType: string;
@@ -173,3 +167,52 @@ export const SubscriptionTiers = {
   Premium: 'premium', 
   Teams: 'teams'
 } as const;
+
+// ✅ STRIPE TYPES
+export interface CreateStripePaymentRequest {
+  userId: string;
+  amount: number;
+  subscriptionType: string;
+  billingCycle: number;
+}
+
+export interface CreateStripePaymentResponse {
+  clientSecret: string;
+  paymentIntentId: string;
+  transactionId: string;
+  success: boolean;
+  message: string;
+}
+
+export interface ConfirmPaymentRequest {
+  paymentIntentId: string;
+  transactionId: string;
+}
+
+export interface StripePaymentResponse {
+  success: boolean;
+  paymentIntentId: string;
+  status: string;
+  message: string;
+}
+
+// ✅ STRIPE CHECKOUT COMPONENT PROPS
+export interface StripeCheckoutProps {
+  amount: number;
+  subscriptionType: string;
+  billingCycle: number;
+  user: User;
+  onSuccess: (transactionId: string) => void;
+  onError: (errorMessage: string) => void;
+  disabled?: boolean; // NEW: Add disabled prop to prevent double submissions
+}
+
+// Giữ lại VNPay types cho backward compatibility
+export interface CreatePaymentResponse {
+  paymentUrl?: string; // VNPay legacy
+  clientSecret?: string; // Stripe new
+  paymentIntentId?: string; // Stripe new
+  transactionId: string;
+  success: boolean;
+  message: string;
+}

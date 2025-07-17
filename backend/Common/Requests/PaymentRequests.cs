@@ -6,10 +6,18 @@ namespace Common.Requests
     {
         public string UserId { get; set; }
         public decimal Amount { get; set; }
-        public string SubscriptionType { get; set; } // "Sync" or "Publish"
+        public string SubscriptionType { get; set; } // "Premium" or "Teams"
         public int BillingCycle { get; set; } // 1 = monthly, 12 = yearly
     }
 
+    // ✅ THÊM MỚI CHO STRIPE
+    public class ConfirmPaymentRequest
+    {
+        public string PaymentIntentId { get; set; }
+        public string TransactionId { get; set; }
+    }
+
+    // Giữ lại cho backward compatibility (nếu cần)
     public class VnPayPaymentRequest
     {
         public string TxnRef { get; set; }

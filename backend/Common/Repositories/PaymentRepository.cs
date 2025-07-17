@@ -28,6 +28,19 @@ namespace Common.Repositories
         {
             return await _context.LoadAsync<PaymentTransaction>(transactionId);
         }
+        public async Task<PaymentTransaction> GetPaymentTransactionByStripeIdAsync(string stripePaymentIntentId)
+        {
+            // Use Scan with filter conditions
+            var scanConditions = new List<ScanCondition>
+    {
+        new ScanCondition("StripePaymentIntentId", ScanOperator.Equal, stripePaymentIntentId)
+    };
+
+            var search = _context.ScanAsync<PaymentTransaction>(scanConditions);
+            var results = await search.GetRemainingAsync();
+
+            return results.FirstOrDefault();
+        }
 
         public async Task<PaymentTransaction> GetPaymentTransactionByTxnRefAsync(string txnRef)
         {

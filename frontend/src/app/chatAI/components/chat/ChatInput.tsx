@@ -1,5 +1,4 @@
-// components/chat/ChatInput.tsx
-// Thay thế toàn bộ nội dung file ChatInput.tsx bằng code này
+// components/chat/ChatInput.tsx - MODE SELECTOR BELOW INPUT
 
 import React from "react";
 import { Send, Clock, Sparkles } from "lucide-react";
@@ -17,7 +16,7 @@ interface ChatInputProps {
   showMemoryPanel: boolean;
   setShowMemoryPanel: (show: boolean) => void;
   
-  // ✅ NEW: Mode props
+  // Mode props
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
 }
@@ -36,18 +35,14 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
 
 const getModeExamples = (mode: ChatMode) => {
   if (mode === 'ask') {
-    return [
-      "What did I learn about ...",
+    return [  
       "Show me my notes", 
-      "Browse my atoms about Python",
-     
+      
     ];
   } else {
     return [
       "Research the latest trends in AI",
       "Explain quantum computing principles",
-      "What are the benefits of meditation?",
-      "How does blockchain technology work?"
     ];
   }
 };
@@ -85,36 +80,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <Clock size={16} />
               Waiting for your approval above, or type a custom response below
             </p>
-          </div>
-        )}
-
-        {/* ✅ NEW: Mode Selector */}
-        {!waitingForApproval && (
-          <div className="mb-4">
-            <ModeSelector
-              selectedMode={chatMode}
-              onModeChange={setChatMode}
-              className="mb-3"
-            />
-            
-            {/* Mode Examples */}
-            <div className="text-center">
-              <p className="text-xs text-gray-500 mb-2">
-                {chatMode === 'ask' ? '💡 Try asking:' : '🔍 Try researching:'}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {getModeExamples(chatMode).slice(0, 2).map((example, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleExampleClick(example)}
-                    className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full transition-colors"
-                    disabled={isLoading}
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         )}
 
@@ -166,6 +131,34 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             {isLoading ? "Sending..." : chatMode === 'ask' ? "Ask" : "Research"}
           </button>
         </div>
+
+        {/* ✅ NEW: Mode Selector BELOW Input */}
+        {!waitingForApproval && (
+          <div className="mt-3 flex items-center justify-between">
+            {/* Mode Selector on the left */}
+            <ModeSelector
+              selectedMode={chatMode}
+              onModeChange={setChatMode}
+            />
+            
+            {/* Mode Examples on the right */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500">
+                {chatMode === 'ask' ? '💡 Try:' : '🔍 Try:'}
+              </span>
+              {getModeExamples(chatMode).slice(0, 2).map((example, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleExampleClick(example)}
+                  className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full transition-colors"
+                  disabled={isLoading}
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="text-sm text-gray-500 mt-3 text-center">
           <span className={`font-medium ${chatMode === 'ask' ? 'text-blue-600' : 'text-green-600'}`}>
