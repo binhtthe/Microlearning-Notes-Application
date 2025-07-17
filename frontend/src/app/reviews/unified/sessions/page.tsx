@@ -11,7 +11,10 @@ import { Level3SessionOrchestrator } from '@/components/review/level3';
 import CompletionChoice from '@/components/review/CompletionChoice';
 import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
 import SkipLoadingOverlay from '@/components/review/SkipLoadingOverlay';
+import ReportPopup from '@/components/review/ReportPopup';
 import { QuestionType } from '@/types/unifiedReviewSession';
+import { SubmitReportRequest } from '@/types/report';
+import reportService from '@/services/reportService';
 
 
 
@@ -73,6 +76,10 @@ export default function UnifiedSessionPage() {
   const [isSkipping, setIsSkipping] = React.useState(false);
   const [skipProgress, setSkipProgress] = React.useState({ current: 0, total: 0, message: '' });
 
+  // Report popup state
+  const [showReportPopup, setShowReportPopup] = React.useState(false);
+  const [isSubmittingReport, setIsSubmittingReport] = React.useState(false);
+
   // Skip confirmation handlers
   const handleSkipAtomClick = () => {
     setShowSkipConfirmation(true);
@@ -129,6 +136,30 @@ export default function UnifiedSessionPage() {
 
   const handleSkipCancel = () => {
     setShowSkipConfirmation(false);
+  };
+
+  // Report handlers
+  const handleReportClick = () => {
+    setShowReportPopup(true);
+  };
+
+  const handleReportClose = () => {
+    setShowReportPopup(false);
+  };
+
+  const handleReportSubmit = async (reportRequest: SubmitReportRequest) => {
+    setIsSubmittingReport(true);
+    try {
+      await reportService.submitReport(reportRequest);
+      // Show success message (you might want to add a toast notification here)
+      console.log('Report submitted successfully');
+    } catch (error) {
+      console.error('Failed to submit report:', error);
+      // Show error message (you might want to add a toast notification here)
+      throw error; // Re-throw to let the popup handle the error
+    } finally {
+      setIsSubmittingReport(false);
+    }
   };
 
   // Calculate next atom information for skip confirmation
@@ -479,11 +510,9 @@ export default function UnifiedSessionPage() {
 
                 {/* Report Button */}
                 <button
-                  onClick={() => {
-                    // TODO: Implement report functionality
-                    console.log('Report clicked');
-                  }}
-                  className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
+                  onClick={handleReportClick}
+                  disabled={isSkipping}
+                  className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Report Issue"
                 >
                   <Flag className="w-4 h-4" />
@@ -923,6 +952,22 @@ export default function UnifiedSessionPage() {
           progress={skipProgress}
           atomTitle={currentAtom?.title}
           currentLevel={currentAtom?.currentLevel}
+        />
+
+        {/* Report Popup */}
+        <ReportPopup
+          isOpen={showReportPopup}
+          onClose={handleReportClose}
+          onSubmit={handleReportSubmit}
+          isSubmitting={isSubmittingReport}
+          atomId={currentAtom?.atomId}
+          atomTitle={currentAtom?.title}
+          sessionId={sessionId}
+          questionId={currentQuestion?.questionId}
+          currentLevel={currentAtom?.currentLevel || 1}
+          questionText={currentQuestion?.question || currentQuestion?.text}
+          userAnswer={userAnswer}
+          feedback={feedback?.feedback}
         />
       </div>
     </div>

@@ -6,6 +6,7 @@ using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
 using ReviewSystemFunction.Handlers.Unified;
+using ReviewSystemFunction.Handlers.Reports;
 using ReviewSystemFunction.Services.Unified;
 using ReviewSystemFunction.Services;
 using Common.Helpers;
@@ -26,6 +27,10 @@ namespace ReviewSystemFunction
         private readonly GetUnifiedSessionHandler _getUnifiedSessionHandler;
         private readonly GetTodayReviewAtomsHandler _getTodayReviewAtomsHandler;
         private readonly GenerateQuestionHandler _generateQuestionHandler;
+
+        // Reports handlers
+        private readonly SubmitReportHandler _submitReportHandler;
+        private readonly GetReportsHandler _getReportsHandler;
 
         /// <summary>
         /// Constructor that initializes the unified review system
@@ -61,6 +66,11 @@ namespace ReviewSystemFunction
             _getUnifiedSessionHandler = new GetUnifiedSessionHandler(_unifiedReviewOrchestrationService);
             _getTodayReviewAtomsHandler = new GetTodayReviewAtomsHandler(_unifiedReviewOrchestrationService);
             _generateQuestionHandler = new GenerateQuestionHandler(_unifiedReviewOrchestrationService);
+
+            // Initialize reports handlers
+            var reportService = new ReportService(_dynamoDbClient);
+            _submitReportHandler = new SubmitReportHandler(reportService);
+            _getReportsHandler = new GetReportsHandler(reportService);
         }
 
         /// <summary>
@@ -92,6 +102,10 @@ namespace ReviewSystemFunction
                     // Simple pause endpoint
                     "POST" when path.Contains("/reviews/unified/sessions/") && path.Contains("/pause") =>
                         await HandlePauseSessionAsync(request, context),
+
+                    // Reports endpoints
+                    "POST" when path == "/reports" => await _submitReportHandler.HandleAsync(request, context),
+                    "GET" when path == "/reports" => await _getReportsHandler.HandleAsync(request, context),
 
                     "OPTIONS" => CreateCorsResponse(),
 
