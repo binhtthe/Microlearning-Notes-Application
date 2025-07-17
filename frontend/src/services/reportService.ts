@@ -1,5 +1,6 @@
 import axiosInstance from '@/API/axiosInstance';
 import { SubmitReportRequest, SubmitReportResponse, ReportResponse } from '@/types/report';
+import { getCurrentUserId } from '@/utils/auth';
 
 /**
  * Service for handling report-related API calls
@@ -13,17 +14,9 @@ class ReportService {
    */
   async submitReport(request: SubmitReportRequest): Promise<SubmitReportResponse> {
     try {
-      // If userId is not provided, try to get it from localStorage
+      // If userId is not provided, get it from authentication token
       if (!request.userId) {
-        const userData = localStorage.getItem('userData');
-        if (userData) {
-          const user = JSON.parse(userData);
-          request.userId = user.userId || user.id;
-        }
-        
-        if (!request.userId) {
-          throw new Error('User ID is required to submit a report');
-        }
+        request.userId = getCurrentUserId();
       }
       
       const response = await axiosInstance.post<SubmitReportResponse>(this.baseUrl, request);
@@ -55,18 +48,10 @@ class ReportService {
     try {
       const queryParams = new URLSearchParams();
       
-      // Get userId from params or localStorage
+      // Get userId from params or authentication token
       let userId = params?.userId;
       if (!userId) {
-        const userData = localStorage.getItem('userData');
-        if (userData) {
-          const user = JSON.parse(userData);
-          userId = user.userId || user.id;
-        }
-      }
-      
-      if (!userId) {
-        throw new Error('User ID is required to get reports');
+        userId = getCurrentUserId();
       }
       
       queryParams.append('userId', userId);

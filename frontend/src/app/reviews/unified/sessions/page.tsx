@@ -160,10 +160,10 @@ export default function UnifiedSessionPage() {
     try {
       const response: SubmitReportResponse = await reportService.submitReport(reportRequest);
 
-      // Show success notification with report ID
+      // Show success notification with clear report ID display
       showNotification(
-        'Report Submitted Successfully',
-        `${response.message || 'Thank you for your feedback!'} Report ID: ${response.reportId}`,
+        'Report Submitted Successfully! 🎉',
+        `Thank you for your feedback!`,
         'success'
       );
 

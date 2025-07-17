@@ -92,6 +92,7 @@ export default function ReportPopup({
     }
 
     const reportRequest: SubmitReportRequest = {
+      userId: '', // Will be automatically filled by reportService
       title: formData.title.trim(),
       description: formData.description.trim(),
       reason: formData.reason!,
