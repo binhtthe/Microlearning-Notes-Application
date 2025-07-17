@@ -359,9 +359,23 @@ export function Level2QuestionDisplay({
                       </div>
                     </div>
                     <p className="text-indigo-800 text-sm leading-relaxed mb-3">
-                      {question.question ||
-                        "Express the content you just saw in your own words. Demonstrate your understanding by rephrasing the key concepts and ideas from memory."
-                      }
+                      {(() => {
+                        // Check if question.question contains actual content instead of a question
+                        const questionText = question.question || '';
+                        const atomContent = currentAtom?.content || '';
+                        
+                        // If question.question appears to be content (long text, similar to atom content)
+                        const isContentInsteadOfQuestion = questionText.length > 100 || 
+                          (atomContent && questionText.includes(atomContent.substring(0, 50)));
+                        
+                        if (isContentInsteadOfQuestion) {
+                          return "In your own words, explain what you understand about the content you just reviewed. Demonstrate your comprehension by rephrasing the key concepts and ideas from memory.";
+                        }
+                        
+                        // If it's a proper question, use it
+                        return questionText || 
+                          "In your own words, explain what you understand about the content you just reviewed. Demonstrate your comprehension by rephrasing the key concepts and ideas from memory.";
+                      })()}
                     </p>
                     <div className="flex items-center space-x-4 text-xs text-indigo-700">
                       <div className="flex items-center space-x-1">
@@ -415,7 +429,7 @@ export function Level2QuestionDisplay({
                     value={userAnswer}
                     onChange={(e) => onAnswerChange(e.target.value)}
                     disabled={isSubmitting}
-                    placeholder="Express the content in your own words from memory. Focus on the key concepts and demonstrate your understanding..."
+                    placeholder="Explain what you learned from the content you just reviewed. Use your own words to demonstrate understanding, not just memorization. Focus on the key concepts and their relationships..."
                     className={`w-full h-64 p-4 border-2 rounded-xl resize-none transition-all duration-200 text-base leading-relaxed ${
                       isSubmitting
                         ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'

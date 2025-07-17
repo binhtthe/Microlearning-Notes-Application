@@ -83,40 +83,37 @@ def lambda_handler(event, context):
         logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
         logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
         
-        # Generate question
-        if content_source == "rag_context" and content:
-            logger.info(f"Using RAG context for question generation: {len(content)} characters")
-            logger.info("Using content strategy: Enhanced RAG context from user's note")
-            logger.info(f"Final content length: {len(content)} characters")
-            
-            # Try OpenAI generation first
-            if OPENAI_API_KEY:
-                try:
-                    result = generate_question_with_openai(
-                        content, content_source, difficulty_level, question_type, 
-                        industry_focus, include_real_world, multi_step
-                    )
-                    logger.info("Generated question successfully")
-                    return create_response(200, result)
-                except Exception as e:
-                    logger.error(f"OpenAI generation failed: {e}")
-                    # Fall back to intelligent fallback
-                    pass
-            
-            # Use intelligent fallback
-            result = create_intelligent_fallback_question(
-                content, difficulty_level, content_source, question_type, 
-                include_real_world, multi_step
+        # Generate question using OpenAI only
+        if not OPENAI_API_KEY:
+            logger.error("OpenAI API key not configured")
+            return create_response(500, {
+                "error": "ConfigurationError",
+                "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
+            })
+
+        if not content:
+            logger.error("No content provided for question generation")
+            return create_response(400, {
+                "error": "InvalidRequest",
+                "message": "Content is required for Level 3 question generation."
+            })
+
+        logger.info(f"Using content for OpenAI question generation: {len(content)} characters")
+        logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
+
+        try:
+            result = generate_question_with_openai(
+                content, content_source, difficulty_level, question_type,
+                industry_focus, include_real_world, multi_step
             )
-            logger.info("Generated question using intelligent fallback")
+            logger.info("Generated question successfully with OpenAI")
             return create_response(200, result)
-        else:
-            # Basic fallback for other content sources
-            result = create_basic_fallback_question(
-                content, difficulty_level, question_type
-            )
-            logger.info("Generated question using basic fallback")
-            return create_response(200, result)
+        except Exception as e:
+            logger.error(f"OpenAI generation failed: {e}")
+            return create_response(500, {
+                "error": "GenerationError",
+                "message": f"Failed to generate Level 3 question with OpenAI: {str(e)}"
+            })
             
     except Exception as e:
         logger.error(f"Error in lambda_handler: {str(e)}")
@@ -376,103 +373,6 @@ Think creatively. Surprise me with your question."""
     else:
         logger.error(f"OpenAI API error: {status_code} - {response_data}")
         raise Exception(f"OpenAI API error: {status_code}")
-
-def create_intelligent_fallback_question(content, difficulty_level, content_source="unknown", 
-                                       question_type="application", include_real_world=True, multi_step=False):
-    """Create intelligent fallback question based on content analysis"""
-    
-    # Extract key information from content
-    lines = content.split('\n')
-    primary_concept = ""
-    field = ""
-    
-    for line in lines:
-        if line.startswith("Primary Concept:"):
-            primary_concept = line.replace("Primary Concept:", "").strip()
-        elif line.startswith("Field:"):
-            field = line.replace("Field:", "").strip()
-    
-    # Create meaningful scenario based on content and difficulty level
-    if field.lower() == "biology" and "echolocation" in primary_concept.lower():
-        if "convergent evolution" in content.lower():
-            concept_lower = primary_concept.lower()
-
-            if difficulty_level == "easy":
-                scenario = f"You are a biology student working on a research project about {concept_lower}. Your professor has asked you to explore how this adaptation appears in different animals."
-                task = f"Explain how {concept_lower} works in different species and why it might have evolved independently. Describe the basic mechanisms and give examples of animals that use this adaptation."
-            elif difficulty_level == "hard":
-                scenario = f"You are a research biologist leading a multi-institutional study on convergent evolution. Your team has been tasked with investigating how {concept_lower} evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development. Your findings will be presented to an international conference on evolutionary biology and may influence future research funding."
-                task = f"Design a comprehensive research methodology that: 1) Compares the mechanisms underlying {concept_lower} across species at molecular, physiological, and behavioral levels, 2) Analyzes the environmental factors and evolutionary pressures that led to this convergent solution, 3) Proposes how this understanding could inspire technological innovations, and 4) Addresses ethical considerations and ensures reproducibility in your research approach."
-            else:  # medium
-                scenario = f"You are a research biologist leading a comparative study on convergent evolution. Your team has been tasked with investigating how {concept_lower} evolved independently in different species. The research has significant implications for understanding evolutionary pressures and could inform bio-inspired technology development."
-                task = f"Design a comprehensive research methodology that: 1) Compares the mechanisms underlying {concept_lower} across species, 2) Analyzes the environmental factors that led to this convergent solution, and 3) Proposes how this understanding could inspire technological innovations."
-            
-            constraints = [
-                "Must include both genetic and behavioral analysis methods",
-                "Research timeline limited to 18 months with a $500K budget",
-                "Results must be applicable to bio-inspired engineering applications"
-            ]
-        else:
-            concept_lower = primary_concept.lower()
-            scenario = "You are a bioengineering consultant working with a robotics company developing autonomous underwater vehicles. The team wants to implement " + concept_lower + " principles for navigation in murky water conditions where traditional sensors fail. This technology could revolutionize underwater exploration and marine research."
-            
-            task = "Develop a bio-inspired navigation system that applies the principles of " + concept_lower + ". Your solution must address signal processing, environmental adaptation, and real-time decision making."
-            
-            constraints = [
-                "System must work in zero-visibility conditions",
-                "Power consumption limited to 50W maximum",
-                "Must distinguish between biological and artificial objects"
-            ]
-    else:
-        # Generic but improved fallback
-        concept_lower = primary_concept.lower() if primary_concept else "the concept"
-        scenario = "You are a specialist consultant brought in to solve a complex challenge that requires deep understanding of " + concept_lower + ". The project has high stakes and your expertise in this area is critical for success."
-        
-        task = "Develop a comprehensive solution that demonstrates mastery of " + concept_lower + " and its practical applications."
-        
-        constraints = [
-            "Must consider real-world limitations and constraints",
-            "Solution should be implementable with current technology",
-            "Must address potential risks and mitigation strategies"
-        ]
-
-    return {
-        "questionType": question_type,
-        "primaryQuestion": task,
-        "scenario": scenario,
-        "hints": [
-            "Consider the fundamental principles behind " + concept_lower + " and how they apply to your scenario",
-            "Think about the practical challenges and how professionals in this field would approach them"
-        ],
-        "estimatedTimeMinutes": 15,
-        "difficultyLevel": difficulty_level,
-        "metadata": {
-            "source": "intelligent_fallback",
-            "content_source": "fallback",
-            "generation_timestamp": datetime.utcnow().isoformat() + "Z",
-            "can_generate_alternatives": True
-        }
-    }
-
-def create_basic_fallback_question(content, difficulty_level, question_type="application"):
-    """Create basic fallback question"""
-    return {
-        "questionType": question_type,
-        "primaryQuestion": "Develop a solution that demonstrates your understanding and ability to apply the concepts in a practical context.",
-        "scenario": "You are working on a project that requires applying this knowledge in a real-world situation.",
-        "hints": [
-            "Consider practical limitations and available resources",
-            "Provide specific implementation steps and address potential challenges"
-        ],
-        "estimatedTimeMinutes": 15,
-        "difficultyLevel": difficulty_level,
-        "metadata": {
-            "source": "basic_fallback",
-            "content_source": "basic",
-            "generation_timestamp": datetime.utcnow().isoformat() + "Z",
-            "can_generate_alternatives": True
-        }
-    }
 
 def extract_time_estimate(time_string):
     """Extract time estimate from AI response"""

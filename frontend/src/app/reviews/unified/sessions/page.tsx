@@ -454,7 +454,15 @@ export default function UnifiedSessionPage() {
                 </div>
                 <div>
                   <h1 className="text-base font-bold text-gray-900">
-                    Level {currentAtom?.currentLevel || 1}: {
+                    Level {
+                      // Show appropriate level based on context
+                      (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
+                      (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
+                      currentAtom?.currentLevel || 1
+                    }: {
+                      // Show appropriate level name based on context
+                      (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 'Comprehension' :
+                      (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 'Application' :
                       currentAtom?.currentLevel === 1 ? 'Recognition' :
                       currentAtom?.currentLevel === 2 ? 'Comprehension' :
                       currentAtom?.currentLevel === 3 ? 'Application' : 'Recognition'
@@ -474,7 +482,12 @@ export default function UnifiedSessionPage() {
                     {currentAtom.title}
                   </p>
                   <div className="flex items-center justify-center space-x-3 text-xs text-gray-600">
-                    <span>Level {currentAtom?.currentLevel || 1}</span>
+                    <span>Level {
+                      // Show appropriate level based on context
+                      (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
+                      (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
+                      currentAtom?.currentLevel || 1
+                    }</span>
                     <span>•</span>
                     <span className="text-orange-600">Active</span>
                   </div>
@@ -554,7 +567,12 @@ export default function UnifiedSessionPage() {
                 </p>
               </div>
               <div className="flex items-center space-x-4 text-xs text-gray-600">
-                <span>Level {currentAtom?.currentLevel || 1}</span>
+                <span>Level {
+                  // Show appropriate level based on context
+                  (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
+                  (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
+                  currentAtom?.currentLevel || 1
+                }</span>
                 <span>Active</span>
               </div>
             </div>
