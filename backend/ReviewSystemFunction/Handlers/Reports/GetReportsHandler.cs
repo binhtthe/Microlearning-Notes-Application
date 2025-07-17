@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace ReviewSystemFunction.Handlers.Reports
 {
@@ -34,16 +35,18 @@ namespace ReviewSystemFunction.Handlers.Reports
             {
                 context.Logger.LogInformation("[GetReports] Processing get reports request");
 
-                // Extract user ID from request
-                var userId = ExtractUserIdFromRequest(request);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogWarning("[GetReports] User authentication required");
-                    return CreateErrorResponse(HttpStatusCode.Unauthorized, "User authentication required");
-                }
-
                 // Parse query parameters
                 var getRequest = ParseQueryParameters(request);
+
+                // Check if userId is provided in query parameters
+                if (string.IsNullOrEmpty(getRequest.UserId))
+                {
+                    context.Logger.LogWarning("[GetReports] UserId is required");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "UserId is required in query parameters");
+                }
+
+                var userId = getRequest.UserId;
+                context.Logger.LogInformation($"[GetReports] Processing request for user: {userId}");
 
                 // Get reports
                 var response = await _reportService.GetReportsAsync(getRequest, userId, context);
@@ -73,6 +76,9 @@ namespace ReviewSystemFunction.Handlers.Reports
 
             if (request.QueryStringParameters != null)
             {
+                if (request.QueryStringParameters.ContainsKey("userId"))
+                    getRequest.UserId = request.QueryStringParameters["userId"];
+                    
                 if (request.QueryStringParameters.ContainsKey("status"))
                     getRequest.Status = request.QueryStringParameters["status"];
 
@@ -96,45 +102,6 @@ namespace ReviewSystemFunction.Handlers.Reports
             }
 
             return getRequest;
-        }
-
-        /// <summary>
-        /// Extract user ID from JWT token in request context
-        /// </summary>
-        private string ExtractUserIdFromRequest(APIGatewayHttpApiV2ProxyRequest request)
-        {
-            // Try to get user ID from JWT claims in the authorizer context
-            if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
-            {
-                var claims = request.RequestContext.Authorizer.Jwt.Claims;
-
-                // Check for standard JWT subject claim
-                if (claims.ContainsKey("sub") && !string.IsNullOrEmpty(claims["sub"]))
-                {
-                    return claims["sub"];
-                }
-
-                // Check for custom userid claim
-                if (claims.ContainsKey("userid") && !string.IsNullOrEmpty(claims["userid"]))
-                {
-                    return claims["userid"];
-                }
-            }
-
-            // Try to get user ID from headers (fallback for testing)
-            if (request.Headers?.ContainsKey("x-user-id") == true)
-            {
-                return request.Headers["x-user-id"];
-            }
-
-            // Try to get from query parameters (fallback for testing)
-            if (request.QueryStringParameters?.ContainsKey("userId") == true)
-            {
-                return request.QueryStringParameters["userId"];
-            }
-
-            // Return null if no user ID found - this should trigger authentication error
-            return null;
         }
 
         /// <summary>

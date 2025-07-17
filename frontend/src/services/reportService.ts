@@ -13,6 +13,19 @@ class ReportService {
    */
   async submitReport(request: SubmitReportRequest): Promise<SubmitReportResponse> {
     try {
+      // If userId is not provided, try to get it from localStorage
+      if (!request.userId) {
+        const userData = localStorage.getItem('userData');
+        if (userData) {
+          const user = JSON.parse(userData);
+          request.userId = user.userId || user.id;
+        }
+        
+        if (!request.userId) {
+          throw new Error('User ID is required to submit a report');
+        }
+      }
+      
       const response = await axiosInstance.post<SubmitReportResponse>(this.baseUrl, request);
       return response.data;
     } catch (error: any) {
@@ -32,6 +45,7 @@ class ReportService {
    * Get reports for the current user
    */
   async getReports(params?: {
+    userId?: string;
     status?: string;
     reason?: string;
     entityType?: string;
@@ -40,6 +54,22 @@ class ReportService {
   }): Promise<{ reports: ReportResponse[]; hasMore: boolean; nextToken?: string }> {
     try {
       const queryParams = new URLSearchParams();
+      
+      // Get userId from params or localStorage
+      let userId = params?.userId;
+      if (!userId) {
+        const userData = localStorage.getItem('userData');
+        if (userData) {
+          const user = JSON.parse(userData);
+          userId = user.userId || user.id;
+        }
+      }
+      
+      if (!userId) {
+        throw new Error('User ID is required to get reports');
+      }
+      
+      queryParams.append('userId', userId);
       
       if (params?.status) queryParams.append('status', params.status);
       if (params?.reason) queryParams.append('reason', params.reason);

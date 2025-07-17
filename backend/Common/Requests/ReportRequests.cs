@@ -9,6 +9,12 @@ namespace Common.Requests
     public class SubmitReportRequest
     {
         /// <summary>
+        /// User ID submitting the report (required)
+        /// </summary>
+        [Required(ErrorMessage = "User ID is required")]
+        public string UserId { get; set; }
+        
+        /// <summary>
         /// Title/summary of the report (required)
         /// </summary>
         [Required(ErrorMessage = "Report title is required")]

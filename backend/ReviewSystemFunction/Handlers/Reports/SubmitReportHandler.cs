@@ -35,14 +35,6 @@ namespace ReviewSystemFunction.Handlers.Reports
             {
                 context.Logger.LogInformation("[SubmitReport] Processing report submission request");
 
-                // Extract user ID from request
-                var userId = ExtractUserIdFromRequest(request);
-                if (string.IsNullOrEmpty(userId))
-                {
-                    context.Logger.LogWarning("[SubmitReport] User authentication required");
-                    return CreateErrorResponse(HttpStatusCode.Unauthorized, "User authentication required");
-                }
-
                 // Validate request body
                 if (string.IsNullOrEmpty(request.Body))
                 {
@@ -66,6 +58,16 @@ namespace ReviewSystemFunction.Handlers.Reports
                     context.Logger.LogError($"[SubmitReport] JSON deserialization error: {ex.Message}");
                     return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid JSON format");
                 }
+
+                // Extract userId from request body
+                if (string.IsNullOrEmpty(submitRequest.UserId))
+                {
+                    context.Logger.LogWarning("[SubmitReport] UserId is required in request body");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "UserId is required");
+                }
+
+                var userId = submitRequest.UserId;
+                context.Logger.LogInformation($"[SubmitReport] Processing report for user: {userId}");
 
                 // Validate the request
                 var validationResults = ValidateRequest(submitRequest);
@@ -93,45 +95,6 @@ namespace ReviewSystemFunction.Handlers.Reports
                 context.Logger.LogError($"[SubmitReport] Error handling report submission: {ex.Message}");
                 return CreateErrorResponse(HttpStatusCode.InternalServerError, "Failed to submit report");
             }
-        }
-
-        /// <summary>
-        /// Extract user ID from JWT token in request context
-        /// </summary>
-        private string ExtractUserIdFromRequest(APIGatewayHttpApiV2ProxyRequest request)
-        {
-            // Try to get user ID from JWT claims in the authorizer context
-            if (request.RequestContext?.Authorizer?.Jwt?.Claims != null)
-            {
-                var claims = request.RequestContext.Authorizer.Jwt.Claims;
-
-                // Check for standard JWT subject claim
-                if (claims.ContainsKey("sub") && !string.IsNullOrEmpty(claims["sub"]))
-                {
-                    return claims["sub"];
-                }
-
-                // Check for custom userid claim
-                if (claims.ContainsKey("userid") && !string.IsNullOrEmpty(claims["userid"]))
-                {
-                    return claims["userid"];
-                }
-            }
-
-            // Try to get user ID from headers (fallback for testing)
-            if (request.Headers?.ContainsKey("x-user-id") == true)
-            {
-                return request.Headers["x-user-id"];
-            }
-
-            // Try to get from query parameters (fallback for testing)
-            if (request.QueryStringParameters?.ContainsKey("userId") == true)
-            {
-                return request.QueryStringParameters["userId"];
-            }
-
-            // Return null if no user ID found - this should trigger authentication error
-            return null;
         }
 
         /// <summary>

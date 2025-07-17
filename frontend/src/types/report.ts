@@ -108,6 +108,7 @@ export const REPORT_REASONS: ReportReasonInfo[] = [
  * Request interface for submitting a report
  */
 export interface SubmitReportRequest {
+  userId: string;
   title: string;
   description: string;
   reason: ReportReason;
