@@ -22,16 +22,12 @@ import Notification from '@/components/common/Notification'
 function AllAtomsHeader({
   totalAtoms,
   searchTerm,
-  onSearchChange,
   onCreateAtom,
-  isSearching,
   searchMode
 }: {
   totalAtoms: number;
   searchTerm: string;
-  onSearchChange: (term: string) => void;
   onCreateAtom: () => void;
-  isSearching?: boolean;
   searchMode?: boolean;
 }) {
   return (
@@ -59,24 +55,7 @@ function AllAtomsHeader({
             <span>New Atom</span>
           </button>
         </div>
-
-        {/* Search Bar */}
-        <div className="relative w-full">
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search atoms... (powered by backend search)"
-            className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-          />
-          <div className="absolute right-3 top-2.5">
-            {isSearching ? (
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-[var(--primary)]"></div>
-            ) : (
-              <Search className="w-4 h-4 text-[var(--muted)]" />
-            )}
-          </div>
-        </div>
+        {/* Removed old search bar here */}
       </div>
     </header>
   )
@@ -221,21 +200,32 @@ export default function AllAtomsPage() {
 
     try {
       setIsSearching(true);
-
       console.log('Performing backend search for:', query, 'page:', page);
 
-      const searchResult = await atomService.searchAtoms(
-        query,
-        'basic', // Use basic search by default
-        page,
-        atomsPerPage
-      );
+      // Helper function to call atomService.searchAtoms with a given searchType
+      const searchWithType = async (searchType: "basic" | "fulltext" | "phonetic") => {
+        return await atomService.searchAtoms(
+          query,
+          searchType,
+          page,
+          atomsPerPage
+        );
+      };
 
-      console.log('Search completed:', searchResult);
+      // 1. Try basic search
+      let searchResult = await searchWithType('basic');
+      if (!searchResult || !searchResult.atoms || searchResult.atoms.length === 0) {
+        // 2. Try fulltext search
+        searchResult = await searchWithType('fulltext');
+      }
+      if (!searchResult || !searchResult.atoms || searchResult.atoms.length === 0) {
+        // 3. Try phonetic search
+        searchResult = await searchWithType('phonetic');
+      }
 
       setSearchMode(true);
-      setFilteredAtoms(searchResult.atoms.map(convertUIAtomToAtom));
-      setTotalSearchResults(searchResult.totalCount);
+      setFilteredAtoms((searchResult.atoms || []).map(convertUIAtomToAtom));
+      setTotalSearchResults(searchResult.totalCount || 0);
     } catch {
       setFilteredAtoms([]);
       setSearchMode(true);
@@ -385,25 +375,41 @@ export default function AllAtomsPage() {
         <AllAtomsHeader
           totalAtoms={totalAtoms}
           searchTerm={searchTerm}
-          onSearchChange={handleSearchChange}
           onCreateAtom={handleCreateAtom}
-          isSearching={isSearching}
           searchMode={searchMode}
         />
-        {/* Tag Filter (dropdown) */}
-        <div className="mt-0.5 px-6 flex flex-row items-center gap-2">
-          <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
-          <select
-            id="tag-filter"
-            className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-            value={selectedTag}
-            onChange={e => handleTagFilter(e.target.value)}
-          >
-            <option value="All">All</option>
-            {allTags.map(tag => (
-              <option key={tag} value={tag}>{tag}</option>
-            ))}
-          </select>
+        {/* Search Bar & Tag Filter Row */}
+        <div className="flex flex-row gap-4 px-6 mt-4 items-center">
+          <div className="flex-1 min-w-0">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder="Search atoms... (powered by backend search)"
+              className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+            />
+            <div className="absolute right-3 top-2.5">
+              {isSearching ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-[var(--primary)]"></div>
+              ) : (
+                <Search className="w-4 h-4 text-[var(--muted)]" />
+              )}
+            </div>
+          </div>
+          <div className="flex-none">
+            <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)] mr-2">Filter by tag:</label>
+            <select
+              id="tag-filter"
+              className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+              value={selectedTag}
+              onChange={e => handleTagFilter(e.target.value)}
+            >
+              <option value="All">All</option>
+              {allTags.map(tag => (
+                <option key={tag} value={tag}>{tag}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* Main Content Area */}

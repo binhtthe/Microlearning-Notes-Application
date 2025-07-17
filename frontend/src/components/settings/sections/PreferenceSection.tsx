@@ -96,14 +96,16 @@ const PreferenceSection = () => {
         <h2 className="text-2xl font-bold text-gray-900">Preference Settings</h2>
         <p className="text-gray-600">Customize your application preferences</p>
       </div>
-      <div className="grid gap-6">
+      <div className="grid gap-8">
         {/* Appearance */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Appearance</h3>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center mb-4">
+            <span className="text-lg font-semibold text-gray-900">Appearance</span>
+          </div>
+          <div className="flex items-center justify-between py-2">
             <div>
-              <label className="text-sm font-medium text-gray-700">Theme</label>
-              <p className="text-sm text-gray-500">Choose your preferred theme</p>
+              <span className="text-sm font-medium text-gray-700">Theme</span>
+              <p className="text-xs text-gray-500">Choose your preferred theme</p>
             </div>
             <CustomDropdown
               options={THEME_OPTIONS.map(opt => ({ value: opt, label: opt }))}
@@ -113,45 +115,48 @@ const PreferenceSection = () => {
             />
           </div>
         </div>
-        {/* Review Settings */}
+        {/* Review */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Review Settings</h3>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <label className="text-sm font-medium text-gray-700">Review Difficulty</label>
-              <p className="text-sm text-gray-500">How hard should your reviews be?</p>
-            </div>
-            {/* Review Difficulty Dropdown */}
-            <CustomDropdown
-              options={REVIEW_DIFFICULTY_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
-              value={preferences.reviewDifficulty}
-              onChange={val => handleChange('reviewDifficulty', val)}
-              disabled={updating}
-            />
+          <div className="flex items-center mb-4">
+            <span className="text-lg font-semibold text-gray-900">Review</span>
           </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <label className="text-sm font-medium text-gray-700">Review Mode</label>
-              <p className="text-sm text-gray-500">Choose your review mode</p>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between py-2">
+              <div>
+                <span className="text-sm font-medium text-gray-700">Difficulty</span>
+                <p className="text-xs text-gray-500">How hard should your reviews be?</p>
+              </div>
+              <CustomDropdown
+                options={REVIEW_DIFFICULTY_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
+                value={preferences.reviewDifficulty}
+                onChange={val => handleChange('reviewDifficulty', val)}
+                disabled={updating}
+              />
             </div>
-            {/* Review Mode Dropdown */}
-            <CustomDropdown
-              options={REVIEW_MODE_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
-              value={preferences.reviewMode}
-              onChange={val => handleChange('reviewMode', val)}
-              disabled={updating}
-            />
+            <div className="flex items-center justify-between py-2">
+              <div>
+                <span className="text-sm font-medium text-gray-700">Mode</span>
+                <p className="text-xs text-gray-500">Choose your review mode</p>
+              </div>
+              <CustomDropdown
+                options={REVIEW_MODE_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
+                value={preferences.reviewMode}
+                onChange={val => handleChange('reviewMode', val)}
+                disabled={updating}
+              />
+            </div>
           </div>
         </div>
         {/* Notifications */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Notifications</h3>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center mb-4">
+            <span className="text-lg font-semibold text-gray-900">Notifications</span>
+          </div>
+          <div className="flex items-center justify-between py-2">
             <div>
-              <label className="text-sm font-medium text-gray-700">Notification</label>
-              <p className="text-sm text-gray-500">How often to notify you</p>
+              <span className="text-sm font-medium text-gray-700">Notification</span>
+              <p className="text-xs text-gray-500">How often to notify you</p>
             </div>
-            {/* Notification Dropdown */}
             <CustomDropdown
               options={NOTIFICATION_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
               value={preferences.notificationSettings}
@@ -162,13 +167,14 @@ const PreferenceSection = () => {
         </div>
         {/* Learning Style */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Learning Style</h3>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center mb-4">
+            <span className="text-lg font-semibold text-gray-900">Learning Style</span>
+          </div>
+          <div className="flex items-center justify-between py-2">
             <div>
-              <label className="text-sm font-medium text-gray-700">Learning Style</label>
-              <p className="text-sm text-gray-500">Your preferred learning style</p>
+              <span className="text-sm font-medium text-gray-700">Style</span>
+              <p className="text-xs text-gray-500">Your preferred learning style</p>
             </div>
-            {/* Learning Style Dropdown */}
             <CustomDropdown
               options={LEARNING_STYLE_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
               value={preferences.learningStyle}
@@ -179,13 +185,14 @@ const PreferenceSection = () => {
         </div>
         {/* Auto-save */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Auto-save</h3>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center mb-4">
+            <span className="text-lg font-semibold text-gray-900">Auto-save</span>
+          </div>
+          <div className="flex items-center justify-between py-2">
             <div>
-              <label className="text-sm font-medium text-gray-700">Auto-save</label>
-              <p className="text-sm text-gray-500">Automatically save changes</p>
+              <span className="text-sm font-medium text-gray-700">Auto-save</span>
+              <p className="text-xs text-gray-500">Automatically save changes</p>
             </div>
-            {/* Auto-save Switch */}
             <div className="flex items-center gap-4">
               <button
                 type="button"

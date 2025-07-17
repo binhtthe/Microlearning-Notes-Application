@@ -208,7 +208,11 @@ export default function NotesListPage() {
       setShowDeleteNoteWithAtomsModal(false);
     } catch (error) {
       console.error('Error moving note to recycle bin', error);
-      toast.error('Failed to move note to recycle bin');
+      setNotification({
+        title: 'Failed',
+        message: 'Failed to move note to recycle bin',
+        type: 'error'
+      });
     }
   };
 

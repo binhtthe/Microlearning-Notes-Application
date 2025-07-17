@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { API_URL } from '@/API/URIB';
-import { Trash2 } from 'lucide-react';
+import { Trash2, CheckSquare } from 'lucide-react';
 
 // Định nghĩa interface Atom tạm thời
 interface Atom { isDeleted?: boolean | string; [key: string]: unknown; }
@@ -82,66 +82,91 @@ const DeleteNoteWithAtomsModal: React.FC<DeleteNoteWithAtomsModalProps> = ({ not
         </h3>
         {/* Thông báo chỉ hiện khi có atom */}
         {atoms.length > 0 && (
-          <p className="text-sm text-gray-700 mb-4 text-center">
-            Select atoms you want to move to recycle bin with this note:
-          </p>
+          <>
+            <p className="text-sm text-gray-700 mb-4 text-center">
+              Select atoms you want to delete with this note:
+            </p>
+            {/* Nhóm nút ALL/NONE kiểu mới, cạnh nhau, nổi bật khi được chọn */}
+            <div className="flex gap-2 justify-start w-full mb-3 mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectAll) handleSelectAll();
+                }}
+                className={`flex items-center gap-1 px-3 py-1 rounded-full font-bold text-xs uppercase border-2 transition shadow
+                  ${selectAll ? 'bg-red-500 text-white border-red-500' : 'bg-white text-red-600 border-red-300 hover:bg-red-200'}`}
+                title="Select all atoms"
+              >
+                <CheckSquare className="w-4 h-4" />
+                ALL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectAll) handleSelectAll();
+                }}
+                className={`flex items-center gap-1 px-3 py-1 rounded-full font-bold text-xs uppercase border-2 transition shadow
+                  ${selectedAtomIds.length === 0 ? 'bg-red-100 text-red-600 border-red-300' : 'bg-white text-gray-500 border-gray-300 hover:bg-gray-100'}`}
+                title="Unselect all atoms"
+              >
+                <span className="font-bold text-base">×</span>
+                NONE
+              </button>
+            </div>
+          </>
         )}
         {loading ? (
-          <div className="text-center text-gray-500 mb-4">Loading atoms...</div>
+          <div className="text-center text-gray-500 mt-4 mb-4">Loading atoms...</div>
         ) : error ? (
           <div className="text-center text-red-500 mb-4">{error}</div>
         ) : atoms.length === 0 ? (
           // Nếu không có atom, chỉ hiển thị nút xác nhận xóa note như popup confirm bình thường
           null
         ) : (
-          <div className="w-full mb-0 max-h-48 overflow-y-auto border rounded-md p-2 bg-gray-50">
-            <div className="flex items-center mb-2">
-              <input
-                type="checkbox"
-                checked={selectAll}
-                onChange={handleSelectAll}
-                id="selectAllAtoms"
-                className="mr-2"
-              />
-              <label htmlFor="selectAllAtoms" className="font-medium cursor-pointer">Select All</label>
-            </div>
-            {atoms.map((atom, idx) => (
-              <div
-                key={atom.atomId as string}
-                className="flex items-center gap-2 mb-2 p-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 transition"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedAtomIds.includes(atom.atomId as string)}
-                  onChange={() => handleCheckboxChange(atom.atomId as string)}
-                  id={`atom-${atom.atomId}`}
-                  className="accent-red-600 w-4 h-4"
-                />
-                <div className="flex-1 min-w-0">
-                  <label
-                    htmlFor={`atom-${atom.atomId}`}
-                    className="cursor-pointer text-sm font-medium text-gray-800 truncate"
-                    title={atom.title as string || ''}
-                  >
-                    <span className="mr-2 text-gray-400">{idx + 1}.</span>
-                    {atom.title as string || ''}
-                  </label>
+          <>
+            <div className="w-full mb-0 max-h-48 overflow-y-auto border rounded-md p-2 bg-gray-50">
+              {atoms.map((atom) => (
+                <div
+                  key={atom.atomId as string}
+                  className="flex items-center gap-2 p-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 transition"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedAtomIds.includes(atom.atomId as string)}
+                    onChange={() => handleCheckboxChange(atom.atomId as string)}
+                    id={`atom-${atom.atomId}`}
+                    className="accent-red-500 w-4 h-4"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <label
+                      htmlFor={`atom-${atom.atomId}`}
+                      className="cursor-pointer text-sm font-medium text-gray-800 truncate"
+                      title={atom.title as string || ''}
+                    >
+                      {atom.title as string || ''}
+                    </label>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+            {/* Dòng thống kê số lượng atom đã chọn, đặt ngoài list để luôn hiển thị */}
+            <div className="w-full text-center text-xs text-gray-600 py-2 font-medium">
+              {`${selectedAtomIds.length} of ${atoms.length} atoms selected`}
+            </div>
+          </>
         )}
-        <div className="flex flex-col gap-2 w-full">
+        {/* Buttons layout: 1 on top, 1 on bottom, both centered */}
+        <div className="w-full flex flex-col items-center mt-2 gap-2">
           <button
             onClick={() => onConfirm(selectedAtomIds)}
-            className="mt-8 px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-red-600 hover:bg-red-700 disabled:opacity-60"
+            className="px-4 py-2 text-sm text-white rounded-md transition-colors shadow-md bg-red-600 hover:bg-red-700 disabled:opacity-60 w-3/4"
             disabled={loading}
           >
             Move to recycle bin
           </button>
           <button
             onClick={onCancel}
-            className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors mt-2"
+            className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors w-3/4"
             disabled={loading}
           >
             Cancel

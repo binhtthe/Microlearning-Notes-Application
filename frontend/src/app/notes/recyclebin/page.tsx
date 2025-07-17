@@ -393,58 +393,109 @@ export default function RecycleBinPage() {
               onClose={() => setNotificationAtom(null)}
             />
           )}
-          {/* Modal chọn atom mới - sẽ lấy atoms với includeDeleted=true ở component con */}
-          {activeTab === 'note' && showRestoreNoteWithAtomsModal && pendingRestoreNoteIdForAtoms && (
-            <RestoreNoteWithAtomsModal
-              noteId={pendingRestoreNoteIdForAtoms}
-              onCancel={() => { setShowRestoreNoteWithAtomsModal(false); setPendingRestoreNoteIdForAtoms(null); }}
-              onConfirm={handleRestoreNoteWithAtoms}
-            />
-          )}
           {activeTab === 'atom' && showRestoreModalAtom && pendingRestoreIdAtom && (
-            <DeleteConfirmationModal
-              noteId={pendingRestoreIdAtom}
-              onCancel={() => { setShowRestoreModalAtom(false); setPendingRestoreIdAtom(null); }}
-              onConfirm={async () => {
-                await handleRestoreAtom(pendingRestoreIdAtom);
-                setShowRestoreModalAtom(false);
-                setPendingRestoreIdAtom(null);
-              }}
-              customTitle="Restore Atom"
-              customMessage="Are you sure you want to restore this atom from the recycle bin?"
-              confirmText="Restore"
-              confirmColor="green"
-            />
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              {/* Notification lỗi khi restore atom */}
+              {notificationAtom && notificationAtom.type === 'error' && (
+                <div className="absolute top-8 left-1/2 -translate-x-1/2 z-50">
+                  <Notification
+                    title={notificationAtom.title}
+                    message={notificationAtom.message}
+                    type={notificationAtom.type}
+                    onClose={() => setNotificationAtom(null)}
+                  />
+                </div>
+              )}
+              <DeleteConfirmationModal
+                noteId={pendingRestoreIdAtom}
+                onCancel={() => { setShowRestoreModalAtom(false); setPendingRestoreIdAtom(null); }}
+                onConfirm={async () => {
+                  await handleRestoreAtom(pendingRestoreIdAtom);
+                  setShowRestoreModalAtom(false);
+                  setPendingRestoreIdAtom(null);
+                }}
+                customTitle="Restore Atom"
+                customMessage="Are you sure you want to restore this atom from the recycle bin?"
+                confirmText="Restore"
+                confirmColor="green"
+              />
+            </div>
           )}
           {activeTab === 'atom' && showDeleteModalAtom && pendingDeleteIdAtom && (
-            <DeleteConfirmationModal
-              noteId={pendingDeleteIdAtom}
-              onCancel={() => { setShowDeleteModalAtom(false); setPendingDeleteIdAtom(null); }}
-              onConfirm={async () => {
-                await handlePermanentDeleteAtom(pendingDeleteIdAtom);
-                setShowDeleteModalAtom(false);
-                setPendingDeleteIdAtom(null);
-              }}
-              customTitle="Delete Atom"
-              customMessage="Are you sure you want to permanently delete this atom? This action cannot be undone."
-              confirmText="Delete"
-              confirmColor="red"
-            />
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              {/* Notification lỗi khi xóa atom */}
+              {notificationAtom && notificationAtom.type === 'error' && (
+                <div className="absolute top-8 left-1/2 -translate-x-1/2 z-50">
+                  <Notification
+                    title={notificationAtom.title}
+                    message={notificationAtom.message}
+                    type={notificationAtom.type}
+                    onClose={() => setNotificationAtom(null)}
+                  />
+                </div>
+              )}
+              <DeleteConfirmationModal
+                noteId={pendingDeleteIdAtom}
+                onCancel={() => { setShowDeleteModalAtom(false); setPendingDeleteIdAtom(null); }}
+                onConfirm={async () => {
+                  await handlePermanentDeleteAtom(pendingDeleteIdAtom);
+                  setShowDeleteModalAtom(false);
+                  setPendingDeleteIdAtom(null);
+                }}
+                customTitle="Delete Atom"
+                customMessage="Are you sure you want to permanently delete this atom? This action cannot be undone."
+                confirmText="Delete"
+                confirmColor="red"
+              />
+            </div>
           )}
           {activeTab === 'note' && showDeleteModalNote && pendingDeleteIdNote && (
-            <DeleteConfirmationModal
-              noteId={pendingDeleteIdNote}
-              onCancel={() => { setShowDeleteModalNote(false); setPendingDeleteIdNote(null); }}
-              onConfirm={async () => {
-                await handlePermanentDeleteNote(pendingDeleteIdNote);
-                setShowDeleteModalNote(false);
-                setPendingDeleteIdNote(null);
-              }}
-              customTitle="Delete Note"
-              customMessage="Are you sure you want to permanently delete this note? This action cannot be undone."
-              confirmText="Delete"
-              confirmColor="red"
-            />
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              {/* Notification lỗi khi xóa note */}
+              {notificationNote && notificationNote.type === 'error' && (
+                <div className="absolute top-8 left-1/2 -translate-x-1/2 z-50">
+                  <Notification
+                    title={notificationNote.title}
+                    message={notificationNote.message}
+                    type={notificationNote.type}
+                    onClose={() => setNotificationNote(null)}
+                  />
+                </div>
+              )}
+              <DeleteConfirmationModal
+                noteId={pendingDeleteIdNote}
+                onCancel={() => { setShowDeleteModalNote(false); setPendingDeleteIdNote(null); }}
+                onConfirm={async () => {
+                  await handlePermanentDeleteNote(pendingDeleteIdNote);
+                  setShowDeleteModalNote(false);
+                  setPendingDeleteIdNote(null);
+                }}
+                customTitle="Delete Note"
+                customMessage="Are you sure you want to permanently delete this note? This action cannot be undone."
+                confirmText="Delete"
+                confirmColor="red"
+              />
+            </div>
+          )}
+          {activeTab === 'note' && showRestoreNoteWithAtomsModal && pendingRestoreNoteIdForAtoms && (
+            <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex justify-center items-center z-50 animate-fadeInOverlay">
+              {/* Notification lỗi khi restore note */}
+              {notificationNote && notificationNote.type === 'error' && (
+                <div className="absolute top-8 left-1/2 -translate-x-1/2 z-50">
+                  <Notification
+                    title={notificationNote.title}
+                    message={notificationNote.message}
+                    type={notificationNote.type}
+                    onClose={() => setNotificationNote(null)}
+                  />
+                </div>
+              )}
+              <RestoreNoteWithAtomsModal
+                noteId={pendingRestoreNoteIdForAtoms}
+                onCancel={() => { setShowRestoreNoteWithAtomsModal(false); setPendingRestoreNoteIdForAtoms(null); }}
+                onConfirm={handleRestoreNoteWithAtoms}
+              />
+            </div>
           )}
         </div>
         {/* Fixed Pagination Controls at the bottom */}
