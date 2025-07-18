@@ -32,19 +32,34 @@ export default function PaginationControls({
         </button>
 
         <div className="flex items-center space-x-1">
-          {[1, 2, 3].filter(page => page <= totalPages).map((page) => (
-            <button
-              key={page}
-              onClick={() => onPageChange(page)}
-              className={`px-3 py-1 rounded-md text-sm transition-colors ${
-                currentPage === page
-                  ? 'bg-[var(--primary)] text-white'
-                  : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-              }`}
-            >
-              {page}
-            </button>
-          ))}
+          {(() => {
+            const pages = [];
+            let startPage = Math.max(1, currentPage - 1);
+            let endPage = Math.min(totalPages, startPage + 2);
+            
+            // Adjust if we're near the end
+            if (endPage - startPage < 2) {
+              startPage = Math.max(1, endPage - 2);
+            }
+            
+            for (let i = startPage; i <= endPage; i++) {
+              pages.push(i);
+            }
+            
+            return pages.map((page) => (
+              <button
+                key={page}
+                onClick={() => onPageChange(page)}
+                className={`px-3 py-1 rounded-md text-sm transition-colors ${
+                  currentPage === page
+                    ? 'bg-[var(--primary)] text-white'
+                    : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                }`}
+              >
+                {page}
+              </button>
+            ));
+          })()}
         </div>
 
         <button
