@@ -5,6 +5,7 @@ using System.Text.Json;
 using AtomManagementFunction.Services;
 using AtomManagementFunction.Handlers;
 using Common.Repositories;
+using ReviewSystemFunction.Services.Unified;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -49,8 +50,12 @@ public class Function
         var atomRepository = new AtomRepository(_dynamoDbClient);
         var noteRepository = new NoteRepository(_dynamoDbClient);
 
-        // Initialize the Service with both repositories
-        _atomService = new AtomService(atomRepository, noteRepository);
+        // Initialize session cleanup service for cross-function integration
+        var sessionDataService = new UnifiedSessionDataService(_dynamoDbClient);
+        var sessionCleanupService = new UnifiedSessionCleanupService(_dynamoDbClient, sessionDataService);
+
+        // Initialize the Service with both repositories and session cleanup service
+        _atomService = new AtomService(atomRepository, noteRepository, null, sessionCleanupService);
 
         // Initialize Knowledge Extraction Service
         var knowledgeExtractionService = new Services.KnowledgeExtractionService();

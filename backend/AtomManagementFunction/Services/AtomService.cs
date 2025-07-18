@@ -7,6 +7,7 @@ using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
 using ReviewSystemFunction.Services;
+using ReviewSystemFunction.Services.Unified;
 using Amazon.Lambda.Core;
 using static Common.Requests.AtomRequests;
 using static Common.Responses.AtomResponses;
@@ -19,17 +20,23 @@ namespace AtomManagementFunction.Services
         private readonly IAtomRepository _atomRepository;
         private readonly INoteRepository _noteRepository;
         private readonly IThreeLevelSuperMemoService _threeLevelSuperMemoService;
+        private readonly IUnifiedSessionCleanupService _sessionCleanupService;
         private readonly LuceneSearchService _luceneSearchService = new LuceneSearchService(
             Environment.GetEnvironmentVariable("LUCENE_INDEX_PATH") ?? "/tmp/lucene-index",
             "micronotes-atom-index",
             "atom-index"
         );
 
-        public AtomService(IAtomRepository atomRepository, INoteRepository noteRepository = null, IThreeLevelSuperMemoService threeLevelSuperMemoService = null)
+        public AtomService(
+            IAtomRepository atomRepository,
+            INoteRepository noteRepository = null,
+            IThreeLevelSuperMemoService threeLevelSuperMemoService = null,
+            IUnifiedSessionCleanupService sessionCleanupService = null)
         {
             _atomRepository = atomRepository;
             _noteRepository = noteRepository;
             _threeLevelSuperMemoService = threeLevelSuperMemoService ?? new ThreeLevelSuperMemoService();
+            _sessionCleanupService = sessionCleanupService;
         }
 
         /// <summary>
@@ -601,7 +608,32 @@ namespace AtomManagementFunction.Services
                 }
             }
 
-            // 3. Xoá node hiện tại
+            // 3. Comprehensive lifecycle cleanup (if session cleanup service is available)
+            if (_sessionCleanupService != null)
+            {
+                try
+                {
+                    var context = new SimpleLambdaContext();
+                    var lifecycleResult = await _sessionCleanupService.SoftDeleteAtomAsync(
+                        atomId,
+                        existingAtom.UserId,
+                        true, // Preserve review data for potential restoration
+                        context);
+
+                    Console.WriteLine($"Soft delete lifecycle completed for atom {atomId}: {lifecycleResult.Message}");
+                    if (!lifecycleResult.Success)
+                    {
+                        Console.WriteLine($"Warning: Lifecycle cleanup had issues: {string.Join(", ", lifecycleResult.Errors)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Warning: Failed to perform lifecycle cleanup for atom {atomId}: {ex.Message}");
+                    // Continue with deletion even if lifecycle cleanup fails
+                }
+            }
+
+            // 4. Xoá node hiện tại
             var deleteResult = await _atomRepository.DeleteAsync(atomId);
 
             return new DeleteAtomResponse
@@ -801,7 +833,28 @@ namespace AtomManagementFunction.Services
                     }
 
                     Console.WriteLine($"[DEBUG] Found atom: ID='{atom.AtomId}', Title='{atom.Title}'");
-                    
+
+                    // Individual lifecycle cleanup for this atom
+                    if (_sessionCleanupService != null)
+                    {
+                        try
+                        {
+                            var context = new SimpleLambdaContext();
+                            var lifecycleResult = await _sessionCleanupService.SoftDeleteAtomAsync(
+                                atomId,
+                                atom.UserId,
+                                false, // Don't preserve data for batch delete
+                                context);
+
+                            Console.WriteLine($"Batch delete lifecycle completed for atom {atomId}: {lifecycleResult.Message}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Warning: Failed to perform lifecycle cleanup for atom {atomId}: {ex.Message}");
+                            // Continue with deletion even if lifecycle cleanup fails
+                        }
+                    }
+
                     // Delete the atom
                     var deleteResult = await _atomRepository.DeleteAsync(atomId);
                     
@@ -1014,12 +1067,41 @@ namespace AtomManagementFunction.Services
             var atom = await _atomRepository.GetByIdAsync(atomId);
             if (atom == null) return false;
 
+            // 1. Update atom record
             atom.IsDeleted = true;
             atom.DeletedAt = DateTime.UtcNow;
             atom.UpdatedAt = DateTime.UtcNow;
             var updatedAtom = await _atomRepository.UpdateAsync(atom);
+
+            if (updatedAtom == null) return false;
+
+            // 2. Comprehensive lifecycle cleanup (if session cleanup service is available)
+            if (_sessionCleanupService != null)
+            {
+                try
+                {
+                    var context = new SimpleLambdaContext();
+                    var lifecycleResult = await _sessionCleanupService.SoftDeleteAtomAsync(
+                        atomId,
+                        atom.UserId,
+                        true, // Preserve review data for potential restoration
+                        context);
+
+                    Console.WriteLine($"Soft delete lifecycle completed for atom {atomId}: {lifecycleResult.Message}");
+                    if (!lifecycleResult.Success)
+                    {
+                        Console.WriteLine($"Warning: Lifecycle cleanup had issues: {string.Join(", ", lifecycleResult.Errors)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Warning: Failed to perform lifecycle cleanup for atom {atomId}: {ex.Message}");
+                    // Continue - atom is still soft deleted even if review cleanup fails
+                }
+            }
+
             // Nếu có search index thì xóa khỏi index ở đây
-            return updatedAtom != null;
+            return true;
         }
 
         // Restore atom from trash
@@ -1028,12 +1110,41 @@ namespace AtomManagementFunction.Services
             var atom = await _atomRepository.GetByIdAsync(atomId);
             if (atom == null || !atom.IsDeleted) return false;
 
+            // 1. Restore the atom in the repository
             atom.IsDeleted = false;
             atom.DeletedAt = null;
             atom.UpdatedAt = DateTime.UtcNow;
             var updatedAtom = await _atomRepository.UpdateAsync(atom);
+
+            if (updatedAtom == null) return false;
+
+            // 2. Restore review data (if session cleanup service is available)
+            if (_sessionCleanupService != null)
+            {
+                try
+                {
+                    var context = new SimpleLambdaContext();
+                    var lifecycleResult = await _sessionCleanupService.RestoreAtomAsync(
+                        atomId,
+                        atom.UserId,
+                        context);
+
+                    Console.WriteLine($"Restore lifecycle completed for atom {atomId}: {lifecycleResult.Message}");
+
+                    if (!lifecycleResult.Success)
+                    {
+                        Console.WriteLine($"Warning: Review data restoration had issues: {string.Join(", ", lifecycleResult.Errors)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Warning: Failed to restore review data for atom {atomId}: {ex.Message}");
+                    // Continue - atom is still restored even if review data restoration fails
+                }
+            }
+
             // Nếu có search index thì thêm lại vào index ở đây
-            return updatedAtom != null;
+            return true;
         }
 
         // Get atoms in trash by user
@@ -1067,11 +1178,47 @@ namespace AtomManagementFunction.Services
         {
             var atoms = await _atomRepository.GetByUserIdAsync(userId);
             var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
+
+            if (trashAtoms.Count == 0)
+            {
+                Console.WriteLine($"No atoms in trash for user {userId}");
+                return true;
+            }
+
+            // Use optimized batch hard delete if session cleanup service is available
+            if (_sessionCleanupService != null)
+            {
+                try
+                {
+                    var context = new SimpleLambdaContext();
+                    var atomIds = trashAtoms.Select(a => a.AtomId).ToList();
+
+                    var batchResult = await _sessionCleanupService.BatchHardDeleteOptimizedAsync(
+                        atomIds,
+                        userId,
+                        context);
+
+                    Console.WriteLine($"Batch hard delete lifecycle completed for {atomIds.Count} atoms. Success: {batchResult.SuccessfulOperations}, Failed: {batchResult.FailedOperations}");
+
+                    if (batchResult.FailedOperations > 0)
+                    {
+                        Console.WriteLine($"Warning: Some lifecycle cleanups failed: {string.Join(", ", batchResult.BatchErrors)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Warning: Failed to perform batch lifecycle cleanup: {ex.Message}");
+                    // Continue with individual deletion
+                }
+            }
+
+            // Delete atoms from repository
             foreach (var atom in trashAtoms)
             {
                 await _atomRepository.DeleteAsync(atom.AtomId);
                 // Nếu có search index thì xóa khỏi index ở đây
             }
+
             return true;
         }
 
@@ -1080,9 +1227,125 @@ namespace AtomManagementFunction.Services
         {
             var atom = await _atomRepository.GetByIdAsync(atomId);
             if (atom == null || !atom.IsDeleted) return false;
+
+            // Comprehensive hard delete lifecycle cleanup (if session cleanup service is available)
+            if (_sessionCleanupService != null)
+            {
+                try
+                {
+                    var context = new SimpleLambdaContext();
+                    var lifecycleResult = await _sessionCleanupService.HardDeleteAtomAsync(
+                        atomId,
+                        atom.UserId,
+                        context);
+
+                    Console.WriteLine($"Hard delete lifecycle completed for atom {atomId}: {lifecycleResult.Message}");
+                    if (!lifecycleResult.Success)
+                    {
+                        Console.WriteLine($"Warning: Lifecycle cleanup had issues: {string.Join(", ", lifecycleResult.Errors)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Warning: Failed to perform lifecycle cleanup for atom {atomId}: {ex.Message}");
+                    // Continue with deletion even if lifecycle cleanup fails
+                }
+            }
+
             var result = await _atomRepository.DeleteAsync(atomId);
             // Nếu có search index thì xóa khỏi index ở đây
             return result;
+        }
+
+        /// <summary>
+        /// Restore an atom from trash and recover its review data (detailed version)
+        /// </summary>
+        /// <param name="atomId">The atom ID to restore</param>
+        /// <returns>Response indicating success or failure with detailed information</returns>
+        public async Task<RestoreAtomResponse> RestoreAtomWithDetailsAsync(string atomId)
+        {
+            var existingAtom = await _atomRepository.GetByIdAsync(atomId);
+
+            if (existingAtom == null)
+            {
+                return new RestoreAtomResponse
+                {
+                    Success = false,
+                    Message = "Atom not found"
+                };
+            }
+
+            if (!existingAtom.IsDeleted)
+            {
+                return new RestoreAtomResponse
+                {
+                    Success = false,
+                    Message = "Atom is not in trash"
+                };
+            }
+
+            try
+            {
+                // Use the enhanced RestoreAtomAsync method
+                var restored = await RestoreAtomAsync(atomId);
+
+                if (!restored)
+                {
+                    return new RestoreAtomResponse
+                    {
+                        Success = false,
+                        Message = "Failed to restore atom"
+                    };
+                }
+
+                // Get detailed information if session cleanup service is available
+                if (_sessionCleanupService != null)
+                {
+                    try
+                    {
+                        var context = new SimpleLambdaContext();
+                        var validationResult = await _sessionCleanupService.ValidateRestoredDataAsync(
+                            atomId,
+                            existingAtom.UserId,
+                            context);
+
+                        return new RestoreAtomResponse
+                        {
+                            Success = true,
+                            Message = "Atom restored successfully with review data",
+                            ReviewDataRestored = true,
+                            AttemptsRestored = validationResult.AttemptsValidated,
+                            QuestionsRestored = validationResult.QuestionsValidated,
+                            ValidationWarnings = validationResult.Warnings
+                        };
+                    }
+                    catch (Exception ex)
+                    {
+                        return new RestoreAtomResponse
+                        {
+                            Success = true,
+                            Message = "Atom restored successfully, but could not validate review data",
+                            ReviewDataRestored = true,
+                            ValidationWarnings = new List<string> { $"Validation failed: {ex.Message}" }
+                        };
+                    }
+                }
+
+                return new RestoreAtomResponse
+                {
+                    Success = true,
+                    Message = "Atom restored successfully (no review data service available)",
+                    ReviewDataRestored = false
+                };
+            }
+            catch (Exception ex)
+            {
+                return new RestoreAtomResponse
+                {
+                    Success = false,
+                    Message = $"Failed to restore atom: {ex.Message}"
+                };
+            }
         }
     }
 }
