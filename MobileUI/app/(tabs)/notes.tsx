@@ -2225,7 +2225,7 @@ export default function NotesScreen() {
               style={styles.addOption}
               onPress={() => handleOptionSelect('atom')}
             >
-              <Ionicons name="bulb-outline" size={28} color={currentColors.secondary} />
+              <Ionicons name="book-outline" size={28} color={currentColors.secondary} />
               <View style={styles.addOptionContent}>
                 <ThemedText style={styles.addOptionTitle}>Add Atom</ThemedText>
                 <ThemedText style={styles.addOptionDescription}>Create a new knowledge atom</ThemedText>

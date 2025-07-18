@@ -19,6 +19,7 @@ interface CreateNoteHeaderProps {
   isExtracting: boolean;
   extractedAtomsCount: number;
   saveStatus?: AutoSaveStatus;
+  title?: string;
   onExtractAtoms: () => void;
   onViewAtoms: () => void;
   onShowMoreMenu: () => void;
@@ -31,6 +32,7 @@ export function CreateNoteHeader({
   isExtracting,
   extractedAtomsCount,
   saveStatus = 'idle',
+  title = 'New Note',
   onExtractAtoms,
   onViewAtoms,
   onShowMoreMenu,
@@ -61,7 +63,7 @@ export function CreateNoteHeader({
 
       <View style={styles.titleContainer}>
         <Text style={[styles.headerTitle, { color: textColor }]}>
-          New Note
+          {title}
         </Text>
         <AutoSaveStatusIndicator
           status={saveStatus}

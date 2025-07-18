@@ -30,9 +30,14 @@ import {
 import { notesService, Note } from '@/src/services/api/notesService';
 
 export default function EditNoteScreen() {
+  // Get route params first
   const { noteId } = useLocalSearchParams<{ noteId: string }>();
-  const [note, setNote] = useState<Note | null>(null);
+  const backgroundColor = useThemeColor({}, 'background');
+  const tintColor = useThemeColor({}, 'tint');
+
+  // Initialize all hooks before any conditional logic
   const [isLoading, setIsLoading] = useState(true);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   // Use custom hooks for business logic
   const noteContent = useNoteContent();
@@ -51,22 +56,22 @@ export default function EditNoteScreen() {
     clearAllContent,
     duplicateNote,
     markContentSaved,
+    initializeContent,
   } = noteContent;
 
   // Auto-save hook with enhanced features
-  const { savedNoteId, saveStatus } = useNoteAutoSave({
+  const autoSave = useNoteAutoSave({
     title,
     content,
     hasContent,
     contentChanged,
     onContentSaved: markContentSaved,
-    existingNoteId: noteId, // Pass the existing noteId for updates
   });
 
   // Atom extraction hook
   const atomExtraction = useAtomExtraction({
     content,
-    savedNoteId: noteId, // Use the existing noteId
+    savedNoteId: noteId,
     onContentChanged: () => markContentSaved(),
   });
 
@@ -78,9 +83,6 @@ export default function EditNoteScreen() {
     onContentChange: setContent,
   });
 
-  // UI state
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-
   // Load note data
   useEffect(() => {
     const loadNote = async () => {
@@ -89,8 +91,6 @@ export default function EditNoteScreen() {
         router.back();
         return;
       }
-      
-      setIsLoading(true);
       
       try {
         console.log('📝 [EDIT NOTE] Loading note for editing:', noteId);
@@ -125,9 +125,8 @@ export default function EditNoteScreen() {
         const noteData = response.data.data;
         console.log('✅ [EDIT NOTE] Note loaded successfully:', noteData.title);
         
-        setNote(noteData);
-        setTitle(noteData.title);
-        setContent(noteData.content);
+        // Initialize note content without marking as changed
+        initializeContent(noteData.title, noteData.content);
         
       } catch (error) {
         console.error('💥 [EDIT NOTE] Unexpected error loading note:', error);
@@ -139,7 +138,7 @@ export default function EditNoteScreen() {
     };
     
     loadNote();
-  }, [noteId]);
+  }, [noteId, initializeContent]);
 
   // Handle content changes to reset atoms when needed
   useEffect(() => {
@@ -148,7 +147,7 @@ export default function EditNoteScreen() {
     } else if (!hasContent) {
       atomExtraction.clearAllAtoms();
     }
-  }, [content, hasContent]);
+  }, [content, hasContent, atomExtraction]);
 
   // Handle extract atoms and navigate to atoms manager
   const handleExtractAtoms = async () => {
@@ -218,17 +217,19 @@ export default function EditNoteScreen() {
     }
   };
 
+  // Render loading state
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}>
-        <ActivityIndicator size="large" color={useThemeColor({}, 'tint')} />
+      <View style={[styles.container, { backgroundColor }]}>
+        <ActivityIndicator size="large" color={tintColor} />
       </View>
     );
   }
 
+  // Main render
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}
+      style={[styles.container, { backgroundColor }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >
@@ -236,11 +237,12 @@ export default function EditNoteScreen() {
 
       {/* Header */}
       <CreateNoteHeader
+        title="Edit Note"
         hasContent={hasContent}
         hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
-        isExtracting={atomExtraction.isExtracting}
+        isExtracting={atomExtraction.isExtracting || atomExtraction.isLoadingExistingAtoms}
         extractedAtomsCount={atomExtraction.extractedAtoms.length}
-        saveStatus={saveStatus}
+        saveStatus={autoSave.saveStatus}
         onExtractAtoms={handleExtractAtoms}
         onViewAtoms={handleViewAtoms}
         onShowMoreMenu={() => setShowMoreMenu(true)}
