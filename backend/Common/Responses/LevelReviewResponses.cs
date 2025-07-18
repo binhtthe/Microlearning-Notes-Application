@@ -31,15 +31,11 @@ public class AtomForLevelReview
     public string Content { get; set; }
     public string Type { get; set; }
     public List<string> Tags { get; set; } = new();
-    public AtomMasteryStatus MasteryStatus { get; set; }
-    public AtomLevelStatus Level1Status { get; set; }
-    public AtomLevelStatus Level2Status { get; set; }
-    public AtomLevelStatus Level3Status { get; set; }
-    public int CurrentLevel { get; set; }
+    // Legacy fields removed - now calculated from UnifiedAttempts table:
+    // - MasteryStatus, Level1Status, Level2Status, Level3Status
+    // - CurrentLevel, AttemptCount, LastReviewDate
     public int MaxLevel { get; set; } = 3;
-    public int AttemptCount { get; set; }
     public int MaxAttempts { get; set; } = 3;
-    public string LastReviewDate { get; set; }
     // NextReviewDate removed - using priority-based system
     public double Priority { get; set; } = 0.5;
 }

@@ -48,18 +48,11 @@ namespace AtomManagementFunction.Services
                 UserId = "temp-user", // Temporary value for calculation
                 Content = "temp-content", // Temporary value for calculation
                 DifficultyScore = difficultyScore,
-                Priority = 0.5, // Default priority
-                Level = 1, // Default level
-                LastReviewDate = DateTime.UtcNow.ToString("o"), // Temporary value
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 CreatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
                 UpdatedAt = DateTime.UtcNow.ToString("o"), // Temporary value
                 NoteId = "temp-note", // Temporary value for calculation
-                ReviewSchedule = new ReviewSchedule
-                {
-                    IntervalDays = 1,
-                    EaseFactor = 2.5,
-                    ReviewCount = 0
-                }
+                // Legacy fields removed - now calculated from UnifiedAttempts table
             };
 
             // Use a neutral performance rating for initial calculation
@@ -138,17 +131,13 @@ namespace AtomManagementFunction.Services
             if (existingAtom == null)
                 return null;
 
-            // Update review-related fields
-            existingAtom.CurrentInterval = newIntervalDays;
-            existingAtom.EaseFactor = (decimal)newEaseFactor;
-            existingAtom.LastReviewDate = DateTime.UtcNow.ToString("o");
-            existingAtom.Priority = 0.5; // Default priority
-            existingAtom.Level = 1; // Default level
-            
-            if (incrementReviewCount)
-            {
-                existingAtom.ReviewCount += 1;
-            }
+            // Legacy review fields removed - review data now stored in UnifiedAttempts table
+            // Priority field also removed - calculated dynamically from UnifiedAttempts table
+
+            // Legacy fields removed:
+            // - CurrentInterval, EaseFactor, ReviewCount (now in UnifiedAttempts)
+            // - LastReviewDate (calculated from latest UnifiedAttempt)
+            // - Level (calculated from attempt progression)
 
             // Update the UpdatedAt timestamp since review data changed
             existingAtom.UpdatedAt = DateTime.UtcNow;
@@ -165,13 +154,9 @@ namespace AtomManagementFunction.Services
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,
                 DifficultyScore = updatedAtom.DifficultyScore,
-                CurrentInterval = updatedAtom.CurrentInterval,
-                EaseFactor = updatedAtom.EaseFactor,
-                ReviewCount = updatedAtom.ReviewCount,
-                LastReviewDate = updatedAtom.LastReviewDate,
-                Priority = updatedAtom.Priority,
-                Level = updatedAtom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = updatedAtom.CreatedAt,
                 UpdatedAt = updatedAtom.UpdatedAt
             };
@@ -199,13 +184,9 @@ namespace AtomManagementFunction.Services
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -239,13 +220,9 @@ namespace AtomManagementFunction.Services
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -309,13 +286,9 @@ namespace AtomManagementFunction.Services
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -350,13 +323,9 @@ namespace AtomManagementFunction.Services
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived,
@@ -393,13 +362,10 @@ namespace AtomManagementFunction.Services
                 Type = request.Type ?? "concept",
                 ImportanceScore = request.ImportanceScore ?? 3.0m,
                 DifficultyScore = request.DifficultyScore ?? 3.0m,
-                CurrentInterval = 1,
-                EaseFactor = 2.5m,
-                ReviewCount = 0,
-                LastReviewDate = null, // Should be null for newly created atoms - only set when actually reviewed
-                Priority = 0.5, // Default priority
-                Level = 1, // Default level
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table:
+                // CurrentInterval, EaseFactor, ReviewCount, LastReviewDate, Level
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = null
             };
@@ -445,13 +411,9 @@ namespace AtomManagementFunction.Services
                 Type = createdAtom.Type,
                 ImportanceScore = createdAtom.ImportanceScore,
                 DifficultyScore = createdAtom.DifficultyScore,
-                CurrentInterval = createdAtom.CurrentInterval,
-                EaseFactor = createdAtom.EaseFactor,
-                ReviewCount = createdAtom.ReviewCount,
-                LastReviewDate = createdAtom.LastReviewDate,
-                Priority = createdAtom.Priority,
-                Level = createdAtom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = createdAtom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = createdAtom.CreatedAt,
                 UpdatedAt = createdAtom.UpdatedAt
             };
@@ -587,13 +549,9 @@ namespace AtomManagementFunction.Services
                 Type = updatedAtom.Type,
                 ImportanceScore = updatedAtom.ImportanceScore,
                 DifficultyScore = updatedAtom.DifficultyScore,
-                CurrentInterval = updatedAtom.CurrentInterval,
-                EaseFactor = updatedAtom.EaseFactor,
-                ReviewCount = updatedAtom.ReviewCount,
-                LastReviewDate = updatedAtom.LastReviewDate,
-                Priority = updatedAtom.Priority,
-                Level = updatedAtom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = updatedAtom.CreatedAt,
                 UpdatedAt = updatedAtom.UpdatedAt
             };
@@ -793,13 +751,9 @@ namespace AtomManagementFunction.Services
                         Type = updatedAtom.Type,
                         ImportanceScore = updatedAtom.ImportanceScore,
                         DifficultyScore = updatedAtom.DifficultyScore,
-                        CurrentInterval = updatedAtom.CurrentInterval,
-                        EaseFactor = updatedAtom.EaseFactor,
-                        ReviewCount = updatedAtom.ReviewCount,
-                        LastReviewDate = updatedAtom.LastReviewDate,
-                        Priority = updatedAtom.Priority,
-                        Level = updatedAtom.Level,
+                        // Priority field removed - calculated dynamically from UnifiedAttempts table
                         Tags = updatedAtom.Tags?.ToList() ?? new List<string>(),
+                        // Legacy fields removed - now calculated from UnifiedAttempts table
                         CreatedAt = updatedAtom.CreatedAt,
                         UpdatedAt = updatedAtom.UpdatedAt,
                         IsArchived = updatedAtom.IsArchived
@@ -864,13 +818,9 @@ namespace AtomManagementFunction.Services
                             Type = atom.Type,
                             ImportanceScore = atom.ImportanceScore,
                             DifficultyScore = atom.DifficultyScore,
-                            CurrentInterval = atom.CurrentInterval,
-                            EaseFactor = atom.EaseFactor,
-                            ReviewCount = atom.ReviewCount,
-                            LastReviewDate = atom.LastReviewDate,
-                            Priority = atom.Priority,
-                            Level = atom.Level,
+                            // Priority field removed - calculated dynamically from UnifiedAttempts table
                             Tags = atom.Tags?.ToList() ?? new List<string>(),
+                            // Legacy fields removed - now calculated from UnifiedAttempts table
                             CreatedAt = atom.CreatedAt,
                             UpdatedAt = atom.UpdatedAt,
                             IsArchived = atom.IsArchived,
@@ -988,13 +938,9 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -1020,13 +966,9 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -1052,13 +994,9 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                 IsArchived = atom.IsArchived
@@ -1113,13 +1051,9 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
-                CurrentInterval = atom.CurrentInterval,
-                EaseFactor = atom.EaseFactor,
-                ReviewCount = atom.ReviewCount,
-                LastReviewDate = atom.LastReviewDate,
-                Priority = atom.Priority,
-                Level = atom.Level,
+                // Priority field removed - calculated dynamically from UnifiedAttempts table
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
+                // Legacy fields removed - now calculated from UnifiedAttempts table
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt,
                 IsArchived = atom.IsArchived,

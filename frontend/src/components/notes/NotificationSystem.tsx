@@ -91,7 +91,17 @@ export function NotificationSystem({ notifications, onRemoveNotification }: Noti
                   {notification.title}
                 </h3>
                 <p className="text-sm text-gray-600 leading-relaxed">
-                  {notification.message}
+                  {/* Render message with Report ID highlighted */}
+                  {notification.message.includes('ID:') ? (
+                    <>
+                      {notification.message.split('ID:')[0]}
+                      <span className="font-mono font-semibold text-blue-600 bg-blue-50 px-2 py-1 rounded text-xs ml-1">
+                        ID: {notification.message.split('ID:')[1]?.trim()}
+                      </span>
+                    </>
+                  ) : (
+                    notification.message
+                  )}
                 </p>
               </div>
               <div className="ml-4 flex-shrink-0">
@@ -142,10 +152,11 @@ export function useNotifications() {
 
     setNotifications((prev) => [...prev, notification]);
 
-    // Auto remove after 5 seconds
+    // Auto remove after different durations based on type and content
+    const duration = message.includes('ID:') ? 8000 : 5000; // 8 seconds for messages with IDs
     setTimeout(() => {
       setNotifications((prev) => prev.filter((n) => n.id !== id));
-    }, 5000);
+    }, duration);
   }, []);
 
   const removeNotification = useCallback((id: string) => {

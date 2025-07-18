@@ -105,22 +105,8 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-/**
- * Generate a fallback user ID for development/testing
- */
-export function getFallbackUserId(): string {
-  // Try to get from localStorage first (for consistency in dev)
-  let fallbackId = localStorage.getItem('dev_user_id');
-
-  if (!fallbackId) {
-    // Use a consistent test user ID that matches backend test data
-    fallbackId = 'user-123'; // This matches the test data in backend
-    localStorage.setItem('dev_user_id', fallbackId);
-    console.log('🔧 Generated new fallback user ID:', fallbackId);
-  }
-
-  return fallbackId;
-}
+// REMOVED: getFallbackUserId function - was causing users to get fake test data
+// instead of proper authentication errors
 
 /**
  * Get user ID with proper authentication flow
@@ -148,14 +134,9 @@ export function getCurrentUserId(): string {
     console.warn('⚠️ No authentication token found, user needs to log in');
   }
 
-  // For development/testing: Check if we're in development mode
-  if (process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost') {
-    console.warn('🔧 Development mode: Using fallback user ID for testing');
-    const fallbackUserId = getFallbackUserId();
-    console.log('🔧 Using fallback user ID:', fallbackUserId);
-    return fallbackUserId;
-  }
+  // REMOVED: Fallback to test user ID - this was causing the issue
+  // Users without proper authentication should get an error, not fake data
 
-  // For development: throw an error to make it clear that authentication is required
+  // Always throw an error when authentication is required
   throw new Error('User not authenticated. Please log in to access this feature.');
 }

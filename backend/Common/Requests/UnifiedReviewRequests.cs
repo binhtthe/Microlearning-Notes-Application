@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Common.Models;
 
 namespace Common.Requests
 {
@@ -13,6 +15,7 @@ namespace Common.Requests
         public int? TimeLimitMinutes { get; set; }
         public bool? ShuffleOrder { get; set; }
         public bool? ShowHints { get; set; }
+        public UnifiedSessionSettings? Settings { get; set; }
     }
 
     /// <summary>
@@ -69,4 +72,19 @@ namespace Common.Requests
         public string UserId { get; set; } = string.Empty;
         public bool IncludeDetailedStats { get; set; } = false;
     }
+
+    /// <summary>
+    /// Request model for submitting an answer in a unified session (from UnifiedReviewModels)
+    /// </summary>
+    public class SubmitUnifiedAnswerRequest
+    {
+        public string UserId { get; set; }
+        public string SessionId { get; set; }
+        public string AtomId { get; set; }
+        public int Level { get; set; }
+        public string UserAnswer { get; set; }
+        public int ResponseTimeMs { get; set; }
+        public Dictionary<string, object> AdditionalData { get; set; } = new Dictionary<string, object>();
+    }
+
 }

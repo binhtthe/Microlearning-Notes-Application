@@ -9,10 +9,10 @@ interface AllAtomsGridProps {
     source: string
     difficulty: number
     importance: number
-    lastReview: string
+    // Legacy review fields removed - will be calculated by backend when needed:
+    // - lastReview, reviewCount
     masteryLevel: number
     category: string
-    reviewCount: number
     reviewLevel: number
     reviewedToday: boolean
     details: {

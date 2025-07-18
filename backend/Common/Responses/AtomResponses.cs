@@ -27,12 +27,14 @@ public class AtomResponses
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }
         public decimal? DifficultyScore { get; set; }
-        public int CurrentInterval { get; set; }
-        public decimal EaseFactor { get; set; }
-        public int ReviewCount { get; set; }
-        public string LastReviewDate { get; set; }
-        public double Priority { get; set; }
-        public int Level { get; set; }
+        // Priority field removed - calculated dynamically from UnifiedAttempts table
+
+        // Legacy fields removed - now calculated from UnifiedAttempts table:
+        // - CurrentInterval (spaced repetition interval)
+        // - EaseFactor (SuperMemo ease factor)
+        // - ReviewCount (total review count)
+        // - LastReviewDate (last review timestamp)
+        // - Level (current level)
         public List<string> Tags { get; set; } = new List<string>();
         public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -68,10 +70,24 @@ public class AtomResponses
         public int TotalConcepts { get; set; }
         public int OriginalCount { get; set; }
         public int MergedCount { get; set; }
+        public int ChunksProcessed { get; set; }
+        public string Language { get; set; }
+        public ExtractionImprovements Improvements { get; set; } = new ExtractionImprovements();
         public List<ExtractedConcept> Concepts { get; set; } = new List<ExtractedConcept>();
         public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
         public string Error { get; set; }
+    }
+
+    public class ExtractionImprovements
+    {
+        public bool DeduplicationEnabled { get; set; }
+        public bool ScoreValidationEnabled { get; set; }
+        public bool LanguageConsistencyEnabled { get; set; }
+        public bool DensityControlEnabled { get; set; }
+        public int DuplicatesRemoved { get; set; }
+        public int TargetAtoms { get; set; }
+        public int MaxAtomsPerChunk { get; set; }
     }
 
     public class ExtractedConcept

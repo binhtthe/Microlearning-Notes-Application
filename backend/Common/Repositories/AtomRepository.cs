@@ -194,10 +194,6 @@ public class AtomRepository : IAtomRepository
             Type = item.GetValueOrDefault("Type")?.S ?? "concept",
             ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
             DifficultyScore = ParseDecimal(item.GetValueOrDefault("DifficultyScore")),
-            CurrentInterval = ParseInt(item.GetValueOrDefault("CurrentInterval")),
-            EaseFactor = ParseDecimal(item.GetValueOrDefault("EaseFactor")) ?? 2.5m,
-            ReviewCount = ParseInt(item.GetValueOrDefault("ReviewCount")),
-            LastReviewDate = item.GetValueOrDefault("LastReviewDate")?.S,
             Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
             CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
             UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
@@ -206,26 +202,19 @@ public class AtomRepository : IAtomRepository
             ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
             Description = item.GetValueOrDefault("Description")?.S,
 
-            // Level-specific fields
-            Level1Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level1Status")?.S),
-            Level2Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level2Status")?.S),
-            Level3Status = ParseEnum<AtomLevelStatus>(item.GetValueOrDefault("Level3Status")?.S),
-            Level1CorrectCount = ParseInt(item.GetValueOrDefault("Level1CorrectCount")),
-            // Level2CorrectCount and Level3CorrectCount removed - single attempt only
-            Level1AttemptCount = ParseInt(item.GetValueOrDefault("Level1AttemptCount")),
-            // Level2AttemptCount and Level3AttemptCount removed - single attempt only
-            LastLevel1Date = item.GetValueOrDefault("LastLevel1Date")?.S,
-            LastLevel2Date = item.GetValueOrDefault("LastLevel2Date")?.S,
-            LastLevel3Date = item.GetValueOrDefault("LastLevel3Date")?.S,
-            LastReviewedToday = item.GetValueOrDefault("LastReviewedToday")?.S,
-            // New priority-based fields
-            Level1AttemptsUsed = ParseNullableInt(item.GetValueOrDefault("Level1AttemptsUsed")),
-            Level2Mastery = ParseNullableDouble(item.GetValueOrDefault("Level2Mastery")),
-            Level3Mastery = ParseNullableDouble(item.GetValueOrDefault("Level3Mastery")),
-            Priority = ParseDouble(item.GetValueOrDefault("Priority")),
-            Level = ParseInt(item.GetValueOrDefault("Level")) > 0 ? ParseInt(item.GetValueOrDefault("Level")) : 1,
-            MasteryStatus = ParseEnum<AtomMasteryStatus>(item.GetValueOrDefault("MasteryStatus")?.S),
-            LevelContent = ParseLevelContent(item.GetValueOrDefault("LevelContent")?.S),
+            // Daily review tracking removed - now calculated from UnifiedAttempts table
+            // - LastReviewedToday (calculated from attempt timestamps)
+
+            // Priority-based fields (calculated dynamically from UnifiedAttempts)
+            // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
+            // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
+
+            // Legacy fields removed - now calculated from UnifiedAttempts:
+            // - Level1Status, Level2Status, Level3Status
+            // - Level1CorrectCount, Level1AttemptCount
+            // - Level (current level)
+            // - MasteryStatus
+            // - LevelContent
             IsDeleted = item.ContainsKey("IsDeleted")
                 ? (item["IsDeleted"].BOOL.HasValue
                     ? item["IsDeleted"].BOOL.Value
@@ -245,9 +234,6 @@ public class AtomRepository : IAtomRepository
             ["Title"] = new AttributeValue { S = atom.Title ?? string.Empty },
             ["Content"] = new AttributeValue { S = atom.Content ?? string.Empty },
             ["Type"] = new AttributeValue { S = atom.Type ?? "concept" },
-            ["CurrentInterval"] = new AttributeValue { N = atom.CurrentInterval.ToString() },
-            ["EaseFactor"] = new AttributeValue { N = atom.EaseFactor.ToString() },
-            ["ReviewCount"] = new AttributeValue { N = atom.ReviewCount.ToString() },
             ["CreatedAt"] = new AttributeValue { S = atom.CreatedAt.ToString("o") },
             ["UpdatedAt"] = new AttributeValue { S = atom.UpdatedAt.HasValue ? atom.UpdatedAt.Value.ToString("o") : string.Empty },
             ["IsArchived"] = new AttributeValue { BOOL = atom.IsArchived },
@@ -277,46 +263,25 @@ public class AtomRepository : IAtomRepository
 
 
 
-        if (!string.IsNullOrEmpty(atom.LastReviewDate))
-        {
-            item["LastReviewDate"] = new AttributeValue { S = atom.LastReviewDate };
-        }
+        // Legacy LastReviewDate field removed - now calculated from UnifiedAttempts table
 
         if (atom.Tags != null && atom.Tags.Any())
         {
             item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
         }
 
-        // Level-specific fields
-        item["Level1Status"] = new AttributeValue { S = atom.Level1Status.ToString() };
-        item["Level2Status"] = new AttributeValue { S = atom.Level2Status.ToString() };
-        item["Level3Status"] = new AttributeValue { S = atom.Level3Status.ToString() };
-        item["Level1CorrectCount"] = new AttributeValue { N = atom.Level1CorrectCount.ToString() };
-        // Level2CorrectCount and Level3CorrectCount removed - single attempt only
-        item["Level1AttemptCount"] = new AttributeValue { N = atom.Level1AttemptCount.ToString() };
-        // Level2AttemptCount and Level3AttemptCount removed - single attempt only
-        item["MasteryStatus"] = new AttributeValue { S = atom.MasteryStatus.ToString() };
+        // Legacy level-specific fields removed - now calculated from UnifiedAttempts table
+        // Removed: Level1Status, Level2Status, Level3Status, Level1CorrectCount, Level1AttemptCount, MasteryStatus
 
-        if (!string.IsNullOrEmpty(atom.LastLevel1Date))
-            item["LastLevel1Date"] = new AttributeValue { S = atom.LastLevel1Date };
-        if (!string.IsNullOrEmpty(atom.LastLevel2Date))
-            item["LastLevel2Date"] = new AttributeValue { S = atom.LastLevel2Date };
-        if (!string.IsNullOrEmpty(atom.LastLevel3Date))
-            item["LastLevel3Date"] = new AttributeValue { S = atom.LastLevel3Date };
-        if (!string.IsNullOrEmpty(atom.LastReviewedToday))
-            item["LastReviewedToday"] = new AttributeValue { S = atom.LastReviewedToday };
-        // New priority-based fields
-        if (atom.Level1AttemptsUsed.HasValue)
-            item["Level1AttemptsUsed"] = new AttributeValue { N = atom.Level1AttemptsUsed.Value.ToString() };
-        if (atom.Level2Mastery.HasValue)
-            item["Level2Mastery"] = new AttributeValue { N = atom.Level2Mastery.Value.ToString() };
-        if (atom.Level3Mastery.HasValue)
-            item["Level3Mastery"] = new AttributeValue { N = atom.Level3Mastery.Value.ToString() };
-        item["Priority"] = new AttributeValue { N = atom.Priority.ToString() };
-        item["Level"] = new AttributeValue { N = atom.Level.ToString() };
+        // Daily review tracking removed - now calculated from UnifiedAttempts table
+        // - LastReviewedToday (calculated from attempt timestamps)
 
-        if (atom.LevelContent != null)
-            item["LevelContent"] = new AttributeValue { S = JsonHelper.Serialize(atom.LevelContent) };
+        // Priority-based fields removed - calculated dynamically from UnifiedAttempts table
+        // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
+
+        // Legacy fields removed - now calculated from UnifiedAttempts table:
+        // - Level (current level)
+        // - LevelContent (stored in UnifiedSessionQuestions)
 
         return item;
     }
@@ -353,20 +318,7 @@ public class AtomRepository : IAtomRepository
         return default(T);
     }
 
-    private static AtomLevelContent ParseLevelContent(string json)
-    {
-        if (string.IsNullOrEmpty(json))
-            return new AtomLevelContent();
-
-        try
-        {
-            return JsonHelper.Deserialize<AtomLevelContent>(json) ?? new AtomLevelContent();
-        }
-        catch
-        {
-            return new AtomLevelContent();
-        }
-    }
+    // ParseLevelContent method removed - LevelContent field no longer used
 
     private static int? ParseNullableInt(AttributeValue attributeValue)
     {

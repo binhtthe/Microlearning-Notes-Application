@@ -1,0 +1,284 @@
+import React, { useState, useEffect } from 'react';
+import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
+import { FileText, Target, Lightbulb, CheckCircle, RefreshCw, HelpCircle, Send } from 'lucide-react';
+
+interface SimplifiedLevel3DisplayProps {
+  question: UnifiedQuestionData;
+  userAnswer: string;
+  onAnswerChange: (answer: string) => void;
+  onSubmit: () => void;
+  onSwapQuestion?: () => void;
+  isSubmitting: boolean;
+  hasAnswered: boolean;
+  isSwappingQuestion?: boolean;
+  questionSwapCount?: number;
+  maxQuestionSwaps?: number;
+}
+
+// Validation function for application answers
+function validateLevel3Answer(answer: string) {
+  const wordCount = answer.trim().split(/\s+/).filter(word => word.length > 0).length;
+  const characterCount = answer.length;
+  
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  // Minimum requirements
+  if (wordCount < 50) {
+    errors.push('Your answer must be at least 50 words long for a complete application response.');
+  }
+  
+  if (characterCount < 200) {
+    errors.push('Please provide more detail in your response (minimum 200 characters).');
+  }
+
+  // Recommendations
+  if (wordCount > 0 && wordCount < 100) {
+    warnings.push('Consider adding more detail and examples. Recommended: 100+ words for application questions.');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    wordCount,
+    characterCount
+  };
+}
+
+export function SimplifiedLevel3Display({
+  question,
+  userAnswer,
+  onAnswerChange,
+  onSubmit,
+  onSwapQuestion,
+  isSubmitting,
+  hasAnswered,
+  isSwappingQuestion = false,
+  questionSwapCount = 0,
+  maxQuestionSwaps = 3
+}: SimplifiedLevel3DisplayProps) {
+  const [validation, setValidation] = useState(validateLevel3Answer(''));
+
+
+  // Update validation when answer changes
+  useEffect(() => {
+    setValidation(validateLevel3Answer(userAnswer));
+  }, [userAnswer]);
+
+  const handleSubmit = () => {
+    if (!isSubmitting && !hasAnswered) {
+      onSubmit();
+    }
+  };
+
+  const handleSwapQuestion = () => {
+    if (onSwapQuestion && !isSubmitting && !hasAnswered && !isSwappingQuestion && questionSwapCount < maxQuestionSwaps) {
+      onSwapQuestion();
+    }
+  };
+
+  const canSwapQuestion = questionSwapCount < maxQuestionSwaps;
+
+  return (
+    <div className="space-y-4">
+
+      {/* Main Question */}
+      <div className="bg-white border-2 border-red-400 rounded-lg shadow-md">
+        <div className="px-4 py-3 border-b border-red-400 bg-gradient-to-r from-red-50 to-pink-50 rounded-t-lg">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <div className="w-6 h-6 bg-red-200 rounded-lg flex items-center justify-center">
+                <Target className="w-4 h-4 text-red-700" />
+              </div>
+              <div className="flex items-center space-x-2">
+                <h3 className="font-bold text-red-800 text-sm">Your Challenge</h3>
+              </div>
+            </div>
+            
+            {/* Question Switching Controls */}
+            {canSwapQuestion && onSwapQuestion && (
+              <div className="flex items-center space-x-2">
+                <div className="text-xs text-red-700 bg-red-100 px-2 py-1 rounded">
+                  {questionSwapCount}/{maxQuestionSwaps}
+                </div>
+                <button
+                  onClick={handleSwapQuestion}
+                  disabled={isSubmitting || hasAnswered || isSwappingQuestion}
+                  className={`px-3 py-1.5 rounded text-xs font-medium transition-all duration-200 flex items-center space-x-1 ${
+                    isSubmitting || hasAnswered || isSwappingQuestion
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
+                      : 'bg-purple-600 text-white hover:bg-purple-700 shadow-sm hover:shadow'
+                  }`}
+                >
+                  {isSwappingQuestion ? (
+                    <>
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>Generating...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-3 h-3" />
+                      <span>New Question</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="p-4 bg-red-50/40">
+          <p className="text-gray-900 leading-relaxed font-medium text-sm">
+            {question.question}
+          </p>
+        </div>
+      </div>
+
+      {/* Scenario Context (if provided) */}
+      {question.scenario && question.scenario !== question.question && (
+        <div className="bg-white border border-blue-200 rounded-lg shadow-sm">
+          <div className="px-4 py-2 border-b border-blue-200 bg-blue-50 rounded-t-lg">
+            <div className="flex items-center space-x-2">
+              <FileText className="w-3 h-3 text-blue-600" />
+              <h3 className="font-bold text-blue-800 text-xs">Context</h3>
+            </div>
+          </div>
+          <div className="p-4 bg-blue-50/30">
+            <p className="text-xs text-blue-900 leading-relaxed">
+              {question.scenario}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Hints (if provided) */}
+      {question.hints && question.hints.length > 0 && (
+        <div className="bg-white border border-amber-200 rounded-lg shadow-sm">
+          <div className="px-4 py-2 border-b border-amber-200 bg-amber-50 rounded-t-lg">
+            <div className="flex items-center space-x-2">
+              <HelpCircle className="w-3 h-3 text-amber-600" />
+              <h3 className="font-bold text-amber-800 text-xs">Helpful Tips</h3>
+            </div>
+          </div>
+          <div className="p-4 bg-amber-50/30">
+            <ul className="space-y-2">
+              {question.hints.map((hint, index) => (
+                <li key={index} className="flex items-start space-x-2">
+                  <span className="w-1 h-1 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
+                  <span className="text-xs text-amber-900 leading-relaxed">{hint}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* Answer Input Section */}
+      <div className="bg-white border border-blue-200 rounded-lg shadow-md">
+        <div className="px-4 py-3 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-lg">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <div className="w-5 h-5 bg-blue-200 rounded-lg flex items-center justify-center">
+                <FileText className="w-3 h-3 text-blue-700" />
+              </div>
+              <h3 className="font-bold text-blue-800 text-sm">Your Response</h3>
+            </div>
+            <div className="flex items-center space-x-2 text-xs text-blue-700">
+              <span className={`font-medium px-2 py-0.5 rounded ${
+                validation.wordCount < 50
+                  ? 'text-orange-700 bg-orange-100'
+                  : 'text-green-700 bg-green-100'
+              }`}>
+                {validation.wordCount}w
+              </span>
+              <span className="text-blue-400">|</span>
+              <span>100+ recommended</span>
+            </div>
+          </div>
+        </div>
+        <div className="p-4 bg-blue-50/30">
+          {/* Text Area */}
+          <div className="relative">
+            <textarea
+              value={userAnswer}
+              onChange={(e) => onAnswerChange(e.target.value)}
+              disabled={isSubmitting || hasAnswered}
+              placeholder="Provide a comprehensive response addressing the challenge. Structure your answer with clear reasoning, consider practical constraints, and demonstrate how you would apply the concepts in real-world scenarios..."
+              className={`w-full h-48 p-3 border-2 rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
+                isSubmitting || hasAnswered
+                  ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
+                  : userAnswer.length > 0
+                  ? 'bg-white text-gray-900 border-blue-400 ring-2 ring-blue-100 shadow-sm'
+                  : 'bg-gray-50 text-gray-900 border-gray-300 hover:border-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white'
+              }`}
+              maxLength={2000}
+            />
+            <div className="absolute bottom-2 right-2 text-xs text-gray-400 bg-white px-2 py-1 rounded shadow-sm">
+              {validation.characterCount}/2000
+            </div>
+          </div>
+
+          {/* Validation Messages */}
+
+          {validation.warnings.length > 0 && validation.errors.length === 0 && (
+            <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="flex items-center space-x-2 mb-2">
+                <Lightbulb className="w-3 h-3 text-amber-600" />
+                <span className="text-xs font-semibold text-amber-800">Suggestions:</span>
+              </div>
+              <ul className="space-y-1">
+                {validation.warnings.map((warning, index) => (
+                  <li key={index} className="text-xs text-amber-700 flex items-start space-x-2">
+                    <span className="w-1 h-1 bg-amber-500 rounded-full mt-1.5 flex-shrink-0"></span>
+                    <span>{warning}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {validation.isValid && userAnswer.length > 0 && (
+            <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+              <div className="flex items-center space-x-2">
+                <CheckCircle className="w-3 h-3 text-green-600" />
+                <p className="text-xs text-green-700 font-semibold">
+                  Ready for submission.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Submit Button */}
+          <div className="flex justify-end mt-4">
+            <button
+              onClick={handleSubmit}
+              disabled={isSubmitting || hasAnswered}
+              className={`px-6 py-3 rounded-lg font-semibold transition-all duration-300 flex items-center space-x-2 text-sm shadow-lg ${
+                isSubmitting || hasAnswered
+                  ? 'bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300'
+                  : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 hover:shadow-xl transform hover:scale-105 border border-blue-500'
+              }`}
+            >
+              {isSubmitting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Evaluating...</span>
+                </>
+              ) : hasAnswered ? (
+                <>
+                  <CheckCircle className="w-4 h-4" />
+                  <span>Submitted</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>Submit Response</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

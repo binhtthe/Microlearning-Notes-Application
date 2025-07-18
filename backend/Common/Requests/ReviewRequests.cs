@@ -35,6 +35,8 @@ public class Level1QuestionPreferencesRequest
     public bool AutoProgressOnCorrect { get; set; } = true;
 }
 
+
+
 /// <summary>
 /// Request to submit a Level 1 response
 /// </summary>
@@ -61,19 +63,7 @@ public class NextLevel1QuestionRequest
     public string PreferredQuestionType { get; set; }
 }
 
-/// <summary>
-/// Request to generate a new Level 1 question (separated from session start)
-/// </summary>
-public class GenerateLevel1QuestionRequest
-{
-    public string SessionId { get; set; }
-    public string AtomId { get; set; }
-    public string QuestionType { get; set; } // Specific type: multiple_choice, true_false, fill_in_blank, flashcard, matching
-    public List<string> PreferredQuestionTypes { get; set; } = new();
-    public List<string> DisabledQuestionTypes { get; set; } = new();
-    public bool? ShowHints { get; set; } = true;
-    public bool AvoidLastQuestionType { get; set; } = true;
-}
+
 
 /// <summary>
 /// Request to regenerate a Level 1 question

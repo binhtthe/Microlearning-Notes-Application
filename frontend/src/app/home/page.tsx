@@ -2,8 +2,8 @@
 import { jwtDecode } from 'jwt-decode'
 import { useEffect, useState } from 'react'
 import Sidebar from '@/components/Sidebar'
-import { reviewService, type GetDueReviewsResponse } from '@/services/reviewService'
-import { UIReviewAtom, convertToUIAtom } from '@/utils/reviewUtils'
+import { reviewService, type GetDueReviewsResponse } from '@/services/unifiedReviewService'
+import { UIReviewAtom, convertToUIAtom } from '@/utils/unifiedReviewUtils'
 import { noteService, type Note } from '@/services/noteService'
 import { formatRelativeTime } from '@/utils/timezone'
 import { getCurrentUserId } from '@/utils/auth'
@@ -44,7 +44,11 @@ export default function Dashboard() {
         setIsLoadingReviews(true)
         setReviewError(null)
 
-        const metadata = await reviewService.getDueReviewsWithMetadata()
+        // Get the current user ID
+        const userId = getCurrentUserId()
+
+        // Get today's review atoms (read-only, no session creation), limited to 15 atoms for daily session
+        const metadata = await reviewService.getTodayReviewAtoms(userId, 15)
 
         if (metadata) {
           setReviewMetadata(metadata)

@@ -15,8 +15,8 @@ public class StartLevel3ReviewSessionRequest
     public bool ShuffleOrder { get; set; } = false;
     public bool ShowHints { get; set; } = true;
     public bool UseRAGContext { get; set; } = true;
-    public string PreferredQuestionType { get; set; } = "scenario"; // scenario, problem_solving, design, analysis
-    public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+    public string PreferredQuestionType { get; set; } = "application"; // Only application type for Level 3
+    public List<string> DisabledQuestionTypes { get; set; } = new List<string>(); // Not used - kept for compatibility
     public string DifficultyLevel { get; set; } = "intermediate"; // beginner, intermediate, advanced
     public string IndustryFocus { get; set; } = "general"; // general, tech, business, science
 }
@@ -31,8 +31,8 @@ public class Level3QuestionPreferencesRequest
     public bool UseRAGContext { get; set; } = true;
     public int MaxCharacters { get; set; } = 2000; // Character limit for application responses
     public int MinWords { get; set; } = 100; // Minimum word count
-    public string PreferredQuestionType { get; set; } = "scenario";
-    public List<string> DisabledQuestionTypes { get; set; } = new List<string>();
+    public string PreferredQuestionType { get; set; } = "application";
+    public List<string> DisabledQuestionTypes { get; set; } = new List<string>(); // Not used - kept for compatibility
     public string DifficultyLevel { get; set; } = "intermediate";
     public bool RequireMultiStepSolution { get; set; } = false;
 }

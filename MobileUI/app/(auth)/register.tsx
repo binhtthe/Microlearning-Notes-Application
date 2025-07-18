@@ -20,6 +20,15 @@ import { Button, Input } from '@/src/components/shared/ui';
 import { authService, RegisterRequest } from '@/src/services/api/authService';
 import { currentColors } from '@/src/constants';
 
+// Validation utilities
+const validTLDs = [
+  'com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'co', 'io', 'ai',
+  'us', 'uk', 'ca', 'au', 'de', 'fr', 'jp', 'cn', 'in', 'br', 'mx',
+  'info', 'biz', 'name', 'pro', 'museum', 'coop', 'aero', 'jobs',
+  'mobi', 'travel', 'tel', 'asia', 'cat', 'post', 'xxx', 'arpa',
+  'vn', 'sg', 'my', 'th', 'ph', 'id', 'kr', 'tw', 'hk', 'mo'
+];
+
 
 
 export default function RegisterScreen() {
@@ -100,20 +109,71 @@ export default function RegisterScreen() {
     [checkEmailExists]
   );
   
-  // Handle email change with real-time validation
-  const handleEmailChange = (newEmail: string) => {
-    setEmail(newEmail);
-    
-    // Clear previous email error and check result when user starts typing
-    if (errors.email) {
-      setErrors(prev => ({ ...prev, email: undefined }));
+  // Handle input changes with real-time validation
+  const handleInputChange = (field: string, value: string) => {
+    // Update the specific field
+    switch (field) {
+      case 'firstName':
+        setFirstName(value);
+        break;
+      case 'lastName':
+        setLastName(value);
+        break;
+      case 'email':
+        setEmail(value);
+        break;
+      case 'password':
+        setPassword(value);
+        break;
+      case 'confirmPassword':
+        setConfirmPassword(value);
+        break;
     }
-    setEmailCheckResult(null);
     
-    // Check email exists after user stops typing for 1 second
-    if (newEmail && /\S+@\S+\.\S+/.test(newEmail)) {
-      setEmailCheckResult('checking');
-      debouncedEmailCheck(newEmail);
+    // Clear specific field error when user starts typing
+    if (errors[field as keyof typeof errors]) {
+      setErrors(prev => ({ ...prev, [field]: undefined }));
+    }
+    
+    // Handle email-specific logic
+    if (field === 'email') {
+      setEmailCheckResult(null);
+      // Check email exists after user stops typing for 1 second
+      if (value && /\S+@\S+\.\S+/.test(value)) {
+        setEmailCheckResult('checking');
+        debouncedEmailCheck(value);
+      }
+    }
+  };
+  
+  // Handle blur events for validation
+  const handleBlur = (field: string, value: string) => {
+    let errorMessage = null;
+    
+    switch (field) {
+      case 'firstName':
+        errorMessage = validateName(value, 'First name');
+        break;
+      case 'lastName':
+        errorMessage = validateName(value, 'Last name');
+        break;
+      case 'email':
+        errorMessage = validateEmail(value);
+        break;
+      case 'password':
+        errorMessage = validatePassword(value);
+        break;
+      case 'confirmPassword':
+        if (!value) {
+          errorMessage = 'Please confirm your password';
+        } else if (value !== password) {
+          errorMessage = 'Passwords do not match';
+        }
+        break;
+    }
+    
+    if (errorMessage) {
+      setErrors(prev => ({ ...prev, [field]: errorMessage }));
     }
   };
   
@@ -140,6 +200,43 @@ export default function RegisterScreen() {
   
 
   
+  // Enhanced validation matching web frontend
+  const validateEmail = (email: string): string | null => {
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    
+    if (!email) return "Email is required";
+    if (!emailRegex.test(email)) return "Please enter a valid email address";
+    
+    // Check TLD validity
+    const domain = email.split('@')[1];
+    if (domain) {
+      const tld = domain.split('.').pop()?.toLowerCase();
+      if (tld && !validTLDs.includes(tld)) {
+        return "Please enter an email with a valid domain";
+      }
+    }
+    
+    return null;
+  };
+
+  const validatePassword = (password: string): string | null => {
+    if (!password) return "Password is required";
+    if (password.length < 8) return "Password must be at least 8 characters long";
+    if (!/(?=.*[a-z])/.test(password)) return "Password must contain at least one lowercase letter";
+    if (!/(?=.*[A-Z])/.test(password)) return "Password must contain at least one uppercase letter";
+    if (!/(?=.*\d)/.test(password)) return "Password must contain at least one number";
+    if (!/(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>?])/.test(password)) return "Password must contain at least one special character";
+    return null;
+  };
+
+  const validateName = (name: string, fieldName: string): string | null => {
+    if (!name) return `${fieldName} is required`;
+    if (name.length < 2) return `${fieldName} must be at least 2 characters long`;
+    if (name.length > 50) return `${fieldName} must be less than 50 characters`;
+    if (!/^[a-zA-Z\s\-']+$/.test(name)) return `${fieldName} must contain only letters, spaces, hyphens, and apostrophes`;
+    return null;
+  };
+
   // Validate form inputs
   const validateForm = () => {
     const newErrors: {
@@ -152,38 +249,30 @@ export default function RegisterScreen() {
     let isValid = true;
     
     // First name validation
-    if (!firstName) {
-      newErrors.firstName = 'First name is required';
-      isValid = false;
-    } else if (firstName.length < 2) {
-      newErrors.firstName = 'First name must be at least 2 characters';
+    const firstNameError = validateName(firstName, "First name");
+    if (firstNameError) {
+      newErrors.firstName = firstNameError;
       isValid = false;
     }
     
     // Last name validation
-    if (!lastName) {
-      newErrors.lastName = 'Last name is required';
-      isValid = false;
-    } else if (lastName.length < 2) {
-      newErrors.lastName = 'Last name must be at least 2 characters';
+    const lastNameError = validateName(lastName, "Last name");
+    if (lastNameError) {
+      newErrors.lastName = lastNameError;
       isValid = false;
     }
     
     // Email validation
-    if (!email) {
-      newErrors.email = 'Email is required';
-      isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Email is invalid';
+    const emailError = validateEmail(email);
+    if (emailError) {
+      newErrors.email = emailError;
       isValid = false;
     }
     
     // Password validation
-    if (!password) {
-      newErrors.password = 'Password is required';
-      isValid = false;
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters and include letters, numbers, and symbols';
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      newErrors.password = passwordError;
       isValid = false;
     }
     
@@ -297,7 +386,8 @@ export default function RegisterScreen() {
             label="First Name"
             placeholder="Enter your first name"
             value={firstName}
-            onChangeText={setFirstName}
+            onChangeText={(value) => handleInputChange('firstName', value)}
+            onBlur={() => handleBlur('firstName', firstName)}
             autoCapitalize="words"
             error={errors.firstName}
             leftIcon={<Ionicons name="person-outline" size={20} color={currentColors.primary} />}
@@ -307,7 +397,8 @@ export default function RegisterScreen() {
             label="Last Name"
             placeholder="Enter your last name"
             value={lastName}
-            onChangeText={setLastName}
+            onChangeText={(value) => handleInputChange('lastName', value)}
+            onBlur={() => handleBlur('lastName', lastName)}
             autoCapitalize="words"
             error={errors.lastName}
             leftIcon={<Ionicons name="person-outline" size={20} color={currentColors.primary} />}
@@ -317,7 +408,8 @@ export default function RegisterScreen() {
             label="Email"
             placeholder="Enter your email"
             value={email}
-            onChangeText={handleEmailChange}
+            onChangeText={(value) => handleInputChange('email', value)}
+            onBlur={() => handleBlur('email', email)}
             autoCapitalize="none"
             keyboardType="email-address"
             error={errors.email}
@@ -336,7 +428,8 @@ export default function RegisterScreen() {
             label="Password"
             placeholder="Create a password"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(value) => handleInputChange('password', value)}
+            onBlur={() => handleBlur('password', password)}
             isPassword
             error={errors.password}
             leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
@@ -346,20 +439,37 @@ export default function RegisterScreen() {
             label="Confirm Password"
             placeholder="Confirm your password"
             value={confirmPassword}
-            onChangeText={setConfirmPassword}
+            onChangeText={(value) => handleInputChange('confirmPassword', value)}
+            onBlur={() => handleBlur('confirmPassword', confirmPassword)}
             isPassword
             error={errors.confirmPassword}
             leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
           />
           
-          <Text style={[styles.passwordHint, { color: currentColors.muted }]}>
-            Password must be at least 8 characters and include letters, numbers, and symbols.
-          </Text>
+          <View style={styles.passwordRequirements}>
+            <Text style={[styles.passwordHint, { color: currentColors.muted }]}>Password requirements:</Text>
+            <Text style={[styles.requirementItem, { color: password.length >= 8 ? '#10B981' : currentColors.muted }]}>
+              ✓ At least 8 characters
+            </Text>
+            <Text style={[styles.requirementItem, { color: /(?=.*[a-z])/.test(password) ? '#10B981' : currentColors.muted }]}>
+              ✓ One lowercase letter
+            </Text>
+            <Text style={[styles.requirementItem, { color: /(?=.*[A-Z])/.test(password) ? '#10B981' : currentColors.muted }]}>
+              ✓ One uppercase letter
+            </Text>
+            <Text style={[styles.requirementItem, { color: /(?=.*\d)/.test(password) ? '#10B981' : currentColors.muted }]}>
+              ✓ One number
+            </Text>
+            <Text style={[styles.requirementItem, { color: /(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>?])/.test(password) ? '#10B981' : currentColors.muted }]}>
+              ✓ One special character
+            </Text>
+          </View>
           
           <Button
             title="Sign Up"
             onPress={handleRegister}
             isLoading={isLoading}
+            disabled={isLoading || Object.keys(errors).length > 0}
             fullWidth
             size="large"
             style={styles.registerButton}
@@ -449,12 +559,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginTop: 16,
   },
-  passwordHint: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 16,
+  passwordRequirements: {
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 8,
     marginTop: 4,
     marginBottom: 12,
+  },
+  passwordHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: 4,
+  },
+  requirementItem: {
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 1,
   },
   registerButton: {
     marginTop: 12,

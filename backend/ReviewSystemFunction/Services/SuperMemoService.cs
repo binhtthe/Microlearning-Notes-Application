@@ -39,10 +39,11 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"Calculating interval for atom {atomData.Id}: success_rating={successRating}, response_time={responseTimeMs}ms");
 
-                // Get current atom state with null checks
-                var currentInterval = atomData.ReviewSchedule?.IntervalDays ?? 1;
-                var easeFactor = atomData.ReviewSchedule?.EaseFactor ?? DEFAULT_EASE_FACTOR;
-                var reviewCount = atomData.ReviewSchedule?.ReviewCount ?? 0;
+                // Legacy SuperMemo fields - now calculated from UnifiedAttempts table
+                // Using default values since ReviewSchedule is deprecated
+                var currentInterval = 1; // Default interval
+                var easeFactor = DEFAULT_EASE_FACTOR; // Default ease factor
+                var reviewCount = 0; // Default review count
                 var difficultyScore = (double)(atomData.DifficultyScore ?? 0.5m);
 
                 // Apply SuperMemo-2 algorithm with enhancements

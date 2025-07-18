@@ -1,13 +1,16 @@
 import React from 'react';
 import { CheckCircle, Target, MessageSquare, Brain, Star } from 'lucide-react';
-import { QuestionType } from '@/types/level1Session';
-import { questionTypeOptions } from '@/utils/level1Utils';
+import { QuestionType } from '@/types/unifiedReviewSession';
+import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 
 interface QuestionTypeSidebarProps {
   selectedQuestionType: QuestionType | null;
   questionTypesLocked: boolean;
   currentAttempt: number;
   maxAttempts: number;
+  sidebarWidth?: number;
+  hasAnswered?: boolean;
+  feedback?: unknown;
   onQuestionTypeSelect: (questionType: QuestionType) => void;
 }
 
@@ -28,24 +31,30 @@ export function QuestionTypeSidebar({
   questionTypesLocked,
   currentAttempt,
   maxAttempts,
+  sidebarWidth = 320,
+  hasAnswered = false,
+  feedback = null,
   onQuestionTypeSelect
 }: QuestionTypeSidebarProps) {
   return (
-    <div className="bg-[var(--card)] rounded-xl shadow-sm border border-[var(--border)] h-fit">
+    <div
+      className="bg-white flex-shrink-0 flex flex-col overflow-hidden rounded-xl shadow-sm"
+      style={{ width: `${sidebarWidth}px`, height: 'fit-content', minHeight: '60vh' }}
+    >
       {/* Sidebar Header */}
-      <div className="p-3 border-b border-[var(--border)]">
-        <h2 className="text-base font-bold text-[var(--foreground)] mb-1">Question Types</h2>
+      <div className="p-4 border-b border-gray-200">
+        <h2 className="text-xs font-bold text-gray-900 mb-2">Question Types</h2>
         {currentAttempt > maxAttempts ? (
           <p className="text-xs text-red-600 font-medium">Maximum attempts reached. Please choose an option below.</p>
-        ) : currentAttempt > 1 ? (
+        ) : hasAnswered && feedback && !(feedback as { isCorrect?: boolean }).isCorrect && currentAttempt <= maxAttempts ? (
           <p className="text-xs text-orange-600 font-medium">Choose a question type to try again</p>
         ) : (
-          <p className="text-xs text-[var(--muted)]">Choose your preferred learning format</p>
+          <p className="text-xs text-gray-600">Choose your preferred learning format</p>
         )}
       </div>
 
       {/* Question Type Cards */}
-      <div className="p-2.5 space-y-2.5 h-full overflow-y-auto pb-4">
+      <div className="p-2 space-y-1 overflow-y-auto flex-1 pb-2">
         {questionTypeOptions.map((option) => {
           const IconComponent = getIconComponent(option.icon);
           const isSelected = selectedQuestionType === option.id;
@@ -67,26 +76,26 @@ export function QuestionTypeSidebar({
                 }
               }}
               disabled={isLocked}
-              className={`w-full p-2.5 rounded-lg border transition-all duration-200 text-left group ${
+              className={`w-full p-3 rounded-lg transition-all duration-200 text-left group ${
                 isSelected
-                  ? 'border-[var(--primary)] bg-[var(--primary-light)] shadow-md'
+                  ? 'bg-blue-50 shadow-sm'
                   : isLocked
-                  ? 'border-gray-200 bg-gray-50 cursor-not-allowed'
-                  : 'border-[var(--border)] hover:border-[var(--primary)] hover:shadow-sm hover:bg-[var(--accent)]'
+                  ? 'bg-gray-50 cursor-not-allowed'
+                  : 'hover:bg-gray-50'
               } ${isLocked ? 'opacity-40' : ''}`}
             >
-              <div className="flex items-center space-x-2">
-                <div className={`w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 ${isLocked ? 'text-gray-400' : 'text-[var(--primary)]'}`}>
-                  <IconComponent className="w-3.5 h-3.5" />
+              <div className="flex items-start space-x-3">
+                <div className="flex-shrink-0 mt-1">
+                  <IconComponent className={`w-4 h-4 ${isLocked ? 'text-gray-400' : 'text-primary'}`} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className={`font-medium text-xs mb-0.5 ${
-                    isLocked ? 'text-gray-400' : 'text-[var(--foreground)]'
+                  <h3 className={`font-semibold text-xs mb-0.5 ${
+                    isLocked ? 'text-gray-400' : 'text-gray-900'
                   }`}>
                     {option.name}
                   </h3>
-                  <p className={`text-xs leading-tight line-clamp-2 ${
-                    isLocked ? 'text-gray-400' : 'text-[var(--muted)]'
+                  <p className={`text-xs leading-relaxed ${
+                    isLocked ? 'text-gray-400' : 'text-gray-600'
                   }`}>
                     {option.description}
                   </p>
@@ -96,21 +105,21 @@ export function QuestionTypeSidebar({
           );
         })}
 
-        {/* Attempt indicator */}
-        {currentAttempt > 1 && (
-          <div className={`mt-2 p-2.5 rounded-lg ${
+        {/* Attempt indicator - show if user has made attempts and hasn't answered correctly yet, or when resuming with previous attempts */}
+        {currentAttempt > 1 && !(hasAnswered && feedback && (feedback as { isCorrect?: boolean }).isCorrect) && (
+          <div className={`mt-3 p-3 rounded-xl ${
             currentAttempt > maxAttempts
               ? 'bg-gradient-to-r from-red-50 to-pink-50 border border-red-200'
               : 'bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200'
           }`}>
             <div className="flex items-center space-x-2">
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center ${
+              <div className={`w-6 h-6 rounded-full flex items-center justify-center ${
                 currentAttempt > maxAttempts ? 'bg-red-500' : 'bg-orange-500'
               }`}>
                 <span className="text-white text-xs font-bold">{Math.min(currentAttempt, maxAttempts)}</span>
               </div>
               <div>
-                <p className={`font-medium text-xs ${
+                <p className={`font-semibold text-xs ${
                   currentAttempt > maxAttempts ? 'text-red-700' : 'text-orange-700'
                 }`}>
                   {currentAttempt > maxAttempts ? 'Max Attempts Reached' : 'Retry Attempt'}

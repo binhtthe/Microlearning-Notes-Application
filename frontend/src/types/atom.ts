@@ -16,11 +16,8 @@ export interface ExtractedAtom {
   type?: string;
   importanceScore?: number;
   difficultyScore?: number;
-  currentInterval?: number;
-  easeFactor?: number;
-  reviewCount: number;
-  // nextReviewDate removed - using priority-based system
-  lastReviewDate?: string;
+  // Legacy review fields removed - calculated dynamically from backend:
+  // - currentInterval, easeFactor, reviewCount, lastReviewDate
   tags: string[];
   createdAt?: string;
   updatedAt?: string;
@@ -70,11 +67,8 @@ export interface UIAtom {
   reviewLevel?: number; // Added review level field
   createdAt?: string;
   updatedAt?: string;
-  reviewCount?: number;
-  nextReviewDate?: string;
-  lastReviewDate?: string;
-  easeFactor?: number;
-  currentInterval?: number;
+  // Legacy review fields removed - calculated dynamically from backend:
+  // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
 }
 
 // Interface for the atom structure sent to the backend in saveExtractedAtoms

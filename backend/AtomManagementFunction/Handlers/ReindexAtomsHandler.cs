@@ -56,15 +56,11 @@ namespace AtomManagementFunction.Handlers
                         Type = atom.Type,
                         ImportanceScore = atom.ImportanceScore,
                         DifficultyScore = atom.DifficultyScore,
-                        CurrentInterval = atom.CurrentInterval,
-                        EaseFactor = atom.EaseFactor,
-                        ReviewCount = atom.ReviewCount,
-                        LastReviewDate = atom.LastReviewDate,
-                        Priority = atom.Priority,
-                        Level = atom.Level,
+                        // Priority field removed - calculated dynamically from UnifiedAttempts table
                         Tags = atom.Tags != null ? new HashSet<string>(atom.Tags) : new HashSet<string>(),
                         CreatedAt = atom.CreatedAt,
                         UpdatedAt = atom.UpdatedAt
+                        // Legacy fields removed - now calculated from UnifiedAttempts table
                     };
                     await _luceneSearchService.IndexAtomAsync(atomModel);
                 }
