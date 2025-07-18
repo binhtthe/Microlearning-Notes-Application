@@ -11,7 +11,7 @@ export * from './shared';
 // Feature Hooks
 export * from './auth';
 export * from './notes';
-export * from './review';
+export * from './unifiedReview';
 
 // AI Chat Hook
 export { useAIChat } from './useAIChat';

@@ -1,2 +1,12 @@
-// Review Hooks - Review system related hooks
-// Add review-specific hooks here as they are created
+// Unified Review Hooks - Review system related hooks
+export { useUnifiedSession } from './useUnifiedSession';
+export type {
+  UnifiedSessionState,
+  UnifiedAtomProgress,
+  UnifiedQuestionData,
+  UnifiedAttempt,
+  UnifiedEvaluationResult,
+  UnifiedSessionMetrics,
+  UnifiedSessionResponse,
+  EvaluationCriterion
+} from './useUnifiedSession';

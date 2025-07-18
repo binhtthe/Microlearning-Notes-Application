@@ -1,29 +1,67 @@
-/**
- * Review Service
- * 
- * This service handles all review-related API calls including
- * fetching due reviews, submitting review results, and managing review sessions.
- */
+// Unified Review Service - Mobile Implementation
+// Migrated from web frontend with React Native compatibility
 
 import { api } from './client';
 
-// Enums to match backend
-export enum AtomLevelStatus {
-  Locked = 'Locked',
-  Available = 'Available',
-  Completed = 'Completed'
+// =============================================================================
+// INTERFACES AND TYPES
+// =============================================================================
+
+export interface UnifiedSessionData {
+  sessionId: string;
+  atoms: Array<{
+    atomId: string;
+    title: string;
+    content: string;
+    currentReviewLevel: number;
+    noteId?: string;
+    noteTitle?: string;
+    difficultyScore?: number;
+    importanceScore?: number;
+  }>;
+  estimatedTimeMinutes: number;
 }
 
-export enum AtomMasteryStatus {
-  NotStarted = 'NotStarted',
-  Learning = 'Learning',
-  Reviewing = 'Reviewing',
-  Mastered = 'Mastered'
+export interface AtomWithLevels {
+  atomId: string;
+  title: string;
+  content: string;
+  currentReviewLevel: number;
+  progressionStatus: string;
+  canProgress: boolean;
+  noteId?: string;
+  noteTitle?: string;
+  difficultyScore?: number;
+  importanceScore?: number;
 }
 
-// TypeScript interfaces based on backend models
+export interface AtomProgression {
+  atomId: string;
+  currentLevel: number;
+  maxLevelReached: number;
+  isCompleted: boolean;
+  level1Passed: boolean;
+  level2Passed: boolean;
+  level3Passed: boolean;
+  progressionStatus: string;
+}
+
+export interface ReviewResult {
+  atomId: string;
+  quality: number; // 1-5 scale (1=complete blackout, 5=perfect recall)
+  responseTime: number; // in seconds
+  wasCorrect: boolean;
+}
+
+export interface ReviewStats {
+  totalAtoms: number;
+  dueToday: number;
+  overdue: number;
+  reviewStreak: number;
+  averageMastery: number;
+}
+
 export interface ReviewAtom {
-  id: string; // Alias for AtomId
   atomId: string;
   userId: string;
   title?: string;
@@ -31,72 +69,26 @@ export interface ReviewAtom {
   type?: string;
   importanceScore?: number;
   difficultyScore?: number;
-  // Legacy review fields removed - will be calculated by backend when needed:
-  // - currentInterval, easeFactor, reviewCount, nextReviewDate, lastReviewDate
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-  noteId: string;
-  
-  // Level-specific tracking
-  level1Status: AtomLevelStatus;
-  level2Status: AtomLevelStatus;
-  level3Status: AtomLevelStatus;
-  
-  level1CorrectCount: number;
-  level2CorrectCount: number;
-  level3CorrectCount: number;
-  
-  level1AttemptCount: number;
-  level2AttemptCount: number;
-  level3AttemptCount: number;
-  
-  lastLevel1Date?: string;
-  lastLevel2Date?: string;
-  lastLevel3Date?: string;
-  
-  nextLevel1ReviewDate?: string;
-  nextLevel2ReviewDate?: string;
-  nextLevel3ReviewDate?: string;
-  
-  masteryStatus: AtomMasteryStatus;
-  reviewLevel?: number; // Current review level (1, 2, or 3) this atom is due for
-}
-
-// Backend response format with camelCase (EXACTLY as backend returns after JsonHelper conversion)
-export interface BackendReviewAtom {
-  id?: string; // Computed property
-  atomId: string;
-  userId: string;
-  title?: string;
-  content: string;
-  type?: string;
-  importanceScore?: number;
-  difficultyScore?: number;
-  currentInterval?: number;
-  easeFactor?: number;
-  reviewCount?: number;
-  nextReviewDate?: string;
-  lastReviewDate?: string;
   tags?: string[];
   createdAt?: string;
   updatedAt?: string;
   noteId?: string;
-  reviewLevel?: number; // Review level (1, 2, or 3) that this atom needs to be reviewed at
+  noteTitle?: string;
+  reviewLevel?: number;
 }
 
-// Backend response format (camelCase)
 export interface GetDueReviewsResponse {
-  dueAtoms: BackendReviewAtom[];
+  dueAtoms: ReviewAtom[];
   totalCount: number;
   reviewLimitReached: boolean;
   estimatedReviewTimeMinutes: number;
-  nextReviewTime?: string;
+  level1Count: number;
+  level2Count: number;
+  level3Count: number;
   serverTimeUtc: string;
   userTimezone: string;
 }
 
-// Backend API response format (camelCase)
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
@@ -105,275 +97,479 @@ export interface ApiResponse<T> {
   timestamp?: string;
 }
 
-// UI-friendly atom interface for the dashboard (transformed from ReviewAtom)
-export interface UIReviewAtom {
-  id: string;
+// Interfaces from unified review system
+export interface UnifiedSessionResponse {
+  sessionId: string;
+  status: string;
+  currentAtom: UnifiedAtomProgress;
+  currentQuestion: UnifiedQuestionData;
+  metrics: UnifiedSessionMetrics;
+  isSessionComplete: boolean;
+  nextAction: string;
+  messages: string[];
+}
+
+export interface UnifiedAtomProgress {
+  atomId: string;
   title: string;
   content: string;
-  difficulty: number;
-  // Legacy review fields removed - will be calculated by backend when needed:
-  // - lastReview, reviewCount
-  masteryLevel: number;
-  category: string;
-  tags: string[];
-  nextReview: string;
-  reviewLevel: number; // Review level (1, 2, or 3) that this atom needs to be reviewed at
+  noteId: string;
+  startingLevel: number;
+  currentLevel: number;
+  maxLevelReached: number;
+  isCompleted: boolean;
+  level1Attempts: UnifiedAttempt[];
+  level2Attempts: UnifiedAttempt[];
+  level3Attempts: UnifiedAttempt[];
+  currentQuestion: UnifiedQuestionData | null;
+  level1Passed: boolean;
+  level2Passed: boolean;
+  level3Passed: boolean;
+  finalScore: number;
+  completionStatus: string;
+}
+
+export interface UnifiedQuestionData {
+  questionId: string;
+  atomId: string;
+  level: number;
+  questionType: string;
+  question?: string;
+  options?: string[];
+  correctAnswer?: string;
+  hints?: string[];
+  pairs?: Array<{ term: string; description: string }>;
+  front?: string;
+  back?: string;
+  noteParagraph?: string;
+  keyConcepts?: string[];
+  questionStyle?: string;
+  scenario?: string;
+  task?: string;
+  constraints?: string[];
+  expectedOutput?: string;
+  evaluationCriteria?: EvaluationCriterion[];
+  difficultyLevel?: string;
+  estimatedTimeMinutes?: number;
+  sampleAnswerOutline?: string;
+  primaryQuestion?: string;
+  aiThinking?: string;
+  approachReasoning?: string;
+  deepeningQuestions?: string[];
+  successIndicators?: string;
+  challengeLevel?: string;
+  generatedAt: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface UnifiedAttempt {
+  attemptId: string;
+  attemptNumber: number;
+  level: number;
+  timestamp: string;
+  questionType: string;
+  userAnswer: string;
+  isCorrect: boolean;
+  score: number;
+  responseTimeMs: number;
+  evaluationResult: UnifiedEvaluationResult;
+}
+
+export interface UnifiedEvaluationResult {
+  isCorrect: boolean;
+  score: number;
+  level: number;
+  evaluationLevel: string;
+  feedback: string;
+  detailedFeedback?: string;
+  explanation?: string;
+  correctAnswer?: string;
+  nextAction: string;
+  reviewIntervalDays: number;
+  shouldRetry?: boolean;
+  shouldProgress?: boolean;
+  hasAchievedMastery?: boolean;
+  strengths?: string[];
+  areasForImprovement?: string[];
+  nextSteps?: string[];
+  conceptualUnderstanding?: number;
+  appliedThinking?: number;
+  depthAndQuality?: number;
+  communication?: number;
+  confidenceScore?: number;
+  evaluationReasoning?: string;
+}
+
+export interface UnifiedSessionMetrics {
+  totalAtoms: number;
+  completedAtoms: number;
+  atomsPassedLevel1: number;
+  atomsPassedLevel2: number;
+  atomsPassedLevel3: number;
+  totalAttempts: number;
+  totalCorrectAttempts: number;
+  averageScore: number;
+  sessionDurationMinutes: number;
+  atomsAchievingMastery: number;
+}
+
+export interface EvaluationCriterion {
+  criterion: string;
+  description: string;
+  maxPoints: number;
+  weight: number;
+}
+
+// Request/Response interfaces
+export interface StartSessionRequest {
+  maxAtoms?: number;
+  settings?: {
+    showHints?: boolean;
+    useAIEvaluation?: boolean;
+    useRAGContext?: boolean;
+    enableDetailedFeedback?: boolean;
+    trackResponseTime?: boolean;
+    preferredQuestionTypes?: string[];
+    disabledQuestionTypes?: string[];
+    preferredDifficultyLevel?: string;
+  };
+}
+
+export interface SubmitAnswerRequest {
+  atomId: string;
+  level: number;
+  userAnswer: string;
+  responseTimeMs: number;
+  additionalData?: Record<string, unknown>;
+}
+
+export interface GenerateQuestionRequest {
+  atomId: string;
+  level: number;
+  questionType?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
+}
+
+// Helper function to get authentication token
+function getAuthToken(): string {
+  // In React Native, you might use AsyncStorage or SecureStore
+  return 'test-token'; // Replace with actual token retrieval
 }
 
 /**
- * Review Service Class
+ * Unified Review Service Class - Mobile Implementation
  */
-export class ReviewService {
+class UnifiedReviewService {
+  private baseUrl = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
+
   /**
-   * Get due reviews for a specific user
-   * @param userId - The user ID to get reviews for
-   * @param limit - Maximum number of atoms to return (default: 15)
-   * @returns Promise with due reviews data
+   * Check if there's an existing session for today WITHOUT creating a new one
    */
-  async getDueReviews(userId: string, limit: number = 15): Promise<ApiResponse<GetDueReviewsResponse>> {
+  async checkForExistingSession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
     try {
-      const endpoint = `/reviews/due?user_id=${encodeURIComponent(userId)}&limit=${limit}`;
-      console.log('📡 Making API request to:', endpoint);
-      console.log('🔐 User ID:', userId);
-      
-      const response = await api.get<ApiResponse<GetDueReviewsResponse>>(endpoint);
-      
-      console.log('📥 API Response status:', response.status);
-      console.log('📥 API Response data:', response.data);
-      console.log('📥 API Response error:', response.error);
-      
-      if (response.error) {
-        console.error('❌ API Error:', response.error.message);
-        return {
-          success: false,
-          message: response.error.message || 'Failed to fetch due reviews'
-        };
+      console.log('🔍 Checking for existing session:', userId);
+
+      // In React Native, you might use AsyncStorage instead of localStorage
+      const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
+      let cachedSessionId: string | null = null;
+
+      // For now, we'll skip localStorage check in mobile
+      // You can implement AsyncStorage here if needed
+
+      if (!cachedSessionId) {
+        console.log('📭 No cached session found');
+        return { hasSession: false };
       }
-      
-      if (!response.data) {
-        console.error('❌ No data received from API');
-        return { success: false, message: 'No data received from server' };
+
+      // Validate the cached session
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${cachedSessionId}?userId=${encodeURIComponent(userId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+
+        if (result.success && result.data && result.data.sessionId) {
+          const isSessionValid = !result.data.isSessionComplete ||
+                                result.data.status === 'paused' ||
+                                result.data.status === 'active';
+
+          if (isSessionValid) {
+            const isPaused = result.data.status === 'paused' || result.data.status === 'active';
+            return {
+              hasSession: true,
+              sessionData: {
+                sessionId: result.data.sessionId,
+                atoms: result.data.currentAtom ? [result.data.currentAtom] : [],
+                estimatedTimeMinutes: result.data.estimatedTimeMinutes || 0
+              },
+              isPaused
+            };
+          }
+        }
       }
-      
-      // response.data contains the ApiResponse<GetDueReviewsResponse>
-      const apiResponse = response.data as ApiResponse<GetDueReviewsResponse>;
-      console.log('✅ API Success:', apiResponse);
-      return apiResponse;
+
+      return { hasSession: false };
     } catch (error) {
-      console.error('❌ Network error fetching due reviews:', error);
-      return {
-        success: false,
-        message: 'Network error occurred while fetching reviews'
+      console.error('❌ Error checking for existing session:', error);
+      return { hasSession: false };
+    }
+  }
+
+  /**
+   * Start a unified review session
+   */
+  async startUnifiedSession(userId: string, maxAtoms: number = 20): Promise<UnifiedSessionData> {
+    try {
+      console.log('🚀 Starting unified session for user:', userId);
+
+      if (!userId || userId.trim() === '') {
+        throw new Error('Invalid user ID: cannot be empty');
+      }
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`,
       };
+
+      const requestBody = {
+        userId: userId.trim(),
+        maxAtoms: maxAtoms || 15,
+        settings: {
+          showHints: true,
+          useAIEvaluation: true,
+          useRAGContext: true,
+          enableDetailedFeedback: true,
+          trackResponseTime: true
+        }
+      };
+
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to start session: ${response.statusText} - ${errorData.message || ''}`);
+      }
+
+      const data = await response.json();
+      const sessionResponse = data.data;
+
+      console.log('✅ Unified session started:', sessionResponse.sessionId);
+
+      const atoms = sessionResponse.currentAtom ? [{
+        atomId: sessionResponse.currentAtom.atomId,
+        title: sessionResponse.currentAtom.title,
+        content: sessionResponse.currentAtom.content,
+        currentReviewLevel: sessionResponse.currentAtom.currentLevel,
+        noteId: sessionResponse.currentAtom.noteId,
+        noteTitle: sessionResponse.currentAtom.noteTitle,
+        difficultyScore: sessionResponse.currentAtom.difficultyScore,
+        importanceScore: sessionResponse.currentAtom.importanceScore
+      }] : [];
+
+      return {
+        sessionId: sessionResponse.sessionId,
+        atoms,
+        estimatedTimeMinutes: sessionResponse.currentQuestion?.estimatedTimeMinutes || 15
+      };
+    } catch (error) {
+      console.error('❌ Error starting unified session:', error);
+      throw error;
     }
   }
 
   /**
-   * Convert BackendReviewAtom (camelCase) to ReviewAtom (camelCase)
-   * @param backendAtom - Backend atom with camelCase fields
-   * @returns ReviewAtom with camelCase fields
+   * Get current session state and next question
    */
-  convertBackendAtom(backendAtom: BackendReviewAtom): ReviewAtom {
-    return {
-      id: backendAtom.id || backendAtom.atomId || `atom-${Date.now()}-${Math.random()}`,
-      atomId: backendAtom.atomId || '',
-      userId: backendAtom.userId || '',
-      title: backendAtom.title,
-      content: backendAtom.content || '',
-      type: backendAtom.type,
-      importanceScore: backendAtom.importanceScore,
-      difficultyScore: backendAtom.difficultyScore,
-      // Legacy review fields removed - backend now calculates these dynamically:
-      // - currentInterval, easeFactor, reviewCount, nextReviewDate, lastReviewDate
-      tags: backendAtom.tags || [],
-      createdAt: backendAtom.createdAt || '',
-      updatedAt: backendAtom.updatedAt || '',
-      noteId: backendAtom.noteId || '',
-      
-      // Default values for level tracking
-      level1Status: AtomLevelStatus.Locked,
-      level2Status: AtomLevelStatus.Locked,
-      level3Status: AtomLevelStatus.Locked,
-      level1CorrectCount: 0,
-      level2CorrectCount: 0,
-      level3CorrectCount: 0,
-      level1AttemptCount: 0,
-      level2AttemptCount: 0,
-      level3AttemptCount: 0,
-      masteryStatus: AtomMasteryStatus.NotStarted,
-      reviewLevel: backendAtom.reviewLevel
-    };
-  }
+  async getSessionState(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
 
-  /**
-   * Convert ReviewAtom to UI-friendly format
-   * @param atom - Backend ReviewAtom object
-   * @returns UI-friendly atom object
-   */
-  convertToUIAtom(atom: ReviewAtom): UIReviewAtom {
-    // Ensure unique ID - use atomId or fallback to a unique value
-    const uniqueId = atom.atomId || atom.id || `atom-${Date.now()}-${Math.random()}`;
-    
-    // Legacy easeFactor field removed - using default mastery level
-    const masteryLevel = 50; // Default mastery level until backend provides calculated value
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to get session state: ${response.statusText} - ${errorData.message || ''}`);
+      }
 
-    // Legacy review date fields removed - will be calculated by backend when needed
-    const isOverdue = false; // Will be determined by backend priority system
-
-    // Extract category from Type
-    const category = atom.type || 'General';
-
-    console.log(`🔄 Converting atom: ${uniqueId} - ${atom.title || 'No title'} - Level: ${atom.reviewLevel || 'undefined'}`);
-
-    return {
-      id: uniqueId,
-      title: atom.title || atom.content?.substring(0, 60) + '...' || 'Untitled Atom',
-      content: atom.content || 'No content available',
-      difficulty: Math.round((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
-      // Legacy review fields removed - will be calculated by backend when needed:
-      // - lastReview, reviewCount
-      masteryLevel: Math.max(0, masteryLevel),
-      category,
-      tags: atom.tags || [],
-      nextReview: isOverdue ? 'Overdue' : 'Today',
-      reviewLevel: atom.reviewLevel || 1 // Default to Level 1 if not specified
-    };
-  }
-
-  /**
-   * Format relative time (e.g., "2 days ago")
-   * @param date - Date to format
-   * @returns Formatted relative time string
-   */
-  private formatRelativeTime(date: Date): string {
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return '1 day ago';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 14) return '1 week ago';
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-    return `${Math.floor(diffDays / 30)} months ago`;
-  }
-
-  /**
-   * Get tag color for UI display
-   * @param tag - Tag name
-   * @returns Color string
-   */
-  getTagColor(tag: string): string {
-    const tagColors: { [key: string]: string } = {
-      // Technology & Programming
-      'react': '#3B82F6',      // Blue
-      'react-native': '#3B82F6',
-      'javascript': '#F59E0B',  // Yellow/Orange
-      'typescript': '#3B82F6',
-      'nodejs': '#10B981',      // Green
-      'python': '#3B82F6',
-      'mobile': '#8B5CF6',      // Purple
-      'frontend': '#06B6D4',    // Cyan
-      'backend': '#10B981',
-      'api': '#8B5CF6',
-      'database': '#8B5CF6',    // Purple
-      'sql': '#8B5CF6',
-      'css': '#06B6D4',         // Cyan
-      'html': '#EF4444',        // Red
-      'layout': '#06B6D4',
-      
-      // Learning & Education
-      'learning-theory': '#10B981',  // Green
-      'education': '#10B981',
-      'study': '#10B981',
-      'memory': '#F59E0B',      // Orange
-      'cognition': '#F59E0B',
-      
-      // Science & Research
-      'biology': '#10B981',     // Green
-      'genetics': '#10B981',
-      'dna': '#10B981',
-      'molecular-biology': '#10B981',
-      'biotechnology': '#10B981',
-      'cell-biology': '#10B981',
-      'photosynthesis': '#10B981',
-      'plants': '#10B981',
-      'biochemistry': '#10B981',
-      
-      // Chemistry
-      'chemistry': '#3B82F6',   // Blue
-      'atomic-structure': '#3B82F6',
-      'atoms': '#3B82F6',
-      'electrons': '#06B6D4',   // Cyan
-      'nucleus': '#3B82F6',
-      'periodic-table': '#3B82F6',
-      'elements': '#06B6D4',
-      
-      // Physics
-      'physics': '#8B5CF6',     // Purple
-      'electromagnetic': '#8B5CF6',
-      'spectrum': '#8B5CF6',
-      'waves': '#8B5CF6',
-      'radiation': '#8B5CF6',
-      'frequency': '#8B5CF6',
-      
-      // Economics & Finance
-      'economics': '#EF4444',   // Red
-      'inflation': '#EF4444',
-      'finance': '#EF4444',
-      'market': '#EF4444',
-      'trading': '#EF4444',
-      
-      // Data & Analytics
-      'data-visualization': '#8B5CF6',  // Purple
-      'data': '#8B5CF6',
-      'analytics': '#8B5CF6',
-      'visualization': '#8B5CF6',
-      'charts': '#8B5CF6',
-      
-      // Security
-      'security': '#EF4444',    // Red
-      'authentication': '#EF4444',
-      'authorization': '#EF4444',
-      'encryption': '#EF4444',
-      
-      // General
-      'concept': '#64748B',     // Gray
-      'structure': '#64748B',
-      'energy': '#F59E0B',      // Orange
-      'theory': '#10B981',      // Green
-      'research': '#8B5CF6',    // Purple
-      'development': '#3B82F6', // Blue
-      'design': '#06B6D4',      // Cyan
-      'architecture': '#64748B', // Gray
-    };
-
-    // Fallback colors for unknown tags - cycle through colors
-    const fallbackColors = [
-      '#3B82F6',  // Blue
-      '#10B981',  // Green
-      '#F59E0B',  // Orange
-      '#8B5CF6',  // Purple
-      '#EF4444',  // Red
-      '#06B6D4',  // Cyan
-      '#64748B',  // Gray
-    ];
-
-    const normalizedTag = tag.toLowerCase().replace(/\s+/g, '-');
-    
-    if (tagColors[normalizedTag]) {
-      return tagColors[normalizedTag];
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      console.error('Error getting session state:', error);
+      throw error;
     }
-    
-    // Use hash of tag name to consistently assign color
-    let hash = 0;
-    for (let i = 0; i < tag.length; i++) {
-      hash = tag.charCodeAt(i) + ((hash << 5) - hash);
+  }
+
+  /**
+   * Submit answer for current question
+   */
+  async submitAnswer(sessionId: string, request: SubmitAnswerRequest, userId: string): Promise<UnifiedSessionResponse> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/answers`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        },
+        body: JSON.stringify({
+          userId: userId,
+          ...request
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to submit answer: ${response.statusText} - ${errorData.message || ''}`);
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      console.error('Error submitting answer:', error);
+      throw error;
     }
-    
-    return fallbackColors[Math.abs(hash) % fallbackColors.length];
+  }
+
+  /**
+   * Generate a question for the current atom in the session
+   */
+  async generateQuestion(sessionId: string, request: GenerateQuestionRequest, userId: string): Promise<UnifiedSessionResponse> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        },
+        body: JSON.stringify({
+          userId: userId,
+          ...request
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to generate question: ${response.statusText} - ${errorData.message || ''}`);
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      console.error('Error generating question:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * End a unified session
+   */
+  async endSession(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/end`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        },
+        body: JSON.stringify({
+          userId: userId
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Failed to end session: ${response.statusText} - ${errorData.message || ''}`);
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      console.error('Error ending session:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get today's review atoms without creating a session (read-only)
+   */
+  async getTodayReviewAtoms(userId: string, maxAtoms: number = 15): Promise<GetDueReviewsResponse | null> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reviews/today?userId=${encodeURIComponent(userId)}&maxAtoms=${maxAtoms}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
+
+      if (!response.ok) {
+        console.error('❌ Failed to fetch today\'s atoms:', response.status, response.statusText);
+        return null;
+      }
+
+      const result = await response.json();
+
+      if (result.success && result.data) {
+        return result.data;
+      } else {
+        console.warn('❌ Invalid response format for today\'s atoms:', result);
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error fetching today\'s review atoms:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get atoms with their progression levels (READ-ONLY version)
+   */
+  async getAtomsWithLevels(userId: string, maxAtoms: number = 20): Promise<AtomWithLevels[]> {
+    try {
+      const todayAtoms = await this.getTodayReviewAtoms(userId, maxAtoms);
+
+      if (!todayAtoms || !todayAtoms.dueAtoms || todayAtoms.dueAtoms.length === 0) {
+        return [];
+      }
+
+      const atomsWithLevels: AtomWithLevels[] = todayAtoms.dueAtoms.map((atom: ReviewAtom) => ({
+        atomId: atom.atomId,
+        title: atom.title || 'Untitled Atom',
+        content: atom.content || '',
+        currentReviewLevel: atom.reviewLevel || 1,
+        progressionStatus: 'ReadyForReview',
+        canProgress: true,
+        noteId: atom.noteId,
+        noteTitle: atom.noteTitle,
+        difficultyScore: atom.difficultyScore,
+        importanceScore: atom.importanceScore
+      }));
+
+      return atomsWithLevels;
+    } catch (error) {
+      console.error('❌ Error getting atoms with levels:', error);
+      return [];
+    }
   }
 }
 
 // Export singleton instance
-export const reviewService = new ReviewService();
+export const unifiedReviewService = new UnifiedReviewService();
+
+// Export class for testing
+export { UnifiedReviewService };
+
+// Export the service as reviewService for backward compatibility
+export const reviewService = unifiedReviewService;
