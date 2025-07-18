@@ -27,7 +27,7 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
   }
   
   if (mode === 'ask') {
-    return "Ask about your notes, atoms, or search your knowledge base... (Enter to send)";
+    return "Ask about your notes or search your knowledge base... (Enter to send)";
   } else {
     return "Research any topic and get comprehensive information... (Enter to send)";
   }

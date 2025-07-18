@@ -1,6 +1,4 @@
-// page.tsx (Refactored)
-// Thay thế toàn bộ nội dung file page.tsx bằng nội dung này
-
+// page.tsx - REDESIGNED VERSION
 "use client";
 
 import React from "react";
@@ -9,14 +7,14 @@ import { ChatContainer } from "./components/chat/ChatContainer";
 
 export default function ChatAIPage() {
   return (
-    <div className="flex h-screen bg-gray-50 text-gray-900">
-      {/* Main Sidebar */}
-      <div className="w-64 flex-shrink-0">
+    <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50/30">
+      {/* Left Sidebar - Navigation */}
+      <div className="w-64 flex-shrink-0 bg-white border-r border-slate-200/60 shadow-sm">
         <Sidebar todayReviewCount={3} />
       </div>
 
-      {/* Chat Container */}
-      <div className="flex-1">
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col min-w-0">
         <ChatContainer />
       </div>
     </div>

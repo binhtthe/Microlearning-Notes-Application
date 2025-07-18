@@ -38,7 +38,7 @@ const ChangePasswordSection = () => {
             <button className="px-6 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">
               Cancel
             </button>
-            <button className="px-6 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">
+            <button className="px-6 py-2 text-sm font-medium text-white bg-[var(--primary)] rounded-lg hover:bg-blue-700">
               Update Password
             </button>
           </div>

@@ -1,5 +1,4 @@
-// components/chat/ChatContainer.tsx - FIXED: Removed unused variables
-
+// components/chat/ChatContainer.tsx - REDESIGNED VERSION
 "use client";
 
 import React, { useState, useEffect } from "react";
@@ -15,7 +14,6 @@ export const ChatContainer: React.FC = () => {
   const { userId } = useAuth();
   const {
     currentChatId,
-    // conversationId, // ✅ REMOVED: Unused variable
     messages,
     chatSessions,
     isLoading,
@@ -36,7 +34,6 @@ export const ChatContainer: React.FC = () => {
 
   // UI States
   const [showChatHistory, setShowChatHistory] = useState(true);
-  const [showMemoryPanel, setShowMemoryPanel] = useState(true);
   const [input, setInput] = useState("");
 
   // Initialize when userId is available
@@ -72,18 +69,24 @@ export const ChatContainer: React.FC = () => {
 
   if (!userId) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
+      <div className="flex h-screen items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading authentication...</p>
+          <div className="w-16 h-16 mx-auto mb-6 relative">
+            <div className="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+            <div className="absolute inset-2 bg-white rounded-full flex items-center justify-center">
+              <div className="w-4 h-4 bg-blue-600 rounded-full animate-pulse"></div>
+            </div>
+          </div>
+          <h3 className="text-xl font-semibold text-slate-700 mb-2">Loading MicroNote AI</h3>
+          <p className="text-slate-500">Initializing your AI assistant...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen bg-gray-50 text-gray-900">
-      {/* Chat History Sidebar */}
+    <div className="flex h-screen">
+      {/* Chat History Sidebar - Redesigned */}
       <ChatHistorySidebar
         showChatHistory={showChatHistory}
         setShowChatHistory={setShowChatHistory}
@@ -97,40 +100,44 @@ export const ChatContainer: React.FC = () => {
         onDeleteChat={handleDeleteClick}
       />
 
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col bg-white">
+      {/* Main Chat Area - New Layout */}
+      <div className="flex-1 flex flex-col bg-white/80 backdrop-blur-sm">
         {/* Header */}
         <ChatHeader
           waitingForApproval={waitingForApproval}
           memoryContext={memoryContext}
         />
 
-        {/* Messages */}
-        <ChatMessages
-          messages={messages}
-          memoryContext={memoryContext}
-          showMemoryPanel={showMemoryPanel}
-          setShowMemoryPanel={setShowMemoryPanel}
-          onPersonalizedSuggestion={onPersonalizedSuggestion}
-          onQuickReply={handleQuickReply}
-          isLoading={isLoading}
-          waitingForApproval={waitingForApproval}
-        />
+        {/* Messages Area */}
+        <div className="flex-1 relative">
+          <ChatMessages
+            messages={messages}
+            memoryContext={memoryContext}
+            showMemoryPanel={true}
+            setShowMemoryPanel={() => {}}
+            onPersonalizedSuggestion={onPersonalizedSuggestion}
+            onQuickReply={handleQuickReply}
+            isLoading={isLoading}
+            waitingForApproval={waitingForApproval}
+          />
+        </div>
 
-        {/* Input */}
-        <ChatInput
-          input={input}
-          setInput={setInput}
-          onSend={onSend}
-          isLoading={isLoading}
-          waitingForApproval={waitingForApproval}
-          currentChatId={currentChatId}
-          memoryContext={memoryContext}
-          showMemoryPanel={showMemoryPanel}
-          setShowMemoryPanel={setShowMemoryPanel}
-          chatMode={chatMode}
-          setChatMode={setChatMode}
-        />
+        {/* Input Area - Keep Original Form */}
+        <div className="border-t border-slate-200/60 bg-white/90 backdrop-blur-sm">
+          <ChatInput
+            input={input}
+            setInput={setInput}
+            onSend={onSend}
+            isLoading={isLoading}
+            waitingForApproval={waitingForApproval}
+            currentChatId={currentChatId}
+            memoryContext={memoryContext}
+            showMemoryPanel={true}
+            setShowMemoryPanel={() => {}}
+            chatMode={chatMode}
+            setChatMode={setChatMode}
+          />
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-// components/chat/ChatMessages.tsx - FIXED: Proper typing and removed unused variables
+// components/chat/ChatMessages.tsx - REDESIGNED VERSION
 
 import React, { useRef, useEffect } from "react";
 import { ChatMessage, PersonalizedSuggestion, MemoryContext } from "../../types/chat.types";
@@ -9,7 +9,7 @@ import { LoadingSpinner } from "../ui/LoadingSpinner";
 
 interface ChatMessagesProps {
   messages: ChatMessage[];
-  memoryContext: MemoryContext | null; // ✅ FIXED: Proper typing instead of any
+  memoryContext: MemoryContext | null;
   showMemoryPanel: boolean;
   setShowMemoryPanel: (show: boolean) => void;
   onPersonalizedSuggestion: (suggestion: PersonalizedSuggestion) => void;
@@ -21,8 +21,6 @@ interface ChatMessagesProps {
 export const ChatMessages: React.FC<ChatMessagesProps> = ({
   messages,
   memoryContext,
-  // showMemoryPanel, // ✅ REMOVED: Unused variable
-  // setShowMemoryPanel, // ✅ REMOVED: Unused variable
   onPersonalizedSuggestion,
   onQuickReply,
   isLoading,
@@ -35,48 +33,61 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   }, [messages]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-8">
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Memory Panel */}
-        {memoryContext && (
-          <MemoryPanel
-            memoryContext={memoryContext}
-            onSuggestionClick={onPersonalizedSuggestion}
-          />
-        )}
+    <div className="flex-1 overflow-y-auto">
+      {/* Gradient overlay at top */}
+      <div className="sticky top-0 h-4 bg-gradient-to-b from-white/80 to-transparent pointer-events-none z-10"></div>
+      
+      <div className="px-8 py-6">
+        <div className="max-w-4xl mx-auto space-y-8">
+          {/* Memory Panel - Enhanced Design */}
+          {memoryContext && (
+            <MemoryPanel
+              memoryContext={memoryContext}
+              onSuggestionClick={onPersonalizedSuggestion}
+            />
+          )}
 
-        {/* Messages */}
-        {messages.map((msg, idx) => {
-          // Handle approval messages
-          if (msg.role === "approval") {
+          {/* Messages */}
+          {messages.map((msg, idx) => {
+            // Skip the greeting message for rendering if we have more messages
+            if (idx === 0 && messages.length > 1 && msg.message_id === "greeting") {
+              return null;
+            }
+
+            // Handle approval messages
+            if (msg.role === "approval") {
+              return (
+                <ApprovalMessage
+                  key={msg.message_id || idx}
+                  message={msg}
+                  onQuickReply={onQuickReply}
+                  isLoading={isLoading}
+                />
+              );
+            }
+
+            // Normal messages
             return (
-              <ApprovalMessage
+              <MessageBubble
                 key={msg.message_id || idx}
                 message={msg}
-                onQuickReply={onQuickReply}
-                isLoading={isLoading}
               />
             );
-          }
+          })}
 
-          // Normal messages
-          return (
-            <MessageBubble
-              key={msg.message_id || idx}
-              message={msg}
+          {/* Loading State */}
+          {isLoading && (
+            <LoadingSpinner
+              waitingForApproval={waitingForApproval}
             />
-          );
-        })}
+          )}
 
-        {/* Loading State */}
-        {isLoading && (
-          <LoadingSpinner
-            waitingForApproval={waitingForApproval}
-          />
-        )}
-
-        <div ref={bottomRef}></div>
+          <div ref={bottomRef}></div>
+        </div>
       </div>
+
+      {/* Gradient overlay at bottom */}
+      <div className="sticky bottom-0 h-4 bg-gradient-to-t from-white/80 to-transparent pointer-events-none"></div>
     </div>
   );
 };

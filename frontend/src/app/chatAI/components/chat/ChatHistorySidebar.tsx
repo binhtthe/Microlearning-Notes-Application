@@ -1,7 +1,7 @@
-// components/chat/ChatHistorySidebar.tsx - CLEANED: Removed Atom Learning References
+// components/chat/ChatHistorySidebar.tsx - REDESIGNED VERSION
 
 import React from "react";
-import { Plus, Brain, History, MessageSquare, Clock, Trash2, ChevronLeft } from "lucide-react";
+import { Plus, Brain, History, MessageSquare, Clock, Trash2, ChevronLeft, BarChart3} from "lucide-react";
 import { ChatSession, UserStats, MemoryContext } from "../../types/chat.types";
 import { formatDate, getUniqueChatSessions } from "../../utils/helpers";
 
@@ -16,10 +16,6 @@ interface ChatHistorySidebarProps {
   onStartNewChat: () => void;
   onLoadChatHistory: (chatId: string) => void;
   onDeleteChat: (chatId: string, event: React.MouseEvent) => void;
-  
-  // ✅ CLEANED: Removed atom learning props
-  // onStartLearningSession?: () => void;
-  // onGetLearningStats?: () => void;
 }
 
 export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
@@ -33,17 +29,16 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
   onStartNewChat,
   onLoadChatHistory,
   onDeleteChat,
-  // ✅ CLEANED: Removed atom learning props
 }) => {
   if (!showChatHistory) {
     return (
-      <div className="w-16 bg-white border-r border-gray-200 flex flex-col items-center justify-start pt-8">
+      <div className="w-16 bg-white/90 backdrop-blur-sm border-r border-slate-200/60 flex flex-col items-center justify-start pt-8">
         <button
           onClick={() => setShowChatHistory(true)}
-          className="p-3 text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-lg transition-colors"
+          className="p-3 text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-xl transition-all duration-200 group"
           title="Show chat history"
         >
-          <MessageSquare size={20} />
+          <MessageSquare size={20} className="group-hover:scale-110 transition-transform" />
         </button>
       </div>
     );
@@ -52,92 +47,112 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
   const uniqueSessions = getUniqueChatSessions(chatSessions);
 
   return (
-    <div className="w-80 bg-white border-r border-gray-200 flex flex-col">
-      {/* Header with Memory Stats */}
-      <div className="p-6 border-b border-gray-200">
+    <div className="w-80 bg-white/95 backdrop-blur-sm border-r border-slate-200/60 flex flex-col shadow-sm">
+      {/* Header Section */}
+      <div className="p-6 border-b border-slate-200/60">
+        {/* New Chat Button */}
         <button
           onClick={onStartNewChat}
-          className="w-full flex items-center justify-center gap-3 bg-blue-600 hover:bg-blue-700 text-white px-6 py-4 rounded-lg font-medium transition-colors mb-4"
+          className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-6 py-4 rounded-xl font-semibold transition-all duration-200 shadow-lg hover:shadow-xl transform hover:scale-[1.02] mb-6"
         >
           <Plus size={20} />
           New Conversation
         </button>
 
-        {/* Memory Stats */}
-        <div className="bg-gradient-to-r from-purple-50 to-blue-50 rounded-lg p-3 mb-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Brain size={16} className="text-purple-600" />
-            <span className="text-sm font-medium text-purple-900">
-              Your AI Stats
-            </span>
+        {/* Enhanced Stats Card */}
+        <div className="bg-gradient-to-br from-slate-50 to-blue-50/50 border border-slate-200/60 rounded-xl p-5 space-y-4">
+          {/* Header */}
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-blue-100 rounded-lg">
+              <BarChart3 size={18} className="text-blue-600" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-800">Your AI Journey</h3>
+              <p className="text-xs text-slate-500">Track your progress</p>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="text-center">
-              <div className="font-bold text-purple-700">
+
+          {/* Stats Grid */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="text-center bg-white/70 rounded-lg p-3 border border-slate-200/40">
+              <div className="text-2xl font-bold text-blue-600 mb-1">
                 {userStats.totalConversations}
               </div>
-              <div className="text-purple-600">Conversations</div>
+              <div className="text-xs font-medium text-slate-600">Conversations</div>
             </div>
-            <div className="text-center">
-              <div className="font-bold text-blue-700">
+            
+            <div className="text-center bg-white/70 rounded-lg p-3 border border-slate-200/40">
+              <div className="text-2xl font-bold text-purple-600 mb-1">
                 {memoryContext?.context_notes_count || 0}
               </div>
-              <div className="text-blue-600">Related Notes</div>
+              <div className="text-xs font-medium text-slate-600">Notes</div>
             </div>
           </div>
-        </div>
 
-        {/* ✅ CLEANED: Removed atom learning quick actions */}
+          {/* Memory Status */}
+          {memoryContext && memoryContext.context_notes_count > 0 && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-purple-50 border border-purple-200/50 rounded-lg">
+              <Brain size={14} className="text-purple-600" />
+              <span className="text-xs font-medium text-purple-700">
+                Memory Active
+              </span>
+              <div className="ml-auto w-2 h-2 bg-purple-500 rounded-full animate-pulse"></div>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Chat Sessions List */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 px-3 flex items-center gap-2">
+      {/* Chat History Section */}
+      <div className="flex-1 overflow-hidden flex flex-col">
+        <div className="p-6 pb-4">
+          <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
             <History size={16} />
-            Chat History
+            Recent Conversations
           </h3>
+        </div>
 
+        <div className="flex-1 overflow-y-auto px-6 pb-6">
           {uniqueSessions.length === 0 ? (
-            <div className="text-center text-gray-500 py-12 px-4">
-              <MessageSquare size={40} className="text-gray-300 mx-auto mb-4" />
-              <p className="font-medium text-gray-600 mb-2">
-                No conversations yet
-              </p>
-              <p className="text-sm text-gray-400">
-                Start chatting to build your conversation history
+            <div className="text-center py-12">
+              <div className="w-16 h-16 mx-auto mb-4 bg-slate-100 rounded-2xl flex items-center justify-center">
+                <MessageSquare size={24} className="text-slate-400" />
+              </div>
+              <h4 className="font-semibold text-slate-700 mb-2">No conversations yet</h4>
+              <p className="text-sm text-slate-500 leading-relaxed">
+                Start your first conversation to begin building your knowledge base
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {uniqueSessions.map((session) => (
                 <div
                   key={session.chatId}
-                  className={`group relative w-full text-left p-4 rounded-lg transition-all duration-200 ${
+                  className={`group relative rounded-xl transition-all duration-200 ${
                     currentChatId === session.chatId
-                      ? "bg-blue-50 border border-blue-200 shadow-sm"
-                      : "hover:bg-gray-50 border border-transparent"
+                      ? "bg-blue-50 border-2 border-blue-200 shadow-sm"
+                      : "bg-white/60 border border-slate-200/60 hover:bg-slate-50/80 hover:border-slate-300/60"
                   }`}
                 >
                   <button
                     onClick={() => onLoadChatHistory(session.chatId)}
-                    className="w-full text-left"
+                    className="w-full text-left p-4"
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className={`p-2 rounded-lg flex-shrink-0 ${
+                        className={`p-2.5 rounded-lg flex-shrink-0 transition-colors ${
                           currentChatId === session.chatId
                             ? "bg-blue-100 text-blue-600"
-                            : "bg-gray-100 text-gray-500"
+                            : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"
                         }`}
                       >
                         <MessageSquare size={16} />
                       </div>
+                      
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-gray-900 truncate mb-1">
+                        <div className="text-sm font-medium text-slate-800 truncate mb-1.5">
                           {session.userMessage || "New conversation"}
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-gray-500">
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
                           <Clock size={12} />
                           {formatDate(session.createdAt)}
                         </div>
@@ -145,14 +160,15 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                     </div>
                   </button>
 
+                  {/* Delete Button */}
                   <button
                     onClick={(e) => onDeleteChat(session.chatId, e)}
                     disabled={isDeleting}
-                    className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-all duration-200 p-2 hover:bg-red-100 rounded-lg text-gray-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-all duration-200 p-2 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     title="Delete conversation"
                   >
                     {isDeleting ? (
-                      <div className="animate-spin rounded-full h-3 w-3 border-2 border-red-600 border-t-transparent"></div>
+                      <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
                     ) : (
                       <Trash2 size={14} />
                     )}
@@ -164,14 +180,14 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
         </div>
       </div>
 
-      {/* Toggle Button */}
-      <div className="p-4 border-t border-gray-200">
+      {/* Footer Toggle */}
+      <div className="p-6 border-t border-slate-200/60">
         <button
           onClick={() => setShowChatHistory(false)}
-          className="w-full flex items-center justify-center gap-2 text-gray-500 hover:text-gray-700 py-3 text-sm hover:bg-gray-50 rounded-lg transition-colors"
+          className="w-full flex items-center justify-center gap-2 text-slate-500 hover:text-slate-700 py-3 text-sm hover:bg-slate-50 rounded-xl transition-all duration-200"
         >
           <ChevronLeft size={18} />
-          Hide History
+          Hide Sidebar
         </button>
       </div>
     </div>
