@@ -58,6 +58,7 @@ namespace AuthenticationFunction.Handlers
                     PasswordHash = PasswordHelper.HashPassword(registerRequest.Password),
                     CreatedAt = DateTime.UtcNow.AddHours(7),
                     IsVerified = false,
+                    Role = "Basic",
                     VerificationCode = verificationCode,
                     VerificationExpiry = verificationExpiry
                 };

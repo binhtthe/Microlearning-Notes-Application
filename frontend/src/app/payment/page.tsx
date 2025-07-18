@@ -121,14 +121,7 @@ export default function PaymentPage() {
         />
         <div className={`flex-1 ${sidebarCollapsed ? "ml-20" : "ml-64"} transition-all`}>
           <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-            <div className="text-center">
-              <div className="relative mb-8">
-                <div className="animate-spin h-20 w-20 rounded-full border-4 border-indigo-100 border-t-indigo-600 mx-auto"></div>
-                <div className="absolute inset-0 h-20 w-20 rounded-full border-4 border-indigo-50 border-r-indigo-300 mx-auto animate-pulse"></div>
-              </div>
-              <h3 className="text-2xl font-bold text-gray-800 mb-3">Loading your account</h3>
-              <p className="text-gray-600 text-base">Setting up your personalized experience...</p>
-            </div>
+            
           </div>
         </div>
       </div>
