@@ -9,8 +9,9 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
-  showOverlay?: boolean; // ✨ Thêm prop mới
-  overlayBlur?: boolean; // ✨ Thêm prop để control blur
+  showOverlay?: boolean;
+  overlayBlur?: boolean;
+  overlayColor?: 'gray' | 'white' | 'black'; // ✨ Thêm prop để chọn màu overlay
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -19,14 +20,22 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   children,
   size = 'md',
-  showOverlay = true, // ✨ Mặc định hiển thị overlay
-  overlayBlur = true   // ✨ Mặc định có blur
+  showOverlay = true,
+  overlayBlur = true,
+  overlayColor = 'white' // ✨ Mặc định là màu trắng
 }) => {
   const sizeClasses = {
     sm: 'max-w-md',
     md: 'max-w-lg',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl'
+  };
+
+  // ✨ Các tùy chọn màu overlay
+  const overlayColorClasses = {
+    gray: 'bg-gray-500 bg-opacity-75',
+    white: 'bg-white bg-opacity-90',
+    black: 'bg-black bg-opacity-50'
   };
 
   useEffect(() => {
@@ -54,20 +63,20 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-        {/* ✨ Conditional Overlay */}
+        {/* ✨ Overlay với màu trắng */}
         {showOverlay && (
           <div 
             className={`fixed inset-0 transition-opacity ${
               overlayBlur 
-                ? 'bg-gray-500 bg-opacity-75 backdrop-blur-sm' 
-                : 'bg-gray-500 bg-opacity-75'
+                ? `${overlayColorClasses[overlayColor]} backdrop-blur-sm` 
+                : overlayColorClasses[overlayColor]
             }`}
             onClick={onClose}
             aria-hidden="true"
           />
         )}
 
-        {/* ✨ Overlay tắt hoàn toàn - chỉ để click outside close */}
+        {/* Overlay tắt hoàn toàn - chỉ để click outside close */}
         {!showOverlay && (
           <div 
             className="fixed inset-0 bg-transparent"

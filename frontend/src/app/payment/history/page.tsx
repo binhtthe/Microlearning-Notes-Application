@@ -1,4 +1,4 @@
-// app/payment/history/page.tsx - With Sidebar Integration (Optimized Layout)
+// app/payment/history/page.tsx - With Sidebar Integration and Pagination
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -32,6 +32,10 @@ export default function PaymentHistoryPage() {
   const [transactionToDelete, setTransactionToDelete] =
     useState<PaymentTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10); // You can make this configurable
 
   // Helper functions
   const formatCurrency = (amount: number, currency: string = "USD"): string => {
@@ -104,6 +108,11 @@ export default function PaymentHistoryPage() {
     loadPaymentData(currentUser);
   }, [router]);
 
+  // Reset to page 1 when filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filter]);
+
   const loadPaymentData = async (currentUser: User) => {
     try {
       const userId = currentUser.userid || currentUser.sub;
@@ -157,6 +166,16 @@ export default function PaymentHistoryPage() {
     return transaction.status.toLowerCase() === filter;
   });
 
+  // Pagination calculations
+  const totalPages = Math.ceil(filteredTransactions.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const currentTransactions = filteredTransactions.slice(startIndex, endIndex);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
   const handleViewDetails = (transaction: PaymentTransaction) => {
     setSelectedTransaction(transaction);
     setShowModal(true);
@@ -179,6 +198,92 @@ export default function PaymentHistoryPage() {
       pending: transactions.filter((t) => t.status.toLowerCase() === "pending")
         .length,
     };
+  };
+
+  // Pagination Component
+  const PaginationComponent = () => {
+    if (totalPages <= 1) return null;
+
+    const getPageNumbers = () => {
+      const pages = [];
+      const showPages = 5; // Number of page buttons to show
+      
+      let start = Math.max(1, currentPage - Math.floor(showPages / 2));
+      const end = Math.min(totalPages, start + showPages - 1);
+      
+      if (end - start + 1 < showPages) {
+        start = Math.max(1, end - showPages + 1);
+      }
+      
+      for (let i = start; i <= end; i++) {
+        pages.push(i);
+      }
+      
+      return pages;
+    };
+
+    return (
+      <div className="flex items-center justify-between px-6 py-4 bg-white border-t border-gray-200">
+        <div className="flex items-center text-sm text-gray-700">
+          <span>
+            Showing {startIndex + 1} to {Math.min(endIndex, filteredTransactions.length)} of{" "}
+            {filteredTransactions.length} transactions
+          </span>
+        </div>
+        
+        <div className="flex items-center space-x-2">
+          {/* Previous button */}
+          <button
+            onClick={() => handlePageChange(currentPage - 1)}
+            disabled={currentPage === 1}
+            className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+              currentPage === 1
+                ? "text-gray-400 cursor-not-allowed"
+                : "text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          {/* Page numbers */}
+          {getPageNumbers().map((page) => (
+            <button
+              key={page}
+              onClick={() => handlePageChange(page)}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                currentPage === page
+                  ? "bg-purple-600 text-white"
+                  : "text-gray-700 hover:bg-gray-100"
+              }`}
+            >
+              {page}
+            </button>
+          ))}
+
+          {/* Show ... if there are more pages */}
+          {totalPages > 5 && currentPage < totalPages - 2 && (
+            <span className="px-3 py-2 text-gray-500">...</span>
+          )}
+
+          {/* Next button */}
+          <button
+            onClick={() => handlePageChange(currentPage + 1)}
+            disabled={currentPage === totalPages}
+            className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+              currentPage === totalPages
+                ? "text-gray-400 cursor-not-allowed"
+                : "text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    );
   };
 
   if (loading) {
@@ -353,7 +458,7 @@ export default function PaymentHistoryPage() {
               </div>
 
               {/* Transactions List */}
-              {filteredTransactions.length === 0 ? (
+              {currentTransactions.length === 0 ? (
                 <div className="text-center py-16">
                   <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                     <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -366,11 +471,10 @@ export default function PaymentHistoryPage() {
                       ? "You haven't made any payments yet. Start with your first transaction!"
                       : `No ${filter} transactions found.`}
                   </p>
-                 
                 </div>
               ) : (
                 <div className="divide-y divide-gray-200">
-                  {filteredTransactions.map((transaction) => (
+                  {currentTransactions.map((transaction) => (
                     <div
                       key={transaction.transactionId}
                       className="px-6 py-4 hover:bg-gray-50 transition-colors"
@@ -398,9 +502,6 @@ export default function PaymentHistoryPage() {
                               {transaction.billingCycle === 1 ? "Monthly" : "Yearly"}
                             </span>
                             <span>{getRelativeTime(transaction.createdAt)}</span>
-                            <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">
-                              {transaction.transactionId.slice(-8)}
-                            </span>
                           </div>
 
                           {transaction.completedAt && (
@@ -454,6 +555,9 @@ export default function PaymentHistoryPage() {
                   ))}
                 </div>
               )}
+
+              {/* Pagination */}
+              <PaginationComponent />
             </div>
 
             {/* Transaction Detail Modal */}
@@ -462,6 +566,7 @@ export default function PaymentHistoryPage() {
               onClose={() => setShowModal(false)}
               title="Transaction Details"
               size="lg"
+              overlayColor="gray"
             >
               {selectedTransaction && (
                 <div className="space-y-4">

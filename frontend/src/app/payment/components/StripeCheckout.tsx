@@ -13,7 +13,7 @@ import { Card } from './ui/Card';
 import { PaymentAPI } from '../lib/payment-api';
 import { CreateStripePaymentRequest, User } from '../types/payment';
 
-const stripePromise = loadStripe('pk_test_51Rkht6EEYxmGNZD19tEjPyGTsVYs689zAv6CFqE8i7lz4C5sdjqFASDdKciOSVAdNrEaNTK5J8Xj9NOCTFDJJpGl00Bc2I2vcp');
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_51Rkht6EEYxmGNZD19tEjPyGTsVYs689zAv6CFqE8i7lz4C5sdjqFASDdKciOSVAdNrEaNTK5J8Xj9NOCTFDJJpGl00Bc2I2vcp');
 
 interface CheckoutFormProps {
   amount: number;
@@ -22,7 +22,7 @@ interface CheckoutFormProps {
   user: User;
   onSuccess: (transactionId: string) => void;
   onError: (error: string) => void;
-  disabled?: boolean; // NEW: Add disabled prop
+  disabled?: boolean;
 }
 
 const CheckoutForm: React.FC<CheckoutFormProps> = ({
@@ -32,28 +32,44 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
   user,
   onSuccess,
   onError,
-  disabled = false // NEW: Default to false
+  disabled = false
 }) => {
   const stripe = useStripe();
   const elements = useElements();
   const [loading, setLoading] = useState(false);
   const [clientSecret, setClientSecret] = useState<string>('');
   const [transactionId, setTransactionId] = useState<string>('');
-  const [paymentProcessed, setPaymentProcessed] = useState(false); // NEW: Track payment status
-  const processedRef = useRef(false); // NEW: Ref to prevent double processing
+  const [paymentProcessed, setPaymentProcessed] = useState(false);
+  const [paymentIntentCreated, setPaymentIntentCreated] = useState(false);
+  const processedRef = useRef(false);
+  const creatingPaymentRef = useRef(false);
 
+  // Debug logging only in development
   useEffect(() => {
-    console.log('🔍 Debug Stripe key:');
-    console.log('From env:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
-    console.log('Length:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.length);
-    console.log('Starts with pk_test:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_test'));
-    
-    // Don't create payment intent if disabled
-    if (disabled) return;
-    
-    // Create payment intent when component mounts
+    if (process.env.NODE_ENV === 'development') {
+      console.log('🔍 Debug Stripe key:');
+      console.log('From env:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
+      console.log('Length:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.length);
+      console.log('Starts with pk_test:', process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_test'));
+    }
+  }, []);
+
+  // Create payment intent with proper cleanup and duplicate prevention
+  useEffect(() => {
+    // Don't create payment intent if disabled, already created, or already creating
+    if (disabled || paymentIntentCreated || creatingPaymentRef.current || clientSecret) {
+      return;
+    }
+
+    let isCancelled = false;
+    creatingPaymentRef.current = true;
+
     const createPaymentIntent = async () => {
       try {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('🔄 Creating payment intent...');
+        }
+
         const request: CreateStripePaymentRequest = {
           userId: user.userid || user.sub,
           amount: amount,
@@ -63,45 +79,71 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
 
         const response = await PaymentAPI.createPayment(request);
         
-        if (response.success && response.clientSecret) {
+        if (!isCancelled && response.success && response.clientSecret) {
           setClientSecret(response.clientSecret);
           setTransactionId(response.transactionId);
-        } else {
+          setPaymentIntentCreated(true);
+          
+          if (process.env.NODE_ENV === 'development') {
+            console.log('✅ Payment intent created:', response.transactionId);
+          }
+        } else if (!isCancelled) {
           onError(response.message || 'Failed to create payment intent');
         }
       } catch (error) {
-        onError(error instanceof Error ? error.message : 'Failed to create payment intent');
+        if (!isCancelled) {
+          onError(error instanceof Error ? error.message : 'Failed to create payment intent');
+        }
+      } finally {
+        if (!isCancelled) {
+          creatingPaymentRef.current = false;
+        }
       }
     };
 
     createPaymentIntent();
-  }, [amount, subscriptionType, billingCycle, user, onError, disabled]);
+    
+    return () => {
+      isCancelled = true;
+      creatingPaymentRef.current = false;
+    };
+  }, [amount, subscriptionType, billingCycle, user.userid, user.sub, onError, disabled, paymentIntentCreated, clientSecret]);
 
-  // NEW: Cleanup on unmount
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
       processedRef.current = false;
       setPaymentProcessed(false);
+      creatingPaymentRef.current = false;
     };
   }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    // NEW: Prevent double submission
+    // Prevent double submission
     if (disabled || loading || paymentProcessed || processedRef.current) {
-      console.log('Payment already processed or disabled, ignoring submission');
+      if (process.env.NODE_ENV === 'development') {
+        console.log('⚠️ Payment already processed or disabled, ignoring submission');
+      }
       return;
     }
 
     if (!stripe || !elements || !clientSecret) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('⚠️ Stripe not ready or no client secret');
+      }
       return;
     }
 
-    // NEW: Mark as processing
+    // Mark as processing
     processedRef.current = true;
     setLoading(true);
     setPaymentProcessed(true);
+
+    if (process.env.NODE_ENV === 'development') {
+      console.log('🔄 Processing payment...');
+    }
 
     const card = elements.getElement(CardElement);
     if (!card) {
@@ -124,11 +166,18 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
       });
 
       if (error) {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('❌ Payment failed:', error.message);
+        }
         onError(error.message || 'Payment failed');
         setLoading(false);
         setPaymentProcessed(false);
         processedRef.current = false;
       } else if (paymentIntent && paymentIntent.status === 'succeeded') {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('✅ Payment succeeded, confirming with backend...');
+        }
+        
         // Confirm with backend
         try {
           await PaymentAPI.confirmPayment({
@@ -136,9 +185,16 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
             transactionId: transactionId
           });
           
+          if (process.env.NODE_ENV === 'development') {
+            console.log('✅ Payment confirmed with backend');
+          }
+          
           onSuccess(transactionId);
           // Don't reset paymentProcessed here to prevent double success calls
         } catch (confirmError) {
+          if (process.env.NODE_ENV === 'development') {
+            console.log('❌ Backend confirmation failed:', confirmError);
+          }
           onError(confirmError instanceof Error ? confirmError.message : 'Failed to confirm payment');
           setLoading(false);
           setPaymentProcessed(false);
@@ -146,6 +202,9 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
         }
       }
     } catch (submitError) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('❌ Payment submission failed:', submitError);
+      }
       onError(submitError instanceof Error ? submitError.message : 'Payment submission failed');
       setLoading(false);
       setPaymentProcessed(false);
@@ -182,7 +241,7 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
         </div>
       </div>
 
-      {/* NEW: Show disabled state */}
+      {/* Show disabled state */}
       {disabled ? (
         <div className="text-center py-8">
           <div className="bg-gray-50 rounded-lg p-6 border-2 border-dashed border-gray-300">
@@ -192,6 +251,11 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
             <p className="text-gray-600 font-medium">Payment form is disabled</p>
             <p className="text-sm text-gray-500 mt-1">Please complete the required steps first</p>
           </div>
+        </div>
+      ) : !clientSecret ? (
+        <div className="text-center py-8">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Preparing payment...</p>
         </div>
       ) : (
         <form onSubmit={handleSubmit}>
@@ -204,7 +268,7 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
             }`}>
               <CardElement
                 options={{
-                  disabled: paymentProcessed, // NEW: Disable card element when processed
+                  disabled: paymentProcessed,
                   style: {
                     base: {
                       fontSize: '16px',
@@ -252,7 +316,7 @@ interface StripeCheckoutProps {
   user: User;
   onSuccess: (transactionId: string) => void;
   onError: (error: string) => void;
-  disabled?: boolean; // NEW: Add disabled prop to main component
+  disabled?: boolean;
 }
 
 export const StripeCheckout: React.FC<StripeCheckoutProps> = (props) => {

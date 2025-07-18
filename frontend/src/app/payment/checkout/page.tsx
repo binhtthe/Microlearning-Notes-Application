@@ -34,8 +34,10 @@ function CheckoutContent() {
   const [error, setError] = useState<string>("");
   const [paymentStep, setPaymentStep] = useState<'review' | 'payment' | 'processing'>('review');
   const [agreeToTerms, setAgreeToTerms] = useState(false);
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false); // NEW: Prevent double processing
-  const processedRef = useRef(false); // NEW: Track if payment already processed
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentCompleted, setPaymentCompleted] = useState(false);
+  const processedRef = useRef(false);
+  const initializedRef = useRef(false);
   
   // Parse URL parameters
   const planId = searchParams.get("planId");
@@ -44,6 +46,10 @@ function CheckoutContent() {
   const selectedPlan = PRICING_PLANS.find(p => p.id === planId);
 
   useEffect(() => {
+    // Prevent double initialization
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
     const currentUser = getUserFromToken();
     if (!currentUser) {
       router.push("/login");
@@ -56,7 +62,7 @@ function CheckoutContent() {
       router.push("/payment");
       return;
     }
-  }, [router, selectedPlan]); // FIXED: Remove selectedPlan from dependency to prevent unnecessary re-renders
+  }, [router, selectedPlan]);
 
   const calculatePrice = useCallback(() => {
     if (!selectedPlan || selectedPlan.price === 0) return 0;
@@ -84,47 +90,52 @@ function CheckoutContent() {
     }).format(amount);
   };
 
-  // FIXED: Add protection against double processing
+  // ✅ FIXED: Prevent double processing with better state management
   const handlePaymentSuccess = useCallback((transactionId: string) => {
-    // Prevent double processing
-    if (processedRef.current || isProcessingPayment) {
-      console.log("Payment already processed, ignoring duplicate call");
+    // Prevent multiple success calls
+    if (processedRef.current || isProcessingPayment || paymentCompleted) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log("Payment already processed, ignoring duplicate success call");
+      }
       return;
     }
     
     processedRef.current = true;
     setIsProcessingPayment(true);
+    setPaymentCompleted(true);
     setError("");
     setPaymentStep('processing');
+    
+    if (process.env.NODE_ENV === 'development') {
+      console.log("✅ Payment success handled, redirecting...");
+    }
     
     // Redirect to success page after a short delay
     setTimeout(() => {
       router.push(`/payment/success?transactionId=${transactionId}`);
     }, 2000);
-  }, [router, isProcessingPayment]);
+  }, [router, isProcessingPayment, paymentCompleted]);
 
-  // FIXED: Add protection and reset processing state
+  // ✅ FIXED: Better error handling with state reset
   const handlePaymentError = useCallback((errorMessage: string) => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log("❌ Payment error:", errorMessage);
+    }
+    
     setError(errorMessage);
     setPaymentStep('review');
     setIsProcessingPayment(false);
-    processedRef.current = false; // Reset on error
+    setPaymentCompleted(false);
+    processedRef.current = false;
   }, []);
 
-  // const handleProceedToPayment = useCallback(() => {
-  //   if (!agreeToTerms) {
-  //     setError("Please agree to the terms and conditions");
-  //     return;
-  //   }
-  //   setError("");
-  //   setPaymentStep('payment');
-  // }, [agreeToTerms]);
-
-  // FIXED: Add cleanup on unmount
+  // ✅ Cleanup on unmount
   useEffect(() => {
     return () => {
       processedRef.current = false;
       setIsProcessingPayment(false);
+      setPaymentCompleted(false);
+      initializedRef.current = false;
     };
   }, []);
 
@@ -233,30 +244,18 @@ function CheckoutContent() {
                 <h2 className="text-lg font-semibold text-gray-900 mb-8">Payment Detail</h2>
                 <p className="text-sm text-gray-600 mb-6">Complete your payment below using your preferred payment method.</p>
 
-                {agreeToTerms ? (
-                  <div className="py-4">
-                    {/* FIXED: Pass processing state to StripeCheckout */}
-                    <StripeCheckout
-                      amount={calculatePrice()}
-                      subscriptionType={selectedPlan.name}
-                      billingCycle={billingCycle === "yearly" ? 12 : 1}
-                      user={user}
-                      onSuccess={handlePaymentSuccess}
-                      onError={handlePaymentError}
-                      disabled={isProcessingPayment} // NEW: Disable if already processing
-                    />
-                  </div>
-                ) : (
-                  <div className="py-8 text-center">
-                    <div className="bg-gray-50 rounded-lg p-6 border-2 border-dashed border-gray-300">
-                      <svg className="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                      </svg>
-                      <p className="text-gray-600 font-medium">Please agree to the terms and conditions</p>
-                      <p className="text-sm text-gray-500 mt-1">You need to accept the terms before proceeding with payment</p>
-                    </div>
-                  </div>
-                )}
+                {/* ✅ FIXED: Always render StripeCheckout, use disabled prop instead of conditional rendering */}
+                <div className="py-4">
+                  <StripeCheckout
+                    amount={calculatePrice()}
+                    subscriptionType={selectedPlan.name}
+                    billingCycle={billingCycle === "yearly" ? 12 : 1}
+                    user={user}
+                    onSuccess={handlePaymentSuccess}
+                    onError={handlePaymentError}
+                    disabled={!agreeToTerms || isProcessingPayment || paymentCompleted}
+                  />
+                </div>
               </Card>
 
               {/* Cancellation Policy */}
@@ -273,9 +272,7 @@ function CheckoutContent() {
                       You can cancel your subscription at any time. If you cancel, your subscription will remain active until the end of your current billing period. 
                       No refunds will be provided for partial billing periods, but you&apos;ll retain access to all premium features until expiration.
                     </p>
-                    <button className="text-blue-600 text-sm font-medium hover:underline">
-                      See more details
-                    </button>
+                    
                   </div>
                 </div>
               </Card>
@@ -288,7 +285,7 @@ function CheckoutContent() {
                   checked={agreeToTerms}
                   onChange={(e) => setAgreeToTerms(e.target.checked)}
                   className="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                  disabled={isProcessingPayment} // NEW: Disable during processing
+                  disabled={isProcessingPayment || paymentCompleted}
                 />
                 <label htmlFor="terms" className="text-sm text-gray-600">
                   I agree to the{' '}
@@ -300,7 +297,17 @@ function CheckoutContent() {
               {/* Error Message */}
               {error && (
                 <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-                  <p className="text-sm text-red-700">{error}</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-red-700">{error}</p>
+                    <button
+                      onClick={() => setError("")}
+                      className="text-red-400 hover:text-red-600"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
