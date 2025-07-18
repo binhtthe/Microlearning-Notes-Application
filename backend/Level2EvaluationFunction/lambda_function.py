@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import math
+import unicodedata
 from dataclasses import dataclass, asdict
 from typing import List, Dict, Tuple
 from collections import Counter
@@ -10,9 +11,43 @@ from collections import Counter
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-# Version: 1.0.1 - Enhanced NLP evaluation for Level 2 review system
-# test
-# test
+# Version: 1.1.0 - Enhanced NLP evaluation with Vietnamese language support
+
+# Vietnamese language support functions
+def detect_language(text: str) -> str:
+    """Detect if text is Vietnamese, English, or mixed"""
+    if not text:
+        return "unknown"
+
+    # Count Vietnamese-specific characters
+    vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', text)
+    vietnamese_ratio = len(vietnamese_chars) / len(text) if text else 0
+
+    # Vietnamese words patterns
+    vietnamese_words = re.findall(r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo)\b', text.lower())
+    vietnamese_word_ratio = len(vietnamese_words) / len(text.split()) if text.split() else 0
+
+    if vietnamese_ratio > 0.02 or vietnamese_word_ratio > 0.15:
+        return "vietnamese"
+    elif vietnamese_ratio > 0.01 or vietnamese_word_ratio > 0.05:
+        return "mixed"
+    else:
+        return "english"
+
+def normalize_vietnamese_text(text: str) -> str:
+    """Normalize Vietnamese text for better processing"""
+    if not text:
+        return text
+
+    # Normalize Unicode (NFC form for Vietnamese)
+    text = unicodedata.normalize('NFC', text)
+
+    # First preserve paragraph breaks, then normalize spaces
+    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)  # Multiple line breaks to double
+    text = re.sub(r'(?<!\n) +', ' ', text)  # Multiple spaces to single (but not after newlines)
+    text = re.sub(r' +(?=\n)', '', text)  # Remove trailing spaces before newlines
+
+    return text.strip()
 
 @dataclass
 class Level2EvaluationResult:
@@ -28,12 +63,12 @@ class Level2EvaluationResult:
     next_action: str
     should_unlock_level3: bool
     review_interval_days: int
-# test
 class Level2NLPEvaluator:
-    """NLP-based evaluator for Level 2 essay responses"""
-    
+    """NLP-based evaluator for Level 2 essay responses with Vietnamese language support"""
+
     def __init__(self):
-        self.stop_words = {
+        # English stop words
+        self.english_stop_words = {
             'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with',
             'by', 'from', 'up', 'about', 'into', 'through', 'during', 'before', 'after',
             'above', 'below', 'between', 'among', 'is', 'are', 'was', 'were', 'be', 'been',
@@ -42,18 +77,38 @@ class Level2NLPEvaluator:
             'i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'him', 'her', 'us', 'them'
         }
 
-    def preprocess_text(self, text: str) -> List[str]:
-        """Preprocess text for analysis"""
-        # Convert to lowercase and remove punctuation
-        text = re.sub(r'[^\w\s]', ' ', text.lower())
+        # Vietnamese stop words
+        self.vietnamese_stop_words = {
+            'là', 'của', 'và', 'với', 'trong', 'cho', 'từ', 'có', 'được', 'này', 'đó', 'một', 'các', 'những',
+            'khi', 'nếu', 'để', 'về', 'theo', 'như', 'sẽ', 'đã', 'đang', 'bị', 'phải', 'cần', 'nên', 'có thể',
+            'không', 'chỉ', 'cũng', 'rất', 'nhiều', 'ít', 'lớn', 'nhỏ', 'tốt', 'xấu', 'mới', 'cũ', 'cao', 'thấp',
+            'thì', 'mà', 'hay', 'hoặc', 'nhưng', 'tuy', 'vì', 'do', 'bởi', 'nên', 'nó', 'họ', 'chúng', 'tôi',
+            'bạn', 'anh', 'chị', 'em', 'ông', 'bà', 'con', 'người', 'ai', 'gì', 'đâu', 'nào', 'sao', 'bao giờ',
+            'làm', 'đi', 'đến', 'về', 'lên', 'xuống', 'vào', 'ra', 'qua', 'sang', 'lại', 'tới', 'đây', 'đấy',
+            'ở', 'tại', 'trên', 'dưới', 'giữa', 'bên', 'cạnh', 'gần', 'xa', 'trong', 'ngoài', 'trước', 'sau'
+        }
+
+    def preprocess_text(self, text: str, language: str = "english") -> List[str]:
+        """Preprocess text for analysis with Vietnamese language support"""
+        # Normalize Vietnamese text first
+        text = normalize_vietnamese_text(text)
+
+        # Convert to lowercase and remove punctuation (preserve Vietnamese characters)
+        if language == "vietnamese":
+            text = re.sub(r'[^\w\sàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', ' ', text.lower())
+            stop_words = self.vietnamese_stop_words
+        else:
+            text = re.sub(r'[^\w\s]', ' ', text.lower())
+            stop_words = self.english_stop_words
+
         # Split into words and remove stop words
-        words = [word for word in text.split() if word and word not in self.stop_words and len(word) > 2]
+        words = [word for word in text.split() if word and word not in stop_words and len(word) > 2]
         return words
 
-    def calculate_cosine_similarity(self, text1: str, text2: str) -> float:
-        """Calculate cosine similarity between two texts"""
-        words1 = self.preprocess_text(text1)
-        words2 = self.preprocess_text(text2)
+    def calculate_cosine_similarity(self, text1: str, text2: str, language: str = "english") -> float:
+        """Calculate cosine similarity between two texts with language support"""
+        words1 = self.preprocess_text(text1, language)
+        words2 = self.preprocess_text(text2, language)
         
         # Create word frequency vectors
         all_words = set(words1 + words2)
@@ -122,46 +177,79 @@ class Level2NLPEvaluator:
         coverage = len(identified_concepts) / len(reference_concepts) if reference_concepts else 0.0
         return coverage, identified_concepts, missing_concepts
 
-    def generate_detailed_feedback(self, user_answer: str, note_paragraph: str, 
+    def generate_detailed_feedback(self, user_answer: str, note_paragraph: str,
                                  semantic_similarity: float, concept_coverage: float,
-                                 identified_concepts: List[str], missing_concepts: List[str]) -> str:
-        """Generate detailed AI-like feedback"""
-        
+                                 identified_concepts: List[str], missing_concepts: List[str],
+                                 language: str = "english") -> str:
+        """Generate detailed AI-like feedback with Vietnamese language support"""
+
         feedback_parts = []
-        
-        # Overall assessment
-        if semantic_similarity >= 0.8 and concept_coverage >= 0.8:
-            feedback_parts.append("🌟 Excellent work! Your response demonstrates a comprehensive understanding of the material.")
-        elif semantic_similarity >= 0.7 and concept_coverage >= 0.7:
-            feedback_parts.append("👍 Good response! You show a solid grasp of the key concepts.")
-        elif semantic_similarity >= 0.5 and concept_coverage >= 0.5:
-            feedback_parts.append("📚 Your response shows some understanding, but could be more comprehensive.")
+
+        # Language-specific overall assessment
+        if language == "vietnamese":
+            if semantic_similarity >= 0.8 and concept_coverage >= 0.8:
+                feedback_parts.append("🌟 Xuất sắc! Câu trả lời của bạn thể hiện sự hiểu biết toàn diện về tài liệu.")
+            elif semantic_similarity >= 0.7 and concept_coverage >= 0.7:
+                feedback_parts.append("👍 Câu trả lời tốt! Bạn cho thấy sự nắm bắt vững chắc các khái niệm chính.")
+            elif semantic_similarity >= 0.5 and concept_coverage >= 0.5:
+                feedback_parts.append("📚 Câu trả lời của bạn cho thấy một số hiểu biết, nhưng có thể toàn diện hơn.")
+            else:
+                feedback_parts.append("🤔 Câu trả lời của bạn cần được phát triển thêm để thể hiện đầy đủ sự hiểu biết.")
         else:
-            feedback_parts.append("🤔 Your response needs more development to fully demonstrate understanding.")
-        
-        # Concept coverage feedback
+            if semantic_similarity >= 0.8 and concept_coverage >= 0.8:
+                feedback_parts.append("🌟 Excellent work! Your response demonstrates a comprehensive understanding of the material.")
+            elif semantic_similarity >= 0.7 and concept_coverage >= 0.7:
+                feedback_parts.append("👍 Good response! You show a solid grasp of the key concepts.")
+            elif semantic_similarity >= 0.5 and concept_coverage >= 0.5:
+                feedback_parts.append("📚 Your response shows some understanding, but could be more comprehensive.")
+            else:
+                feedback_parts.append("🤔 Your response needs more development to fully demonstrate understanding.")
+
+        # Language-specific concept coverage feedback
         if identified_concepts:
-            feedback_parts.append(f"✅ You successfully addressed: {', '.join(identified_concepts[:3])}.")
-        
+            if language == "vietnamese":
+                feedback_parts.append(f"✅ Bạn đã giải quyết thành công: {', '.join(identified_concepts[:3])}.")
+            else:
+                feedback_parts.append(f"✅ You successfully addressed: {', '.join(identified_concepts[:3])}.")
+
+        # Language-specific missing concepts feedback
         if missing_concepts:
-            feedback_parts.append(f"💡 Consider elaborating on: {', '.join(missing_concepts[:3])}.")
-        
-        # Specific suggestions
+            if language == "vietnamese":
+                feedback_parts.append(f"💡 Hãy xem xét mở rộng về: {', '.join(missing_concepts[:3])}.")
+            else:
+                feedback_parts.append(f"💡 Consider elaborating on: {', '.join(missing_concepts[:3])}.")
+
+        # Language-specific specific suggestions
         word_count = len(user_answer.split())
         if word_count < 30:
-            feedback_parts.append("📝 Try to provide more detailed explanations to fully demonstrate your understanding.")
-        
+            if language == "vietnamese":
+                feedback_parts.append("📝 Hãy cố gắng cung cấp lời giải thích chi tiết hơn để thể hiện đầy đủ sự hiểu biết của bạn.")
+            else:
+                feedback_parts.append("📝 Try to provide more detailed explanations to fully demonstrate your understanding.")
+
         if semantic_similarity < 0.6:
-            feedback_parts.append("🎯 Focus on the main themes from the source material and explain them in your own words.")
-        
-        # Encouragement and next steps
+            if language == "vietnamese":
+                feedback_parts.append("🎯 Tập trung vào các chủ đề chính từ tài liệu nguồn và giải thích chúng bằng lời của bạn.")
+            else:
+                feedback_parts.append("🎯 Focus on the main themes from the source material and explain them in your own words.")
+
+        # Language-specific encouragement and next steps
         if semantic_similarity >= 0.8:
-            feedback_parts.append("🚀 You're ready to progress to more advanced applications!")
+            if language == "vietnamese":
+                feedback_parts.append("🚀 Bạn đã sẵn sàng để tiến tới các ứng dụng nâng cao hơn!")
+            else:
+                feedback_parts.append("🚀 You're ready to progress to more advanced applications!")
         elif semantic_similarity >= 0.6:
-            feedback_parts.append("📈 You're on the right track! A bit more detail would strengthen your response.")
+            if language == "vietnamese":
+                feedback_parts.append("📈 Bạn đang đi đúng hướng! Thêm một chút chi tiết sẽ làm cho câu trả lời của bạn mạnh mẽ hơn.")
+            else:
+                feedback_parts.append("📈 You're on the right track! A bit more detail would strengthen your response.")
         else:
-            feedback_parts.append("💪 Review the material and try to explain the key ideas more thoroughly.")
-        
+            if language == "vietnamese":
+                feedback_parts.append("💪 Ôn tập lại tài liệu và cố gắng giải thích các ý tưởng chính một cách kỹ lưỡng hơn.")
+            else:
+                feedback_parts.append("💪 Review the material and try to explain the key ideas more thoroughly.")
+
         return " ".join(feedback_parts)
 
     def determine_evaluation_level(self, semantic_similarity: float, concept_coverage: float) -> str:
@@ -187,33 +275,41 @@ class Level2NLPEvaluator:
         }
         return intervals.get(evaluation_level, 1)
 
-    def evaluate_level2_response(self, user_answer: str, note_paragraph: str, 
+    def evaluate_level2_response(self, user_answer: str, note_paragraph: str,
                                key_concepts: List[str]) -> Level2EvaluationResult:
-        """Evaluate Level 2 essay response using NLP techniques"""
-        
-        # Calculate semantic similarity
-        semantic_similarity = self.calculate_cosine_similarity(user_answer, note_paragraph)
-        
-        # Calculate concept coverage
+        """Evaluate Level 2 essay response using NLP techniques with Vietnamese language support"""
+
+        # Normalize text and detect language
+        user_answer = normalize_vietnamese_text(user_answer)
+        note_paragraph = normalize_vietnamese_text(note_paragraph)
+
+        # Detect language (use user's answer language for feedback)
+        language = detect_language(user_answer)
+        logger.info(f"Detected language for Level 2 evaluation: {language}")
+
+        # Calculate semantic similarity with language awareness
+        semantic_similarity = self.calculate_cosine_similarity(user_answer, note_paragraph, language)
+
+        # Calculate concept coverage with language awareness
         concept_coverage, identified_concepts, missing_concepts = self.calculate_concept_coverage(
             user_answer, key_concepts)
-        
+
         # Determine evaluation level
         evaluation_level = self.determine_evaluation_level(semantic_similarity, concept_coverage)
-        
+
         # Calculate score (0-100)
         score = int((semantic_similarity * 0.6 + concept_coverage * 0.4) * 100)
-        
-        # Generate detailed feedback
+
+        # Generate detailed feedback with language support
         detailed_feedback = self.generate_detailed_feedback(
             user_answer, note_paragraph, semantic_similarity, concept_coverage,
-            identified_concepts, missing_concepts)
-        
+            identified_concepts, missing_concepts, language)
+
         # Determine next action and Level 3 unlock
         is_correct = evaluation_level in ["Excellent", "Good"]
         should_unlock_level3 = evaluation_level in ["Excellent", "Good"] and score >= 75
         next_action = ""  # NextAction now determined by session service based on atom progression
-        
+
         # Calculate review interval
         review_interval_days = self.calculate_review_interval(evaluation_level)
         

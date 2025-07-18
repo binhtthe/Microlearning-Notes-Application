@@ -14,19 +14,83 @@ import {
   BookOpen,
   Lightbulb
 } from 'lucide-react';
-import {
-  Level2FeedbackDisplayProps,
-  getEvaluationLevelColor,
-  getScoreColor,
-  LEVEL2_CONSTANTS,
-  Level2EvaluationLevel
-} from '@/types/level2Session';
+import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
+import CompletionChoice from '../CompletionChoice';
+
+// Level 2 Constants
+const LEVEL2_CONSTANTS = {
+  PASSING_SCORE: 70,
+  EXCELLENT_SCORE: 90,
+};
+
+// Level 2 Evaluation Levels
+type Level2EvaluationLevel = 
+  | 'Excellent' 
+  | 'Good' 
+  | 'Satisfactory' 
+  | 'Needs Improvement' 
+  | 'Poor';
+
+// Helper functions
+function getEvaluationLevelColor(level: Level2EvaluationLevel): string {
+  switch (level) {
+    case 'Excellent':
+      return 'text-green-600 bg-green-50 border-green-200';
+    case 'Good':
+      return 'text-blue-600 bg-blue-50 border-blue-200';
+    case 'Satisfactory':
+      return 'text-yellow-600 bg-yellow-50 border-yellow-200';
+    case 'Needs Improvement':
+      return 'text-orange-600 bg-orange-50 border-orange-200';
+    case 'Poor':
+      return 'text-red-600 bg-red-50 border-red-200';
+    default:
+      return 'text-gray-600 bg-gray-50 border-gray-200';
+  }
+}
+
+function getScoreColor(score: number): string {
+  if (score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
+    return 'text-green-600';
+  } else if (score >= LEVEL2_CONSTANTS.PASSING_SCORE) {
+    return 'text-blue-600';
+  } else {
+    return 'text-red-600';
+  }
+}
+
+interface Level2FeedbackDisplayProps {
+  feedback: UnifiedEvaluationResult;
+  onNext: () => void;
+  isLoading: boolean;
+  atomTitle?: string;
+  onContinueToNextAtom?: () => void;
+  onPauseSession?: () => void;
+  currentAction?: string; // Main response nextAction
+  onCloseCompletionChoice?: () => void;
+  level2PopupClosed?: boolean; // Track if popup was closed
+}
 
 export function Level2FeedbackDisplay({
   feedback,
   onNext,
-  isLoading
+  isLoading,
+  atomTitle,
+  onContinueToNextAtom,
+  onPauseSession,
+  currentAction,
+  onCloseCompletionChoice,
+  level2PopupClosed
 }: Level2FeedbackDisplayProps) {
+  // Debug logging to track feedback data
+  console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
+  console.log('🔍 Level2FeedbackDisplay - Score:', feedback.score, 'IsCorrect:', feedback.isCorrect);
+  console.log('🔍 Level2FeedbackDisplay - SemanticSimilarity:', feedback.semanticSimilarity);
+  console.log('🔍 Level2FeedbackDisplay - ConceptCoverage:', feedback.conceptCoverage);
+  console.log('🔍 Level2FeedbackDisplay - IdentifiedConcepts:', feedback.identifiedConcepts);
+  console.log('🔍 Level2FeedbackDisplay - MissingConcepts:', feedback.missingConcepts);
+  console.log('🔍 Level2FeedbackDisplay - DetailedAnalysis:', feedback.detailedAnalysis);
+
   const getScoreIcon = () => {
     if (feedback.score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
       return <Award className="w-6 h-6 text-green-600" />;
@@ -54,9 +118,9 @@ export function Level2FeedbackDisplay({
   const getNextActionText = () => {
     switch (feedback.nextAction) {
       case 'continue':
-        return 'Continue to Next Atom';
+        return 'Continue to Level 3';
       case 'move_to_level3':
-        return 'Unlock Level 3';
+        return 'Continue to Level 3';
       case 'level_2_failed_user_choice':
         return 'Choose Next Action';
       case 'review_concepts':
@@ -64,94 +128,50 @@ export function Level2FeedbackDisplay({
       case 'schedule_review':
         return 'Schedule Review';
       default:
-        return 'Continue';
+        return 'Continue to Level 3';
     }
   };
 
+  // Extract actual values from the response with detailed debugging
+  const semanticSimilarity = feedback.semanticSimilarity ? Math.round(feedback.semanticSimilarity * 100) : feedback.score;
+  const conceptCoverage = feedback.conceptCoverage ? Math.round(feedback.conceptCoverage * 100) : feedback.score;
+  
+  console.log('🔍 Calculated semanticSimilarity:', semanticSimilarity, 'from raw:', feedback.semanticSimilarity);
+  console.log('🔍 Calculated conceptCoverage:', conceptCoverage, 'from raw:', feedback.conceptCoverage);
+
   return (
-    <div className="space-y-6">
-      {/* Main Feedback Card */}
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
-        {/* Header with Score */}
-        <div className="flex items-center justify-between mb-6">
+    <div className="space-y-4">
+      {/* Main Header Card - Compact */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4">
+        <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
             {getScoreIcon()}
             <div>
-              <h3 className="text-xl font-bold text-[var(--foreground)]">
+              <h3 className="text-lg font-bold text-gray-900">
                 {feedback.isCorrect ? 'Well Done!' : 'Keep Improving!'}
               </h3>
-              <p className="text-[var(--foreground-secondary)]">
-                AI Evaluation Complete
-              </p>
+              <p className="text-sm text-gray-600">AI Evaluation Complete</p>
             </div>
           </div>
-          
+
           <div className="text-right">
-            <div className={`text-3xl font-bold ${getScoreColor(feedback.score)}`}>
+            <div className={`text-2xl font-bold ${getScoreColor(feedback.score)}`}>
               {feedback.score}%
             </div>
-            <div className={`inline-flex px-3 py-1 rounded-full text-sm font-medium border ${getEvaluationLevelColor(feedback.evaluationLevel as Level2EvaluationLevel)}`}>
+            <div className={`inline-flex px-2 py-1 rounded-full text-xs font-medium border ${getEvaluationLevelColor(feedback.evaluationLevel as Level2EvaluationLevel)}`}>
               {feedback.evaluationLevel}
             </div>
           </div>
         </div>
 
-        {/* Quick Feedback */}
-        <div className="bg-gray-50 rounded-lg p-4 mb-6">
-          <p className="text-[var(--foreground)] leading-relaxed">
-            {feedback.feedback}
-          </p>
-        </div>
-
-        {/* Metrics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          {/* Semantic Similarity */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <div className="flex items-center space-x-2 mb-2">
-              <Brain className="w-4 h-4 text-blue-600" />
-              <span className="font-medium text-blue-800">Semantic Similarity</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <div className="flex-1 bg-blue-200 rounded-full h-2">
-                <div 
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-500"
-                  style={{ width: `${feedback.semanticSimilarity}%` }}
-                />
-              </div>
-              <span className="text-blue-700 font-medium text-sm">
-                {feedback.semanticSimilarity.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-
-          {/* Concept Coverage */}
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <div className="flex items-center space-x-2 mb-2">
-              <Target className="w-4 h-4 text-green-600" />
-              <span className="font-medium text-green-800">Concept Coverage</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <div className="flex-1 bg-green-200 rounded-full h-2">
-                <div 
-                  className="bg-green-600 h-2 rounded-full transition-all duration-500"
-                  style={{ width: `${feedback.conceptCoverage}%` }}
-                />
-              </div>
-              <span className="text-green-700 font-medium text-sm">
-                {feedback.conceptCoverage.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Level 3 Unlock */}
-        {feedback.shouldUnlockLevel3 && (
-          <div className="bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-lg p-4 mb-6">
+        {/* Level 3 Unlock - Inline */}
+        {feedback.shouldProgress && (
+          <div className="bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-lg p-3 mt-4">
             <div className="flex items-center space-x-3">
-              <Star className="w-6 h-6 text-purple-600" />
+              <Star className="w-5 h-5 text-purple-600" />
               <div>
-                <h4 className="font-semibold text-purple-800">Level 3 Unlocked!</h4>
-                <p className="text-purple-700 text-sm">
+                <h4 className="font-semibold text-purple-800 text-sm">Level 3 Unlocked!</h4>
+                <p className="text-purple-700 text-xs">
                   Excellent work! You&apos;ve demonstrated mastery and unlocked Level 3 for this atom.
                 </p>
               </div>
@@ -160,115 +180,267 @@ export function Level2FeedbackDisplay({
         )}
       </div>
 
-      {/* Detailed Analysis */}
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
-        <h4 className="font-semibold text-[var(--foreground)] mb-4 flex items-center space-x-2">
-          <Lightbulb className="w-5 h-5 text-[var(--primary)]" />
-          <span>Detailed Analysis</span>
-        </h4>
-
-        {/* Detailed Feedback */}
-        <div className="mb-6">
-          <h5 className="font-medium text-[var(--foreground)] mb-2">AI Evaluation:</h5>
-          <div className="bg-gray-50 rounded-lg p-4">
-            <p className="text-[var(--foreground-secondary)] leading-relaxed whitespace-pre-wrap">
-              {feedback.detailedFeedback}
-            </p>
+      {/* Main Content - Two Column Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Left Column - Feedback & Metrics */}
+        <div className="space-y-4">
+          {/* Quick Feedback */}
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold text-gray-900 mb-3 text-sm">Quick Feedback</h4>
+            <div className="bg-gray-50 rounded-lg p-3">
+              <p className="text-gray-900 leading-relaxed text-sm">
+                {feedback.feedback}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {/* Concepts Analysis */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Identified Concepts */}
-          {feedback.identifiedConcepts.length > 0 && (
-            <div>
-              <h5 className="font-medium text-green-700 mb-3 flex items-center space-x-2">
-                <CheckCircle className="w-4 h-4" />
-                <span>Concepts You Covered</span>
-              </h5>
-              <div className="space-y-2">
-                {feedback.identifiedConcepts.map((concept, index) => (
-                  <div key={index} className="flex items-center space-x-2">
-                    <CheckCircle className="w-3 h-3 text-green-600 flex-shrink-0" />
-                    <span className="text-sm text-green-700">{concept}</span>
+          {/* Performance Metrics - Compact */}
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
+              <TrendingUp className="w-4 h-4 text-blue-600" />
+              <span>Performance Metrics</span>
+            </h4>
+
+            {/* Core Metrics */}
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              {/* Semantic Similarity */}
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div className="flex items-center space-x-2 mb-2">
+                  <Brain className="w-3 h-3 text-blue-600" />
+                  <span className="font-medium text-blue-800 text-xs">Semantic Similarity</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="flex-1 bg-blue-200 rounded-full h-1.5">
+                    <div
+                      className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
+                      style={{ width: `${semanticSimilarity}%` }}
+                    />
                   </div>
-                ))}
+                  <span className="text-blue-700 font-medium text-xs">
+                    {semanticSimilarity.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+
+              {/* Concept Coverage */}
+              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                <div className="flex items-center space-x-2 mb-2">
+                  <Target className="w-3 h-3 text-green-600" />
+                  <span className="font-medium text-green-800 text-xs">Concept Coverage</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="flex-1 bg-green-200 rounded-full h-1.5">
+                    <div
+                      className="bg-green-600 h-1.5 rounded-full transition-all duration-500"
+                      style={{ width: `${conceptCoverage}%` }}
+                    />
+                  </div>
+                  <span className="text-green-700 font-medium text-xs">
+                    {conceptCoverage.toFixed(1)}%
+                  </span>
+                </div>
               </div>
             </div>
-          )}
 
-          {/* Missing Concepts */}
-          {feedback.missingConcepts.length > 0 && (
-            <div>
-              <h5 className="font-medium text-orange-700 mb-3 flex items-center space-x-2">
-                <AlertTriangle className="w-4 h-4" />
-                <span>Concepts to Improve</span>
-              </h5>
-              <div className="space-y-2">
-                {feedback.missingConcepts.map((concept, index) => (
-                  <div key={index} className="flex items-center space-x-2">
-                    <AlertTriangle className="w-3 h-3 text-orange-600 flex-shrink-0" />
-                    <span className="text-sm text-orange-700">{concept}</span>
-                  </div>
-                ))}
+            {/* Additional Metrics */}
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div>
+                <div className="text-lg font-bold text-blue-600">
+                  {feedback.score.toFixed(1)}%
+                </div>
+                <div className="text-xs text-gray-600">Score</div>
+              </div>
+              <div>
+                <div className="text-lg font-bold text-blue-600">
+                  {feedback.responseTimeMs ? (feedback.responseTimeMs / 1000).toFixed(0) : '0'}s
+                </div>
+                <div className="text-xs text-gray-600">Time</div>
+              </div>
+              <div>
+                <div className="text-lg font-bold text-blue-600">
+                  {conceptCoverage.toFixed(1)}%
+                </div>
+                <div className="text-xs text-gray-600">Mastery</div>
               </div>
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* Performance Metrics */}
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
-        <h4 className="font-semibold text-[var(--foreground)] mb-4 flex items-center space-x-2">
-          <TrendingUp className="w-5 h-5 text-[var(--primary)]" />
-          <span>Performance Metrics</span>
-        </h4>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="text-center">
-            <div className="text-2xl font-bold text-[var(--primary)]">
-              {feedback.performance?.averageScore?.toFixed(1) || '0.0'}%
-            </div>
-            <div className="text-sm text-[var(--foreground-secondary)]">Average Score</div>
-          </div>
-
-          <div className="text-center">
-            <div className="text-2xl font-bold text-[var(--primary)]">
-              {feedback.performance?.averageResponseTime ?
-                (feedback.performance.averageResponseTime / 1000).toFixed(0) : '0'}s
-            </div>
-            <div className="text-sm text-[var(--foreground-secondary)]">Avg Response Time</div>
-          </div>
-
-          <div className="text-center">
-            <div className="text-2xl font-bold text-[var(--primary)]">
-              {feedback.performance?.conceptMasteryRate?.toFixed(1) ||
-               feedback.conceptCoverage?.toFixed(1) || '0.0'}%
-            </div>
-            <div className="text-sm text-[var(--foreground-secondary)]">Concept Mastery</div>
+            {/* Quality Metrics */}
+            {feedback.detailedAnalysis?.qualityMetrics && (
+              <div className="mt-4 pt-3 border-t border-gray-200">
+                <h5 className="font-medium text-gray-900 mb-2 text-xs">Quality Analysis</h5>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="bg-blue-50 rounded-lg p-2 text-center">
+                    <div className="text-sm font-semibold text-blue-700">
+                      {(feedback.detailedAnalysis.qualityMetrics.clarity * 100).toFixed(0)}%
+                    </div>
+                    <div className="text-xs text-blue-600">Clarity</div>
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-2 text-center">
+                    <div className="text-sm font-semibold text-green-700">
+                      {(feedback.detailedAnalysis.qualityMetrics.completeness * 100).toFixed(0)}%
+                    </div>
+                    <div className="text-xs text-green-600">Complete</div>
+                  </div>
+                  <div className="bg-purple-50 rounded-lg p-2 text-center">
+                    <div className="text-sm font-semibold text-purple-700">
+                      {(feedback.detailedAnalysis.qualityMetrics.accuracy * 100).toFixed(0)}%
+                    </div>
+                    <div className="text-xs text-purple-600">Accuracy</div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {feedback.performance?.improvementTrend && (
-          <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <p className="text-sm text-blue-700">
-              <strong>Trend:</strong> {feedback.performance.improvementTrend}
-            </p>
+        {/* Right Column - Analysis & Concepts */}
+        <div className="space-y-4">
+          {/* Detailed Analysis */}
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
+              <Lightbulb className="w-4 h-4 text-blue-600" />
+              <span>Detailed Analysis</span>
+            </h4>
+
+            {/* Detailed Feedback */}
+            <div className="mb-4">
+              <h5 className="font-medium text-gray-900 mb-2 text-xs">AI Evaluation:</h5>
+              <div className="bg-gray-50 rounded-lg p-3 max-h-32 overflow-y-auto">
+                <p className="text-gray-700 leading-relaxed whitespace-pre-wrap text-sm">
+                  {feedback.detailedFeedback || feedback.feedback}
+                </p>
+              </div>
+            </div>
+
+            {/* Recommendations */}
+            {feedback.detailedAnalysis?.recommendations && feedback.detailedAnalysis.recommendations.length > 0 && (
+              <div>
+                <h5 className="font-medium text-gray-900 mb-2 flex items-center space-x-2 text-xs">
+                  <Lightbulb className="w-3 h-3 text-yellow-600" />
+                  <span>Recommendations</span>
+                </h5>
+                <div className="space-y-1 max-h-24 overflow-y-auto">
+                  {feedback.detailedAnalysis.recommendations.map((recommendation, index) => (
+                    <div key={index} className="flex items-start space-x-2">
+                      <div className="w-1.5 h-1.5 bg-yellow-400 rounded-full mt-1.5 flex-shrink-0"></div>
+                      <span className="text-xs text-gray-700">{recommendation}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )}
+
+          {/* Concepts Analysis - Compact Grid */}
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold text-gray-900 mb-3 text-sm">Concept Analysis</h4>
+
+            <div className="grid grid-cols-1 gap-3">
+              {/* Identified Concepts */}
+              {feedback.identifiedConcepts && feedback.identifiedConcepts.length > 0 && (
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                  <h5 className="font-medium text-green-700 mb-2 flex items-center space-x-2 text-xs">
+                    <CheckCircle className="w-3 h-3" />
+                    <span>Concepts You Covered ({feedback.identifiedConcepts.length})</span>
+                  </h5>
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                    {feedback.identifiedConcepts.map((concept, index) => (
+                      <span key={index} className="inline-flex items-center px-2 py-1 bg-green-100 text-green-700 rounded text-xs">
+                        {concept}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Missing Concepts */}
+              {feedback.missingConcepts && feedback.missingConcepts.length > 0 && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
+                  <h5 className="font-medium text-orange-700 mb-2 flex items-center space-x-2 text-xs">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>Missing Concepts ({feedback.missingConcepts.length})</span>
+                  </h5>
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                    {feedback.missingConcepts.map((concept, index) => (
+                      <span key={index} className="inline-flex items-center px-2 py-1 bg-orange-100 text-orange-700 rounded text-xs">
+                        {concept}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Strengths */}
+              {feedback.strengths && feedback.strengths.length > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                  <h5 className="font-medium text-blue-700 mb-2 flex items-center space-x-2 text-xs">
+                    <CheckCircle className="w-3 h-3" />
+                    <span>Strengths ({feedback.strengths.length})</span>
+                  </h5>
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                    {feedback.strengths.map((strength, index) => (
+                      <span key={index} className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs">
+                        {strength}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Areas for Improvement */}
+              {feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                  <h5 className="font-medium text-red-700 mb-2 flex items-center space-x-2 text-xs">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>Areas for Improvement ({feedback.areasForImprovement.length})</span>
+                  </h5>
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                    {feedback.areasForImprovement.map((area, index) => {
+                      // Extract content after "Address missing concepts: "
+                      const prefix = "Address missing concepts: ";
+                      const displayText = area.startsWith(prefix) ? area.substring(prefix.length) : area;
+                      
+                      return (
+                        <span key={index} className="inline-flex items-center px-2 py-1 bg-red-100 text-red-700 rounded text-xs">
+                          {displayText}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex justify-center space-x-4">
-        <button
-          onClick={onNext}
-          disabled={isLoading}
-          className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary)]/90 transition-colors flex items-center space-x-2 disabled:opacity-50"
-        >
-          {getNextActionIcon()}
-          <span>{getNextActionText()}</span>
-        </button>
-      </div>
+      {/* Action Buttons - only show if not showing completion choice */}
+      {currentAction !== 'show_level2_failure_feedback' && (
+        <div className="flex justify-center pt-2">
+          <button
+            onClick={onNext}
+            disabled={isLoading}
+            className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center space-x-2 disabled:opacity-50 font-medium"
+          >
+            {getNextActionIcon()}
+            <span>{getNextActionText()}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Show completion choice when Level 2 failed */}
+      <CompletionChoice
+        onContinue={onContinueToNextAtom || onNext}
+        onPause={onPauseSession || onNext}
+        onClose={onCloseCompletionChoice || (() => {})}
+        isSubmitting={isLoading}
+        atomTitle={atomTitle || 'Unknown Atom'}
+        score={feedback.score}
+        level={2}
+        isSuccess={false}
+        failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
+        isOpen={Boolean(currentAction === 'show_level2_failure_feedback' && !level2PopupClosed)}
+      />
     </div>
   );
 }

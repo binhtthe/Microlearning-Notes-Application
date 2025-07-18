@@ -24,7 +24,7 @@ import {
   Clock,
   MessageCircle,
   Trash2,
-  Database,
+  BookOpen,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -306,7 +306,7 @@ export default function Sidebar({
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? t('nav.allAtoms') : ""}
               >
-                <Database
+                <BookOpen
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (
@@ -328,7 +328,7 @@ export default function Sidebar({
                 )}
               </Link>
               <Link
-                href="/review/review-intro"
+                href="/reviews/unified/review-intro"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
@@ -368,7 +368,7 @@ export default function Sidebar({
             {/* Private Section */}
             <div className="space-y-1 mt-4">
               <Link
-                href="/review/atomDueReview"
+                href="/reviews/unified/atomDueReview"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"

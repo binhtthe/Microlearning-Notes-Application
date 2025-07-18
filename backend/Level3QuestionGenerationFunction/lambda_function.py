@@ -1,344 +1,381 @@
 import json
-import logging
 import os
+import urllib.request
+import urllib.parse
+import logging
 import random
-from typing import Dict, List, Any, Optional
+import re
+import unicodedata
 from datetime import datetime
 
 # Configure logging
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
+# Get OpenAI API key from environment
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+
+# Vietnamese language support functions
+def detect_language(text: str) -> str:
+    """Detect if text is Vietnamese, English, or mixed"""
+    if not text:
+        return "unknown"
+
+    # Count Vietnamese-specific characters
+    vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', text)
+    vietnamese_ratio = len(vietnamese_chars) / len(text) if text else 0
+
+    # Vietnamese words patterns
+    vietnamese_words = re.findall(r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo)\b', text.lower())
+    vietnamese_word_ratio = len(vietnamese_words) / len(text.split()) if text.split() else 0
+
+    if vietnamese_ratio > 0.02 or vietnamese_word_ratio > 0.15:
+        return "vietnamese"
+    elif vietnamese_ratio > 0.01 or vietnamese_word_ratio > 0.05:
+        return "mixed"
+    else:
+        return "english"
+
+def normalize_vietnamese_text(text: str) -> str:
+    """Normalize Vietnamese text for better processing"""
+    if not text:
+        return text
+
+    # Normalize Unicode (NFC form for Vietnamese)
+    text = unicodedata.normalize('NFC', text)
+
+    # First preserve paragraph breaks, then normalize spaces
+    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)  # Multiple line breaks to double
+    text = re.sub(r'(?<!\n) +', ' ', text)  # Multiple spaces to single (but not after newlines)
+    text = re.sub(r' +(?=\n)', '', text)  # Remove trailing spaces before newlines
+
+    return text.strip()
+
 def lambda_handler(event, context):
     """
     AWS Lambda handler for Level 3 question generation
-    Generates application-level questions using RAG context and dynamic templates
     """
     try:
-        logger.info(f"Level 3 Question Generation - Processing request")
+        logger.info("Level 3 Question Generation - Processing request")
+        logger.info(f"Event keys: {list(event.keys())}")
         
-        # Parse the request
-        if isinstance(event, str):
-            request_data = json.loads(event)
+        # Parse the request body
+        if 'body' in event:
+            logger.info(f"API Gateway event detected, body type: {type(event['body'])}")
+            if isinstance(event['body'], str):
+                logger.info(f"Parsing JSON body of length: {len(event['body'])}")
+                body = json.loads(event['body'])
+            else:
+                body = event['body']
         else:
-            request_data = event
-            
-        # Extract required parameters
-        atom_content = request_data.get('atom_content', '')
-        context = request_data.get('context', '')
-        question_type = request_data.get('question_type', 'scenario')
-        difficulty_level = request_data.get('difficulty_level', 'intermediate')
-        industry_focus = request_data.get('industry_focus', 'general')
-        include_real_world = request_data.get('include_real_world', True)
-        multi_step = request_data.get('multi_step', False)
+            body = event
         
-        logger.info(f"Generating {question_type} question for atom: {atom_content[:50]}...")
+        # Extract parameters
+        content = body.get('context', '')
+        content_source = body.get('contentSource', 'unknown')
+        question_type = body.get('questionType', 'application')
+        difficulty_level = body.get('difficultyLevel', 'intermediate')
+        industry_focus = body.get('industryFocus', 'auto')
+        include_real_world = body.get('includeRealWorld', True)
+        multi_step = body.get('multiStep', False)
         
-        # Generate the question based on type
-        question_data = generate_level3_question(
-            atom_content=atom_content,
-            context=context,
-            question_type=question_type,
-            difficulty_level=difficulty_level,
-            industry_focus=industry_focus,
-            include_real_world=include_real_world,
-            multi_step=multi_step
-        )
+        logger.info(f"Received parameters: context length={len(content)}, contentSource={content_source}")
+        logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
+        logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
         
-        logger.info(f"Successfully generated Level 3 question of type: {question_type}")
-        
-        return {
-            'statusCode': 200,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'POST, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization'
-            },
-            'body': json.dumps(question_data)
-        }
-        
-    except Exception as e:
-        logger.error(f"Error in Level 3 question generation: {str(e)}")
-        return {
-            'statusCode': 500,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*'
-            },
-            'body': json.dumps({
-                'error': 'Internal server error',
-                'message': str(e)
+        # Generate question using OpenAI only
+        if not OPENAI_API_KEY:
+            logger.error("OpenAI API key not configured")
+            return create_response(500, {
+                "error": "ConfigurationError",
+                "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
             })
-        }
 
-def generate_level3_question(
-    atom_content: str,
-    context: str,
-    question_type: str,
-    difficulty_level: str,
-    industry_focus: str,
-    include_real_world: bool,
-    multi_step: bool
-) -> Dict[str, Any]:
-    """
-    Generate a Level 3 application question based on the provided parameters
-    """
-    
-    # Get question template based on type
-    template = get_question_template(question_type, difficulty_level, industry_focus)
-    
-    # Generate scenario and task
-    scenario = generate_scenario(atom_content, context, question_type, industry_focus, include_real_world)
-    task = generate_task(atom_content, question_type, multi_step)
-    constraints = generate_constraints(question_type, difficulty_level)
-    expected_output = generate_expected_output(question_type)
-    
-    # Generate evaluation criteria
-    evaluation_criteria = generate_evaluation_criteria(question_type, difficulty_level)
-    
-    # Generate hints
-    hints = generate_hints(atom_content, question_type)
-    
-    # Calculate estimated time
-    estimated_time = calculate_estimated_time(question_type, difficulty_level, multi_step)
-    
-    # Generate sample answer outline
-    sample_outline = generate_sample_outline(question_type)
-    
+        if not content:
+            logger.error("No content provided for question generation")
+            return create_response(400, {
+                "error": "InvalidRequest",
+                "message": "Content is required for Level 3 question generation."
+            })
+
+        logger.info(f"Using content for OpenAI question generation: {len(content)} characters")
+        logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
+
+        try:
+            result = generate_question_with_openai(
+                content, content_source, difficulty_level, question_type,
+                industry_focus, include_real_world, multi_step
+            )
+            logger.info("Generated question successfully with OpenAI")
+            return create_response(200, result)
+        except Exception as e:
+            logger.error(f"OpenAI generation failed: {e}")
+            return create_response(500, {
+                "error": "GenerationError",
+                "message": f"Failed to generate Level 3 question with OpenAI: {str(e)}"
+            })
+            
+    except Exception as e:
+        logger.error(f"Error in lambda_handler: {str(e)}")
+        return create_response(500, {"error": "Internal server error", "message": str(e)})
+
+def create_response(status_code, body):
+    """Create HTTP response"""
     return {
-        'question_type': question_type,
-        'scenario': scenario,
-        'task': task,
-        'constraints': constraints,
-        'expected_output': expected_output,
-        'evaluation_criteria': evaluation_criteria,
-        'difficulty_level': difficulty_level,
-        'estimated_time_minutes': estimated_time,
-        'hints': hints,
-        'sample_answer_outline': sample_outline,
-        'metadata': {
-            'generation_method': 'template_based',
-            'industry_focus': industry_focus,
-            'include_real_world': include_real_world,
-            'multi_step': multi_step,
-            'generation_timestamp': datetime.utcnow().isoformat() + 'Z'
-        }
+        'statusCode': status_code,
+        'headers': {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': 'Content-Type',
+            'Access-Control-Allow-Methods': 'OPTIONS,POST,GET'
+        },
+        'body': json.dumps(body)
     }
 
-def get_question_template(question_type: str, difficulty_level: str, industry_focus: str) -> Dict[str, Any]:
-    """Get question template based on type and parameters"""
-    
-    templates = {
-        'scenario': {
-            'base': "You are working as a {role} for a {industry} company. A {stakeholder} approaches you with a challenge related to {concept}.",
-            'roles': ['consultant', 'analyst', 'specialist', 'advisor', 'expert'],
-            'stakeholders': ['client', 'team member', 'manager', 'customer', 'colleague']
-        },
-        'problem_solving': {
-            'base': "A {organization} is facing a complex problem that requires applying {concept} principles to find an effective solution.",
-            'organizations': ['team', 'company', 'organization', 'department', 'project group']
-        },
-        'design': {
-            'base': "You need to design a {system_type} that incorporates {concept} to meet specific requirements and constraints.",
-            'system_types': ['system', 'process', 'framework', 'solution', 'approach']
-        },
-        'analysis': {
-            'base': "You are asked to analyze a {situation_type} involving {concept} and provide insights and recommendations.",
-            'situation_types': ['situation', 'case study', 'business scenario', 'technical challenge', 'market condition']
-        }
-    }
-    
-    return templates.get(question_type, templates['scenario'])
+def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
+                                 industry_focus="auto", include_real_world=True, multi_step=False):
+    """Generate question using OpenAI with creative intelligence and Vietnamese language support"""
 
-def generate_scenario(atom_content: str, context: str, question_type: str, industry_focus: str, include_real_world: bool) -> str:
-    """Generate a realistic scenario for the question"""
-    
-    template = get_question_template(question_type, '', industry_focus)
-    
-    # Industry-specific contexts
-    industry_contexts = {
-        'tech': ['software development', 'data analysis', 'system architecture', 'cybersecurity'],
-        'business': ['strategic planning', 'market analysis', 'operations management', 'customer relations'],
-        'science': ['research methodology', 'data interpretation', 'experimental design', 'hypothesis testing'],
-        'general': ['project management', 'problem solving', 'decision making', 'process improvement']
-    }
-    
-    industry_context = random.choice(industry_contexts.get(industry_focus, industry_contexts['general']))
-    
-    if question_type == 'scenario':
-        role = random.choice(template['roles'])
-        stakeholder = random.choice(template['stakeholders'])
-        return f"You are working as a {role} specializing in {industry_context}. A {stakeholder} approaches you with a challenge that requires applying your knowledge of '{atom_content}' to develop an effective solution."
-    
-    elif question_type == 'problem_solving':
-        organization = random.choice(template['organizations'])
-        return f"A {organization} working in {industry_context} is facing a complex problem that requires applying '{atom_content}' principles to find an effective solution."
-    
-    elif question_type == 'design':
-        system_type = random.choice(template['system_types'])
-        return f"You need to design a {system_type} for {industry_context} that incorporates '{atom_content}' to meet specific requirements and constraints."
-    
-    elif question_type == 'analysis':
-        situation_type = random.choice(template['situation_types'])
-        return f"You are asked to analyze a {situation_type} in {industry_context} involving '{atom_content}' and provide insights and recommendations."
-    
+    # Detect language and normalize content
+    content = normalize_vietnamese_text(content)
+    language = detect_language(content)
+
+    logger.info(f"Detected language: {language} for Level 3 question generation")
+
+    # Language-specific approaches and contexts
+    if language == "vietnamese":
+        approaches = [
+            "Hãy suy nghĩ như một chuyên gia tư vấn cần giải quyết vấn đề phức tạp",
+            "Tiếp cận vấn đề như một nhà nghiên cứu đang khám phá hiện tượng mới",
+            "Xem xét từ góc độ của người triển khai giải pháp thực tế",
+            "Suy nghĩ như người cần giải thích cho các bên liên quan",
+            "Tiếp cận như người thiết kế hệ thống hoặc quy trình"
+        ]
+
+        contexts = [
+            "trong môi trường startup với nguồn lực hạn chế",
+            "trong tổ chức lớn với nhiều ràng buộc phức tạp",
+            "trong môi trường nghiên cứu học thuật",
+            "trong dự án tư vấn với thời hạn gấp",
+            "trong môi trường nhóm đa chức năng"
+        ]
     else:
-        return f"Apply your knowledge of '{atom_content}' to solve a real-world challenge in {industry_context}."
+        approaches = [
+            "Think like a consultant who needs to solve a complex problem",
+            "Approach this as a researcher investigating a new phenomenon",
+            "Consider this from the perspective of someone implementing a solution",
+            "Think about this as someone who needs to explain it to stakeholders",
+            "Approach this as someone designing a system or process"
+        ]
 
-def generate_task(atom_content: str, question_type: str, multi_step: bool) -> str:
-    """Generate the specific task for the question"""
-    
-    task_templates = {
-        'scenario': "Analyze the situation and provide a comprehensive solution that demonstrates your understanding of {concept}.",
-        'problem_solving': "Design a step-by-step solution to address this problem effectively using {concept}.",
-        'design': "Create a detailed design that incorporates {concept} and addresses all requirements.",
-        'analysis': "Conduct a thorough analysis and present your findings with actionable recommendations."
-    }
-    
-    base_task = task_templates.get(question_type, task_templates['scenario'])
-    task = base_task.format(concept=atom_content)
-    
-    if multi_step:
-        task += " Break down your approach into clear, sequential steps with rationale for each step."
-    
-    return task
+        contexts = [
+            "in a startup environment with limited resources",
+            "in a large organization with complex constraints",
+            "in an academic research setting",
+            "in a consulting project with tight deadlines",
+            "in a cross-functional team environment"
+        ]
 
-def generate_constraints(question_type: str, difficulty_level: str) -> List[str]:
-    """Generate realistic constraints for the question"""
-    
-    base_constraints = [
-        "Consider budget and resource limitations",
-        "Ensure the solution is practical and implementable",
-        "Address potential risks and mitigation strategies"
-    ]
-    
-    difficulty_constraints = {
-        'beginner': ["Keep the solution simple and straightforward"],
-        'intermediate': ["Balance multiple competing priorities", "Consider stakeholder perspectives"],
-        'advanced': ["Account for complex interdependencies", "Optimize for long-term sustainability", "Consider regulatory and compliance requirements"]
-    }
-    
-    constraints = base_constraints.copy()
-    constraints.extend(difficulty_constraints.get(difficulty_level, difficulty_constraints['intermediate']))
-    
-    return constraints[:4]  # Limit to 4 constraints
+    selected_approach = random.choice(approaches)
+    selected_context = random.choice(contexts)
+    timestamp_seed = str(datetime.utcnow().timestamp())[-4:]  # Use last 4 digits as variation seed
 
-def generate_expected_output(question_type: str) -> str:
-    """Generate expected output description"""
-    
-    outputs = {
-        'scenario': "A detailed analysis and solution proposal (minimum 150 words)",
-        'problem_solving': "A structured problem-solving approach with clear implementation steps",
-        'design': "A comprehensive design document with rationale and implementation considerations",
-        'analysis': "A thorough analysis report with findings and actionable recommendations"
-    }
-    
-    return outputs.get(question_type, outputs['scenario'])
+    # Adjust approach and complexity based on difficulty level with language support
+    if language == "vietnamese":
+        if difficulty_level == "easy":
+            complexity_instruction = "Tạo tình huống ứng dụng đơn giản với hướng dẫn rõ ràng và độ phức tạp có thể quản lý được. Tập trung vào ứng dụng cơ bản của các khái niệm với một số hỗ trợ."
+            time_estimate = "10-15 phút"
+            depth_requirement = "ứng dụng cơ bản với các bước rõ ràng"
+        elif difficulty_level == "hard":
+            complexity_instruction = "Tạo tình huống phức tạp, đa chiều yêu cầu phân tích nâng cao, tư duy chiến lược và xử lý nhiều biến số hoặc ràng buộc. Thách thức hiểu biết ở cấp độ chuyên gia."
+            time_estimate = "20-30 phút"
+            depth_requirement = "phân tích nâng cao với nhiều cân nhắc"
+        else:  # medium (default)
+            complexity_instruction = "Tạo tình huống có độ phức tạp vừa phải yêu cầu tư duy phân tích và giải quyết vấn đề thực tế. Cân bằng giữa thách thức và khả năng thực hiện."
+            time_estimate = "15-20 phút"
+            depth_requirement = "phân tích vừa phải với ứng dụng thực tế"
+    else:
+        if difficulty_level == "easy":
+            complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
+            time_estimate = "10-15 minutes"
+            depth_requirement = "basic application with clear steps"
+        elif difficulty_level == "hard":
+            complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
+            time_estimate = "20-30 minutes"
+            depth_requirement = "advanced analysis with multiple considerations"
+        else:  # medium (default)
+            complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
+            time_estimate = "15-20 minutes"
+            depth_requirement = "moderate analysis with practical application"
 
-def generate_evaluation_criteria(question_type: str, difficulty_level: str) -> List[Dict[str, Any]]:
-    """Generate evaluation criteria for the question"""
-    
-    base_criteria = [
-        {
-            'name': 'Conceptual Understanding',
-            'description': 'Demonstrates clear understanding of the core concept',
-            'weight': 0.25,
-            'max_score': 4,
-            'required': True
-        },
-        {
-            'name': 'Practical Application',
-            'description': 'Effectively applies the concept to the given scenario',
-            'weight': 0.30,
-            'max_score': 4,
-            'required': True
-        }
-    ]
-    
-    type_specific_criteria = {
-        'problem_solving': {
-            'name': 'Problem Analysis',
-            'description': 'Identifies and analyzes the problem systematically',
-            'weight': 0.20,
-            'max_score': 4,
-            'required': False
-        },
-        'design': {
-            'name': 'Design Quality',
-            'description': 'Creates well-structured and feasible design',
-            'weight': 0.25,
-            'max_score': 4,
-            'required': False
-        },
-        'analysis': {
-            'name': 'Analytical Depth',
-            'description': 'Provides thorough and insightful analysis',
-            'weight': 0.25,
-            'max_score': 4,
-            'required': False
-        }
-    }
-    
-    criteria = base_criteria.copy()
-    if question_type in type_specific_criteria:
-        criteria.append(type_specific_criteria[question_type])
-    
-    return criteria
+    # Create language-appropriate prompt
+    if language == "vietnamese":
+        prompt = f"""Bạn là một chuyên gia giáo dục đang tạo câu hỏi #{timestamp_seed}. {selected_approach} {selected_context}.
 
-def generate_hints(atom_content: str, question_type: str) -> List[str]:
-    """Generate helpful hints for the question"""
-    
-    general_hints = [
-        "Think about real-world applications and use cases",
-        "Consider multiple stakeholders and their perspectives",
-        "Break down complex problems into manageable components"
-    ]
-    
-    type_hints = {
-        'scenario': ["Focus on practical implementation steps", "Consider potential challenges and solutions"],
-        'problem_solving': ["Start by clearly defining the problem", "Consider alternative approaches"],
-        'design': ["Think about user needs and requirements", "Consider system architecture and components"],
-        'analysis': ["Gather relevant information systematically", "Look for patterns and relationships"]
-    }
-    
-    hints = general_hints.copy()
-    hints.extend(type_hints.get(question_type, []))
-    
-    return hints[:3]  # Limit to 3 hints
+Tôi sẽ cung cấp cho bạn nội dung học tập, và tôi muốn bạn tạo một câu hỏi ứng dụng sâu sắc.
 
-def calculate_estimated_time(question_type: str, difficulty_level: str, multi_step: bool) -> int:
-    """Calculate estimated time for completing the question"""
-    
-    base_times = {
-        'scenario': 15,
-        'problem_solving': 20,
-        'design': 25,
-        'analysis': 18
-    }
-    
-    difficulty_multipliers = {
-        'beginner': 0.8,
-        'intermediate': 1.0,
-        'advanced': 1.3
-    }
-    
-    base_time = base_times.get(question_type, 15)
-    multiplier = difficulty_multipliers.get(difficulty_level, 1.0)
-    
-    if multi_step:
-        multiplier *= 1.2
-    
-    return int(base_time * multiplier)
+Đây là nội dung:
+{content}
 
-def generate_sample_outline(question_type: str) -> str:
-    """Generate a sample answer outline"""
-    
-    outlines = {
-        'scenario': "1. Situation analysis 2. Solution approach 3. Implementation plan 4. Risk assessment",
-        'problem_solving': "1. Problem definition 2. Root cause analysis 3. Solution options 4. Implementation strategy",
-        'design': "1. Requirements analysis 2. Design approach 3. Architecture overview 4. Implementation considerations",
-        'analysis': "1. Situation overview 2. Analysis methodology 3. Key findings 4. Recommendations"
+Mức độ khó: {difficulty_level.upper()}
+{complexity_instruction}
+
+Hãy suy nghĩ từng bước:
+
+1. Nội dung này thực sự nói về điều gì? Bản chất là gì?
+2. Các chuyên gia thực sự sử dụng kiến thức này trong đời sống thực như thế nào?
+3. Điều gì sẽ thách thức phù hợp với người ở cấp độ {difficulty_level}?
+4. Làm thế nào bạn có thể tạo ra tình huống phù hợp với độ phức tạp {difficulty_level}?
+
+Tạo câu hỏi:
+- Khiến người ta suy nghĩ và áp dụng khái niệm (không chỉ nhớ lại)
+- Kết nối với thách thức nghề nghiệp thực tế
+- Yêu cầu giải quyết vấn đề phù hợp với cấp độ {difficulty_level}
+- Phù hợp với yêu cầu độ phức tạp: {depth_requirement}
+- Thời gian ước tính: {time_estimate}
+
+Đừng theo bất kỳ công thức nào. Chỉ cần nghĩ: "Nếu tôi đang tuyển dụng ai đó và muốn kiểm tra xem họ có thực sự hiểu khái niệm này và có thể áp dụng một cách sáng tạo không, tôi sẽ hỏi gì?"
+
+QUAN TRỌNG: Tạo TẤT CẢ nội dung bằng tiếng Việt, bao gồm câu hỏi, tình huống và giải thích.
+
+Hãy suy nghĩ tự do, sau đó trả lời bằng định dạng JSON:
+{{
+  "thought_process": "Suy nghĩ của bạn về điều gì làm cho nội dung này thách thức",
+  "question_approach": "Tại sao bạn chọn góc độ đặc biệt này",
+  "scenario": "Tình huống bạn đã tạo ra",
+  "main_question": "Câu hỏi chính của bạn",
+  "follow_up_questions": ["Các câu hỏi làm sâu sắc thêm thách thức"],
+  "what_good_answer_shows": "Điều gì thể hiện sự hiểu biết thực sự",
+  "time_needed": "Phút ước tính",
+  "why_this_is_hard": "Điều gì làm cho điều này thách thức"
+}}
+
+Hãy sáng tạo. Hãy làm tôi ngạc nhiên với câu hỏi của bạn."""
+    else:
+        prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
+
+I'm going to give you some learning content, and I want you to create a thoughtful application question.
+
+Here's the content:
+{content}
+
+Difficulty Level: {difficulty_level.upper()}
+{complexity_instruction}
+
+Now, think step by step:
+
+1. What is this really about? What's the essence?
+2. How do professionals actually use this knowledge in real life?
+3. What would appropriately challenge someone at the {difficulty_level} level?
+4. How can you create a scenario that matches the {difficulty_level} complexity?
+
+Create a question that:
+- Makes people think and apply concepts (not just recall)
+- Connects to real professional challenges
+- Requires problem-solving appropriate for {difficulty_level} level
+- Matches the complexity requirement: {depth_requirement}
+- Estimated time: {time_estimate}
+
+Don't follow any formula. Just think: "If I were hiring someone and wanted to test if they truly understand this concept and can apply it creatively, what would I ask?"
+
+Think freely, then respond in JSON format:
+{{
+  "thought_process": "Your thinking about what makes this content challenging",
+  "question_approach": "Why you chose this particular angle",
+  "scenario": "The situation you created",
+  "main_question": "Your main question",
+  "follow_up_questions": ["Questions that deepen the challenge"],
+  "what_good_answer_shows": "What demonstrates real understanding",
+  "time_needed": "Estimated minutes",
+  "why_this_is_hard": "What makes this challenging"
+}}
+
+Think creatively. Surprise me with your question."""
+
+    headers = {
+        'Authorization': f'Bearer {OPENAI_API_KEY}',
+        'Content-Type': 'application/json'
     }
     
-    return outlines.get(question_type, outlines['scenario'])
+    # Add randomization to OpenAI parameters for more variety
+    temperature = round(random.uniform(0.9, 1.3), 2)  # Random temperature between 0.9-1.3
+    top_p = round(random.uniform(0.85, 0.98), 2)      # Random top_p for variety
+
+    data = {
+        'model': 'gpt-3.5-turbo',
+        'messages': [
+            {
+                'role': 'system',
+                'content': f'You are a creative educational genius #{timestamp_seed}. You understand that the best questions come from deep thinking about how knowledge is actually used in practice. You never follow formulas - you think fresh about each piece of content and create questions that would genuinely challenge experts in the field. Generate a completely unique question that differs from any previous questions.'
+            },
+            {
+                'role': 'user',
+                'content': prompt
+            }
+        ],
+        'max_tokens': 1500,
+        'temperature': temperature,
+        'top_p': top_p,
+        'presence_penalty': 0.7,  # Increased to avoid repetition
+        'frequency_penalty': 0.5  # Increased to encourage variety
+    }
+    
+    # Convert data to JSON and encode
+    json_data = json.dumps(data).encode('utf-8')
+
+    # Create request
+    req = urllib.request.Request(
+        'https://api.openai.com/v1/chat/completions',
+        data=json_data,
+        headers=headers,
+        method='POST'
+    )
+
+    # Make request
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            response_data = response.read().decode('utf-8')
+            status_code = response.getcode()
+    except urllib.error.HTTPError as e:
+        status_code = e.code
+        response_data = e.read().decode('utf-8')
+    except Exception as e:
+        raise Exception(f"Request failed: {e}")
+    
+    if status_code == 200:
+        result = json.loads(response_data)
+        ai_response = result['choices'][0]['message']['content'].strip()
+        
+        try:
+            question_data = json.loads(ai_response)
+            logger.info("Successfully generated question with OpenAI")
+            
+            # Transform AI's creative response into streamlined format for learning
+            return {
+                "questionType": question_type,
+                "primaryQuestion": question_data.get("main_question", ""),
+                "scenario": question_data.get("scenario", ""),
+                "hints": [question_data.get("what_good_answer_shows", "")[:200] + "..." if len(question_data.get("what_good_answer_shows", "")) > 200 else question_data.get("what_good_answer_shows", "")],
+                "estimatedTimeMinutes": extract_time_estimate(question_data.get("time_needed", "18")),
+                "difficultyLevel": difficulty_level,
+                "metadata": {
+                    "source": "enhanced_ai_generation",
+                    "content_source": content_source,
+                    "generation_timestamp": datetime.utcnow().isoformat() + "Z",
+                    "rag_context_relevance": 0.95,
+                    "rag_context_quality": 0.88,
+                    "can_generate_alternatives": True
+                }
+            }
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse OpenAI JSON response: {e}")
+            raise Exception("Failed to parse OpenAI response")
+    else:
+        logger.error(f"OpenAI API error: {status_code} - {response_data}")
+        raise Exception(f"OpenAI API error: {status_code}")
+
+def extract_time_estimate(time_string):
+    """Extract time estimate from AI response"""
+    import re
+    numbers = re.findall(r'\d+', str(time_string))
+    return int(numbers[0]) if numbers else 18

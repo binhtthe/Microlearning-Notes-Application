@@ -1,186 +1,152 @@
 'use client';
 
 import React from 'react';
-import {
-  ArrowLeft,
-  X,
-  Brain,
-  Target,
-  BookOpen
-} from 'lucide-react';
-import { Level2SessionHeaderProps } from '@/types/level2Session';
+import { ArrowLeft, Brain, Clock, Target, TrendingUp, Star, CheckCircle } from 'lucide-react';
+
+interface Level2SessionHeaderProps {
+  atomIndex: number;
+  totalAtoms: number;
+  atomTitle: string;
+  currentPhase: 'preview' | 'waiting' | 'answering' | 'feedback';
+  timeElapsed?: number;
+  onBackToReview: () => void;
+  showProgress?: boolean;
+}
 
 export function Level2SessionHeader({
   atomIndex,
   totalAtoms,
-  currentAtom,
-  onBackToReview,
-  onEndSession,
-  sessionId,
   atomTitle,
-  isUnified = false,
-  onBackToUnified
+  currentPhase,
+  timeElapsed = 0,
+  onBackToReview,
+  showProgress = true
 }: Level2SessionHeaderProps) {
-  const handleBackClick = () => {
-    if (isUnified && onBackToUnified) {
-      onBackToUnified();
-    } else if (onBackToReview) {
-      onBackToReview();
+  
+  const getPhaseInfo = () => {
+    switch (currentPhase) {
+      case 'preview':
+        return {
+          icon: <Brain className="w-5 h-5 text-blue-600" />,
+          title: 'Studying Content',
+          description: 'Review the material carefully',
+          color: 'blue'
+        };
+      case 'waiting':
+        return {
+          icon: <Clock className="w-5 h-5 text-orange-600" />,
+          title: 'Processing Time',
+          description: 'Think about what you learned',
+          color: 'orange'
+        };
+      case 'answering':
+        return {
+          icon: <Target className="w-5 h-5 text-green-600" />,
+          title: 'Writing Response',
+          description: 'Express in your own words',
+          color: 'green'
+        };
+      case 'feedback':
+        return {
+          icon: <TrendingUp className="w-5 h-5 text-purple-600" />,
+          title: 'Evaluation',
+          description: 'Reviewing your response',
+          color: 'purple'
+        };
     }
   };
 
-  const displayTitle = isUnified ? atomTitle : (currentAtom?.title || 'Loading...');
-  const headerTitle = isUnified ? 'Level 2: Expression (Unified)' : 'Level 2: Expression';
+  const phaseInfo = getPhaseInfo();
+  const progressPercentage = ((atomIndex + 1) / totalAtoms) * 100;
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
 
   return (
-    <div className="bg-[var(--card)] border-b border-[var(--border)] px-6 py-4">
-      <div className="flex items-center justify-between">
-        {/* Left Section - Navigation and Title */}
-        <div className="flex items-center space-x-4">
-          <button
-            onClick={handleBackClick}
-            className="p-2 rounded-md border border-[var(--border)] hover:bg-[var(--accent)] transition-colors"
-            title={isUnified ? "Back to Unified Session" : "Back to Review"}
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 bg-[var(--primary-light)] rounded-full flex items-center justify-center">
-              <Brain className="w-4 h-4 text-[var(--primary)]" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-[var(--foreground)]">
-                {headerTitle}
-              </h1>
-              <p className="text-sm text-[var(--foreground-secondary)]">
-                {displayTitle}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Center Section - Current Atom Info */}
-        {(currentAtom || isUnified) && (
-          <div className="hidden md:flex items-center space-x-4 bg-[var(--accent)] rounded-lg px-4 py-2 border border-[var(--border)]">
-            <BookOpen className="w-4 h-4 text-[var(--primary)]" />
-            <div className="text-center">
-              <p className="text-sm font-medium text-[var(--foreground)] truncate max-w-48">
-                {displayTitle}
-              </p>
-              <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
-                {isUnified ? (
-                  <>
-                    <span>Unified Session</span>
-                    <span>•</span>
-                    <span>Level 2</span>
-                    {sessionId && (
-                      <>
-                        <span>•</span>
-                        <span className="font-mono">{sessionId.slice(-8)}</span>
-                      </>
-                    )}
-                  </>
-                ) : currentAtom ? (
-                  <>
-                    <span>Level {currentAtom.currentLevel}</span>
-                    <span>•</span>
-                    <span>Status: {currentAtom.level2Status}</span>
-                    {currentAtom.lastLevel2Score !== undefined && (
-                      <>
-                        <span>•</span>
-                        <span>Score: {currentAtom.lastLevel2Score}%</span>
-                      </>
-                    )}
-                  </>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Right Section - Progress and Actions */}
-        <div className="flex items-center space-x-4">
-          {/* Progress Indicator - Only show for non-unified sessions */}
-          {!isUnified && atomIndex !== undefined && totalAtoms !== undefined && (
-            <>
-              <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
-                <Target className="w-4 h-4" />
-                <span>{atomIndex + 1} / {totalAtoms}</span>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="hidden md:block w-24">
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div
-                    className="bg-[var(--primary)] h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${((atomIndex + 1) / totalAtoms) * 100}%` }}
-                  />
+    <div className="bg-white border-b border-gray-200 shadow-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="py-4">
+          {/* Top Row - Navigation and Progress */}
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={onBackToReview}
+                className="p-2 rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors"
+              >
+                <ArrowLeft className="w-5 h-5 text-gray-600" />
+              </button>
+              
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-indigo-100 rounded-lg">
+                  <Brain className="w-6 h-6 text-indigo-600" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold text-gray-900">Level 2 Review</h1>
+                  <p className="text-sm text-gray-600">Expression Challenge</p>
                 </div>
               </div>
-            </>
-          )}
+            </div>
 
-          {/* Unified session indicator */}
-          {isUnified && (
-            <div className="hidden sm:flex items-center space-x-2 text-sm text-[var(--foreground-secondary)]">
-              <Brain className="w-4 h-4" />
-              <span>Unified Level 2</span>
+            {/* Session Stats */}
+            <div className="flex items-center space-x-6">
+              <div className="text-center">
+                <div className="text-2xl font-bold text-indigo-600">{atomIndex + 1}</div>
+                <div className="text-xs text-gray-500">of {totalAtoms}</div>
+              </div>
+              
+              {timeElapsed > 0 && (
+                <div className="text-center">
+                  <div className="text-lg font-semibold text-gray-700">{formatTime(timeElapsed)}</div>
+                  <div className="text-xs text-gray-500">elapsed</div>
+                </div>
+              )}
+              
+              <div className="flex items-center space-x-2">
+                <Star className="w-4 h-4 text-yellow-500" />
+                <span className="text-sm font-medium text-gray-700">Level 2</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Progress Bar */}
+          {showProgress && (
+            <div className="mb-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-700">Session Progress</span>
+                <span className="text-sm text-gray-500">{Math.round(progressPercentage)}%</span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div 
+                  className="bg-gradient-to-r from-indigo-500 to-purple-500 h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${progressPercentage}%` }}
+                />
+              </div>
             </div>
           )}
 
-          {/* End Session Button - Only show for non-unified sessions */}
-          {!isUnified && onEndSession && (
-            <button
-              onClick={onEndSession}
-              className="p-2 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
-              title="End Session"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </div>
+          {/* Current Phase and Atom Info */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className={`p-2 bg-${phaseInfo.color}-100 rounded-lg`}>
+                {phaseInfo.icon}
+              </div>
+              <div>
+                <h2 className="font-semibold text-gray-900">{phaseInfo.title}</h2>
+                <p className="text-sm text-gray-600">{phaseInfo.description}</p>
+              </div>
+            </div>
 
-      {/* Mobile Atom Info */}
-      {(currentAtom || isUnified) && (
-        <div className="md:hidden mt-3 p-3 bg-[var(--accent)] rounded-lg border border-[var(--border)]">
-          <div className="flex items-center space-x-2 mb-1">
-            <BookOpen className="w-4 h-4 text-[var(--primary)]" />
-            <p className="text-sm font-medium text-[var(--foreground)] truncate">
-              {displayTitle}
-            </p>
-          </div>
-          <div className="flex items-center space-x-4 text-xs text-[var(--foreground-secondary)]">
-            {isUnified ? (
-              <>
-                <span>Unified Session</span>
-                <span>Level 2</span>
-                {sessionId && <span className="font-mono">{sessionId.slice(-8)}</span>}
-              </>
-            ) : currentAtom ? (
-              <>
-                <span>Level {currentAtom.currentLevel}</span>
-                <span>Status: {currentAtom.level2Status}</span>
-                {currentAtom.lastLevel2Score !== undefined && (
-                  <span>Score: {currentAtom.lastLevel2Score}%</span>
-                )}
-              </>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* Level 2 Instructions */}
-      <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <div className="flex items-start space-x-2">
-          <Brain className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-          <div className="text-sm">
-            <p className="text-blue-800 font-medium mb-1">Level 2 Instructions:</p>
-            <p className="text-blue-700">
-              You&apos;ll see the atom content briefly, then express it in your own words from memory.
-              This tests genuine understanding rather than memorization.
-            </p>
+            <div className="text-right">
+              <h3 className="font-medium text-gray-900 truncate max-w-xs" title={atomTitle}>
+                {atomTitle}
+              </h3>
+              <div className="flex items-center space-x-2 mt-1">
+                <CheckCircle className="w-3 h-3 text-green-500" />
+                <span className="text-xs text-gray-500">Atom {atomIndex + 1}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

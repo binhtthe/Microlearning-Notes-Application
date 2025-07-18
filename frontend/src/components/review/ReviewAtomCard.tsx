@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ExtractedAtom } from '../../types/atom';
 import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Clock, Brain, Target, ChevronDown, ChevronUp, Play } from 'lucide-react';
+import { Brain, ChevronDown, ChevronUp, Play } from 'lucide-react';
 
 interface ReviewAtomCardProps {
   atom: ExtractedAtom;
@@ -31,8 +31,8 @@ export default function ReviewAtomCard({
     return 'text-[var(--error)]';
   };
 
-  // Calculate mastery level from ease factor (2.5 is default, higher is better)
-  const masteryLevel = Math.min(100, Math.round(((atom.easeFactor || 2.5) - 1.3) * 50));
+  // Legacy easeFactor field removed - using default mastery level
+  const masteryLevel = 50; // Default mastery level until backend provides calculated value
 
   // Get difficulty color
   const getDifficultyColor = (score?: number) => {
@@ -42,18 +42,7 @@ export default function ReviewAtomCard({
     return 'text-[var(--success)]';
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now.getTime() - date.getTime());
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return '1 day ago';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-    return `${Math.floor(diffDays / 30)} months ago`;
-  };
+  // Legacy formatDate function removed - no longer used
 
   return (
     <Card 
@@ -75,10 +64,7 @@ export default function ReviewAtomCard({
               <span className={`text-xs px-2 py-1 rounded-full bg-[var(--accent)] ${isOverdue ? 'text-[var(--error)]' : 'text-[var(--muted)]'}`}>
                 {isOverdue ? 'Overdue' : 'Due Today'}
               </span>
-              <div className="flex items-center space-x-1 text-xs text-[var(--muted)]">
-                <Target className="w-3 h-3" />
-                <span>Review #{atom.reviewCount}</span>
-              </div>
+              {/* Review count removed - no longer tracked in legacy format */}
             </div>
           </div>
           
@@ -113,10 +99,7 @@ export default function ReviewAtomCard({
         {/* Stats Row */}
         <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-3">
           <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-1">
-              <Clock className="w-3 h-3" />
-              <span>Last: {atom.lastReviewDate ? formatDate(atom.lastReviewDate) : 'Never'}</span>
-            </div>
+            {/* Last review date removed - no longer tracked in legacy format */}
             <div className="flex items-center space-x-1">
               <Brain className={`w-3 h-3 ${getDifficultyColor(atom.difficultyScore)}`} />
               <span>Difficulty: {atom.difficultyScore ? Math.round(atom.difficultyScore * 5) : 'N/A'}/5</span>

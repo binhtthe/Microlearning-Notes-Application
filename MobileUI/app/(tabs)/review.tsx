@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { currentColors, Shadows, Typography } from '@/src/constants';
-import { reviewService } from '@/src/services/api/reviewService';
+import { reviewService } from '@/src/services/api/unifiedReviewService';
 import { useAuth } from '@/src/context/AuthContext';
 
 
@@ -186,10 +186,10 @@ export default function ReviewScreen() {
   const handleStartReview = async () => {
     setLoading(true);
     try {
-      router.push('/review/session');
+      router.push('/unifiedReview/session');
     } catch (error) {
       console.error('Error navigating to review:', error);
-      router.push('/review/session');
+      router.push('/unifiedReview/session');
     } finally {
       setLoading(false);
     }

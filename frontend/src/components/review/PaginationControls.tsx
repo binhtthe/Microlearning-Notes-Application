@@ -33,18 +33,19 @@ export default function PaginationControls({
 
         <div className="flex items-center space-x-1">
           {(() => {
-            let pages = [];
-            if (totalPages <= 1) {
-              pages = [1];
-            } else if (totalPages <= 3) {
-              for (let i = 1; i <= totalPages; i++) pages.push(i);
-            } else if (currentPage === 1) {
-              pages = [1, 2, 3];
-            } else if (currentPage === totalPages) {
-              pages = [totalPages - 2, totalPages - 1, totalPages];
-            } else {
-              pages = [currentPage - 1, currentPage, currentPage + 1];
+            const pages = [];
+            let startPage = Math.max(1, currentPage - 1);
+            const endPage = Math.min(totalPages, startPage + 2);
+            
+            // Adjust if we're near the end
+            if (endPage - startPage < 2) {
+              startPage = Math.max(1, endPage - 2);
             }
+            
+            for (let i = startPage; i <= endPage; i++) {
+              pages.push(i);
+            }
+            
             return pages.map((page) => (
               <button
                 key={page}
@@ -54,7 +55,6 @@ export default function PaginationControls({
                     ? 'bg-[var(--primary)] text-white'
                     : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
                 }`}
-                style={{ minWidth: 36, textAlign: 'center' }}
               >
                 {page}
               </button>

@@ -5,10 +5,10 @@ import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, Target, BarChart3, BookOpen, Tag, Star } from 'lucide-react'
 
 import { atomService } from '@/services/atomService'
-import { reviewService, ReviewAtom } from '@/services/reviewService'
+import { reviewService, ReviewAtom } from '@/services/unifiedReviewService'
 import { noteService, Note } from '@/services/noteService'
 import { getCurrentUserId } from '@/utils/auth'
-import { formatRelativeTime, isOverdue } from '@/utils/timezone'
+// Legacy imports removed - formatRelativeTime, isOverdue no longer used
 
 interface AtomDetail {
   id: string
@@ -17,10 +17,10 @@ interface AtomDetail {
   source: string
   difficulty: number
   importance: number
-  lastReview: string
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - lastReview, reviewCount
   masteryLevel: number
   category: string
-  reviewCount: number
   nextReview: string
   tags: string[]
   noteId: string
@@ -42,7 +42,7 @@ export default function AtomDetailPage() {
 
   // Convert ReviewAtom to AtomDetail
   const convertReviewAtomToDetail = (reviewAtom: ReviewAtom): AtomDetail => {
-    const masteryLevel = Math.round((reviewAtom.easeFactor || 2.5) * 20)
+    const masteryLevel = 50 // Legacy easeFactor field removed - using default mastery level
     
     // Ensure difficulty and importance are in 1-5 range
     let difficulty = reviewAtom.difficultyScore || 0.5
@@ -139,10 +139,10 @@ export default function AtomDetailPage() {
       source: `Note ${reviewAtom.noteId || 'Unknown'}`,
       difficulty,
       importance,
-      lastReview: reviewAtom.lastReviewDate ? formatRelativeTime(reviewAtom.lastReviewDate) : 'Never',
+      // Legacy review fields removed - will be calculated by backend when needed:
+      // - lastReview, reviewCount
       masteryLevel,
       category: reviewAtom.type || 'General',
-      reviewCount: reviewAtom.reviewCount || 0,
       nextReview: 'Based on priority', // Using priority-based algorithm instead of fixed dates
       tags: tags, // Use the processed tags
       noteId: reviewAtom.noteId || '',
@@ -233,11 +233,11 @@ export default function AtomDetailPage() {
             source: `Note ${directAtom.noteId || 'Unknown'}`,
             difficulty,
             importance,
-            lastReview: directAtom.lastReviewDate ? formatRelativeTime(directAtom.lastReviewDate) : 'Never',
-            masteryLevel: Math.round((directAtom.easeFactor || 2.5) * 20),
+            // Legacy review fields removed - will be calculated by backend when needed:
+            // - lastReview, reviewCount
+            masteryLevel: 50, // Legacy easeFactor field removed - using default mastery level
             category: 'concept', // Default category
-            reviewCount: directAtom.reviewCount || 0,
-            nextReview: directAtom.nextReviewDate ? (isOverdue(directAtom.nextReviewDate) ? 'Overdue' : 'Today') : 'Not scheduled',
+            nextReview: 'Based on priority', // Legacy field removed - using priority-based system
             tags: directAtom.tags || [],
             noteId: directAtom.noteId || '',
             noteTitle: `Note ${directAtom.noteId || 'Unknown'}`,
@@ -487,17 +487,7 @@ export default function AtomDetailPage() {
 
                   {/* Compact Stats Grid */}
                   <div className="space-y-3">
-                    <div className="group p-3 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 rounded-lg border border-[var(--primary)]/20 hover:border-[var(--primary)]/40 transition-all">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2">
-                          <div className="p-1.5 bg-[var(--primary)]/10 rounded-md group-hover:bg-[var(--primary)]/20 transition-colors">
-                            <BarChart3 className="w-3 h-3 text-[var(--primary)]" />
-                          </div>
-                          <span className="text-sm font-medium text-[var(--foreground)]">Reviews</span>
-                        </div>
-                        <span className="text-sm font-bold text-[var(--primary)]">{atom.reviewCount}</span>
-                      </div>
-                    </div>
+                    {/* Review count removed - no longer tracked in legacy format */}
 
                     <div className="group p-3 bg-gradient-to-r from-[var(--secondary)]/5 to-[var(--secondary)]/10 rounded-lg border border-[var(--secondary)]/20 hover:border-[var(--secondary)]/40 transition-all">
                       <div className="flex items-center justify-between">
@@ -528,18 +518,12 @@ export default function AtomDetailPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="p-2 bg-[var(--accent)]/30 rounded-lg">
-                        <div className="text-xs text-[var(--foreground-secondary)] mb-1">Last Review</div>
-                        <div className="text-xs font-medium text-[var(--foreground)]">{atom.lastReview}</div>
-                      </div>
-                      <div className="p-2 bg-[var(--accent)]/30 rounded-lg">
-                        <div className="text-xs text-[var(--foreground-secondary)] mb-1">Status</div>
-                        <div className={`text-xs font-medium ${
-                          atom.nextReview === 'Overdue' ? 'text-red-600' : 'text-green-600'
-                        }`}>
-                          {atom.nextReview === 'Overdue' ? '⚠️ Overdue' : '✅ Current'}
-                        </div>
+                    <div className="p-2 bg-[var(--accent)]/30 rounded-lg">
+                      <div className="text-xs text-[var(--foreground-secondary)] mb-1">Status</div>
+                      <div className={`text-xs font-medium ${
+                        atom.nextReview === 'Overdue' ? 'text-red-600' : 'text-green-600'
+                      }`}>
+                        {atom.nextReview === 'Overdue' ? '⚠️ Overdue' : '✅ Current'}
                       </div>
                     </div>
                   </div>
@@ -767,15 +751,9 @@ export default function AtomDetailPage() {
                     </button>
 
                     <div className="pt-3 border-t border-[var(--border)]">
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="text-center p-2 bg-[var(--accent)]/50 rounded-md">
-                          <div className="text-base font-bold text-[var(--primary)]">{atom.reviewCount}</div>
-                          <div className="text-xs text-[var(--foreground-secondary)]">Reviews</div>
-                        </div>
-                        <div className="text-center p-2 bg-[var(--accent)]/50 rounded-md">
-                          <div className="text-base font-bold text-[var(--secondary)]">{atom.masteryLevel}%</div>
-                          <div className="text-xs text-[var(--foreground-secondary)]">Mastery</div>
-                        </div>
+                      <div className="text-center p-2 bg-[var(--accent)]/50 rounded-md">
+                        <div className="text-base font-bold text-[var(--secondary)]">{atom.masteryLevel}%</div>
+                        <div className="text-xs text-[var(--foreground-secondary)]">Mastery</div>
                       </div>
                     </div>
                   </div>

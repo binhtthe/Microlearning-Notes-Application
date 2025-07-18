@@ -155,11 +155,8 @@ namespace NoteManagementFunction.Services
                     Type = atom.Type,
                     ImportanceScore = atom.ImportanceScore,
                     DifficultyScore = atom.DifficultyScore,
-                    CurrentInterval = atom.CurrentInterval,
-                    EaseFactor = atom.EaseFactor,
-                    ReviewCount = atom.ReviewCount,
-                    LastReviewDate = atom.LastReviewDate,
                     Tags = atom.Tags?.ToList() ?? new List<string>(),
+                    // Legacy fields removed - now calculated from UnifiedAttempts table
                     CreatedAt = atom.CreatedAt,
                     UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
                     IsArchived = atom.IsArchived

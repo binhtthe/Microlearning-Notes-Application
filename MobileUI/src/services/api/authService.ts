@@ -53,6 +53,13 @@ export interface RefreshTokenResponse {
   message: string;
 }
 
+export interface GoogleLoginResponse {
+  token: string;
+  refreshToken: string;
+  role: string;
+  message: string;
+}
+
 /**
  * Authentication service with methods for login, registration, etc.
  */
@@ -108,4 +115,13 @@ export const authService = {
    */
   refreshToken: (refreshToken: string) => 
     api.post<RefreshTokenResponse>('/auth/refresh', { refreshToken }),
+
+  /**
+   * Sign in with Google using ID token
+   * 
+   * @param idToken - Google ID token
+   * @returns Promise with login response
+   */
+  googleLogin: (idToken: string) => 
+    api.post<GoogleLoginResponse>('/auth/google-login', { credential: idToken }),
 };

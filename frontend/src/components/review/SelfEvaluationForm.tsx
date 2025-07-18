@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 
 import { ExtractedAtom } from '@/types/atom'
-import { LevelResult, SelfEvaluationData } from '@/types/reviewSession'
+import { LevelResult, SelfEvaluationData } from '@/types/unifiedReviewSession'
 
 interface SelfEvaluationFormProps {
   atom: ExtractedAtom
@@ -34,10 +34,10 @@ export default function SelfEvaluationForm({
 
   const handleSubmit = () => {
     const evaluation: SelfEvaluationData = {
-      overallConfidence,
-      feelingOfMastery,
-      wantsEarlierReview,
-      notes: notes.trim() || undefined
+      understanding: feelingOfMastery,
+      difficulty: 3, // Default difficulty rating
+      confidence: overallConfidence,
+      feedback: notes.trim() || undefined
     }
 
     onComplete(evaluation)

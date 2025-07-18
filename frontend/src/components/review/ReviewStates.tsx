@@ -51,15 +51,23 @@ export function ErrorState({ error, onRetry }: ErrorStateProps) {
   )
 }
 
-export function EmptyState() {
+interface EmptyStateProps {
+  message?: string
+  description?: string
+}
+
+export function EmptyState({
+  message = "No Review Atoms Due",
+  description = "Great job! You're all caught up with your reviews."
+}: EmptyStateProps) {
   return (
     <div className="flex items-center justify-center py-12">
       <div className="text-center">
         <div className="text-[var(--foreground-secondary)] mb-4">
           <Target className="w-12 h-12 mx-auto" />
         </div>
-        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Review Atoms Due</h3>
-        <p className="text-[var(--foreground-secondary)]">Great job! You&apos;re all caught up with your reviews.</p>
+        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">{message}</h3>
+        <p className="text-[var(--foreground-secondary)]">{description}</p>
       </div>
     </div>
   )

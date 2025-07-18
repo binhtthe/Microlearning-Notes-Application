@@ -9,10 +9,10 @@ interface AtomGridProps {
     source: string
     difficulty: number
     importance: number // Add importance field
-    lastReview: string
+    // Legacy review fields removed - will be calculated by backend when needed:
+    // - lastReview, reviewCount
     masteryLevel: number
     category: string
-    reviewCount: number
     // nextReview removed - using priority-based algorithm
     reviewLevel: number
     reviewedToday: boolean

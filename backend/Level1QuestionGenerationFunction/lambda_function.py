@@ -1,5 +1,5 @@
 """
-OpenAI-Powered AWS Lambda Function for Level 1 Question Generation
+OpenAI-Powered AWS Lambda Function for Level 1 Question Generation with Vietnamese Support
 
 This function generates Level 1 (Recognition) questions for the atom learning app
 using OpenAI's API for high-quality, diverse question generation.
@@ -10,10 +10,11 @@ Features:
 - OpenAI-powered question generation for superior quality
 - Support for 5 question types: multiple choice, true/false, fill-in-blank, flashcard, matching
 - Automatic question type rotation to avoid repetition
+- Vietnamese language support with proper diacritics and cultural context
+- Language detection and appropriate question generation
 - Self-contained implementation without external modules
-- Fixed question type selection logic to respect user choices
 
-Updated: 2025-06-20 - Fixed question type selection bug
+Updated: 2025-07-17 - Added comprehensive Vietnamese language support
 """
 
 import json
@@ -21,6 +22,9 @@ import logging
 import traceback
 import os
 import random
+import sys
+import unicodedata
+import re
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from enum import Enum
@@ -35,6 +39,42 @@ try:
 except ImportError:
     logger.error("OpenAI library not installed. Please install with: pip install openai")
     raise
+
+# Vietnamese language support functions (embedded for Lambda compatibility)
+def detect_language(text: str) -> str:
+    """Detect if text is Vietnamese, English, or mixed"""
+    if not text:
+        return "unknown"
+
+    # Count Vietnamese-specific characters
+    vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', text)
+    vietnamese_ratio = len(vietnamese_chars) / len(text) if text else 0
+
+    # Vietnamese words patterns
+    vietnamese_words = re.findall(r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo)\b', text.lower())
+    vietnamese_word_ratio = len(vietnamese_words) / len(text.split()) if text.split() else 0
+
+    if vietnamese_ratio > 0.02 or vietnamese_word_ratio > 0.15:
+        return "vietnamese"
+    elif vietnamese_ratio > 0.01 or vietnamese_word_ratio > 0.05:
+        return "mixed"
+    else:
+        return "english"
+
+def normalize_vietnamese_text(text: str) -> str:
+    """Normalize Vietnamese text for better processing"""
+    if not text:
+        return text
+
+    # Normalize Unicode (NFC form for Vietnamese)
+    text = unicodedata.normalize('NFC', text)
+
+    # First preserve paragraph breaks, then normalize spaces
+    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)  # Multiple line breaks to double
+    text = re.sub(r'(?<!\n) +', ' ', text)  # Multiple spaces to single (but not after newlines)
+    text = re.sub(r' +(?=\n)', '', text)  # Remove trailing spaces before newlines
+
+    return text.strip()
 
 
 class QuestionType(Enum):
@@ -119,11 +159,15 @@ class OpenAIQuestionGenerator:
         try:
             prompt = self._create_prompt(content, question_type)
 
+            # Detect language for system message
+            language = detect_language(content)
+            system_message = self._get_system_message(language)
+
             # Use the new OpenAI API (v1.0+)
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=[
-                    {"role": "system", "content": "You are an expert educational content creator specializing in generating high-quality learning questions."},
+                    {"role": "system", "content": system_message},
                     {"role": "user", "content": prompt}
                 ],
                 max_tokens=500,
@@ -137,8 +181,16 @@ class OpenAIQuestionGenerator:
             logger.error(f"OpenAI API error: {str(e)}")
             raise
 
+    def _get_system_message(self, language: str) -> str:
+        """Get language-appropriate system message for OpenAI."""
+        if language == "vietnamese":
+            return """Bạn là một chuyên gia tạo nội dung giáo dục, chuyên về việc tạo ra các câu hỏi học tập chất lượng cao bằng tiếng Việt.
+            Hãy tạo câu hỏi phù hợp với văn hóa học tập Việt Nam, sử dụng ngữ pháp tiếng Việt chính xác và duy trì các dấu thanh điệu đúng cách."""
+        else:
+            return "You are an expert educational content creator specializing in generating high-quality learning questions."
+
     def _create_prompt(self, content: str, question_type: str) -> str:
-        """Create a prompt for Level 1 (Basic Recognition) questions that stay within atom content scope."""
+        """Create a prompt for Level 1 (Basic Recognition) questions with Vietnamese language support."""
         # Add randomization to encourage variety
         import random
         import time
@@ -146,9 +198,18 @@ class OpenAIQuestionGenerator:
         # Use current time and random seed to encourage different responses
         random_seed = int(time.time() * 1000) % 10000
 
+        # Detect language and normalize content
+        content = normalize_vietnamese_text(content)
+        language = detect_language(content)
+
+        logger.info(f"Detected language: {language} for content: {content[:100]}...")
+
         # Extract key concepts and knowledge elements from content
         knowledge_analysis = self._analyze_content_for_knowledge(content)
         diversity_instruction = self._get_diversity_instruction(random_seed)
+
+        # Create language-specific instructions
+        language_instruction = self._get_language_instruction(language)
 
         base_prompt = f"""CONTENT TO ANALYZE: '{content}'
 
@@ -156,6 +217,8 @@ KNOWLEDGE ANALYSIS:
 {knowledge_analysis}
 
 {diversity_instruction}
+
+{language_instruction}
 
 LEVEL 1 (BASIC RECOGNITION) REQUIREMENTS:
 This is Level 1 - Basic Recognition. Questions must be SIMPLE and test only what is EXPLICITLY STATED in the content.
@@ -570,6 +633,44 @@ LEVEL 1 OBJECTIVE: Create questions that test basic recognition and recall of in
 
         return random.choice(variations)
 
+    def _get_language_instruction(self, language: str) -> str:
+        """Get language-specific instructions for question generation."""
+        if language == "vietnamese":
+            return """
+VIETNAMESE LANGUAGE REQUIREMENTS:
+- Generate ALL questions, options, and answers in Vietnamese
+- Use proper Vietnamese grammar and sentence structure
+- Preserve Vietnamese diacritics and tone marks accurately (àáạảã, êềếệể, etc.)
+- Use Vietnamese educational terminology and question patterns
+- For technical terms: use Vietnamese explanation with English term in parentheses if needed
+- Example: "Học Máy (Machine Learning)" not "Machine Learning"
+- Maintain cultural context appropriate for Vietnamese learners
+- Use respectful and encouraging tone suitable for Vietnamese educational culture
+
+VIETNAMESE QUESTION PATTERNS:
+- Recognition: "Khái niệm {} là gì?", "{} có nghĩa là gì?", "Định nghĩa của {} là gì?"
+- Identification: "Đâu là đặc điểm của {}?", "Tính chất nào thuộc về {}?"
+- True/False: "Câu nào sau đây đúng về {}?", "{} có đúng không?"
+- Fill-in-blank: "Hoàn thành câu: {} là ___", "Điền vào chỗ trống: ___ là {}"
+"""
+        elif language == "mixed":
+            return """
+MIXED LANGUAGE CONTENT HANDLING:
+- Detect the primary language of the content
+- Generate questions in the primary language
+- For Vietnamese content with English technical terms: use Vietnamese questions with English terms in parentheses
+- Maintain consistency throughout the question and answers
+- Preserve technical terminology accuracy
+"""
+        else:
+            return """
+ENGLISH LANGUAGE REQUIREMENTS:
+- Generate all content in clear, educational English
+- Use proper grammar and academic terminology
+- Maintain professional tone appropriate for learning
+- Use standard educational question patterns
+"""
+
     def _analyze_content_for_knowledge(self, content: str) -> str:
         """Analyze content to extract key elements for Level 1 basic recognition questions."""
         import re
@@ -699,12 +800,26 @@ LEVEL 1 OBJECTIVE: Create questions that test basic recognition and recall of in
                 )
 
             elif question_type == "matching":
+                # Generate a proper correct answer showing all the correct pairs
+                pairs = data.get("pairs", [])
+                if pairs:
+                    correct_pairs = []
+                    for pair in pairs:
+                        term = pair.get("term", "")
+                        description = pair.get("description", "")
+                        if term and description:
+                            correct_pairs.append(f"{term} → {description}")
+
+                    correct_answer = "; ".join(correct_pairs) if correct_pairs else "See pairs"
+                else:
+                    correct_answer = "See pairs"
+
                 return GeneratedQuestion(
                     atom_id=atom_id,
                     question_type=question_type,
                     question_text=data.get("question", "Match the following"),
-                    correct_answer="See pairs",
-                    pairs=data.get("pairs", []),
+                    correct_answer=correct_answer,
+                    pairs=pairs,
                     hint=data.get("hint", ""),
                     guidance=data.get("guidance", "")
                 )

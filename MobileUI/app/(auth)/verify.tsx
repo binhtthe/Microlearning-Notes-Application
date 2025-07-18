@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, 
   StyleSheet, 
@@ -22,49 +22,40 @@ import { currentColors } from '@/src/constants';
 
 export default function VerifyScreen() {
   const { email } = useLocalSearchParams<{ email: string }>();
+  
+  // Timer effects
+  useEffect(() => {
+    if (resendCooldown > 0) {
+      const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (expirySeconds > 0) {
+      const timer = setTimeout(() => setExpirySeconds(expirySeconds - 1), 1000);
+      return () => clearTimeout(timer);
+    } else if (expirySeconds === 0 && !isExpired) {
+      setIsExpired(true);
+      setError('Verification time expired. Your registration has been cancelled.');
+    }
+  }, [expirySeconds, isExpired]);
+
+  // Format time display
+  const formatTime = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  };
   const [verificationCode, setVerificationCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [expirySeconds, setExpirySeconds] = useState(30 * 60); // 30 minutes
+  const [isExpired, setIsExpired] = useState(false);
   
-  // Test API endpoint directly
-  const testVerifyDirectly = async () => {
-    console.log('Testing Verify API directly...');
-    
-    try {
-      const testData = {
-        email: email || 'test@example.com',
-        code: '123456' // Backend expects 'code', not 'verificationCode'
-      };
-      
-      console.log('Sending verification data:', testData);
-      
-      const response = await fetch('https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/auth/verify', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(testData)
-      });
-      
-      console.log('Response status:', response.status);
-      
-      const responseText = await response.text();
-      console.log('Response body:', responseText);
-      
-      try {
-        const responseJson = JSON.parse(responseText);
-        console.log('Parsed response:', responseJson);
-        Alert.alert('API Test Result', JSON.stringify(responseJson, null, 2));
-      } catch (e) {
-        console.log('Failed to parse JSON:', e);
-        Alert.alert('API Test Result', responseText);
-      }
-    } catch (error) {
-      console.error('Direct API test error:', error);
-      Alert.alert('API Test Error', error instanceof Error ? error.message : 'An unknown error occurred');
-    }
-  };
+  // Remove test API function - not needed in production
   
   // Validate verification code
   const validateCode = () => {
@@ -79,12 +70,24 @@ export default function VerifyScreen() {
     setError('');
     return true;
   };
+
+  // Handle registration again for expired accounts
+  const handleRegisterAgain = () => {
+    router.replace('/(auth)/register');
+  };
   
   // Handle verification
   const handleVerify = async () => {
     if (!validateCode()) return;
     
+    if (isExpired) {
+      setError('Verification time expired. Please register again.');
+      return;
+    }
+    
     setIsLoading(true);
+    setError('');
+    setMessage('');
     
     try {
       console.log('Attempting verification with:', { email, code: verificationCode });
@@ -97,19 +100,19 @@ export default function VerifyScreen() {
       
       if (response.error) {
         console.error('Verification failed with error:', response.error);
-        Alert.alert('Verification Failed', response.error.message || 'Invalid verification code. Please try again.');
+        const errorMessage = response.error.message || 'Invalid verification code. Please try again.';
+        
+        // Check if the error indicates account was deleted due to expiration
+        if (errorMessage.includes('expired') || errorMessage.includes('cancelled')) {
+          setIsExpired(true);
+          setError(errorMessage);
+        } else {
+          setError(errorMessage);
+        }
       } else {
         console.log('Verification successful');
-        Alert.alert(
-          'Verification Successful',
-          'Your account has been verified successfully!',
-          [
-            {
-              text: 'OK',
-              onPress: () => router.replace('/(auth)/login')
-            }
-          ]
-        );
+        setMessage('Email verified successfully!');
+        setTimeout(() => router.replace('/(auth)/login'), 1500);
       }
     } catch (error) {
       console.error('Verification error:', error);
@@ -121,7 +124,10 @@ export default function VerifyScreen() {
   
   // Resend verification code
   const handleResendCode = async () => {
-    console.log('Attempting to resend code for:', email);
+    if (!email || resendCooldown > 0 || isExpired) return;
+    
+    setError('');
+    setMessage('');
     
     try {
       const response = await api.post('/auth/resend-code', { email });
@@ -129,14 +135,18 @@ export default function VerifyScreen() {
       
       if (response.error) {
         console.error('Resend failed with error:', response.error);
-        Alert.alert('Error', response.error.message || 'Failed to resend code. Please try again.');
+        const errorMessage = response.error.message || 'Failed to resend code. Please try again.';
+        setError(errorMessage);
       } else {
         console.log('Code resent successfully');
-        Alert.alert('Code Sent', 'A new verification code has been sent to your email.');
+        setMessage('Verification code resent to your email.');
+        setResendCooldown(30);
+        setExpirySeconds(30 * 60); // Reset to 30 minutes
+        setIsExpired(false);
       }
     } catch (error) {
       console.error('Resend code error:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again later.');
+      setError('An unexpected error occurred. Please try again later.');
     }
   };
   
@@ -181,6 +191,47 @@ export default function VerifyScreen() {
           {email}
         </Text>
         
+        <View style={styles.timerContainer}>
+          <Text style={[styles.timerText, { color: expirySeconds < 300 ? '#EF4444' : '#10B981' }]}>
+            Code expires in: {formatTime(expirySeconds)}
+          </Text>
+        </View>
+        
+        {expirySeconds < 300 && expirySeconds > 0 && (
+          <View style={styles.warningContainer}>
+            <Text style={styles.warningText}>
+              ⚠️ Warning: Your verification will expire soon! After expiration, your account will be deleted.
+            </Text>
+          </View>
+        )}
+        
+        {isExpired && (
+          <View style={styles.expiredContainer}>
+            <Text style={styles.expiredText}>
+              🚫 Verification Expired - Your registration has been cancelled for security reasons.
+            </Text>
+            <Button
+              title="Register Again"
+              onPress={handleRegisterAgain}
+              variant="primary"
+              fullWidth
+              style={styles.registerAgainButton}
+            />
+          </View>
+        )}
+        
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        )}
+        
+        {message && (
+          <View style={styles.successContainer}>
+            <Text style={styles.successText}>{message}</Text>
+          </View>
+        )}
+        
         <View style={styles.formContainer}>
           <Input
             label="Verification Code"
@@ -197,30 +248,29 @@ export default function VerifyScreen() {
             title="Verify Account"
             onPress={handleVerify}
             isLoading={isLoading}
+            disabled={isLoading || isExpired || expirySeconds <= 0 || verificationCode.length !== 6}
             fullWidth
             size="large"
             style={styles.verifyButton}
           />
-          
-          <Button
-            title="Test Verify API"
-            onPress={testVerifyDirectly}
-            variant="outline"
-            fullWidth
-            style={[styles.verifyButton, { marginTop: 12 }]}
-          />
         </View>
         
-        <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: currentColors.foregroundSecondary }]}>
-            Didn&apos;t receive the code?
-          </Text>
-          <TouchableOpacity onPress={handleResendCode}>
-            <Text style={[styles.resendText, { color: currentColors.primary }]}>
-              Resend Code
+        {!isExpired && (
+          <View style={styles.footer}>
+            <Text style={[styles.footerText, { color: currentColors.foregroundSecondary }]}>
+              Didn&apos;t receive the code?
             </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity 
+              onPress={handleResendCode}
+              disabled={resendCooldown > 0 || isExpired}
+              style={[styles.resendButton, { opacity: resendCooldown > 0 || isExpired ? 0.5 : 1 }]}
+            >
+              <Text style={[styles.resendText, { color: currentColors.primary }]}>
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -283,6 +333,66 @@ const styles = StyleSheet.create({
   },
   verifyButton: {
     marginTop: 16,
+  },
+  timerContainer: {
+    alignItems: 'center',
+    marginVertical: 16,
+  },
+  timerText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  warningContainer: {
+    backgroundColor: '#FEF3C7',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  warningText: {
+    color: '#92400E',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  expiredContainer: {
+    backgroundColor: '#FEE2E2',
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  expiredText: {
+    color: '#DC2626',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  registerAgainButton: {
+    marginTop: 8,
+  },
+  errorContainer: {
+    backgroundColor: '#FEE2E2',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: '#DC2626',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  successContainer: {
+    backgroundColor: '#D1FAE5',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  successText: {
+    color: '#065F46',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  resendButton: {
+    padding: 4,
   },
   footer: {
     flexDirection: 'row',

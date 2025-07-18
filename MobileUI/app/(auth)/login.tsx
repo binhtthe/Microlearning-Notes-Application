@@ -20,12 +20,23 @@ import { Button, Input, GoogleSignInButton } from '@/src/components/shared/ui';
 
 // Hooks and services
 import { authService, LoginRequest } from '@/src/services/api/authService';
+import { googleSignInService } from '@/src/services/auth/googleSignIn';
 import { currentColors } from '@/src/constants';
+
+// Validation utilities
+const validTLDs = [
+  'com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'co', 'io', 'ai',
+  'us', 'uk', 'ca', 'au', 'de', 'fr', 'jp', 'cn', 'in', 'br', 'mx',
+  'info', 'biz', 'name', 'pro', 'museum', 'coop', 'aero', 'jobs',
+  'mobi', 'travel', 'tel', 'asia', 'cat', 'post', 'xxx', 'arpa',
+  'vn', 'sg', 'my', 'th', 'ph', 'id', 'kr', 'tw', 'hk', 'mo'
+];
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isEmailChecking, setIsEmailChecking] = useState(false);
   const [errors, setErrors] = useState<{email?: string; password?: string}>({});
   const { login } = useAuth();
   
@@ -53,35 +64,137 @@ export default function LoginScreen() {
     heartbeat();
   }, []);
   
+  // Enhanced email validation matching web frontend
+  const validateEmail = (email: string): string | null => {
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    
+    if (!email) return "Email is required";
+    if (email.length > 254) return "Email address is too long";
+    if (!emailRegex.test(email)) return "Please enter a valid email address";
+    
+    // Check TLD validity
+    const domain = email.split('@')[1];
+    if (domain) {
+      const tld = domain.split('.').pop()?.toLowerCase();
+      if (tld && !validTLDs.includes(tld)) {
+        return "Please enter an email with a valid domain";
+      }
+    }
+    
+    return null;
+  };
+
+  // Enhanced password validation matching web frontend
+  const validatePassword = (password: string): string | null => {
+    if (!password) return "Password is required";
+    if (password.length < 8) return "Password must be at least 8 characters long";
+    if (password.length > 128) return "Password is too long";
+    return null;
+  };
+
   // Validate form inputs
   const validateForm = () => {
     const newErrors: {email?: string; password?: string} = {};
     let isValid = true;
     
     // Email validation
-    if (!email) {
-      newErrors.email = 'Email is required';
-      isValid = false;
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Email is invalid';
+    const emailError = validateEmail(email);
+    if (emailError) {
+      newErrors.email = emailError;
       isValid = false;
     }
     
     // Password validation
-    if (!password) {
-      newErrors.password = 'Password is required';
-      isValid = false;
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      newErrors.password = passwordError;
       isValid = false;
     }
     
     setErrors(newErrors);
     return isValid;
   };
+
+  // Check if email exists (matching web frontend)
+  const checkEmailExists = async (emailToCheck: string) => {
+    if (!emailToCheck || validateEmail(emailToCheck)) return;
+
+    try {
+      setIsEmailChecking(true);
+      const response = await authService.checkEmailExists(emailToCheck);
+      
+      if (response.error) {
+        // Don't show error for email check failure, let user proceed
+        console.log('Email check error:', response.error);
+      } else if (response.data) {
+        if (!response.data.exists) {
+          setErrors(prev => ({ 
+            ...prev, 
+            email: "No account found with this email address" 
+          }));
+        } else {
+          // Email exists, clear error
+          setErrors(prev => {
+            const newErrors = { ...prev };
+            delete newErrors.email;
+            return newErrors;
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Error checking email:', error);
+    } finally {
+      setIsEmailChecking(false);
+    }
+  };
   
 
   
+  // Handle input change with real-time validation
+  const handleEmailChange = (value: string) => {
+    setEmail(value);
+    
+    // Clear specific field error when user starts typing
+    if (errors.email) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors.email;
+        return newErrors;
+      });
+    }
+  };
+
+  const handlePasswordChange = (value: string) => {
+    setPassword(value);
+    
+    // Clear specific field error when user starts typing
+    if (errors.password) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors.password;
+        return newErrors;
+      });
+    }
+  };
+
+  // Handle email blur (check existence)
+  const handleEmailBlur = () => {
+    const emailError = validateEmail(email);
+    if (emailError) {
+      setErrors(prev => ({ ...prev, email: emailError }));
+    } else {
+      checkEmailExists(email);
+    }
+  };
+
+  // Handle password blur
+  const handlePasswordBlur = () => {
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setErrors(prev => ({ ...prev, password: passwordError }));
+    }
+  };
+
   // Handle login - Updated to work with backend API
   const handleLogin = async () => {
     if (!validateForm()) return;
@@ -126,22 +239,64 @@ export default function LoginScreen() {
     router.push('/(auth)/forgot-password');
   };
   
-  // Handle Google Sign-In - Continue with Gmail
+  // Handle Google Sign-In - Real implementation
   const handleGoogleSignIn = async () => {
     try {
       setIsLoading(true);
       
-      // Simulate successful Google authentication and proceed to main app
-      // In production, this would integrate with Google Sign-In SDK
-      console.log('Continuing with Gmail...');
+      console.log('🔑 Starting Google Sign-In...');
       
-      // Mock login with Gmail
-      await login('mock-google-token', 'mock-refresh-token', 'user');
+      // Step 1: Authenticate with Google
+      const googleResult = await googleSignInService.signIn();
+      
+      if (!googleResult.success) {
+        console.error('❌ Google Sign-In failed:', googleResult.error);
+        
+        // Don't show error for user cancellation
+        if (googleResult.error !== 'User cancelled the sign-in process') {
+          Alert.alert('Google Sign-In Failed', googleResult.error || 'Please try again.');
+        }
+        return;
+      }
+      
+      if (!googleResult.idToken) {
+        console.error('❌ No ID token received from Google');
+        Alert.alert('Google Sign-In Failed', 'Authentication failed. Please try again.');
+        return;
+      }
+      
+      console.log('✅ Google authentication successful:', googleResult.user);
+      
+      // Step 2: Send Google ID token to backend
+      const backendResponse = await authService.googleLogin(googleResult.idToken);
+      
+      if (backendResponse.error) {
+        console.error('❌ Backend Google login failed:', backendResponse.error);
+        Alert.alert('Login Failed', backendResponse.error.message || 'Please try again.');
+        return;
+      }
+      
+      if (!backendResponse.data) {
+        console.error('❌ No data received from backend');
+        Alert.alert('Login Failed', 'Authentication failed. Please try again.');
+        return;
+      }
+      
+      console.log('✅ Backend Google login successful:', backendResponse.data);
+      
+      // Step 3: Login with received tokens
+      await login(
+        backendResponse.data.token,
+        backendResponse.data.refreshToken,
+        backendResponse.data.role
+      );
+      
+      console.log('✅ Google Sign-In complete, navigating to main app');
       router.replace('/(tabs)' as any);
       
     } catch (error) {
-      console.error('Google Sign-In error:', error);
-      Alert.alert('Error', 'Failed to sign in with Gmail');
+      console.error('❌ Google Sign-In error:', error);
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -187,18 +342,24 @@ export default function LoginScreen() {
             label="Email"
             placeholder="Enter your email"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={handleEmailChange}
+            onBlur={handleEmailBlur}
             autoCapitalize="none"
             keyboardType="email-address"
             error={errors.email}
             leftIcon={<Ionicons name="mail-outline" size={20} color={currentColors.primary} />}
+            rightIcon={isEmailChecking ? 
+              <Ionicons name="time-outline" size={20} color={currentColors.muted} /> : 
+              undefined
+            }
           />
           
           <Input
             label="Password"
             placeholder="Enter your password"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={handlePasswordChange}
+            onBlur={handlePasswordBlur}
             isPassword
             error={errors.password}
             leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
@@ -217,6 +378,7 @@ export default function LoginScreen() {
             title="Sign In"
             onPress={handleLogin}
             isLoading={isLoading}
+            disabled={isLoading || Object.keys(errors).length > 0}
             fullWidth
             size="large"
             style={styles.loginButton}

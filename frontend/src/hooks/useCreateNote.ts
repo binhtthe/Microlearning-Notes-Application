@@ -18,7 +18,11 @@ export function useCreateNote() {
 
   const handleTitleClick = useCallback(() => {
     setIsEditingTitle(true);
-  }, []);
+    // If current title is "Untitled document", clear it for editing
+    if (documentTitle === "Untitled document") {
+      setDocumentTitle("");
+    }
+  }, [documentTitle]);
 
   const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setDocumentTitle(e.target.value);
