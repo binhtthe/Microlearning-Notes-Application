@@ -51,7 +51,7 @@ export default function MindmapTree({
     (state) => state.setTriggerZoomToFit
   );
 
-  const treeKey = useMemo(() => Date.now(), [treeData]);
+  const treeKey = useMemo(() => Date.now(), []);
   useEffect(() => {
     if (triggerZoomToFit && lastTreeInstance?.zoomToFit) {
       console.log("zooming...");

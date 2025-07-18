@@ -1,5 +1,5 @@
 import { useRouter } from 'next/navigation'
-import { BarChart3, BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
+import { BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 
 interface AtomCardProps {
@@ -11,10 +11,10 @@ interface AtomCardProps {
     source: string
     difficulty: number
     importance: number // Add importance field
-    lastReview: string
+    // Legacy review fields removed - will be calculated by backend when needed:
+    // - lastReview, reviewCount
     masteryLevel: number
     category: string
-    reviewCount: number
     // nextReview removed - using priority-based algorithm
     reviewLevel: number
     reviewedToday: boolean
@@ -174,10 +174,10 @@ export default function AtomCard({ atom }: AtomCardProps) {
           <ImportanceIndicator level={atom.importance} />
 
           {/* Review Count */}
-          <div className="flex items-center space-x-1">
+          {/* <div className="flex items-center space-x-1">
             <BarChart3 className="w-4 h-4" />
             <span>{atom.reviewCount} reviews</span>
-          </div>
+          </div> */}
 
         </div>
 

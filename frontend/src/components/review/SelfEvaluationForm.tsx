@@ -34,10 +34,10 @@ export default function SelfEvaluationForm({
 
   const handleSubmit = () => {
     const evaluation: SelfEvaluationData = {
-      overallConfidence,
-      feelingOfMastery,
-      wantsEarlierReview,
-      notes: notes.trim() || undefined
+      understanding: feelingOfMastery,
+      difficulty: 3, // Default difficulty rating
+      confidence: overallConfidence,
+      feedback: notes.trim() || undefined
     }
 
     onComplete(evaluation)

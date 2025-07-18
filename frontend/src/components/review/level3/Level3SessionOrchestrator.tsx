@@ -8,7 +8,7 @@ import { RefreshCw, AlertCircle } from 'lucide-react';
 interface Level3SessionState {
   isLoading: boolean;
   error: string | null;
-  currentAtom: any;
+  currentAtom: { title?: string } | null;
   currentQuestion: UnifiedQuestionData | null;
   userAnswer: string;
   hasAnswered: boolean;
@@ -44,13 +44,10 @@ interface Level3SessionOrchestratorProps {
 
 export function Level3SessionOrchestrator({
   state,
-  atomIndex,
-  totalAtoms,
   onAnswerChange,
   onSubmitAnswer,
   onContinueAfterFeedback,
   onBackToReview,
-  onEndSession,
   onGenerateLevel3Question,
   onSwapQuestion,
   onContinueToNextAtom,

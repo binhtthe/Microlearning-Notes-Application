@@ -100,7 +100,7 @@ export interface UnifiedQuestionData {
 
   // Common metadata
   generatedAt: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 export interface UnifiedAttempt {
@@ -140,7 +140,7 @@ export interface UnifiedEvaluationResult {
   conceptCoverage?: number;
   identifiedConcepts?: string[];
   missingConcepts?: string[];
-  criterionScores?: any[];
+  criterionScores?: unknown[];
   conceptualUnderstanding?: number;
   applicationSkill?: number;
   practicalRelevance?: number;
@@ -160,7 +160,7 @@ export interface UnifiedEvaluationResult {
   conceptsToReview?: string[];
   practiceActivities?: string[];
   evaluationReasoning?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   detailedAnalysis?: {
     scoreBreakdown?: {
       overallScore: number;
@@ -845,7 +845,7 @@ export function useUnifiedSession(sessionId?: string) {
 
     // Generate question with selected difficulty
     generateLevel3Question(difficulty);
-  }, [generateLevel3Question, state.selectedDifficulty, state.currentQuestion, state.questionSwapCount]);
+  }, [generateLevel3Question, state]);
 
   // Swap Level 3 question (generate alternative question using existing endpoint)
   const swapLevel3Question = useCallback(async () => {
@@ -928,7 +928,7 @@ export function useUnifiedSession(sessionId?: string) {
         error: 'Failed to swap question. Please try again.'
       }));
     }
-  }, [state.currentAtom, state.sessionId, state.questionSwapCount]);
+  }, [state.currentAtom, state.sessionId, state.questionSwapCount, state.currentQuestion?.question, state.currentQuestion?.questionId]);
 
   // Continue to next level or next atom after successful answer
   const continueAfterSuccess = useCallback(() => {

@@ -9,8 +9,7 @@ import {
   Target,
   TrendingUp,
   Clock,
-  Lightbulb,
-  FileText
+  Lightbulb
 } from 'lucide-react';
 
 interface Level3FeedbackDisplayProps {
@@ -260,10 +259,10 @@ export function Level3FeedbackDisplay({
               <div className="p-2 bg-blue-100 rounded-lg">
                 <Lightbulb className="w-5 h-5 text-blue-600" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900">Teacher's Comment</h3>
+              <h3 className="text-lg font-bold text-gray-900">Teacher&apos;s Comment</h3>
             </div>
             <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6 shadow-sm">
-              <p className="text-blue-800 leading-relaxed italic">"{feedback.teacherComment}"</p>
+              <p className="text-blue-800 leading-relaxed italic">&quot;{feedback.teacherComment}&quot;</p>
             </div>
           </div>
         )}
@@ -531,7 +530,7 @@ export function Level3FeedbackDisplay({
             <h3 className="text-xl font-bold text-emerald-800">🎉 Mastery Achieved!</h3>
           </div>
           <p className="text-emerald-700 leading-relaxed text-lg">
-            Congratulations! You've demonstrated mastery of this concept through practical application.
+            Congratulations! You&apos;ve demonstrated mastery of this concept through practical application.
             This atom will be reviewed less frequently going forward.
           </p>
           <div className="flex items-center justify-center space-x-6 mt-6 text-sm text-emerald-700">

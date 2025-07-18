@@ -31,11 +31,8 @@ export interface ReviewAtom {
   type?: string;
   importanceScore?: number;
   difficultyScore?: number;
-  currentInterval: number;
-  easeFactor: number;
-  reviewCount: number;
-  nextReviewDate: string;
-  lastReviewDate: string;
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - currentInterval, easeFactor, reviewCount, nextReviewDate, lastReviewDate
   tags: string[];
   createdAt: string;
   updatedAt: string;
@@ -114,11 +111,11 @@ export interface UIReviewAtom {
   title: string;
   content: string;
   difficulty: number;
-  lastReview: string;
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - lastReview, reviewCount
   masteryLevel: number;
   category: string;
   tags: string[];
-  reviewCount: number;
   nextReview: string;
   reviewLevel: number; // Review level (1, 2, or 3) that this atom needs to be reviewed at
 }
@@ -186,11 +183,8 @@ export class ReviewService {
       type: backendAtom.type,
       importanceScore: backendAtom.importanceScore,
       difficultyScore: backendAtom.difficultyScore,
-      currentInterval: backendAtom.currentInterval || 1,
-      easeFactor: backendAtom.easeFactor || 2.5,
-      reviewCount: backendAtom.reviewCount || 0,
-      nextReviewDate: backendAtom.nextReviewDate || '',
-      lastReviewDate: backendAtom.lastReviewDate || '',
+      // Legacy review fields removed - backend now calculates these dynamically:
+      // - currentInterval, easeFactor, reviewCount, nextReviewDate, lastReviewDate
       tags: backendAtom.tags || [],
       createdAt: backendAtom.createdAt || '',
       updatedAt: backendAtom.updatedAt || '',
@@ -220,16 +214,11 @@ export class ReviewService {
     // Ensure unique ID - use atomId or fallback to a unique value
     const uniqueId = atom.atomId || atom.id || `atom-${Date.now()}-${Math.random()}`;
     
-    // Calculate mastery level from ease factor (2.5 is default, higher is better)
-    const masteryLevel = Math.min(Math.round(((atom.easeFactor || 2.5) - 1.3) * 50), 100);
+    // Legacy easeFactor field removed - using default mastery level
+    const masteryLevel = 50; // Default mastery level until backend provides calculated value
 
-    // Format last review date
-    const lastReviewDate = atom.lastReviewDate ? new Date(atom.lastReviewDate) : null;
-    const lastReview = lastReviewDate ? this.formatRelativeTime(lastReviewDate) : 'Never';
-
-    // Determine if overdue
-    const nextReviewDate = atom.nextReviewDate ? new Date(atom.nextReviewDate) : null;
-    const isOverdue = nextReviewDate && nextReviewDate < new Date();
+    // Legacy review date fields removed - will be calculated by backend when needed
+    const isOverdue = false; // Will be determined by backend priority system
 
     // Extract category from Type
     const category = atom.type || 'General';
@@ -241,11 +230,11 @@ export class ReviewService {
       title: atom.title || atom.content?.substring(0, 60) + '...' || 'Untitled Atom',
       content: atom.content || 'No content available',
       difficulty: Math.round((atom.difficultyScore || 0.5) * 5), // Convert 0-1 to 1-5
-      lastReview,
+      // Legacy review fields removed - will be calculated by backend when needed:
+      // - lastReview, reviewCount
       masteryLevel: Math.max(0, masteryLevel),
       category,
       tags: atom.tags || [],
-      reviewCount: atom.reviewCount || 0,
       nextReview: isOverdue ? 'Overdue' : 'Today',
       reviewLevel: atom.reviewLevel || 1 // Default to Level 1 if not specified
     };

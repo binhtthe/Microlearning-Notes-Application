@@ -13,7 +13,7 @@ export { authService } from './authService';
 export { withAuthToken, isAuthError } from './authMiddleware';
 export { notesService, Note } from './notesService';
 export { atomService, UIAtom } from './atomService';
-export { reviewService } from './reviewService';
+export { reviewService } from './unifiedReviewService';
 export { userService, UserProfile, UserPreference } from './userService';
 export { aiChatService } from './aiChatService';
 

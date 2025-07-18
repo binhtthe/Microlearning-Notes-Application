@@ -10,7 +10,7 @@ interface QuestionTypeSidebarProps {
   maxAttempts: number;
   sidebarWidth?: number;
   hasAnswered?: boolean;
-  feedback?: any;
+  feedback?: unknown;
   onQuestionTypeSelect: (questionType: QuestionType) => void;
 }
 
@@ -46,7 +46,7 @@ export function QuestionTypeSidebar({
         <h2 className="text-xs font-bold text-gray-900 mb-2">Question Types</h2>
         {currentAttempt > maxAttempts ? (
           <p className="text-xs text-red-600 font-medium">Maximum attempts reached. Please choose an option below.</p>
-        ) : hasAnswered && feedback && !feedback.isCorrect && currentAttempt <= maxAttempts ? (
+        ) : hasAnswered && feedback && !(feedback as { isCorrect?: boolean }).isCorrect && currentAttempt <= maxAttempts ? (
           <p className="text-xs text-orange-600 font-medium">Choose a question type to try again</p>
         ) : (
           <p className="text-xs text-gray-600">Choose your preferred learning format</p>
@@ -106,7 +106,7 @@ export function QuestionTypeSidebar({
         })}
 
         {/* Attempt indicator - show if user has made attempts and hasn't answered correctly yet, or when resuming with previous attempts */}
-        {currentAttempt > 1 && !(hasAnswered && feedback && feedback.isCorrect) && (
+        {currentAttempt > 1 && !(hasAnswered && feedback && (feedback as { isCorrect?: boolean }).isCorrect) && (
           <div className={`mt-3 p-3 rounded-xl ${
             currentAttempt > maxAttempts
               ? 'bg-gradient-to-r from-red-50 to-pink-50 border border-red-200'

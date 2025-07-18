@@ -9,7 +9,7 @@ import { DraggableFAB } from '@/src/components/shared/ui';
 import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { useColorScheme } from '@/src/hooks';
-import { reviewService, UIReviewAtom } from '@/src/services/api/reviewService';
+import { reviewService, UIReviewAtom } from '@/src/services/api/unifiedReviewService';
 import { notesService, Note, UserLearningStatistics } from '@/src/services/api/notesService';
 import { useAuth } from '@/src/context/AuthContext';
 

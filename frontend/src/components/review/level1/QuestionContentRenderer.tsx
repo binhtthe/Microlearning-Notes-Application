@@ -229,7 +229,7 @@ export function QuestionContentRenderer({
       );
 
     case 'matching':
-      const pairs = currentQuestion.pairs || currentQuestion.metadata?.originalQuestionData?.pairs || [];
+      const pairs = currentQuestion.pairs || (currentQuestion.metadata as { originalQuestionData?: { pairs?: { term: string; description: string; }[] } })?.originalQuestionData?.pairs || [];
       return <MatchingQuestion
         currentQuestion={currentQuestion}
         hasAnswered={hasAnswered}

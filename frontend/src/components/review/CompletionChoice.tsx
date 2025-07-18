@@ -101,12 +101,12 @@ export default function CompletionChoice({
         </h2>
         {isSuccess ? (
           <p className="text-xs mb-2 text-green-700">
-            Great work on "{atomTitle}"! {score !== undefined ? `You scored ${score}%` : ''}
+            Great work on &quot;{atomTitle}&quot;! {score !== undefined ? `You scored ${score}%` : ''}
           </p>
         ) : (
           <div className="text-xs text-red-700 bg-red-50 rounded-lg p-2 border border-red-200 mb-2">
             <p className="mb-1">
-              You weren't able to complete Level {level} for "{atomTitle}" this time.
+              You weren&apos;t able to complete Level {level} for &quot;{atomTitle}&quot; this time.
             </p>
             {failureReason && (
               <p>{failureReason}</p>
@@ -115,8 +115,8 @@ export default function CompletionChoice({
         )}
         {!isSuccess && (
           <p className="text-xs text-gray-600 mt-2">
-            💡 <strong>Remember:</strong> This atom will appear in future review sessions with adjusted priority 
-            so you can try again when you're ready.
+            💡 <strong>Remember:</strong> This atom will appear in future review sessions with adjusted priority
+            so you can try again when you&apos;re ready.
           </p>
         )}
       </div>
@@ -161,7 +161,7 @@ export default function CompletionChoice({
               </div>
               <h4 className="font-semibold text-gray-900 mb-2 text-sm">Take a Break</h4>
               <p className="text-xs text-gray-600 mb-3">
-                Pause your session and resume anytime you're ready
+                Pause your session and resume anytime you&apos;re ready
               </p>
               <div className="flex items-center text-amber-600 text-xs font-medium">
                 <Clock className="w-3 h-3 mr-1" />

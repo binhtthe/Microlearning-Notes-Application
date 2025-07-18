@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Clock, Target, Zap, Brain, BarChart3 } from 'lucide-react';
+import { TrendingUp, Target, Zap, Brain, BarChart3 } from 'lucide-react';
 
 interface TypingMetrics {
   wordCount: number;

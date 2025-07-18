@@ -21,13 +21,14 @@ class ReportService {
       
       const response = await axiosInstance.post<SubmitReportResponse>(this.baseUrl, request);
       return response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error submitting report:', error);
       
       // Extract error message from response
-      const errorMessage = error.response?.data?.error || 
-                          error.response?.data?.message || 
-                          error.message || 
+      const errorResponse = error as { response?: { data?: { error?: string; message?: string } } };
+      const errorMessage = errorResponse?.response?.data?.error ||
+                          errorResponse?.response?.data?.message ||
+                          (error instanceof Error ? error.message : '') ||
                           'Failed to submit report';
       
       throw new Error(errorMessage);
@@ -70,12 +71,13 @@ class ReportService {
         hasMore: response.data.hasMore || false,
         nextToken: response.data.nextToken
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error fetching reports:', error);
-      
-      const errorMessage = error.response?.data?.error || 
-                          error.response?.data?.message || 
-                          error.message || 
+
+      const errorResponse = error as { response?: { data?: { error?: string; message?: string } } };
+      const errorMessage = errorResponse?.response?.data?.error ||
+                          errorResponse?.response?.data?.message ||
+                          (error instanceof Error ? error.message : '') ||
                           'Failed to fetch reports';
       
       throw new Error(errorMessage);
@@ -89,12 +91,13 @@ class ReportService {
     try {
       const response = await axiosInstance.get<ReportResponse>(`${this.baseUrl}/${reportId}`);
       return response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error fetching report:', error);
-      
-      const errorMessage = error.response?.data?.error || 
-                          error.response?.data?.message || 
-                          error.message || 
+
+      const errorResponse = error as { response?: { data?: { error?: string; message?: string } } };
+      const errorMessage = errorResponse?.response?.data?.error ||
+                          errorResponse?.response?.data?.message ||
+                          (error instanceof Error ? error.message : '') ||
                           'Failed to fetch report';
       
       throw new Error(errorMessage);

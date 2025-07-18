@@ -10,7 +10,7 @@ import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnified
 interface Level2SessionState {
   isLoading: boolean;
   error: string | null;
-  currentAtom: any;
+  currentAtom: unknown;
   currentQuestion: UnifiedQuestionData | null;
   userAnswer: string;
   hasAnswered: boolean;
@@ -52,7 +52,6 @@ export function Level2SessionOrchestrator({
   onSubmitAnswer,
   onContinueAfterFeedback,
   onBackToReview,
-  onEndSession,
   onStartLevel2,
   onContinueToNextAtom,
   onPauseSession,
@@ -153,7 +152,7 @@ export function Level2SessionOrchestrator({
   if (state.showCelebration) {
     return (
       <Level2CelebrationScreen
-        atomTitle={state.currentAtom.title}
+        atomTitle={(state.currentAtom as { title?: string })?.title || 'Unknown Atom'}
         atomIndex={atomIndex}
         totalAtoms={totalAtoms}
         onContinueToLevel2={onStartLevel2}
@@ -184,7 +183,7 @@ export function Level2SessionOrchestrator({
                 feedback={state.feedback}
                 onNext={onContinueAfterFeedback}
                 isLoading={state.isLoading}
-                atomTitle={state.currentAtom?.title}
+                atomTitle={(state.currentAtom as { title?: string })?.title || 'Unknown Atom'}
                 onContinueToNextAtom={onContinueToNextAtom}
                 onPauseSession={onPauseSession}
                 currentAction={state.currentAction}

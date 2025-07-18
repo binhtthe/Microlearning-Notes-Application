@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
-import { Brain, Zap, Target, RefreshCw, AlertCircle, ArrowRight, Clock, CheckCircle2, Play } from 'lucide-react';
+import React from 'react';
+import { Brain, Zap, Target, RefreshCw, ArrowRight, Clock, CheckCircle2, Play } from 'lucide-react';
 import { SimplifiedLevel3Display } from './SimplifiedLevel3Display';
 import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
 import { UnifiedQuestionData, UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 
 interface Level3IntegratedInterfaceProps {
   // State
-  currentAtom: any;
+  currentAtom: { title?: string } | null;
   currentQuestion: UnifiedQuestionData | null;
   userAnswer: string;
   hasAnswered: boolean;
@@ -92,7 +92,6 @@ export function Level3IntegratedInterface({
   isSwappingQuestion,
   questionSwapCount,
   selectedDifficulty,
-  showDifficultySelection,
   isLoading,
   onDifficultySelect,
   onAnswerChange,
@@ -101,7 +100,7 @@ export function Level3IntegratedInterface({
   onContinueAfterFeedback
 }: Level3IntegratedInterfaceProps) {
 
-  const [hoveredDifficulty, setHoveredDifficulty] = useState<string | null>(null);
+
 
   // Render difficulty selection with unique stepped design - compact version for side-by-side display
   const renderDifficultySelection = (isCompact = false) => {
@@ -261,7 +260,7 @@ export function Level3IntegratedInterface({
             {difficultyOptions.map((option, index) => {
               const IconComponent = option.icon;
               const isSelected = selectedDifficulty === option.value;
-              const isHovered = hoveredDifficulty === option.value;
+
               const isSwapLimitReached = (questionSwapCount || 0) >= 3;
               // Only disable non-selected options when swap limit is reached
               const isDisabled = isLoading || (isSwapLimitReached && !isSelected);
@@ -270,8 +269,6 @@ export function Level3IntegratedInterface({
                 <div
                   key={option.value}
                   className="relative"
-                  onMouseEnter={() => !isDisabled && setHoveredDifficulty(option.value)}
-                  onMouseLeave={() => setHoveredDifficulty(null)}
                 >
                   {/* Step Number */}
                   <div className="flex justify-center mb-2">

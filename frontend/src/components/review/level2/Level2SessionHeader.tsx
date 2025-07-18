@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowLeft, Brain, Clock, Target, TrendingUp, Star, Zap, CheckCircle } from 'lucide-react';
+import { ArrowLeft, Brain, Clock, Target, TrendingUp, Star, CheckCircle } from 'lucide-react';
 
 interface Level2SessionHeaderProps {
   atomIndex: number;

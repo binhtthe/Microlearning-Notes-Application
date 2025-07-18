@@ -16,8 +16,7 @@ export default function ReviewHeader({
   estimatedTime,
   onStartReview,
   startingSession,
-  hasExistingSession = false,
-  isExistingSessionPaused = false
+  hasExistingSession = false
 }: ReviewHeaderProps) {
   // Determine button text and icon based on session state
   const getButtonContent = () => {

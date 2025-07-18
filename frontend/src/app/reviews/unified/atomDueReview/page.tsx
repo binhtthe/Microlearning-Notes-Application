@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 import Sidebar from '@/components/Sidebar'
@@ -16,7 +16,7 @@ import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState, ErrorState, EmptyState } from '@/components/review/ReviewStates'
 import { usePauseSessionNotification } from '@/components/review/PauseSessionNotification'
 
-export default function TodaysAtomReviewPage() {
+function TodaysAtomReviewPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [currentPage, setCurrentPage] = useState(1)
@@ -483,5 +483,13 @@ export default function TodaysAtomReviewPage() {
         </div>
       </main>
     </div>
+  )
+}
+
+export default function TodaysAtomReviewPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <TodaysAtomReviewPageContent />
+    </Suspense>
   )
 }

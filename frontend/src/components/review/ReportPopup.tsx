@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Flag, AlertTriangle, Send, ChevronDown } from 'lucide-react';
-import { ReportPopupProps, ReportFormData, REPORT_REASONS, ReportReason, SubmitReportRequest } from '@/types/report';
+import { ReportPopupProps, ReportFormData, REPORT_REASONS, SubmitReportRequest } from '@/types/report';
 
 export default function ReportPopup({
   isOpen,
@@ -23,7 +23,7 @@ export default function ReportPopup({
   });
   
   const [showReasonDropdown, setShowReasonDropdown] = useState(false);
-  const [errors, setErrors] = useState<Partial<ReportFormData>>({});
+  const [errors, setErrors] = useState<{[key: string]: string}>({});
 
   // Reset form when popup opens/closes
   useEffect(() => {
@@ -58,30 +58,30 @@ export default function ReportPopup({
   }, [isOpen, onClose]);
 
   const validateForm = (): boolean => {
-    const newErrors: Partial<ReportFormData> = {};
+    const validationErrors: Record<string, string> = {};
 
     if (!formData.title.trim()) {
-      newErrors.title = 'Title is required';
+      validationErrors.title = 'Title is required';
     } else if (formData.title.length < 5) {
-      newErrors.title = 'Title must be at least 5 characters';
+      validationErrors.title = 'Title must be at least 5 characters';
     } else if (formData.title.length > 200) {
-      newErrors.title = 'Title must be less than 200 characters';
+      validationErrors.title = 'Title must be less than 200 characters';
     }
 
     if (!formData.description.trim()) {
-      newErrors.description = 'Description is required';
+      validationErrors.description = 'Description is required';
     } else if (formData.description.length < 10) {
-      newErrors.description = 'Description must be at least 10 characters';
+      validationErrors.description = 'Description must be at least 10 characters';
     } else if (formData.description.length > 2000) {
-      newErrors.description = 'Description must be less than 2000 characters';
+      validationErrors.description = 'Description must be less than 2000 characters';
     }
 
     if (!formData.reason) {
-      newErrors.reason = 'Please select a reason for your report' as any;
+      validationErrors.reason = 'Please select a reason for your report';
     }
 
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    setErrors(validationErrors);
+    return Object.keys(validationErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -189,7 +189,11 @@ export default function ReportPopup({
                         onClick={() => {
                           setFormData(prev => ({ ...prev, reason: reason.value }));
                           setShowReasonDropdown(false);
-                          setErrors(prev => ({ ...prev, reason: undefined }));
+                          setErrors(prev => {
+                            const newErrors = { ...prev };
+                            delete newErrors.reason;
+                            return newErrors;
+                          });
                         }}
                         className="w-full p-2 text-left hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
                         disabled={isSubmitting}
@@ -223,7 +227,11 @@ export default function ReportPopup({
                 value={formData.title}
                 onChange={(e) => {
                   setFormData(prev => ({ ...prev, title: e.target.value }));
-                  setErrors(prev => ({ ...prev, title: undefined }));
+                  setErrors(prev => {
+                    const newErrors = { ...prev };
+                    delete newErrors.title;
+                    return newErrors;
+                  });
                 }}
                 placeholder="Brief summary of the issue..."
                 className={`w-full p-2 text-sm border rounded-lg shadow-sm focus:outline-none focus:ring-2 transition-colors ${
@@ -255,7 +263,11 @@ export default function ReportPopup({
                 value={formData.description}
                 onChange={(e) => {
                   setFormData(prev => ({ ...prev, description: e.target.value }));
-                  setErrors(prev => ({ ...prev, description: undefined }));
+                  setErrors(prev => {
+                    const newErrors = { ...prev };
+                    delete newErrors.description;
+                    return newErrors;
+                  });
                 }}
                 placeholder="Please provide detailed information about the issue. Include what you expected vs. what actually happened..."
                 rows={5}

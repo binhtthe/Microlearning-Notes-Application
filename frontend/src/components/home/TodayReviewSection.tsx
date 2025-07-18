@@ -274,10 +274,7 @@ export default function TodayReviewSection({
                       </div>
 
                       <div className="flex items-center space-x-6 text-sm text-gray-500">
-                        <div className="flex items-center space-x-1">
-                          <Clock className="w-4 h-4" />
-                          <span>{atom.lastReview}</span>
-                        </div>
+                        {/* Last review removed - legacy field will be calculated by backend when needed */}
                         {/* Difficulty Indicator */}
                         <DifficultyIndicator level={atom.difficulty} />
                         {/* Importance Indicator */}

@@ -120,7 +120,7 @@ function validateLevel2Response(answer: string): Level2ValidationResult {
 
 interface Level2QuestionDisplayProps {
   question: UnifiedQuestionData;
-  currentAtom: any;
+  currentAtom: unknown;
   userAnswer: string;
   onAnswerChange: (answer: string) => void;
   onSubmit: () => void;
@@ -141,7 +141,6 @@ export function Level2QuestionDisplay({
   isSubmitting,
   showContentPreview,
   contentPreviewTimeLeft,
-  canStartTyping,
   previewPhase,
   config = DEFAULT_CONTENT_PREVIEW_CONFIG
 }: Level2QuestionDisplayProps) {
@@ -196,8 +195,8 @@ export function Level2QuestionDisplay({
 
   // During preview phases, show ONLY the content preview component
   if (showContentPreviewSection) {
-    const contentToShow = currentAtom?.content || question.noteParagraph || '';
-    const titleToShow = currentAtom?.title || 'Atom Content';
+    const contentToShow = (currentAtom as { content?: string })?.content || question.noteParagraph || '';
+    const titleToShow = (currentAtom as { title?: string })?.title || 'Atom Content';
 
 
 
@@ -211,10 +210,10 @@ export function Level2QuestionDisplay({
               No content available for Level 2 preview. This might be a data loading issue.
             </p>
             <div className="text-xs text-yellow-600 space-y-1">
-              <div>Current Atom Content: {currentAtom?.content ? 'Available' : 'Missing'}</div>
+              <div>Current Atom Content: {(currentAtom as { content?: string })?.content ? 'Available' : 'Missing'}</div>
               <div>Question Note Paragraph: {question.noteParagraph ? 'Available' : 'Missing'}</div>
               <div>Question ID: {question.questionId}</div>
-              <div>Atom ID: {currentAtom?.atomId}</div>
+              <div>Atom ID: {(currentAtom as { atomId?: string })?.atomId}</div>
             </div>
           </div>
         </div>
@@ -362,7 +361,7 @@ export function Level2QuestionDisplay({
                       {(() => {
                         // Check if question.question contains actual content instead of a question
                         const questionText = question.question || '';
-                        const atomContent = currentAtom?.content || '';
+                        const atomContent = (currentAtom as { content?: string })?.content || '';
                         
                         // If question.question appears to be content (long text, similar to atom content)
                         const isContentInsteadOfQuestion = questionText.length > 100 || 

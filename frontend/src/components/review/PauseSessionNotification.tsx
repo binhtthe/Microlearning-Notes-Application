@@ -152,7 +152,7 @@ export default function PauseSessionNotification({
           <div className="flex items-center space-x-2 mb-2">
             <BookOpen className="w-4 h-4 text-amber-600" />
             <span className="text-sm font-medium text-amber-800">
-              "{atomTitle}"
+              &quot;{atomTitle}&quot;
             </span>
           </div>
           <div className="flex items-center space-x-2">

@@ -36,8 +36,7 @@ export const convertToUIAtom = (atom: ReviewAtom): UIReviewAtom => {
   // Legacy easeFactor field removed - using default mastery level
   const masteryLevel = 50; // Default mastery level until backend provides calculated value
 
-  // Legacy lastReviewDate field removed
-  const lastReview = 'Never'; // Will be calculated by backend when needed
+  // Legacy lastReviewDate field removed - will be calculated by backend when needed
 
   // Using priority-based algorithm - atoms are already filtered to be due for review
   const isOverdue = false // All atoms in due review list are ready for review

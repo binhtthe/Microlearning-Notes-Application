@@ -35,7 +35,7 @@ export default function PaginationControls({
           {(() => {
             const pages = [];
             let startPage = Math.max(1, currentPage - 1);
-            let endPage = Math.min(totalPages, startPage + 2);
+            const endPage = Math.min(totalPages, startPage + 2);
             
             // Adjust if we're near the end
             if (endPage - startPage < 2) {

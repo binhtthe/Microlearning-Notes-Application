@@ -20,7 +20,7 @@ import {
   Clock,
   MessageCircle,
   Trash2,
-  Database,
+  BookOpen,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -283,7 +283,7 @@ export default function Sidebar({
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
                 title={sidebarCollapsed ? "All Atoms" : ""}
               >
-                <Database
+                <BookOpen
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (

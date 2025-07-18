@@ -23,11 +23,8 @@ export interface Atom {
   deletedAt?: string;
   importanceScore: number;
   difficultyScore: number;
-  currentInterval?: number;
-  easeFactor?: number;
-  reviewCount?: number;
-  nextReviewDate?: string;
-  lastReviewDate?: string;
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - currentInterval, easeFactor, reviewCount, nextReviewDate, lastReviewDate
 }
 
 export interface UIAtom {

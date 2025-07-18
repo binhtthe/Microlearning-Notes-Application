@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
@@ -22,7 +22,7 @@ import reportService from '@/services/reportService';
 
 
 
-export default function UnifiedSessionPage() {
+function UnifiedSessionPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const sessionId = searchParams.get('sessionId') || undefined;
@@ -168,11 +168,11 @@ export default function UnifiedSessionPage() {
       );
 
       console.log('Report submitted successfully:', response);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to submit report:', error);
 
       // Show error notification
-      const errorMessage = error.message || 'Failed to submit report. Please try again.';
+      const errorMessage = error instanceof Error ? error.message : 'Failed to submit report. Please try again.';
       showNotification(
         'Report Submission Failed',
         errorMessage,
@@ -191,7 +191,6 @@ export default function UnifiedSessionPage() {
 
     // Check if this is the last atom using the available data
     const totalAtoms = sessionMetrics.totalAtoms || 0;
-    const completedAtoms = sessionMetrics.completedAtoms || 0;
     const currentIndex = currentAtomIndex || 0;
     const isLastAtom = currentIndex >= totalAtoms - 1;
 
@@ -404,7 +403,7 @@ export default function UnifiedSessionPage() {
           </div>
           <h3 className="text-lg font-semibold text-gray-900 mb-2">Session Complete!</h3>
           <p className="text-gray-600 mb-6">
-            You've completed all atoms in this unified session.
+            You&apos;ve completed all atoms in this unified session.
           </p>
           {sessionMetrics && (
             <div className="bg-white rounded-lg p-4 mb-6 text-left">
@@ -1019,6 +1018,14 @@ export default function UnifiedSessionPage() {
       </div>
     </div>
   );
+}
+
+export default function UnifiedSessionPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <UnifiedSessionPageContent />
+    </Suspense>
+  )
 }
 
 

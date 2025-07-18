@@ -76,11 +76,11 @@ const SkipAtomConfirmation: React.FC<SkipAtomConfirmationProps> = ({
               Skip Current Atom
             </h2>
             <p className="text-xs mb-2 text-blue-700">
-              You're about to skip "{atomTitle}" at Level {currentLevel}: {getLevelName(currentLevel || 1)}
+              You&apos;re about to skip &quot;{atomTitle}&quot; at Level {currentLevel}: {getLevelName(currentLevel || 1)}
             </p>
             <div className="text-xs text-blue-700 bg-blue-50 rounded-lg p-2 border border-blue-200 mb-2">
               <p className="mb-1">
-                <strong>ℹ️ Note:</strong> This atom will be marked as incomplete and you'll move to the next atom.
+                <strong>ℹ️ Note:</strong> This atom will be marked as incomplete and you&apos;ll move to the next atom.
               </p>
               <p>You can review skipped atoms in future sessions.</p>
             </div>

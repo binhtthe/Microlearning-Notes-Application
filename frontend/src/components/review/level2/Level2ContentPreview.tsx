@@ -58,7 +58,7 @@ function extractContentKeywords(text: string): Array<{word: string, importance: 
 }
 
 // Function to highlight keywords in text
-function highlightKeywords(text: string, keywords: Array<{word: string, importance: 'high' | 'medium' | 'low'}>): React.ReactNode {
+function highlightKeywords(text: string): React.ReactNode {
   // Return plain text without any highlighting
   return text;
 }
@@ -206,7 +206,7 @@ export function Level2ContentPreview({
                 content.split('\n').map((paragraph, index) => (
                   paragraph.trim() ? (
                     <p key={index} className="mb-4 last:mb-0 text-justify">
-                      {highlightKeywords(paragraph.trim(), contentKeywords)}
+                      {highlightKeywords(paragraph.trim())}
                     </p>
                   ) : null
                 ))

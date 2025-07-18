@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Brain, CheckCircle, XCircle, Target, MessageSquare, Star, Flag, SkipForward, HelpCircle, ArrowRight } from 'lucide-react';
+import { Brain, CheckCircle, XCircle, Target, MessageSquare, Star, Flag, SkipForward, HelpCircle } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionContentRenderer } from './QuestionContentRenderer';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -37,7 +37,6 @@ export function Level1SessionContent() {
     feedback,
     isSubmitting,
     error,
-    sessionMetrics,
     isWaitingForQuestionTypeSelection,
 
     // Session management

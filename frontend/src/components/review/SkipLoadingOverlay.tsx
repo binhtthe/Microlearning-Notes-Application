@@ -1,5 +1,5 @@
 import React from 'react';
-import { SkipForward, Loader2, CheckCircle } from 'lucide-react';
+import { SkipForward, Loader2 } from 'lucide-react';
 
 interface SkipLoadingOverlayProps {
   isOpen: boolean;
@@ -76,7 +76,7 @@ const SkipLoadingOverlay: React.FC<SkipLoadingOverlayProps> = ({
             </h2>
 
             <p className="text-sm text-gray-600 mb-1">
-              "{atomTitle}"
+              &quot;{atomTitle}&quot;
             </p>
 
             <p className="text-xs text-purple-600 font-medium">

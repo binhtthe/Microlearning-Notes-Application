@@ -117,7 +117,7 @@ export interface SubmitReportRequest {
   atomId?: string;
   sessionId?: string;
   level: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -149,7 +149,7 @@ export interface ReportResponse {
   createdAt: string;
   status: string;
   priority: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   adminNotes?: string;
   updatedAt: string;
 }

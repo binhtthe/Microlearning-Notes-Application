@@ -23,8 +23,8 @@ interface ReviewAtom {
   title: string;
   content: string;
   difficulty: number;
-  easeFactor: number;
-  interval: number;
+  // Legacy review fields removed - will be calculated by backend when needed:
+  // - easeFactor, interval
 }
 
 export default function ReviewSessionScreen() {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
-import { AlertCircle, FileText, Target, Lightbulb, CheckCircle, RefreshCw, HelpCircle, Brain, Send } from 'lucide-react';
+import { FileText, Target, Lightbulb, CheckCircle, RefreshCw, HelpCircle, Send } from 'lucide-react';
 
 interface SimplifiedLevel3DisplayProps {
   question: UnifiedQuestionData;

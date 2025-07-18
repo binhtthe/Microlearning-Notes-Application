@@ -167,7 +167,7 @@ export interface UnifiedQuestionData {
   challengeLevel?: string;        // Why this question is challenging
 
   generatedAt: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 export interface UnifiedAttempt {
@@ -248,7 +248,7 @@ export interface SubmitAnswerRequest {
   level: number;
   userAnswer: string;
   responseTimeMs: number;
-  additionalData?: Record<string, any>;
+  additionalData?: Record<string, unknown>;
 }
 
 export interface GenerateQuestionRequest {
@@ -258,25 +258,7 @@ export interface GenerateQuestionRequest {
   difficulty?: 'easy' | 'medium' | 'hard';
 }
 
-// Helper function to convert ReviewAtom to ExtractedAtom
-function convertReviewAtomToExtractedAtom(reviewAtom: ReviewAtom): ExtractedAtom {
-  return {
-    atomId: reviewAtom.atomId,
-    userId: reviewAtom.userId,
-    title: reviewAtom.title || reviewAtom.content?.substring(0, 50) + '...' || 'Untitled Atom',
-    content: reviewAtom.content || '',
-    type: reviewAtom.type || 'concept',
-    importanceScore: reviewAtom.importanceScore || 0.5,
-    difficultyScore: reviewAtom.difficultyScore || 0.5,
-    // Legacy review fields removed - calculated dynamically from backend:
-    // - currentInterval, easeFactor, reviewCount, lastReviewDate
-    tags: reviewAtom.tags || [],
-    createdAt: reviewAtom.createdAt || new Date().toISOString(),
-    updatedAt: reviewAtom.updatedAt || new Date().toISOString(),
-    noteId: reviewAtom.noteId,
-    reviewLevel: reviewAtom.reviewLevel || 1
-  };
-}
+
 
 // Helper function to get authentication token
 function getAuthToken(): string {
@@ -374,7 +356,7 @@ class UnifiedReviewService {
             // Clear the invalid session from cache
             try {
               localStorage.removeItem(todayKey);
-            } catch (e) {
+            } catch {
               // Ignore localStorage errors
             }
             return { hasSession: false };
@@ -398,24 +380,7 @@ class UnifiedReviewService {
     }
   }
 
-  /**
-   * Fallback method to check for existing sessions - DISABLED to prevent session creation
-   * This fallback was creating sessions instead of just checking for them
-   */
-  private async checkForExistingSessionFallback(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
-    try {
-      console.log('🔄 Fallback method disabled to prevent unwanted session creation');
-      console.log('📭 Assuming no existing session to avoid creating one');
-      
-      // Return false to prevent session creation during page load
-      // The user will explicitly start a session when they click the button
-      return { hasSession: false };
 
-    } catch (error) {
-      console.error('❌ Error in fallback session check:', error);
-      return { hasSession: false };
-    }
-  }
 
   /**
    * Get today's active session for a user, or create one if none exists
@@ -545,7 +510,7 @@ class UnifiedReviewService {
           console.log('📝 Cached session is no longer active, removing from cache');
           try {
             localStorage.removeItem(todayKey);
-          } catch (e) {
+          } catch {
             // Ignore localStorage errors
           }
         }
@@ -603,7 +568,7 @@ class UnifiedReviewService {
             
             // Convert session response to UnifiedSessionData format
             // Note: allAtoms is no longer returned from the backend to reduce payload size
-            const atoms: any[] = [];
+            const atoms: { atomId: string; title: string; content: string; currentReviewLevel: number; noteId?: string; noteTitle?: string; difficultyScore?: number; importanceScore?: number; }[] = [];
 
             return {
               sessionId: sessionData.data.sessionId,
