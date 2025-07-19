@@ -352,7 +352,7 @@ export default function AllAtomsPage() {
       setPendingDeleteId(null);
     }
   };
-
+//test
   // Hàm hủy popup
   const handleCancelDelete = () => {
     setShowConfirm(false);
