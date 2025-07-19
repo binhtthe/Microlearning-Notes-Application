@@ -12,6 +12,8 @@ interface UseAtomAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   onContentSaved: () => void;
+  existingAtomId?: string; // Optional existing atom ID for edit mode
+  isInitialized?: boolean; // Flag to indicate if initial data loading is complete
 }
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
@@ -26,6 +28,8 @@ export function useAtomAutoSave({
   hasContent,
   contentChanged,
   onContentSaved,
+  existingAtomId,
+  isInitialized = true,
 }: UseAtomAutoSaveProps) {
   const [savedAtomId, setSavedAtomId] = useState<string | undefined>(undefined);
   const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>('idle');
@@ -37,6 +41,13 @@ export function useAtomAutoSave({
 
   // Get user information from auth context
   const { user } = useAuth();
+
+  // Set savedAtomId when existingAtomId is provided (for edit mode)
+  useEffect(() => {
+    if (existingAtomId && !savedAtomId) {
+      setSavedAtomId(existingAtomId);
+    }
+  }, [existingAtomId, savedAtomId]);
 
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
@@ -66,9 +77,10 @@ export function useAtomAutoSave({
     }
 
     try {
-      if (savedAtomId) {
-        // Update existing atom
-        const success = await atomService.updateAtom(savedAtomId, {
+      if (savedAtomId || existingAtomId) {
+        // Update existing atom (either from previous save or edit mode)
+        const atomIdToUpdate = savedAtomId || existingAtomId;
+        const success = await atomService.updateAtom(atomIdToUpdate!, {
           title: title.trim() || 'Untitled Atom',
           content: content.trim() || 'No content',
           tags,
@@ -78,6 +90,10 @@ export function useAtomAutoSave({
         });
 
         if (success && isMountedRef.current) {
+          // Ensure savedAtomId is set for future updates
+          if (!savedAtomId && existingAtomId) {
+            setSavedAtomId(existingAtomId);
+          }
           setSaveStatus('saved');
           onContentSaved();
 
@@ -174,21 +190,22 @@ export function useAtomAutoSave({
     }
   }, [savedAtomId, title, content, tags, difficulty, importance, sourceNoteId, hasContent, onContentSaved, user?.userid]);
 
-  // Auto-save functionality with improved logic and stable references
+  // Auto-save functionality with improved logic - only run when necessary
   useEffect(() => {
+    // Early exit if auto-save shouldn't run at all
+    if (!contentChanged || !isInitialized || !isMountedRef.current || isUpdatingRef.current) {
+      return;
+    }
+
     // Clear any existing timeout
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
     }
 
-    // Skip if component is unmounted or already updating
-    if (!isMountedRef.current || isUpdatingRef.current) {
-      return;
-    }
-
     // Set status to unsaved when content changes (using functional update)
     const hasAnyContent = hasContent || title.trim().length > 0;
+
     if (hasAnyContent && contentChanged) {
       setSaveStatus(currentStatus => {
         // Only update if not already in a saving state and component is mounted
@@ -205,7 +222,7 @@ export function useAtomAutoSave({
           return;
         }
         const currentHasAnyContent = hasContent || title.trim().length > 0;
-        if (currentHasAnyContent) {
+        if (currentHasAnyContent && contentChanged) {
           handleAutoSave();
         }
       }, 500); // Auto-save after 0.5 seconds of inactivity
@@ -218,7 +235,8 @@ export function useAtomAutoSave({
         saveTimeoutRef.current = null;
       }
     };
-  }, [content, title, tags, difficulty, importance, sourceNoteId, hasContent, contentChanged, handleAutoSave]);
+  }, [contentChanged, isInitialized, content, title, tags, difficulty, importance, sourceNoteId, hasContent, existingAtomId, handleAutoSave]);
+
 
   // Cleanup timeouts on unmount and set mounted flag
   useEffect(() => {

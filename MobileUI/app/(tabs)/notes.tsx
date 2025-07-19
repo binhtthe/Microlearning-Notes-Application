@@ -2105,7 +2105,7 @@ export default function NotesScreen() {
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            console.log('Edit atom:', atom.atomId);
+                            router.push(`/atoms/${atom.atomId}/edit`);
                           }}
                         >
                           <Ionicons name="pencil" size={16} color={currentColors.primary} />
