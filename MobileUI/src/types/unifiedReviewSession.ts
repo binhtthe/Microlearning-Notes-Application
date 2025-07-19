@@ -1,20 +1,22 @@
-/**
- * Unified Review Session Types
- * 
- * Type definitions for the unified review system that supports
- * 3-level learning (Recognition, Expression, Application)
- */
+// Unified Review Session Types - Mobile Implementation
+// Migrated from web frontend with React Native compatibility
 
-// Review session state management
-export interface ReviewSessionState {
-  currentAtomIndex: number;
-  totalAtoms: number;
-  sessionStartTime: Date;
-  completedAtoms: string[];
-  sessionResults: AtomReviewResult[];
+// Question types for Level 1 (Recognition)
+export type QuestionType =
+  | 'multiple_choice'
+  | 'true_false'
+  | 'fill_in_blank'
+  | 'flashcard'
+  | 'matching';
+
+export interface QuestionTypeOption {
+  id: QuestionType;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
 }
 
-// Individual level result
 export interface LevelResult {
   level: number; // 1, 2, or 3
   score: number; // 0-100 percentage
@@ -25,7 +27,6 @@ export interface LevelResult {
   feedback?: string;
 }
 
-// Complete atom review result
 export interface AtomReviewResult {
   atomId: string;
   completed: boolean;
@@ -34,7 +35,6 @@ export interface AtomReviewResult {
   levelResults: LevelResult[];
 }
 
-// Self-evaluation data for Level 2
 export interface SelfEvaluationData {
   understanding: number; // 1-5 scale
   difficulty: number; // 1-5 scale
@@ -42,58 +42,152 @@ export interface SelfEvaluationData {
   feedback?: string;
 }
 
-// Review atom with unified system data
-export interface UnifiedReviewAtom {
-  id: string;
-  title: string;
-  content: string;
-  difficulty: number;
-  importance: number;
-  
-  // Current review state
-  currentLevel: number; // 1, 2, or 3
-  masteryLevel: number; // 0-100 percentage
-  
-  // Level-specific data (calculated by backend)
-  level1Unlocked: boolean;
-  level2Unlocked: boolean;
-  level3Unlocked: boolean;
-  
-  level1Mastery: number; // 0-1 (0-100%)
-  level2Mastery: number; // 0-1 (0-100%)
-  level3Mastery: number; // 0-1 (0-100%)
-  
-  // Timestamps (calculated by backend)
-  lastLevel1Date?: string;
-  lastLevel2Date?: string;
-  lastLevel3Date?: string;
-  
-  // Priority for review scheduling
-  priority: number;
-  
-  // Metadata
-  category: string;
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
+export interface ReviewSessionState {
+  sessionId: string;
+  userId: string;
+  atomId: string;
+  currentLevel: number;
+  maxLevel: number;
+  isComplete: boolean;
+  results: {
+    level1?: LevelResult;
+    level2?: LevelResult;
+    level3?: LevelResult;
+  };
+  startTime: string;
+  endTime?: string;
 }
 
-// Review session configuration
-export interface ReviewSessionConfig {
-  maxAtoms: number;
-  timeLimit?: number; // in minutes
-  levelPreference?: number; // 1, 2, 3, or null for mixed
-  difficultyRange?: [number, number]; // [min, max] difficulty
-}
-
-// Session statistics
-export interface SessionStats {
+export interface SessionProgress {
+  currentAtomIndex: number;
   totalAtoms: number;
   completedAtoms: number;
   averageScore: number;
-  totalTimeSpent: number; // in seconds
-  level1Completed: number;
-  level2Completed: number;
-  level3Completed: number;
-  masteryGained: number; // total mastery points gained
+  totalTimeSpent: number;
+}
+
+export interface ReviewQuestion {
+  questionId: string;
+  atomId: string;
+  level: number;
+  questionType: string;
+  question?: string;
+  text?: string; // Alternative field name for question text
+  options?: string[];
+  correctAnswer?: string;
+  hints?: string[];
+  hint?: string; // Single hint for Level 1
+  guidance?: string; // Level 1 guidance text
+
+  // Level 1 specific (flashcard)
+  front?: string;
+  back?: string;
+
+  // Level 1 specific (matching)
+  pairs?: Array<{ term: string; description: string }>;
+
+  // Level 2 specific
+  noteParagraph?: string;
+  keyConcepts?: string[];
+
+  // Level 3 specific
+  scenario?: string;
+  task?: string;
+  constraints?: string[];
+  expectedOutput?: string;
+  evaluationCriteria?: Array<{
+    criterion: string;
+    description: string;
+    maxPoints: number;
+    weight: number;
+  }>;
+
+  // Enhanced Level 3 fields (from ultra-intelligent system)
+  primaryQuestion?: string;        // Main question text from AI
+  aiThinking?: string;            // AI's reasoning process
+  approachReasoning?: string;     // Why this approach was chosen
+  deepeningQuestions?: string[];  // Follow-up questions for deeper learning
+  successIndicators?: string;     // What makes a good answer
+  challengeLevel?: string;        // Why this question is challenging
+}
+
+export interface ReviewAnswer {
+  questionId: string;
+  atomId: string;
+  level: number;
+  userAnswer: string;
+  responseTimeMs: number;
+  isCorrect?: boolean;
+  score?: number;
+  feedback?: string;
+}
+
+// Unified Session State for all levels
+export interface UnifiedSessionState {
+  // Session identification
+  sessionId: string | null;
+  userId: string;
+
+  // Current atom and question
+  currentAtom: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null;
+  currentQuestion: ReviewQuestion | null;
+
+  // Level 1 specific state
+  selectedQuestionType: QuestionType | null;
+  questionTypesLocked: boolean;
+  showFlashcardBack: boolean;
+  isWaitingForQuestionTypeSelection: boolean;
+
+  // Common question state
+  selectedAnswer: string;
+  userAnswer: string;
+  hasAnswered: boolean;
+  showHint: boolean;
+
+  // Attempt tracking
+  currentAttempt: number;
+  maxAttempts: number;
+  attemptedQuestionTypes: Set<QuestionType>;
+  hasCorrectAnswer: boolean;
+
+  // Feedback and results
+  feedback: {
+    isCorrect: boolean;
+    message: string;
+    explanation?: string;
+    score?: number;
+    evaluationLevel?: string;
+  } | null;
+
+  // Session progress
+  isLoading: boolean;
+  isSubmitting: boolean;
+  error: string | null;
+
+  // Timing
+  questionStartTime: number;
+  responseStartTime: number | null;
+
+  // UI state
+  showContinueChoice: boolean;
+  remainingAttempts: number | null;
+  currentAtomForChoice: string | null;
+  showMaxAttemptsChoice: boolean;
+}
+
+// API Request/Response types for Level 1 question generation
+export interface GenerateLevel1QuestionRequest {
+  userId: string;
+  questionType: QuestionType;
+}
+
+export interface UnifiedSessionResponse {
+  sessionId: string;
+  status: string;
+  currentAtom?: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null;
+  currentQuestion?: ReviewQuestion;
+  metrics?: unknown;
+  isSessionComplete: boolean;
+  nextAction: string; // "select_question_type", "next_question", "session_complete"
+  messages: string[];
 }

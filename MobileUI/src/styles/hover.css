@@ -1,0 +1,17 @@
+.view-all-button {
+  transition: all 0.2s ease !important;
+  background-color: transparent !important;
+}
+
+.view-all-button span {
+  color: #6B7280 !important;
+  transition: color 0.2s ease !important;
+}
+
+.view-all-button:hover {
+  background-color: rgba(147, 51, 234, 0.15) !important;
+}
+
+.view-all-button:hover span {
+  color: #9333EA !important;
+} 

@@ -1,46 +1,156 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, TouchableOpacity, View, Text, ActivityIndicator } from 'react-native';
+import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-
+import { useColorScheme } from '@/src/hooks';
+import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/src/services/api/unifiedReviewService';
+import { notesService, Note, UserLearningStatistics } from '@/src/services/api/notesService';
+import { atomService, UIAtom } from '@/src/services/api/atomService';
+import { useAuth } from '@/src/context/AuthContext';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { DraggableFAB } from '@/src/components/shared/ui';
 import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
-import { useColorScheme } from '@/src/hooks';
-import { reviewService, UIReviewAtom } from '@/src/services/api/unifiedReviewService';
-import { notesService, Note, UserLearningStatistics } from '@/src/services/api/notesService';
-import { useAuth } from '@/src/context/AuthContext';
+import { getReviewLevelColor } from '@/src/utils/unifiedReviewUtils';
+
+interface BackendAtom {
+  atomId: string;
+  id: string;
+  title: string;
+  content: string;
+}
+
+const ViewAllButton = ({ onPress }: { onPress: () => void }) => {
+  const [isPressed, setIsPressed] = useState(false);
+  
+  return (
+    <Pressable 
+      onPress={onPress}
+      onPressIn={() => setIsPressed(true)}
+      onPressOut={() => setIsPressed(false)}
+      style={[
+        styles.viewAllButton,
+        isPressed && { backgroundColor: `${currentColors.primary}15` }
+      ]}
+    >
+      <Text style={[
+        styles.viewAllText,
+        isPressed && { color: currentColors.primary }
+      ]}>
+        View All
+      </Text>
+    </Pressable>
+  );
+};
+
+// Score indicator component that fills a single icon in parts
+const ScoreIndicator = ({ 
+  score, 
+  icon, 
+  filledColor, 
+  emptyColor = currentColors.muted + '40'
+}: { 
+  score: number, 
+  icon: 'shield' | 'star', 
+  filledColor: string,
+  emptyColor?: string
+}) => {
+  const iconSize = 16;
+  const fillPercentage = (score / 5) * 100;
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {/* Icon with fill effect */}
+      <View style={{ position: 'relative', width: iconSize, height: iconSize }}>
+        {/* Empty icon background */}
+        <Ionicons
+          name={`${icon}-outline`}
+          size={iconSize}
+          color={emptyColor}
+          style={{ position: 'absolute' }}
+        />
+        {/* Filled icon overlay */}
+        <View style={{
+          position: 'absolute',
+          width: `${fillPercentage}%`,
+          height: '100%',
+          overflow: 'hidden'
+        }}>
+          <Ionicons
+            name={icon}
+            size={iconSize}
+            color={filledColor}
+            style={{ position: 'absolute' }}
+          />
+        </View>
+      </View>
+      
+      {/* Simple score text */}
+      <Text style={[styles.scoreText, { color: currentColors.muted + '99' }]}>
+        {score}/5
+      </Text>
+    </View>
+  );
+};
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user } = useAuth();
   const [userName, setUserName] = useState('');
-  const [todaysReviewAtoms, setTodaysReviewAtoms] = useState<UIReviewAtom[]>([]);
+  const [todayReviewAtoms, setTodayReviewAtoms] = useState<ReviewAtom[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null);
   const [recentNotes, setRecentNotes] = useState<Note[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(true);
   const [userStatistics, setUserStatistics] = useState<UserLearningStatistics | null>(null);
   const [isLoadingStatistics, setIsLoadingStatistics] = useState(true);
+  const [userAtoms, setUserAtoms] = useState<UIAtom[]>([]);
+  const [isLoadingAtoms, setIsLoadingAtoms] = useState(true);
 
   // AI Chat state
   const [isChatVisible, setIsChatVisible] = useState(false);
 
+  // Get appropriate greeting based on time of day
+  const getGreeting = (): string => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 17) return 'Good afternoon';
+    if (hour >= 17 && hour < 22) return 'Good evening';
+    return 'Good night';
+  };
 
-  // Function to get the most recent activity time for a note
-  const getMostRecentTime = (note: Note): Date => {
+  // Function to get the most recent activity and its type
+  const getMostRecentActivity = (note: Note): { time: Date; type: 'created' | 'updated' } => {
     const createdAt = new Date(note.createdAt);
     const updatedAt = note.updatedAt ? new Date(note.updatedAt) : null;
     
-    // If there's no updatedAt, use createdAt
-    // If there's updatedAt, use the later of the two dates
-    if (!updatedAt) {
-      return createdAt;
+    if (!updatedAt || createdAt > updatedAt) {
+      return { time: createdAt, type: 'created' };
     }
-    
-    return updatedAt > createdAt ? updatedAt : createdAt;
+    return { time: updatedAt, type: 'updated' };
+  };
+
+  // Function to format relative time with action
+  const formatRelativeTimeWithAction = (date: Date, action: 'created' | 'updated'): string => {
+    const now = new Date()
+    const diffMs = now.getTime() - date.getTime()
+    const diffMinutes = Math.floor(diffMs / (1000 * 60))
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+
+    const actionText = action === 'created' ? 'Created' : 'Updated';
+
+    if (diffMinutes < 1) return `${actionText} just now`
+    if (diffMinutes < 60) return `${actionText} ${diffMinutes}m ago`
+    if (diffHours < 24) return `${actionText} ${diffHours}h ago`
+    if (diffDays === 0) return `${actionText} today`
+    if (diffDays === 1) return `${actionText} 1 day ago`
+    if (diffDays < 7) return `${actionText} ${diffDays} days ago`
+    if (diffDays < 14) return `${actionText} 1 week ago`
+    if (diffDays < 30) return `${actionText} ${Math.floor(diffDays / 7)} weeks ago`
+    return `${actionText} ${Math.floor(diffDays / 30)} months ago`
   };
 
   // Function to sort notes by most recent activity
@@ -48,29 +158,10 @@ export default function HomeScreen() {
     return notes
       .filter(note => !note.isArchived) // Exclude archived notes
       .sort((a, b) => {
-        const timeA = getMostRecentTime(a);
-        const timeB = getMostRecentTime(b);
-        return timeB.getTime() - timeA.getTime(); // Most recent first
+        const timeA = getMostRecentActivity(a).time.getTime();
+        const timeB = getMostRecentActivity(b).time.getTime();
+        return timeB - timeA; // Most recent first
       });
-  };
-
-  // Function to format relative time
-  const formatRelativeTime = (date: Date): string => {
-    const now = new Date()
-    const diffMs = now.getTime() - date.getTime()
-    const diffMinutes = Math.floor(diffMs / (1000 * 60))
-    const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-    if (diffMinutes < 1) return 'Just now'
-    if (diffMinutes < 60) return `${diffMinutes}m ago`
-    if (diffHours < 24) return `${diffHours}h ago`
-    if (diffDays === 0) return 'Today'
-    if (diffDays === 1) return '1 day ago'
-    if (diffDays < 7) return `${diffDays} days ago`
-    if (diffDays < 14) return '1 week ago'
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`
-    return `${Math.floor(diffDays / 30)} months ago`
   };
 
   // Fetch recent notes
@@ -143,8 +234,8 @@ export default function HomeScreen() {
         setRecentNotes(sortedNotes.slice(0, 3)); // Take only the 3 most recent
         console.log('✅ Loaded recent notes:', sortedNotes.slice(0, 3).map(note => ({
           title: note.title,
-          mostRecentTime: getMostRecentTime(note).toISOString(),
-          hasUpdate: !!note.updatedAt
+          mostRecentTime: getMostRecentActivity(note).time.toISOString(),
+          activityType: getMostRecentActivity(note).type
         })));
       } else {
         console.log('ℹ️ No notes found for user');
@@ -189,6 +280,29 @@ export default function HomeScreen() {
     }
   };
 
+  // Fetch user's atoms
+  const fetchUserAtoms = async () => {
+    try {
+      setIsLoadingAtoms(true);
+      if (!user?.userid) {
+        console.error('❌ No user ID available for fetching atoms');
+        return;
+      }
+      const atoms = await atomService.getAtomsByUser(user.userid);
+      setUserAtoms(atoms);
+    } catch (error) {
+      console.error('Error fetching user atoms:', error);
+    } finally {
+      setIsLoadingAtoms(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user?.userid) {
+      fetchUserAtoms();
+    }
+  }, [user?.userid]);
+
   // Fetch review data and recent notes from backend
   useEffect(() => {
     const fetchData = async () => {
@@ -196,89 +310,42 @@ export default function HomeScreen() {
         setIsLoadingReviews(true);
         setReviewError(null);
 
-        const token = await getToken();
-        if (!token) {
-          console.log('❌ No token available');
+        if (!user?.userid) {
+          console.error('❌ No user ID available');
           setReviewError('Authentication required');
           return;
         }
 
-        console.log('🔐 Token available, length:', token.length);
+        // Get today's review atoms
+        const metadata = await reviewService.getTodayReviewAtoms(user.userid, 15);
+        
+        if (metadata) {
+          setReviewMetadata(metadata);
+          setTodayReviewAtoms(metadata.dueAtoms);
+          console.log(`✅ Loaded ${metadata.dueAtoms.length} due atoms from backend`);
+        } else {
+          console.log('ℹ️ No review atoms available');
+          setTodayReviewAtoms([]);
+        }
 
         // Set user name from AuthContext user data
         if (user) {
-          const displayName = user.firstname && user.lastname 
-            ? `${user.firstname} ${user.lastname}`
-            : user.firstname || user.lastname || 'User';
+          const displayName = user.firstname === 'basic' && user.role === 'Nguyen'
+            ? `${user.role} ${user.lastname}`
+            : user.firstname && user.lastname 
+              ? `${user.firstname} ${user.lastname}`
+              : user.email || 'User';
           
           setUserName(displayName);
-          console.log('👤 Display name from AuthContext:', displayName);
-
-          // Use user ID from AuthContext with multiple fallbacks
-          const userId = user.userid || user.email || '';
-          console.log('🆔 User ID from AuthContext:', userId);
-          console.log('🔍 Full user object from AuthContext:', user);
-          
-          if (userId) {
-            console.log('📡 Fetching data for user:', userId);
-            console.log('👤 User details from AuthContext:', {
-              userId: userId,
-              firstname: user.firstname,
-              lastname: user.lastname,
-              email: user.email,
-              role: user.role
-            });
-            
-            // Fetch due reviews from backend
-            const response = await reviewService.getDueReviews(userId, 15);
-            
-            if (response.success && response.data) {
-              console.log('📊 Raw backend response:', response.data);
-              console.log('📊 DueAtoms array:', response.data.dueAtoms);
-              
-              const uiAtoms = response.data.dueAtoms.map((backendAtom, index) => {
-                console.log(`🔍 Processing backend atom ${index}:`, {
-                  atomId: backendAtom.atomId,
-                  id: backendAtom.id,
-                  title: backendAtom.title,
-                  content: backendAtom.content?.substring(0, 50)
-                });
-                
-                // 🔄 Convert backend format to internal format first
-                const reviewAtom = reviewService.convertBackendAtom(backendAtom);
-                console.log(`✅ Converted to camelCase:`, {
-                  id: reviewAtom.id,
-                  atomId: reviewAtom.atomId,
-                  title: reviewAtom.title,
-                  content: reviewAtom.content?.substring(0, 50)
-                });
-                
-                // 🎯 Then convert to UI format
-                return reviewService.convertToUIAtom(reviewAtom);
-              });
-              
-              console.log('🎯 Final UI atoms:', uiAtoms.map(atom => ({ id: atom.id, title: atom.title })));
-              setTodaysReviewAtoms(uiAtoms);
-              console.log(`✅ Loaded ${uiAtoms.length} due atoms from backend`);
-            } else {
-              console.error('❌ Failed to fetch reviews:', response.message);
-              setReviewError(response.message || 'Failed to load reviews');
-            }
-
-
-            // Fetch recent notes and user statistics
-            await fetchRecentNotes();
-            await fetchUserStatistics();
-          } else {
-            console.error('❌ No user ID found in token');
-            setReviewError('User ID not found');
-          }
-        } else {
-          console.error('❌ Failed to decode token');
-          setReviewError('Invalid authentication');
         }
+
+        // Fetch recent notes
+        await fetchRecentNotes();
+        
+        // Fetch user statistics
+        await fetchUserStatistics();
       } catch (error) {
-        console.error('❌ Error fetching review data:', error);
+        console.error('❌ Error fetching data:', error);
         setReviewError('Network error occurred');
       } finally {
         setIsLoadingReviews(false);
@@ -286,30 +353,32 @@ export default function HomeScreen() {
     };
 
     fetchData();
-  }, [getToken]);
-
-
-  // Get tag colors using the review service
-  const getTagColor = (tag: string) => {
-    return reviewService.getTagColor(tag);
-  };
+  }, [user, getToken]);
 
   // Handle atom press
-  const handleAtomPress = (atomId: string) => {
-    console.log(`Atom pressed: ${atomId}`);
-    // Navigate to atom detail screen
-    // router.push(`/atom/${atomId}`);
+  const handleAtomPress = (atomId: string): void => {
+    router.push('/atoms/[id]/index' as any);
   };
 
   // Handle start review session
   const handleStartReview = () => {
     console.log('Start review session');
-    router.push('/review/session');
+    router.push('/unifiedReview/session' as any);
+  };
+
+  // Handle view all reviews
+  const handleViewAllReviews = () => {
+    router.push('/unifiedReview/session' as any);
+  };
+
+  // Handle note press
+  const handleNotePress = (noteId: string): void => {
+    router.push('/notes/[noteId]/index' as any);
   };
 
   // Hardcoded stats values
   const getKnowledgeHealthPercentage = () => 78;
-  const getTotalAtoms = () => 124;
+  const getTotalAtoms = () => userAtoms.length;
   const getDayStreak = () => 12;
   const getWeeklyProgressPercentage = () => 85;
 
@@ -341,6 +410,43 @@ export default function HomeScreen() {
     }
   };
 
+  // Get review level color
+  const getReviewLevelBgColor = (level: number | undefined): string => {
+    if (!level) return `${currentColors.muted}15`;
+    return `${getReviewLevelColor(level)}15`;
+  };
+
+  const getReviewLevelTextColor = (level: number | undefined): string => {
+    if (!level) return currentColors.muted;
+    return getReviewLevelColor(level);
+  };
+
+  // Get mastery color based on percentage
+  const getMasteryColor = (percentage: number): string => {
+    if (percentage >= 80) return currentColors.success;
+    if (percentage >= 60) return currentColors.warning;
+    if (percentage >= 40) return currentColors.primary;
+    return currentColors.error;
+  };
+
+  // Calculate mastery percentage based on review level
+  const getMasteryPercentage = (level: number | undefined): number => {
+    if (!level) return 0;
+    switch (level) {
+      case 1: return 33;
+      case 2: return 66;
+      case 3: return 100;
+      default: return 0;
+    }
+  };
+
+  // Get score color based on value
+  const getScoreColor = (score: number): string => {
+    if (score >= 0.8) return currentColors.error;    // red
+    if (score >= 0.6) return currentColors.warning;  // amber
+    return currentColors.success;                    // green
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: currentColors.background }]}>
       {/* Header with Avatar and Notification */}
@@ -351,7 +457,7 @@ export default function HomeScreen() {
               <Text style={styles.avatarText}>{userName.charAt(0) || 'U'}</Text>
             </TouchableOpacity>
             <View style={styles.greetingSection}>
-              <Text style={[styles.greetingText, { color: currentColors.muted }]}>Good morning</Text>
+              <Text style={[styles.greetingText, { color: currentColors.muted }]}>{getGreeting()}</Text>
               <Text style={[styles.userName, { color: currentColors.foreground }]}>{userName}</Text>
             </View>
           </View>
@@ -361,9 +467,9 @@ export default function HomeScreen() {
               <View style={[styles.notificationBadge, { backgroundColor: currentColors.muted }]}>
                 <ActivityIndicator size={8} color="white" />
               </View>
-            ) : todaysReviewAtoms.length > 0 && (
+            ) : todayReviewAtoms.length > 0 && (
               <View style={[styles.notificationBadge, { backgroundColor: currentColors.error }]}>
-                <Text style={styles.notificationText}>{todaysReviewAtoms.length}</Text>
+                <Text style={styles.notificationText}>{todayReviewAtoms.length}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -404,11 +510,11 @@ export default function HomeScreen() {
         {/* Stats Dashboard */}
         <View style={styles.statsContainer}>
           <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
-            <View style={[styles.statIconContainer, { backgroundColor: `${currentColors.primary}15` }]}>
-              <Ionicons name="flash" size={20} color={currentColors.primary} />
+            <View style={[styles.statIconContainer, { backgroundColor: '#E3F2FD' }]}>
+              <Ionicons name="book-outline" size={24} color="#2196F3" />
             </View>
             <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getTotalAtoms()}</Text>
-            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Total Atoms</Text>
+            <Text style={[styles.statLabel, { color: currentColors.foreground }]}>Total Atoms</Text>
           </View>
 
           <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
@@ -431,10 +537,8 @@ export default function HomeScreen() {
         {/* Today's Review Section */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Today's Review</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/review')}>
-              <Text style={[styles.seeAllText, { color: currentColors.primary }]}>View All</Text>
-            </TouchableOpacity>
+            <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Today&apos;s Review</Text>
+            <ViewAllButton onPress={handleViewAllReviews} />
           </View>
 
           {isLoadingReviews ? (
@@ -442,7 +546,10 @@ export default function HomeScreen() {
               <ActivityIndicator size="large" color={currentColors.primary} style={styles.emptyIcon} />
               <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>Loading your reviews...</Text>
               <Text style={[styles.emptyText, { color: currentColors.muted }]}>
-                Fetching your atoms for today's review session.
+                Fetching your atoms for today's review session
+                {reviewMetadata?.estimatedReviewTimeMinutes && reviewMetadata.estimatedReviewTimeMinutes > 0 && (
+                  ` • ~${reviewMetadata.estimatedReviewTimeMinutes} min`
+                )}
               </Text>
             </View>
           ) : reviewError ? (
@@ -455,40 +562,32 @@ export default function HomeScreen() {
               <TouchableOpacity 
                 style={[styles.retryButton, { backgroundColor: currentColors.primary }]}
                 onPress={() => {
-                  // Retry fetching data
-                  const fetchData = async () => {
-                    try {
-                      setIsLoadingReviews(true);
-                      setReviewError(null);
-                      const token = await getToken();
-                      if (token && user) {
-                        const userId = user.userid || user.email;
-                        if (userId) {
-                          const response = await reviewService.getDueReviews(userId, 15);
-                          if (response.success && response.data) {
-                            const uiAtoms = response.data.dueAtoms.map(backendAtom => {
-                              const reviewAtom = reviewService.convertBackendAtom(backendAtom);
-                              return reviewService.convertToUIAtom(reviewAtom);
-                            });
-                            setTodaysReviewAtoms(uiAtoms);
-                          } else {
-                            setReviewError(response.message || 'Failed to load reviews');
-                          }
+                  if (user?.userid) {
+                    const fetchData = async () => {
+                      try {
+                        setIsLoadingReviews(true);
+                        setReviewError(null);
+                        const metadata = await reviewService.getTodayReviewAtoms(user.userid, 15);
+                        if (metadata) {
+                          setReviewMetadata(metadata);
+                          setTodayReviewAtoms(metadata.dueAtoms);
+                        } else {
+                          setTodayReviewAtoms([]);
                         }
+                      } catch (error) {
+                        setReviewError('Network error occurred');
+                      } finally {
+                        setIsLoadingReviews(false);
                       }
-                    } catch (error) {
-                      setReviewError('Network error occurred');
-                    } finally {
-                      setIsLoadingReviews(false);
-                    }
-                  };
-                  fetchData();
+                    };
+                    fetchData();
+                  }
                 }}
               >
                 <Text style={styles.retryButtonText}>Try Again</Text>
               </TouchableOpacity>
             </View>
-          ) : todaysReviewAtoms.length === 0 ? (
+          ) : todayReviewAtoms.length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
               <Ionicons name="checkmark-circle" size={48} color={currentColors.success} style={styles.emptyIcon} />
               <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>All caught up!</Text>
@@ -498,11 +597,11 @@ export default function HomeScreen() {
             </View>
           ) : (
             <>
-              {todaysReviewAtoms.slice(0, 5).map((atom, index) => (
+              {todayReviewAtoms.slice(0, 3).map((atom: ReviewAtom, index: number) => (
                 <TouchableOpacity 
-                  key={atom.id || `atom-${index}-${Date.now()}`}
+                  key={atom.atomId || `atom-${index}-${Date.now()}`}
                   style={[styles.focusCard, { backgroundColor: currentColors.card }]}
-                  onPress={() => handleAtomPress(atom.id)}
+                  onPress={() => handleAtomPress(atom.atomId)}
                 >
                   <View style={styles.focusCardContent}>
                     {/* Circular Progress Mastery Indicator */}
@@ -510,27 +609,27 @@ export default function HomeScreen() {
                       <View style={styles.circularProgressContainer}>
                         {/* Background circle */}
                         <View style={[styles.circularProgressBackground, {
-                          borderColor: atom.masteryLevel >= 70 ? `${currentColors.success}20` :
-                                      atom.masteryLevel >= 50 ? `${currentColors.warning}20` : `${currentColors.error}20`
+                          borderColor: (atom.reviewLevel ?? 0) >= 3 ? `${currentColors.success}20` :
+                                      (atom.reviewLevel ?? 0) >= 2 ? `${currentColors.warning}20` : `${currentColors.error}20`
                         }]} />
                         
                         {/* Progress overlay based on percentage */}
-                        {atom.masteryLevel > 0 && (
+                        {(atom.reviewLevel ?? 0) > 0 && (
                           <View style={[styles.circularProgressOverlay, {
-                            borderColor: atom.masteryLevel >= 70 ? currentColors.success :
-                                        atom.masteryLevel >= 50 ? currentColors.warning : currentColors.error,
+                            borderColor: (atom.reviewLevel ?? 0) >= 3 ? currentColors.success :
+                                        (atom.reviewLevel ?? 0) >= 2 ? currentColors.warning : currentColors.error,
                             // Simple progress indication
                             borderTopWidth: 3,
-                            borderRightWidth: atom.masteryLevel >= 25 ? 3 : 0,
-                            borderBottomWidth: atom.masteryLevel >= 50 ? 3 : 0,
-                            borderLeftWidth: atom.masteryLevel >= 75 ? 3 : 0,
+                            borderRightWidth: (atom.reviewLevel ?? 0) >= 1 ? 3 : 0,
+                            borderBottomWidth: (atom.reviewLevel ?? 0) >= 2 ? 3 : 0,
+                            borderLeftWidth: (atom.reviewLevel ?? 0) >= 3 ? 3 : 0,
                           }]} />
                         )}
                         
                         {/* Center text */}
                         <View style={styles.masteryTextContainer}>
                           <Text style={[styles.masteryPercent, { color: currentColors.foreground }]}>
-                            {atom.masteryLevel}%
+                            {getMasteryPercentage(atom.reviewLevel)}%
                           </Text>
                         </View>
                       </View>
@@ -547,9 +646,9 @@ export default function HomeScreen() {
                       {/* Tags */}
                       {atom.tags && atom.tags.length > 0 && (
                         <View style={styles.tagsContainer}>
-                          {atom.tags.slice(0, 2).map((tag, tagIndex) => (
+                          {atom.tags.slice(0, 2).map((tag: string, tagIndex: number) => (
                             <View 
-                              key={`${atom.id}-tag-${tagIndex}`}
+                              key={`${atom.atomId}-tag-${tagIndex}`}
                               style={[styles.tag, { backgroundColor: `${currentColors.muted}15` }]}
                             >
                               <Text style={[styles.tagText, { color: currentColors.muted }]}>{tag.toUpperCase()}</Text>
@@ -566,56 +665,39 @@ export default function HomeScreen() {
                       {/* Meta information */}
                       <View style={styles.focusMeta}>
                         <View style={styles.metaLeft}>
-                          <Text style={[styles.focusMetaText, { color: currentColors.muted }]}>
-                            {atom.lastReview}
-                          </Text>
-                          
-                          {/* Single Star Difficulty Indicator */}
-                          <View style={styles.difficultyContainer}>
-                            <View style={styles.singleStarContainer}>
-                              {/* Background star outline */}
-                              <Ionicons
-                                name="star-outline"
-                                size={16}
-                                color={`${currentColors.muted}40`}
-                                style={styles.starBackground}
+                          {/* Difficulty Score */}
+                          {atom.difficultyScore && (
+                            <View style={styles.scoreItem}>
+                              <ScoreIndicator
+                                score={atom.difficultyScore}
+                                icon="shield"
+                                filledColor={currentColors.primary}
                               />
-                              
-                              {/* Fill overlay based on difficulty */}
-                              <View style={[
-                                styles.starFillContainer,
-                                {
-                                  width: `${(atom.difficulty / 5) * 100}%`,
-                                  overflow: 'hidden'
-                                }
-                              ]}>
-                                <Ionicons
-                                  name="star"
-                                  size={16}
-                                  color={currentColors.warning}
-                                  style={styles.starFill}
-                                />
-                              </View>
                             </View>
-                          </View>
-                        </View>
-                        
-                        {/* Level Badge and Overdue Flag */}
-                        <View style={styles.metaRight}>
-                          <View style={[styles.levelBadge, { backgroundColor: getLevelBadgeBackgroundColor(atom.reviewLevel) }]}>
-                            <Text style={[styles.levelBadgeText, { color: getLevelBadgeTextColor(atom.reviewLevel) }]}>Level {atom.reviewLevel}</Text>
-                          </View>
+                          )}
                           
-                          {atom.nextReview === 'Overdue' && (
-                            <View style={[styles.overdueFlag, { backgroundColor: `${currentColors.error}15` }]}>
-                              <Text style={[styles.overdueFlagText, { color: currentColors.error }]}>Overdue</Text>
+                          {/* Importance Score */}
+                          {atom.importanceScore && (
+                            <View style={styles.scoreItem}>
+                              <ScoreIndicator
+                                score={atom.importanceScore}
+                                icon="star"
+                                filledColor={currentColors.warning}
+                              />
                             </View>
                           )}
                         </View>
+                        
+                        {/* Note Title */}
+                        {atom.noteTitle && (
+                          <View style={styles.noteContainer}>
+                            <Text style={[styles.noteText, { color: currentColors.muted }]} numberOfLines={1}>
+                              From: {atom.noteTitle}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
-                    
-                    <Ionicons name="arrow-forward" size={20} color={currentColors.muted} />
                   </View>
                 </TouchableOpacity>
               ))}
@@ -625,7 +707,7 @@ export default function HomeScreen() {
                 style={[styles.startReviewButton, { backgroundColor: currentColors.primary }]}
                 onPress={handleStartReview}
               >
-                <Ionicons name="flash" size={20} color="white" />
+                <Ionicons name="play-circle" size={20} color="white" />
                 <Text style={styles.startReviewButtonText}>Start Review Session</Text>
               </TouchableOpacity>
             </>
@@ -650,8 +732,8 @@ export default function HomeScreen() {
               style={[styles.actionCard, { backgroundColor: currentColors.card }]}
               onPress={() => router.push('/(tabs)/knowledge')}
             >
-              <View style={[styles.actionIcon, { backgroundColor: `${currentColors.secondary}15` }]}>
-                <Ionicons name="git-network" size={24} color={currentColors.secondary} />
+              <View style={[styles.actionIcon, { backgroundColor: '#1E88E515' }]}>
+                <Ionicons name="git-network" size={24} color="#1E88E5" />
               </View>
               <Text style={[styles.actionText, { color: currentColors.foreground }]}>Knowledge Graph</Text>
             </TouchableOpacity>
@@ -682,9 +764,7 @@ export default function HomeScreen() {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: currentColors.foreground }]}>Recent Notes</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/notes')}>
-              <Text style={[styles.seeAllText, { color: currentColors.primary }]}>View All</Text>
-            </TouchableOpacity>
+            <ViewAllButton onPress={() => router.push('/notes')} />
           </View>
           
           {isLoadingNotes ? (
@@ -709,34 +789,30 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
-              {recentNotes.slice(0, 3).map((note, index) => (
-                <TouchableOpacity 
-                  key={note.noteId} 
-                  style={[
-                    styles.recentItem,
-                    index < recentNotes.length - 1 && { borderBottomWidth: 1, borderBottomColor: currentColors.border }
-                  ]}
-                  onPress={() => router.push(`/notes/${note.noteId}` as any)}
-                >
-                  <View style={[styles.recentDot, { backgroundColor: currentColors.primary }]} />
-                  <View style={styles.recentContent}>
-                    <Text style={[styles.recentTitle, { color: currentColors.foreground }]} numberOfLines={1}>
-                      {note.title}
-                    </Text>
-                    <Text style={[styles.recentSubtitle, { color: currentColors.muted }]}>
-                      {note.atomCount} atoms • {formatRelativeTime(getMostRecentTime(note))}
-                      {note.updatedAt && note.updatedAt !== note.createdAt && (
-                        <Text style={[styles.updatedIndicator, { color: currentColors.warning }]}>
-                          {' '}• Updated {formatRelativeTime(new Date(note.updatedAt))}
-                        </Text>
-                      )}
-                    </Text>
-                  </View>
-                  <View style={styles.recentMetaContainer}>
-                    <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
-                  </View>
-                </TouchableOpacity>
-              ))}
+              {recentNotes.slice(0, 3).map((note, index) => {
+                const activity = getMostRecentActivity(note);
+                return (
+                  <TouchableOpacity
+                    key={note.noteId}
+                    style={[
+                      styles.noteItem,
+                      { backgroundColor: currentColors.card },
+                      index < recentNotes.length - 1 && styles.noteItemBorder
+                    ]}
+                    onPress={() => handleNotePress(note.noteId)}
+                  >
+                    <View style={[styles.noteDot, { backgroundColor: currentColors.primary }]} />
+                    <View style={styles.noteContent}>
+                      <Text style={[styles.noteTitle, { color: currentColors.foreground }]} numberOfLines={1}>
+                        {note.title}
+                      </Text>
+                      <Text style={[styles.noteTime, { color: currentColors.muted }]}>
+                        {note.atomCount} {note.atomCount <= 1 ? 'atom' : 'atoms'}  •  {formatRelativeTimeWithAction(activity.time, activity.type)}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           )}
         </View>
@@ -769,6 +845,9 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  progressIcon: {
+    position: 'absolute',
   },
   
   // Header Section
@@ -899,10 +978,6 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
     borderRightColor: 'transparent',
   },
-  progressIcon: {
-    position: 'absolute',
-  },
-
   // Stats Container
   statsContainer: {
     flexDirection: 'row',
@@ -951,9 +1026,26 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
   },
-  seeAllText: {
-    fontSize: 15,
-    fontWeight: '600',
+
+  // Score Items
+  scoreItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  scoreText: {
+    fontSize: 11,
+    marginLeft: 4,
+  },
+
+  // Note Container
+  noteContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  noteText: {
+    fontSize: 12,
+    fontStyle: 'italic',
   },
 
   // Empty Card
@@ -1029,9 +1121,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     justifyContent: 'center',
     alignItems: 'center',
+    width: '100%',
+    height: '100%',
   },
   masteryPercent: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
 
@@ -1104,28 +1198,30 @@ const styles = StyleSheet.create({
 
   // Single Star Difficulty Indicator
   difficultyContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 16,
+    backgroundColor: `${currentColors.muted}10`,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  importanceContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: `${currentColors.muted}10`,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  metricText: {
+    fontSize: 12,
+    marginLeft: 6,
+  },
+  estimatedTimeText: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12,
     marginLeft: 8,
-  },
-  singleStarContainer: {
-    position: 'relative',
-    width: 16,
-    height: 16,
-  },
-  starBackground: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-  },
-  starFillContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    height: 16,
-  },
-  starFill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
   },
 
   // Overdue flag
@@ -1218,43 +1314,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  recentItem: {
+  noteItem: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
   },
-  recentDot: {
+  noteDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     marginRight: 16,
   },
-  recentContent: {
+  noteContent: {
     flex: 1,
   },
-  recentTitle: {
+  noteTitle: {
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 4,
   },
-  recentSubtitle: {
+  noteTime: {
     fontSize: 13,
     lineHeight: 18,
   },
-  updatedIndicator: {
-    fontWeight: '600',
-    fontSize: 12,
-  },
-  recentMetaContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  recentStats: {
-    marginRight: 8,
-  },
-  recentStatText: {
-    fontSize: 12,
-    fontWeight: '600',
+  noteItemBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: currentColors.border,
   },
 
   // Floating Action Button
@@ -1271,5 +1356,16 @@ const styles = StyleSheet.create({
   fabEmoji: {
     fontSize: 32,
     textAlign: 'center',
+  },
+
+  viewAllButton: {
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  viewAllText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#6B7280',
   },
 });

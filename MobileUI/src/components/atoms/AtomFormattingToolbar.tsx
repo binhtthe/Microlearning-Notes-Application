@@ -6,13 +6,13 @@ import {
   TouchableOpacity,
   Animated,
   ScrollView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 // import * as ImagePicker from 'expo-image-picker';
 
 interface AtomFormattingToolbarProps {
-  wordCount: number;
   isRecording?: boolean;
   showFormattingToolbar?: boolean;
   isFormattingActive?: boolean;
@@ -23,7 +23,6 @@ interface AtomFormattingToolbarProps {
 }
 
 export function AtomFormattingToolbar({
-  wordCount,
   isRecording = false,
   showFormattingToolbar = false,
   isFormattingActive = false,
@@ -229,13 +228,6 @@ export function AtomFormattingToolbar({
             <Ionicons name="text-outline" size={16} color={mutedColor} />
           </TouchableOpacity>
         </ScrollView>
-
-        {/* Word Count */}
-        <View style={styles.wordCountContainer}>
-          <Text style={[styles.wordCount, { color: mutedColor }]}>
-            {wordCount} words
-          </Text>
-        </View>
       </View>
     </View>
   );
@@ -249,13 +241,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 10,
+    paddingBottom: Platform.OS === 'ios' ? 16 : 8,
   },
   toolbarContent: {
     paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingVertical: 8,
   },
   formattingContainer: {
-    marginBottom: 8,
+    flexDirection: 'row',
   },
   formattingButtons: {
     flexDirection: 'row',
@@ -288,13 +281,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     textDecorationLine: 'underline',
-  },
-  wordCountContainer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    width: '100%',
-  },
-  wordCount: {
-    fontSize: 14,
   },
 });

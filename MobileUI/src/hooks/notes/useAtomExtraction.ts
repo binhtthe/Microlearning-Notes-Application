@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Alert } from 'react-native';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
+import { notesService } from '@/src/services/api/notesService';
 
 interface UseAtomExtractionProps {
   content: string;
@@ -21,9 +22,34 @@ export function useAtomExtraction({
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [hasExtractedCurrentContent, setHasExtractedCurrentContent] = useState(false);
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
+  const [isLoadingExistingAtoms, setIsLoadingExistingAtoms] = useState(false);
 
   // Get user information from auth context
   const { user } = useAuth();
+
+  // Load existing atoms when note ID is available
+  useEffect(() => {
+    const loadExistingAtoms = async () => {
+      if (!savedNoteId) return;
+
+      setIsLoadingExistingAtoms(true);
+      try {
+        const response = await notesService.getAtomsByNoteId(savedNoteId);
+        if (response.data?.success && response.data.data) {
+          const uiAtoms = atomService.transformAtomsForUI(response.data.data);
+          setExtractedAtoms(uiAtoms);
+          setIsAllSaved(true);
+          setHasExtractedCurrentContent(true);
+        }
+      } catch (error) {
+        console.error('Error loading existing atoms:', error);
+      } finally {
+        setIsLoadingExistingAtoms(false);
+      }
+    };
+
+    loadExistingAtoms();
+  }, [savedNoteId]);
 
   // Handle extract atoms
   const handleExtractAtoms = async () => {
@@ -181,6 +207,7 @@ export function useAtomExtraction({
     isAllSaved,
     hasExtractedCurrentContent,
     editingAtomId,
+    isLoadingExistingAtoms,
 
     // Actions
     handleExtractAtoms,
