@@ -33,16 +33,26 @@ export function useAtomAutoSave({
   const saveTimeoutRef = useRef<number | null>(null);
   const statusTimeoutRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
+  const isUpdatingRef = useRef(false);
 
   // Get user information from auth context
   const { user } = useAuth();
 
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
+    // Skip if component is unmounted or already updating
+    if (!isMountedRef.current || isUpdatingRef.current) {
+      return;
+    }
+
+    // Set updating flag to prevent concurrent saves
+    isUpdatingRef.current = true;
+
     // Use functional updates to avoid stale closure issues
     setSaveStatus(currentStatus => {
-      if (currentStatus === 'saving') {
-        return currentStatus; // Already saving, don't start another save
+      // Double-check mounted state in functional update
+      if (!isMountedRef.current || currentStatus === 'saving') {
+        return currentStatus; // Already saving or unmounted, don't start another save
       }
       return 'saving';
     });
@@ -143,7 +153,11 @@ export function useAtomAutoSave({
         // Show error status for 5 seconds, then reset to unsaved if there's content
         statusTimeoutRef.current = setTimeout(() => {
           if (isMountedRef.current) {
-            setSaveStatus(() => {
+            setSaveStatus(currentStatus => {
+              // Double-check mounted state in functional update
+              if (!isMountedRef.current) {
+                return currentStatus;
+              }
               const hasAnyContent = hasContent || title.trim().length > 0;
               if (hasAnyContent) {
                 return 'unsaved';
@@ -154,8 +168,11 @@ export function useAtomAutoSave({
           }
         }, 5000);
       }
+    } finally {
+      // Always reset updating flag
+      isUpdatingRef.current = false;
     }
-  }, [savedAtomId, title, content, tags, difficulty, importance, sourceNoteId, hasContent, onContentSaved, user]);
+  }, [savedAtomId, title, content, tags, difficulty, importance, sourceNoteId, hasContent, onContentSaved, user?.userid]);
 
   // Auto-save functionality with improved logic and stable references
   useEffect(() => {
@@ -165,22 +182,32 @@ export function useAtomAutoSave({
       saveTimeoutRef.current = null;
     }
 
+    // Skip if component is unmounted or already updating
+    if (!isMountedRef.current || isUpdatingRef.current) {
+      return;
+    }
+
     // Set status to unsaved when content changes (using functional update)
     const hasAnyContent = hasContent || title.trim().length > 0;
-    if (hasAnyContent && contentChanged && isMountedRef.current) {
+    if (hasAnyContent && contentChanged) {
       setSaveStatus(currentStatus => {
-        // Only update if not already in a saving state
-        if (currentStatus === 'saving') {
+        // Only update if not already in a saving state and component is mounted
+        if (!isMountedRef.current || currentStatus === 'saving' || isUpdatingRef.current) {
           return currentStatus;
         }
         return 'unsaved';
       });
-    }
 
-    // Auto-save if content has changed and there's meaningful content
-    if (contentChanged && hasAnyContent) {
+      // Auto-save if content has changed and there's meaningful content
       saveTimeoutRef.current = setTimeout(() => {
-        handleAutoSave();
+        // Double-check mounted state and current conditions before calling handleAutoSave
+        if (!isMountedRef.current || isUpdatingRef.current) {
+          return;
+        }
+        const currentHasAnyContent = hasContent || title.trim().length > 0;
+        if (currentHasAnyContent) {
+          handleAutoSave();
+        }
       }, 500); // Auto-save after 0.5 seconds of inactivity
     }
 

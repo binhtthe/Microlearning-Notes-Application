@@ -20,6 +20,7 @@ interface CreateNoteHeaderProps {
   extractedAtomsCount: number;
   saveStatus?: AutoSaveStatus;
   title?: string;
+  hasLoadedExistingAtoms?: boolean;
   onExtractAtoms: () => void;
   onViewAtoms: () => void;
   onShowMoreMenu: () => void;
@@ -33,6 +34,7 @@ export function CreateNoteHeader({
   extractedAtomsCount,
   saveStatus = 'idle',
   title = 'New Note',
+  hasLoadedExistingAtoms = false,
   onExtractAtoms,
   onViewAtoms,
   onShowMoreMenu,
@@ -93,6 +95,136 @@ export function CreateNoteHeader({
           </TouchableOpacity>
         ) : (
           // Show "Extract Atoms" button when no atoms
+          <TouchableOpacity
+            style={[
+              styles.extractButton,
+              (!hasContent || isExtracting) && styles.extractButtonDisabled
+            ]}
+            onPress={onExtractAtoms}
+            disabled={!hasContent || isExtracting}
+          >
+            {isExtracting ? (
+              <ActivityIndicator size="small" color={tintColor} />
+            ) : (
+              <Ionicons
+                name="sparkles"
+                size={20}
+                color={!hasContent ? tabIconDefaultColor : tintColor}
+              />
+            )}
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          style={styles.moreButton}
+          onPress={onShowMoreMenu}
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={textColor} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// EditNoteHeader component for edit mode
+export function EditNoteHeader({
+  hasContent,
+  hasExtractedCurrentContent,
+  isExtracting,
+  extractedAtomsCount,
+  saveStatus = 'idle',
+  title = 'Edit Note',
+  hasLoadedExistingAtoms = false,
+  onExtractAtoms,
+  onViewAtoms,
+  onShowMoreMenu,
+  onBack,
+}: CreateNoteHeaderProps) {
+  const insets = useSafeAreaInsets();
+  const textColor = useThemeColor({}, 'text');
+  const tintColor = useThemeColor({}, 'tint');
+  const tabIconDefaultColor = useThemeColor({}, 'tabIconDefault');
+
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      router.back();
+    }
+  };
+
+  // For edit mode: Show different states based on atoms existence and content changes
+  const shouldShowViewButton = () => {
+    // If we're loading, show loading state
+    if (isExtracting) {
+      return true; // Show loading in view button
+    }
+    
+    // If no atoms exist, show extract button (sparkles) - Trạng thái 2
+    if (extractedAtomsCount === 0) {
+      return false;
+    }
+    
+    // If we have atoms and user has edited content, show extract button - Trạng thái 2
+    if (extractedAtomsCount > 0 && hasLoadedExistingAtoms && hasContent && !hasExtractedCurrentContent) {
+      return false;
+    }
+    
+    // Otherwise, show view button (book + number) - Trạng thái 3
+    return true;
+  };
+  
+  // Determine the text to show in the view atoms button
+  const getViewAtomsText = () => {
+    if (isExtracting) return 'Loading...';
+    if (extractedAtomsCount > 0) return extractedAtomsCount.toString();
+    return 'View'; // Fallback text
+  };
+
+  return (
+    <View style={[styles.headerContainer, { paddingTop: insets.top + 8 }]}>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBack}
+      >
+        <Ionicons name="chevron-back" size={24} color={textColor} />
+      </TouchableOpacity>
+
+      <View style={styles.titleContainer}>
+        <Text style={[styles.headerTitle, { color: textColor }]}>
+          {title}
+        </Text>
+        <AutoSaveStatusIndicator
+          status={saveStatus}
+          size="small"
+          style={styles.autoSaveIndicator}
+        />
+      </View>
+
+      <View style={styles.headerActions}>
+        {/* For Edit Mode: Show View Atoms button if atoms exist, Extract button if content changed */}
+        {shouldShowViewButton() ? (
+          <TouchableOpacity
+            style={styles.viewAtomsButton}
+            onPress={onViewAtoms}
+            disabled={isExtracting}
+          >
+            {isExtracting ? (
+              <ActivityIndicator size="small" color={tintColor} />
+            ) : (
+              <View style={styles.viewAtomsContent}>
+                <Ionicons
+                  name="book-outline"
+                  size={16}
+                  color={tintColor}
+                />
+                <Text style={[styles.viewAtomsText, { color: tintColor }]}>
+                  {getViewAtomsText()}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : (
           <TouchableOpacity
             style={[
               styles.extractButton,

@@ -267,13 +267,13 @@ namespace AtomManagementFunction.Services
                         }
                         else
                         {
-                            noteTitleCache[noteId] = "Note Not Found";
+                            noteTitleCache[noteId] = "No Source Note";
                         }
                     }
                     catch (Exception ex)
                     {
                         Console.WriteLine($"Error fetching note {noteId}: {ex.Message}");
-                        noteTitleCache[noteId] = "Error Loading Note";
+                        noteTitleCache[noteId] = "No Source Note";
                     }
                 }
             }
@@ -967,13 +967,13 @@ namespace AtomManagementFunction.Services
                         }
                         else
                         {
-                            noteTitleCache[noteId] = "Note Not Found";
+                            noteTitleCache[noteId] = "No Source Note";
                         }
                     }
                     catch (Exception ex)
                     {
                         Console.WriteLine($"Error fetching note {noteId} in search: {ex.Message}");
-                        noteTitleCache[noteId] = "Error Loading Note";
+                        noteTitleCache[noteId] = "No Source Note";
                     }
                 }
             }

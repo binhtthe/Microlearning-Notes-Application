@@ -13,6 +13,7 @@ interface NoteContentInputProps {
   wordCount: number;
   onTitleChange: (text: string) => void;
   onContentChange: (text: string) => void;
+  onTitleFocus?: () => void;
   onContentFocus: () => void;
   onContentBlur: () => void;
 }
@@ -23,6 +24,7 @@ export function NoteContentInput({
   wordCount,
   onTitleChange,
   onContentChange,
+  onTitleFocus,
   onContentFocus,
   onContentBlur,
 }: NoteContentInputProps) {
@@ -32,6 +34,7 @@ export function NoteContentInput({
         label="Title"
         value={title}
         onChangeText={onTitleChange}
+        onFocus={onTitleFocus}
         containerStyle={styles.titleInputContainer}
         maxLength={200}
       />

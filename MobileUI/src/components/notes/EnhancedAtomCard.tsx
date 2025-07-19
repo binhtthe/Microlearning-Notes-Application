@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import Slider from '@react-native-community/slider';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 import { UIAtom } from '@/src/services/api/atomService';
 import { Shadows } from '@/src/constants';
@@ -52,17 +52,25 @@ export function EnhancedAtomCard({
 
   // Score indicator component
   const ScoreIndicator = ({ score, type }: { score: number; type: 'importance' | 'difficulty' }) => {
-    const iconName = type === 'importance' ? 'star' : 'shield';
-    const iconOutlineName = type === 'importance' ? 'star-outline' : 'shield-outline';
+    const iconName = type === 'importance' ? 'star' : 'bug';
+    const iconOutlineName = type === 'importance' ? 'star-outline' : 'bug-outline';
     const iconColor = type === 'importance' ? '#F59E0B' : '#8B5CF6';
     const fillPercentage = (score / 5) * 100;
 
     return (
       <View style={styles.scoreIndicator}>
         <View style={styles.iconWithFill}>
-          <Ionicons name={iconOutlineName} size={16} color={mutedColor} />
+          {type === 'importance' ? (
+            <Ionicons name={iconOutlineName} size={16} color={mutedColor} />
+          ) : (
+            <MaterialCommunityIcons name={iconOutlineName} size={16} color={mutedColor} />
+          )}
           <View style={[styles.iconFillOverlay, { width: `${fillPercentage}%` }]}>
-            <Ionicons name={iconName} size={16} color={iconColor} />
+            {type === 'importance' ? (
+              <Ionicons name={iconName} size={16} color={iconColor} />
+            ) : (
+              <MaterialCommunityIcons name={iconName} size={16} color={iconColor} />
+            )}
           </View>
         </View>
         <Text style={[styles.scoreText, { color: textColor }]}>
@@ -276,28 +284,6 @@ export function EnhancedAtomCard({
             <Text style={[styles.assessmentSubtitle, { color: mutedColor }]}>AI-generated • Editable</Text>
           </View>
           
-          {/* Importance Section */}
-          <View style={styles.scoreSection}>
-            <View style={styles.scoreHeader}>
-              <View style={styles.scoreLabel}>
-                <Ionicons name="star" size={14} color="#F59E0B" />
-                <Text style={[styles.scoreLabelText, { color: textColor }]}>Importance</Text>
-              </View>
-              <Text style={[styles.scoreValue, { color: textColor }]}>{editImportanceScore.toFixed(1)}/5.0</Text>
-            </View>
-            <Slider
-              style={styles.slider}
-              minimumValue={1.0}
-              maximumValue={5.0}
-              step={0.1}
-              value={editImportanceScore}
-              onValueChange={(value) => setEditImportanceScore(value)}
-              minimumTrackTintColor="#F59E0B"
-              maximumTrackTintColor={mutedColor + '30'}
-              thumbTintColor="#F59E0B"
-            />
-          </View>
-          
           {/* Difficulty Section */}
           <View style={styles.scoreSection}>
             <View style={styles.scoreHeader}>
@@ -319,11 +305,33 @@ export function EnhancedAtomCard({
               thumbTintColor="#8B5CF6"
             />
           </View>
+          
+          {/* Importance Section */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreHeader}>
+              <View style={styles.scoreLabel}>
+                <Ionicons name="star" size={14} color="#F59E0B" />
+                <Text style={[styles.scoreLabelText, { color: textColor }]}>Importance</Text>
+              </View>
+              <Text style={[styles.scoreValue, { color: textColor }]}>{editImportanceScore.toFixed(1)}/5.0</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={1.0}
+              maximumValue={5.0}
+              step={0.1}
+              value={editImportanceScore}
+              onValueChange={(value) => setEditImportanceScore(value)}
+              minimumTrackTintColor="#F59E0B"
+              maximumTrackTintColor={mutedColor + '30'}
+              thumbTintColor="#F59E0B"
+            />
+          </View>
         </View>
       ) : (
         <View style={styles.scoresContainer}>
-          <ScoreIndicator score={atom.importanceScore || 3} type="importance" />
           <ScoreIndicator score={atom.difficultyScore || 3} type="difficulty" />
+          <ScoreIndicator score={atom.importanceScore || 3} type="importance" />
         </View>
       )}
 

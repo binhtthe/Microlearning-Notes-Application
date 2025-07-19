@@ -373,11 +373,21 @@ export const notesService = {
    * Get atoms for a specific note
    */
   getAtomsByNoteId: async (noteId: string) => {
-    const queryParams = new URLSearchParams({
-      noteId: noteId
-    });
-    const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
-    return response;
+    try {
+      const queryParams = new URLSearchParams({
+        noteId: noteId
+      });
+      
+      const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
+      return response;
+    } catch (error) {
+      console.error('[API] Exception in getAtomsByNoteId:', error);
+      return {
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error in getAtomsByNoteId'),
+        status: 500
+      };
+    }
   },
 
   /**
@@ -1253,6 +1263,45 @@ export const notesService = {
       return true;
     } catch (error) {
       console.error('[API] Exception in softDeleteNote:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Soft delete a note with selected atoms (move to trash)
+   * This matches the web frontend functionality
+   */
+  softDeleteNoteWithAtoms: async (noteId: string, userId: string, selectedAtomIds: string[]): Promise<boolean> => {
+    try {
+      console.log('[API] Soft deleting note with atoms:', { noteId, atomCount: selectedAtomIds.length });
+      console.log('[API] Selected atoms:', selectedAtomIds);
+      
+      if (USE_MOCK_DATA) {
+        console.log('[API] Using mock data for soft delete note with atoms');
+        return true;
+      }
+      
+      // Use the same request format as the web frontend
+      const request = {
+        NoteId: noteId,
+        UserId: userId,
+        AtomIds: selectedAtomIds // Send selected atom IDs to be deleted with the note
+      };
+      
+      const response = await api.post<ApiResponse<any>>(`${NOTES_ENDPOINT}/soft-delete`, request);
+      
+      if (response.error) {
+        console.error('[API] Error soft deleting note with atoms:', response.error.message);
+        return false;
+      } else if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for soft delete note with atoms');
+        return false;
+      }
+      
+      console.log('[API] Note and selected atoms moved to trash successfully');
+      return true;
+    } catch (error) {
+      console.error('[API] Exception in softDeleteNoteWithAtoms:', error);
       return false;
     }
   },

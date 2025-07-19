@@ -6,6 +6,10 @@ import 'react-native-reanimated';
 
 import { useColorScheme } from '@/src/hooks';
 import { AuthProvider } from '@/src/context/AuthContext';
+import { ToastProvider } from '@/src/contexts/ToastContext';
+
+// Import error suppression utility - this must be imported as early as possible
+import '@/src/utils/errorSuppression';
 
 // Navigation with feature-based route groups
 function RootLayoutNav() {
@@ -48,7 +52,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
-        <RootLayoutNav />
+        <ToastProvider>
+          <RootLayoutNav />
+        </ToastProvider>
       </AuthProvider>
       <StatusBar style="auto" />
     </ThemeProvider>
