@@ -96,49 +96,70 @@ function UnifiedSessionPageContent() {
   const handleSkipConfirm = async () => {
     setShowSkipConfirmation(false);
     setIsSkipping(true);
-    
+
     // Custom skip function with progress tracking
     await skipAtomWithProgress();
-    
-    setIsSkipping(false);
-    setSkipProgress({ current: 0, total: 0, message: '' });
+
+    // Note: Don't reset isSkipping here - let the skip process handle its own state
+    // Only reset on error, successful skip should transition to next atom
   };
 
   const skipAtomWithProgress = async () => {
-    if (!currentAtom) return;
-    
+    if (!currentAtom) {
+      // Reset state if no current atom
+      setIsSkipping(false);
+      setSkipProgress({ current: 0, total: 0, message: '' });
+      return;
+    }
+
     try {
       // Progress callback to update the UI
       const progressCallback = (current: number, total: number, message: string) => {
         setSkipProgress({ current, total, message });
       };
-      
+
       if (currentAtom.currentLevel === 1) {
         const currentAttempts = currentAtom.level1Attempts?.length || 0;
         const maxAttempts = 3;
         const remainingAttempts = maxAttempts - currentAttempts;
-        
+
         setSkipProgress({
           current: 0,
           total: remainingAttempts,
-          message: 'Preparing your study session...'
+          message: 'Auto-generating questions and answers...'
         });
-        
+
         // Call the skipAtom function from the hook with progress callback
         await skipAtom(progressCallback);
       } else {
         setSkipProgress({
           current: 0,
           total: 1,
-          message: 'Preparing your study session...'
+          message: 'Auto-generating question and answer...'
         });
-        
+
         await skipAtom(progressCallback);
       }
+
+      // If we reach here, the skip was successful
+      // Reset the loading state and progress after a short delay to allow UI transition
+      setTimeout(() => {
+        setIsSkipping(false);
+        setSkipProgress({ current: 0, total: 0, message: '' });
+      }, 500);
+
     } catch (error) {
       console.error('Error skipping atom:', error);
+      // Only reset state on error
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
+
+      // Show error notification
+      showNotification(
+        'Skip Failed',
+        'Failed to skip atom. Please try again.',
+        'error'
+      );
     }
   };
 
@@ -665,7 +686,7 @@ function UnifiedSessionPageContent() {
         {/* Show Continue and Pause buttons for Level 2 when popup is closed but failure action is still active */}
         {Boolean(currentAction === 'show_level2_failure_feedback' && level2PopupClosed) && (
           <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="flex justify-center space-x-3">
+            <div className="mt-6 flex justify-center space-x-3">
               <button
                 onClick={() => {
                   resetCurrentAction();
@@ -678,10 +699,7 @@ function UnifiedSessionPageContent() {
                 <span>Continue Learning</span>
               </button>
               <button
-                onClick={() => {
-                  resetCurrentAction();
-                  pauseSession();
-                }}
+                onClick={pauseSession}
                 disabled={isSubmitting}
                 className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
               >
@@ -732,7 +750,7 @@ function UnifiedSessionPageContent() {
         {/* Show Continue and Pause buttons for Level 3 when popup is closed but failure action is still active */}
         {Boolean(currentAction === 'show_level3_feedback' && level3PopupClosed) && (
           <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="flex justify-center space-x-3">
+            <div className="mt-6 flex justify-center space-x-3">
               <button
                 onClick={() => {
                   resetCurrentAction();
@@ -745,10 +763,7 @@ function UnifiedSessionPageContent() {
                 <span>Continue Learning</span>
               </button>
               <button
-                onClick={() => {
-                  resetCurrentAction();
-                  pauseSession();
-                }}
+                onClick={pauseSession}
                 disabled={isSubmitting}
                 className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
               >
@@ -952,10 +967,7 @@ function UnifiedSessionPageContent() {
                       <span>Continue Learning</span>
                     </button>
                     <button
-                      onClick={() => {
-                        resetCurrentAction();
-                        pauseSession();
-                      }}
+                      onClick={pauseSession}
                       disabled={isSubmitting}
                       className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
                     >

@@ -1069,28 +1069,286 @@ export function useUnifiedSession(sessionId?: string) {
       return 1;
     },
 
-    // Level 3 completion choice methods - simplified
-    continueToNextAtom: () => {
-      // Simply use the existing progression logic
+    // Continue to next atom - handles both pending progression and fetching next atom
+    continueToNextAtom: async () => {
+      if (!state.sessionId || !state.currentAtom) {
+        console.error('❌ No session ID or current atom available for continue to next atom');
+        return;
+      }
+
+      // If we have pending progression, use it first
       if (state.pendingProgression) {
+        console.log('🔄 Using pending progression to continue to next atom');
+        
+        // Check if the pending progression actually moved us to a different atom
+        const gotProgression = state.pendingProgression.currentAtom.atomId !== state.currentAtom.atomId ||
+                              state.pendingProgression.currentAtom.currentLevel !== state.currentAtom.currentLevel;
+        
+        if (gotProgression) {
+          setState(prev => ({
+            ...prev,
+            currentAtom: state.pendingProgression!.currentAtom,
+            currentQuestion: state.pendingProgression!.currentQuestion,
+            sessionMetrics: state.pendingProgression!.metrics,
+            feedback: null,
+            hasAnswered: false,
+            pendingProgression: null,
+            currentAction: null,
+            isWaitingForQuestionTypeSelection: state.pendingProgression!.currentAtom?.currentLevel === 1,
+            showDifficultySelection: state.pendingProgression!.currentAtom?.currentLevel === 3,
+            selectedDifficulty: null,
+            responseStartTime: Date.now(),
+            questionSwapCount: 0,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false
+          }));
+          return;
+        }
+      }
+
+      console.log('🔄 Continue to next atom - forcing progression like skip atom');
+      setState(prev => ({ ...prev, isSubmitting: true }));
+
+      try {
+        // Get authenticated user ID
+        const { getCurrentUserId } = await import('@/utils/auth');
+        getCurrentUserId(); // Get userId but don't store it since we don't use it in this context
+
+        // Force progression by getting current session state to move to next atom
+        const sessionState = await unifiedReviewService.getSessionState(state.sessionId);
+        console.log('🔄 Force progression - session state:', sessionState);
+        
+        // Check if session is complete
+        if (sessionState.isSessionComplete) {
+          setState(prev => ({
+            ...prev,
+            status: 'completed',
+            isSubmitting: false
+          }));
+          return;
+        }
+        
+        // Check if we actually got progression (moved to different atom)
+        const gotProgression = sessionState.currentAtom.atomId !== state.currentAtom.atomId ||
+                              sessionState.currentAtom.currentLevel !== state.currentAtom.currentLevel;
+        
+        console.log('🔍 Continue progression check:', {
+          originalAtomId: state.currentAtom.atomId,
+          newAtomId: sessionState.currentAtom.atomId,
+          originalLevel: state.currentAtom.currentLevel,
+          newLevel: sessionState.currentAtom.currentLevel,
+          gotProgression: gotProgression,
+          nextAction: sessionState.nextAction
+        });
+        
+        if (gotProgression) {
+          // Normal progression detected - move to next atom
+          setState(prev => ({
+            ...prev,
+            currentAtom: sessionState.currentAtom,
+            currentQuestion: sessionState.currentQuestion,
+            sessionMetrics: sessionState.metrics,
+            isSubmitting: false,
+            hasAnswered: false,
+            feedback: null,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false,
+            responseStartTime: Date.now(),
+            currentAction: sessionState.nextAction,
+            isWaitingForQuestionTypeSelection: sessionState.nextAction === 'select_question_type',
+            showDifficultySelection: sessionState.nextAction === 'select_difficulty' || sessionState.currentAtom?.currentLevel === 3,
+            selectedDifficulty: null,
+            pendingProgression: null,
+            questionSwapCount: 0
+          }));
+          
+          console.log('✅ Successfully continued to next atom');
+        } else {
+          // No progression detected - current atom hasn't progressed yet
+          // This can happen when user failed but backend hasn't moved to next atom yet
+          console.warn('⚠️ No progression detected. Current atom may need completion.');
+          
+          // Just update the UI state to clear the failure feedback and allow user to continue
+          setState(prev => ({
+            ...prev,
+            isSubmitting: false,
+            hasAnswered: false,
+            feedback: null,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false,
+            responseStartTime: Date.now(),
+            currentAction: null,
+            pendingProgression: null,
+            // For Level 1, reset to question type selection
+            isWaitingForQuestionTypeSelection: (state.currentAtom?.currentLevel ?? 0) === 1,
+            // For Level 3, show difficulty selection
+            showDifficultySelection: (state.currentAtom?.currentLevel ?? 0) === 3,
+            selectedDifficulty: null,
+            questionSwapCount: 0
+          }));
+          
+          console.log('✅ Reset current atom state to allow continuation');
+        }
+
+      } catch (error) {
+        console.error('❌ Error continuing to next atom:', error);
         setState(prev => ({
           ...prev,
-          currentAtom: state.pendingProgression!.currentAtom,
-          currentQuestion: state.pendingProgression!.currentQuestion,
-          sessionMetrics: state.pendingProgression!.metrics,
-          feedback: null,
-          hasAnswered: false,
-          pendingProgression: null
+          error: error instanceof Error ? error.message : 'Failed to continue to next atom',
+          isSubmitting: false
         }));
       }
     },
 
     pauseSession: async () => {
-      if (!state.sessionId) return;
+      if (!state.sessionId || !state.currentAtom) return;
 
       setState(prev => ({ ...prev, isSubmitting: true }));
 
       try {
+        // Check if user failed and should move to next atom before pausing
+        const shouldMoveToNextAtom = state.currentAction && (
+          state.currentAction === 'show_level1_failure_feedback' ||
+          state.currentAction === 'show_level2_failure_feedback' ||
+          state.currentAction === 'show_level3_feedback'
+        );
+
+        if (shouldMoveToNextAtom && state.currentAtom) {
+          console.log('🔄 User failed current level, forcing progression to next atom before pause:', {
+            currentAction: state.currentAction,
+            currentAtomId: state.currentAtom.atomId,
+            currentLevel: state.currentAtom.currentLevel
+          });
+          
+          // Get authenticated user ID
+          const { getCurrentUserId } = await import('@/utils/auth');
+          const userId = getCurrentUserId();
+
+          // FORCE ACTUAL PROGRESSION by submitting a final "skip" answer if no attempts exist
+          // This ensures the backend moves to the next atom
+          const currentLevel = state.currentAtom.currentLevel || 1;
+          let needsProgression = false;
+          
+          if (currentLevel === 1) {
+            const currentAttempts = state.currentAtom.level1Attempts?.length || 0;
+            needsProgression = currentAttempts < 3; // Level 1 needs 3 failed attempts
+            
+            if (needsProgression) {
+              console.log(`🔄 Level 1: Need to exhaust ${3 - currentAttempts} more attempts to trigger progression`);
+              
+              // Submit wrong answers until we exhaust all 3 attempts
+              for (let i = currentAttempts; i < 3; i++) {
+                try {
+                  console.log(`📝 Auto-submitting wrong answer for attempt ${i + 1}/3`);
+                  
+                  // Generate question if needed
+                  if (!state.currentQuestion) {
+                    await unifiedReviewService.generateQuestion(state.sessionId, {
+                      atomId: state.currentAtom.atomId,
+                      level: 1,
+                      questionType: 'multiple_choice'
+                    });
+                  }
+                  
+                  // Submit wrong answer
+                  await unifiedApiService.submitAnswer(
+                    state.sessionId,
+                    state.currentAtom.atomId,
+                    1,
+                    'FORCE_PROGRESSION_WRONG_ANSWER',
+                    0,
+                    userId
+                  );
+                  
+                  console.log(`✅ Submitted wrong answer for attempt ${i + 1}/3`);
+                } catch (error) {
+                  console.error(`❌ Failed to submit wrong answer for attempt ${i + 1}:`, error);
+                }
+              }
+            }
+          } else {
+            // Level 2 and 3 only need 1 failed attempt
+            const currentAttempts = currentLevel === 2 ?
+              (state.currentAtom.level2Attempts?.length || 0) :
+              (state.currentAtom.level3Attempts?.length || 0);
+            
+            needsProgression = currentAttempts === 0; // Need at least 1 failed attempt
+            
+            if (needsProgression) {
+              console.log(`🔄 Level ${currentLevel}: Need to submit 1 failed attempt to trigger progression`);
+              
+              try {
+                // Generate question if needed
+                if (!state.currentQuestion) {
+                  await unifiedReviewService.generateQuestion(state.sessionId, {
+                    atomId: state.currentAtom.atomId,
+                    level: currentLevel,
+                    questionType: currentLevel === 2 ? 'expression' : 'application'
+                  });
+                }
+                
+                // Submit wrong answer
+                await unifiedApiService.submitAnswer(
+                  state.sessionId,
+                  state.currentAtom.atomId,
+                  currentLevel,
+                  'FORCE_PROGRESSION_WRONG_ANSWER',
+                  0,
+                  userId
+                );
+                
+                console.log(`✅ Submitted wrong answer for Level ${currentLevel}`);
+              } catch (error) {
+                console.error(`❌ Failed to submit wrong answer for Level ${currentLevel}:`, error);
+              }
+            }
+          }
+          
+          // Now get the updated session state after forcing progression
+          const sessionState = await unifiedReviewService.getSessionState(state.sessionId);
+          console.log('🔄 Session state after forced progression:', {
+            newAtomId: sessionState.currentAtom.atomId,
+            newLevel: sessionState.currentAtom.currentLevel,
+            nextAction: sessionState.nextAction,
+            isComplete: sessionState.isSessionComplete
+          });
+          
+          // Check if session is complete
+          if (sessionState.isSessionComplete) {
+            setState(prev => ({
+              ...prev,
+              status: 'completed',
+              isSubmitting: false
+            }));
+            return;
+          }
+          
+          // Update state to the progressed atom
+          setState(prev => ({
+            ...prev,
+            currentAtom: sessionState.currentAtom,
+            currentQuestion: sessionState.currentQuestion,
+            sessionMetrics: sessionState.metrics,
+            feedback: null,
+            hasAnswered: false,
+            pendingProgression: null,
+            currentAction: null,
+            isWaitingForQuestionTypeSelection: sessionState.nextAction === 'select_question_type',
+            showDifficultySelection: sessionState.nextAction === 'select_difficulty' || sessionState.currentAtom?.currentLevel === 3,
+            selectedDifficulty: null,
+            responseStartTime: Date.now(),
+            questionSwapCount: 0,
+            userAnswer: '',
+            selectedAnswer: '',
+            showFlashcardBack: false
+          }));
+          
+          console.log('✅ Successfully forced progression to next atom before pause');
+        }
+
         // Use the orchestration service pause method
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com'}/reviews/unified/sessions/${state.sessionId}/pause`, {
           method: 'POST',
@@ -1166,101 +1424,73 @@ export function useUnifiedSession(sessionId?: string) {
           isWaitingForQuestionTypeSelection: state.isWaitingForQuestionTypeSelection
         });
 
-        // Special handling: If user is waiting for question type selection or question generation,
-        // we can skip immediately without going through the normal answer submission flow
-        if (state.isWaitingForQuestionTypeSelection || 
-            (state.currentAtom.currentLevel === 3 && state.showDifficultySelection)) {
-          console.log('🚀 Fast skip - user is in selection/generation phase');
-          
-          try {
-            // Get current session state to see if we can progress directly
-            const sessionState = await unifiedReviewService.getSessionState(state.sessionId);
-            console.log('🔄 Fast skip - session state:', sessionState);
-            
-            // If session is complete, update status
-            if (sessionState.isSessionComplete) {
-              setState(prev => ({
-                ...prev,
-                status: 'completed',
-                isSubmitting: false
-              }));
-              return;
-            }
-            
-            // Otherwise, force progression to next atom
-            setState(prev => ({
-              ...prev,
-              currentAtom: sessionState.currentAtom,
-              currentQuestion: sessionState.currentQuestion,
-              sessionMetrics: sessionState.metrics,
-              isSubmitting: false,
-              hasAnswered: false,
-              feedback: null,
-              userAnswer: '',
-              selectedAnswer: '',
-              showFlashcardBack: false,
-              responseStartTime: Date.now(),
-              currentAction: sessionState.nextAction,
-              isWaitingForQuestionTypeSelection: sessionState.nextAction === 'select_question_type',
-              showDifficultySelection: sessionState.nextAction === 'select_difficulty' || sessionState.currentAtom?.currentLevel === 3,
-              questionSwapCount: 0
-            }));
-            
-            console.log('✅ Fast skip completed');
-            return;
-          } catch (error) {
-            console.error('❌ Fast skip failed, falling back to normal skip:', error);
-            // Fall through to normal skip process
-          }
-        }
+        // Always use the full auto-generation skip process
+        // This ensures questions and answers are properly generated for all skip scenarios
+        console.log('🔄 Starting full auto-generation skip process for all levels and states');
 
         // For Level 1, we need to exhaust all 3 attempts to trigger progression
         if (state.currentAtom.currentLevel === 1) {
           const currentAttempts = state.currentAtom.level1Attempts?.length || 0;
           const maxAttempts = 3;
           const totalSteps = maxAttempts - currentAttempts;
-          
-          progressCallback?.(0, totalSteps, 'Starting skip process...');
-          
+
+          console.log(`🔄 Level 1 skip: Current attempts: ${currentAttempts}, Need to generate: ${totalSteps} more attempts`);
+          progressCallback?.(0, totalSteps, 'Auto-generating questions and answers...');
+
           // If we haven't exhausted all attempts, we need to submit wrong answers until we do
           let currentAtomState = state.currentAtom;
           let currentQuestionState = state.currentQuestion;
-          
+          let lastResponse: UnifiedSessionResponse | null = null;
+
           for (let i = currentAttempts; i < maxAttempts; i++) {
             const stepNumber = i - currentAttempts + 1;
-            progressCallback?.(stepNumber - 1, totalSteps, `Processing attempt ${stepNumber} of ${totalSteps}...`);
-            
-            console.log(`📝 Submitting wrong answer for attempt ${i + 1}/${maxAttempts}`);
-            
-            // If no current question, generate one first
-            if (!currentQuestionState) {
-              progressCallback?.(stepNumber - 1, totalSteps, `Generating question for attempt ${stepNumber}...`);
-              console.log('🔄 Generating question for Level 1 skip...');
+            progressCallback?.(stepNumber - 1, totalSteps, `Auto-generating attempt ${stepNumber} of ${totalSteps}...`);
+
+            console.log(`📝 Auto-generating question and answer for attempt ${i + 1}/${maxAttempts}`);
+
+            // Always generate a new question for each skip attempt
+            progressCallback?.(stepNumber - 0.7, totalSteps, `Generating question for attempt ${stepNumber}...`);
+            console.log('🔄 Generating question for Level 1 skip...');
+
+            try {
               const generateResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
                 atomId: currentAtomState.atomId,
                 level: 1,
                 questionType: 'multiple_choice'
               });
               currentQuestionState = generateResponse.currentQuestion;
+              console.log(`✅ Question generated for attempt ${i + 1}`);
+            } catch (generateError) {
+              console.error(`❌ Failed to generate question for attempt ${i + 1}:`, generateError);
+              const errorMessage = generateError instanceof Error ? generateError.message : 'Unknown error';
+              throw new Error(`Failed to generate question for skip attempt ${i + 1}: ${errorMessage}`);
             }
-            
+
             // Submit wrong answer
-            progressCallback?.(stepNumber - 0.5, totalSteps, `Submitting answer ${stepNumber}...`);
-            const response = await unifiedApiService.submitAnswer(
-              state.sessionId,
-              currentAtomState.atomId,
-              1,
-              'SKIP_WRONG_ANSWER',
-              0, // responseTimeMs
-              userId
-            );
-            
-            // Update our tracking variables
-            currentAtomState = response.currentAtom;
-            currentQuestionState = response.currentQuestion;
-            
-            console.log(`✅ Attempt ${i + 1} completed. Next action: ${response.nextAction}`);
-            progressCallback?.(stepNumber, totalSteps, `Attempt ${stepNumber} completed`);
+            progressCallback?.(stepNumber - 0.3, totalSteps, `Submitting auto-generated answer ${stepNumber}...`);
+
+            try {
+              const response = await unifiedApiService.submitAnswer(
+                state.sessionId,
+                currentAtomState.atomId,
+                1,
+                'SKIP_WRONG_ANSWER',
+                0, // responseTimeMs
+                userId
+              );
+
+              // Update our tracking variables
+              currentAtomState = response.currentAtom;
+              currentQuestionState = response.currentQuestion;
+              lastResponse = response;
+
+              console.log(`✅ Attempt ${i + 1} completed. Next action: ${response.nextAction}`);
+              progressCallback?.(stepNumber, totalSteps, `Auto-generated attempt ${stepNumber} completed`);
+            } catch (submitError) {
+              console.error(`❌ Failed to submit answer for attempt ${i + 1}:`, submitError);
+              const errorMessage = submitError instanceof Error ? submitError.message : 'Unknown error';
+              throw new Error(`Failed to submit skip answer for attempt ${i + 1}: ${errorMessage}`);
+            }
             
             // If this was the last attempt, we should get progression
             if (i === maxAttempts - 1) {
@@ -1276,7 +1506,7 @@ export function useUnifiedSession(sessionId?: string) {
                 originalLevel: state.currentAtom.currentLevel,
                 newLevel: currentAtomState.currentLevel,
                 gotProgression: gotProgression,
-                nextAction: response.nextAction
+                nextAction: lastResponse?.nextAction
               });
               
               if (!gotProgression) {
@@ -1325,7 +1555,7 @@ export function useUnifiedSession(sessionId?: string) {
                     ...prev,
                     currentAtom: currentAtomState,
                     currentQuestion: currentQuestionState,
-                    sessionMetrics: response.metrics,
+                    sessionMetrics: lastResponse?.metrics || prev.sessionMetrics,
                     isSubmitting: false,
                     hasAnswered: false,
                     feedback: null,
@@ -1333,8 +1563,8 @@ export function useUnifiedSession(sessionId?: string) {
                     selectedAnswer: '',
                     showFlashcardBack: false,
                     responseStartTime: Date.now(),
-                    currentAction: response.nextAction,
-                    isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type',
+                    currentAction: lastResponse?.nextAction || null,
+                    isWaitingForQuestionTypeSelection: lastResponse?.nextAction === 'select_question_type',
                     // Reset swap count for new atom
                     questionSwapCount: 0
                   }));
@@ -1345,7 +1575,7 @@ export function useUnifiedSession(sessionId?: string) {
                   ...prev,
                   currentAtom: currentAtomState,
                   currentQuestion: currentQuestionState,
-                  sessionMetrics: response.metrics,
+                  sessionMetrics: lastResponse?.metrics || prev.sessionMetrics,
                   isSubmitting: false,
                   hasAnswered: false,
                   feedback: null,
@@ -1353,8 +1583,8 @@ export function useUnifiedSession(sessionId?: string) {
                   selectedAnswer: '',
                   showFlashcardBack: false,
                   responseStartTime: Date.now(),
-                  currentAction: response.nextAction,
-                  isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type',
+                  currentAction: lastResponse?.nextAction || null,
+                  isWaitingForQuestionTypeSelection: lastResponse?.nextAction === 'select_question_type',
                   // Reset swap count for new atom
                   questionSwapCount: 0
                 }));
@@ -1366,11 +1596,11 @@ export function useUnifiedSession(sessionId?: string) {
         } else {
           // For Level 2 and 3, single attempt is enough
           const currentLevel = state.currentAtom.currentLevel;
-          const currentAttempts = currentLevel === 2 ? 
-            (state.currentAtom.level2Attempts?.length || 0) : 
+          const currentAttempts = currentLevel === 2 ?
+            (state.currentAtom.level2Attempts?.length || 0) :
             (state.currentAtom.level3Attempts?.length || 0);
-          
-          console.log(`🔍 Level ${currentLevel} skip - current attempts: ${currentAttempts}`);
+
+          console.log(`� Level ${currentLevel} skip - current attempts: ${currentAttempts}, will auto-generate 1 question and answer`);
           
           // Check if we already have an attempt for this level
           if (currentAttempts > 0) {
@@ -1411,26 +1641,30 @@ export function useUnifiedSession(sessionId?: string) {
             }
           }
           
-          progressCallback?.(0, 1, 'Starting skip process...');
-          let currentQuestionState = state.currentQuestion;
-          
-          // If no current question, generate one first
-          if (!currentQuestionState) {
-            progressCallback?.(0, 1, `Generating question for Level ${state.currentAtom.currentLevel} skip...`);
-            console.log(`🔄 Generating question for Level ${state.currentAtom.currentLevel} skip...`);
+          progressCallback?.(0, 1, 'Auto-generating question and answer...');
+
+          // Always generate a question for skip (even if one exists)
+          progressCallback?.(0.2, 1, `Generating question for Level ${state.currentAtom.currentLevel} skip...`);
+          console.log(`🔄 Auto-generating question for Level ${state.currentAtom.currentLevel} skip...`);
+
+          try {
             const generateRequest = {
               atomId: state.currentAtom.atomId,
               level: state.currentAtom.currentLevel,
               questionType: state.currentAtom.currentLevel === 2 ? 'expression' : 'application',
               difficulty: state.currentAtom.currentLevel === 3 ? 'medium' as const : undefined
             };
-            
-            const generateResponse = await unifiedReviewService.generateQuestion(state.sessionId, generateRequest);
-            currentQuestionState = generateResponse.currentQuestion;
+
+            await unifiedReviewService.generateQuestion(state.sessionId, generateRequest);
+            console.log(`✅ Question auto-generated for Level ${state.currentAtom.currentLevel} skip`);
+          } catch (generateError) {
+            console.error(`❌ Failed to generate question for Level ${state.currentAtom.currentLevel} skip:`, generateError);
+            const errorMessage = generateError instanceof Error ? generateError.message : 'Unknown error';
+            throw new Error(`Failed to generate question for Level ${state.currentAtom.currentLevel} skip: ${errorMessage}`);
           }
-          
+
           // Submit wrong answer
-          progressCallback?.(0.5, 1, 'Submitting skip request...');
+          progressCallback?.(0.7, 1, 'Submitting auto-generated answer...');
           const response = await unifiedApiService.submitAnswer(
             state.sessionId,
             state.currentAtom.atomId,
