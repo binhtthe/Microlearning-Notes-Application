@@ -17,7 +17,7 @@ interface NotificationSystemProps {
 
 export function NotificationSystem({ notifications, onRemoveNotification }: NotificationSystemProps) {
   return (
-    <div className="fixed top-4 right-4 z-[60] space-y-2 max-w-md w-full">
+    <div className="fixed top-4 right-4 z-[10000] space-y-2 max-w-md w-full">
       {notifications.map((notification) => (
         <div
           key={notification.id}

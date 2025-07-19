@@ -14,9 +14,11 @@ interface CreateNoteHeaderProps {
   onMenuToggle: () => void;
   onExtractAtoms: () => void;
   onMindmapClick: () => void;
+  onViewMindmap?: () => void;
   hasContent: boolean;
   isExtracting: boolean;
   hasExtractedCurrentContent: boolean;
+  hasExistingMindmap?: boolean;
   autoSaveStatus?: AutoSaveStatus;
 }
 
@@ -30,9 +32,11 @@ export function CreateNoteHeader({
   onMenuToggle,
   onExtractAtoms,
   onMindmapClick,
+  onViewMindmap,
   hasContent,
   isExtracting,
   hasExtractedCurrentContent,
+  hasExistingMindmap = false,
   autoSaveStatus = "idle",
 }: CreateNoteHeaderProps) {
   return (
@@ -130,32 +134,57 @@ export function CreateNoteHeader({
             )}
           </button>
 
-          {/* Mindmap Button */}
-          <button
-            onClick={onMindmapClick}
-            className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
-              !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
-            }`}
-            style={{
-              boxShadow: "var(--shadow-md)",
-              backgroundColor: "#97c7f4",
-              transition: "all 0.2s ease",
-            }}
-            onMouseEnter={(e) => {
-              if (hasContent) {
-                e.currentTarget.style.backgroundColor = "#7db1e7";
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (hasContent) {
-                e.currentTarget.style.backgroundColor = "#97c7f4";
-              }
-            }}
-            disabled={!hasContent}
-          >
-            <FileText className="w-4 h-4" />
-            <span>Mindmap Notes</span>
-          </button>
+          {/* Mindmap Buttons */}
+          <div className="flex items-center space-x-2">
+            {/* Generate Mindmap Button */}
+            <button
+              onClick={onMindmapClick}
+              className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
+                !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
+              }`}
+              style={{
+                boxShadow: "var(--shadow-md)",
+                backgroundColor: "#97c7f4",
+                transition: "all 0.2s ease",
+              }}
+              onMouseEnter={(e) => {
+                if (hasContent) {
+                  e.currentTarget.style.backgroundColor = "#7db1e7";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (hasContent) {
+                  e.currentTarget.style.backgroundColor = "#97c7f4";
+                }
+              }}
+              disabled={!hasContent}
+            >
+              <FileText className="w-4 h-4" />
+              <span>Generate Mindmap</span>
+            </button>
+
+            {/* View Mindmap Button - Only show if mindmap exists */}
+            {hasExistingMindmap && onViewMindmap && (
+              <button
+                onClick={onViewMindmap}
+                className="px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white hover:opacity-90"
+                style={{
+                  boxShadow: "var(--shadow-md)",
+                  backgroundColor: "#10b981",
+                  transition: "all 0.2s ease",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#059669";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "#10b981";
+                }}
+              >
+                <FileText className="w-4 h-4" />
+                <span>View Mindmap</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </header>

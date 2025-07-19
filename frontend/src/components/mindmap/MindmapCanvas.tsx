@@ -6,6 +6,7 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  memo,
 } from "react";
 import { Graph, Node, Edge } from "@antv/x6";
 import { Selection } from "@antv/x6-plugin-selection";
@@ -22,6 +23,7 @@ interface MindmapCanvasProps {
   atoms: Atom[];
   theme?: "light" | "dark";
   triggerZoomToFit?: boolean;
+  autoZoomToFit?: boolean;
   onNodeClick?: (node: Atom | null) => void;
   onNodeEdit?: (node: Atom, mode: "edit" | "create" | "delete") => void;
   onGraphReady?: (graph: Graph) => void;
@@ -29,7 +31,7 @@ interface MindmapCanvasProps {
   readOnly?: boolean;
 }
 
-export default function MindmapCanvas({
+function MindmapCanvas({
   atoms,
   theme = "light",
   onNodeClick,
@@ -37,6 +39,7 @@ export default function MindmapCanvas({
   onGraphReady,
   readOnly = false,
   onNodeUpdated,
+  autoZoomToFit = true,
 }: //   onNodeUpdated,
 MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -329,6 +332,13 @@ MindmapCanvasProps) {
     const { nodes, edges } = runLayout(root);
     graph.fromJSON({ nodes, edges });
 
+    // Auto zoom to fit when mindmap is loaded
+    if (autoZoomToFit) {
+      setTimeout(() => {
+        graph.zoomToFit({ padding: 50 });
+      }, 100);
+    }
+
     // graph.on("node:mouseenter", ({ node }) => {
     //   const content = node.getData<Atom>().content;
     //   const tooltip = document.createElement("div");
@@ -462,6 +472,7 @@ MindmapCanvasProps) {
     buildTree,
     runLayout,
     readOnly,
+    autoZoomToFit,
     // contextMenu.visible REMOVED
   ]);
 
@@ -667,3 +678,5 @@ MindmapCanvasProps) {
     </>
   );
 }
+
+export default memo(MindmapCanvas);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Star, FileText, Database, Plus, User, Tag } from "lucide-react";
+import { Star, FileText, Database, Plus, User } from "lucide-react";
 import { UIAtom } from "@/types/atom";
 import AtomSuggestionPanel from "@/components/notes/AtomSuggestionPanel";
 import AtomCard from "@/components/notes/AtomCard";
@@ -21,8 +21,6 @@ interface ExtractionSidebarProps {
   onRejectSuggestion: (suggestionId: string) => void;
   onAddManualAtom: (atomData: { title: string; content: string; tags: string[]; importance: number; difficulty: number }) => void;
   noteId?: string;
-  tags?: string[];
-  onTagsChange?: (tags: string[]) => void;
 }
 
 export function ExtractionSidebar({
@@ -38,12 +36,9 @@ export function ExtractionSidebar({
   onAcceptSuggestion,
   onRejectSuggestion,
   onAddManualAtom,
-  tags = [],
-  onTagsChange,
 }: ExtractionSidebarProps) {
   const [activeTab, setActiveTab] = useState("atoms");
-  const [showInlineCreator, setShowInlineCreator] = useState(false);
-  const [newTag, setNewTag] = useState("");
+  const [showInlineCreator, setShowInlineCreator] = useState(false);  
 
   const handleDeleteAtom = (atomId: string) => () => {
     onDeleteAtom(atomId);
@@ -60,26 +55,6 @@ export function ExtractionSidebar({
   const handleAddManualAtom = (atomData: { title: string; content: string; tags: string[]; importance: number; difficulty: number }) => {
     onAddManualAtom(atomData);
     setShowInlineCreator(false);
-  };
-
-  // Tag management functions
-  const handleAddTag = () => {
-    if (newTag.trim() && onTagsChange && !tags.includes(newTag.trim())) {
-      onTagsChange([...tags, newTag.trim()]);
-      setNewTag("");
-    }
-  };
-
-  const handleRemoveTag = (tagToRemove: string) => {
-    if (onTagsChange) {
-      onTagsChange(tags.filter(tag => tag !== tagToRemove));
-    }
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleAddTag();
-    }
   };
 
   // Separate manual and extracted atoms for display
@@ -107,18 +82,7 @@ export function ExtractionSidebar({
           }`}
         >
           <FileText className="w-4 h-4" />
-          Atoms
-        </button>
-        <button
-          onClick={() => setActiveTab("tags")}
-          className={`flex-1 px-3 py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${
-            activeTab === "tags"
-              ? "text-[var(--primary)] bg-[var(--primary-light)]"
-              : "text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
-          }`}
-        >
-          <Tag className="w-4 h-4" />
-          Tags
+          Extracted Atoms
         </button>
         <button
           onClick={() => setActiveTab("suggestions")}
@@ -129,7 +93,7 @@ export function ExtractionSidebar({
           }`}
         >
           <Star className="w-4 h-4" />
-          AI
+          AI Suggestions
         </button>
       </div>
 
@@ -139,7 +103,7 @@ export function ExtractionSidebar({
           <div className="p-4 space-y-4">
             <div className="flex items-center justify-between mb-4">
               <div className="text-sm text-[var(--muted)]">
-                {extractedAtoms.length} atoms total ({extractedOnlyAtoms.length} extracted, {manualAtoms.length} manual)
+                {extractedAtoms.length} extracted atoms total ({extractedOnlyAtoms.length} extracted, {manualAtoms.length} manual)
               </div>
 
               {/* Save All Button */}
@@ -286,66 +250,6 @@ export function ExtractionSidebar({
                     />
                   </div>
                 )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === "tags" && (
-          <div className="p-4 space-y-4">
-            <div className="flex items-center justify-between mb-4">
-              <div className="text-sm text-[var(--muted)]">
-                {tags.length} tags
-              </div>
-            </div>
-
-            {/* Add Tag Section */}
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newTag}
-                  onChange={(e) => setNewTag(e.target.value)}
-                  onKeyPress={handleKeyPress}
-                  placeholder="Add a new tag..."
-                  className="flex-1 px-3 py-2 text-sm border border-[var(--border)] rounded-lg bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent"
-                />
-                <button
-                  onClick={handleAddTag}
-                  disabled={!newTag.trim() || tags.includes(newTag.trim())}
-                  className="px-3 py-2 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-
-            {/* Tags List */}
-            {tags.length > 0 ? (
-              <div className="space-y-2">
-                {tags.map((tag, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center justify-between p-3 bg-[var(--accent)] rounded-lg"
-                  >
-                    <span className="text-sm text-[var(--foreground)] font-medium">
-                      {tag}
-                    </span>
-                    <button
-                      onClick={() => handleRemoveTag(tag)}
-                      className="text-[var(--foreground-secondary)] hover:text-red-500 transition-colors p-1"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-[var(--muted)]">
-                <p>No tags added yet.</p>
-                <p className="text-sm">Add tags to organize your note</p>
               </div>
             )}
           </div>

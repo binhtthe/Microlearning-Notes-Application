@@ -65,5 +65,7 @@ namespace Common.Models
 
         [DynamoDBProperty]
         public bool IsPublic { get; set; }
+        [DynamoDBProperty]
+        public bool AllowPublicComment { get; set; } = true;
     }
 }

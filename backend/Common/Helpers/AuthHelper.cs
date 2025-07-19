@@ -8,6 +8,39 @@ namespace Common.Helpers
 {
     public static class AuthHelper
     {
+        public class AuthenticatedUser
+        {
+            public string UserId { get; set; } = "";
+            public string Email { get; set; } = "";
+            public string FirstName { get; set; } = "";
+            public string LastName { get; set; } = "";
+            public string Role { get; set; } = "";
+            public string FullName => $"{FirstName} {LastName}".Trim();
+        }
+
+        /// <summary>
+        /// Extract full user info (email, name, userId, role) from Authorization header
+        /// </summary>
+        public static AuthenticatedUser? GetFullUserInfoFromRequest(APIGatewayHttpApiV2ProxyRequest request)
+        {
+            if (request?.Headers == null)
+                return null;
+
+            var secret = Environment.GetEnvironmentVariable("JWT_SECRET");
+            var userInfo = JwtHelper.GetUserInfoFromRequest(request.Headers, secret);
+            if (userInfo == null)
+                return null;
+
+            return new AuthenticatedUser
+            {
+                UserId = userInfo.Value.UserId,
+                Email = userInfo.Value.Email,
+                FirstName = userInfo.Value.FirstName,
+                LastName = userInfo.Value.LastName,
+                Role = userInfo.Value.Role
+            };
+        }
+
         /// <summary>
         /// Extract user ID from API Gateway request (JWT claims or Authorization header)
         /// </summary>

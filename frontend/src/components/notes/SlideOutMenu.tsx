@@ -34,8 +34,8 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
   return (
     <>
       {/* Menu Panel */}
-      <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-50 transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]"
-        style={{ zIndex: 999 }}
+      <div className="fixed left-0 top-0 h-screen w-64 bg-[var(--card)] shadow-xl z-[10001] transform transition-transform duration-300 ease-in-out translate-x-0 border-r border-[var(--border)]"
+        style={{ zIndex: 10001 }}
       >
         {/* Menu Content */}
         <div className="p-2 space-y-3 overflow-y-auto h-full">

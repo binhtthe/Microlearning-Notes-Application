@@ -16,12 +16,14 @@ namespace NoteManagementFunction.Services
         private readonly INoteRepository _noteRepository;
         private readonly LuceneSearchService _luceneSearchService;
         private readonly IAtomRepository _atomRepository;
+        private readonly INoteCommentRepository _commentRepository;
 
-        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService, IAtomRepository atomRepository)
+        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService, IAtomRepository atomRepository, INoteCommentRepository commentRepository)
         {
             _noteRepository = noteRepository;
             _luceneSearchService = luceneSearchService;
             _atomRepository = atomRepository;
+            _commentRepository = commentRepository;
         }
 
         public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request, string userId)
@@ -400,7 +402,9 @@ namespace NoteManagementFunction.Services
                 Mindmap = note.Mindmap,
                 UserId = note.UserId,
                 IsDeleted = note.IsDeleted,
-                DeletedAt = note.DeletedAt
+                DeletedAt = note.DeletedAt,
+                IsPublic = note.IsPublic,
+                AllowPublicComment = note.AllowPublicComment
             };
         }
 
@@ -581,19 +585,24 @@ namespace NoteManagementFunction.Services
             return result;
         }
 
-        public async Task<string> ShareNoteAsync(string noteId, string userId)
+        public async Task<string> ShareNoteAsync(string noteId, string userId, bool allowComment)
         {
             var note = await _noteRepository.GetByIdAsync(noteId, userId);
             if (note == null || note.UserId != userId)
                 return string.Empty;
 
             note.IsPublic = true;
-            note.PublicId = Guid.NewGuid().ToString(); 
+            note.AllowPublicComment = allowComment;
+            //if (string.IsNullOrEmpty(note.PublicId))
+            //{
+            //    note.PublicId = Guid.NewGuid().ToString();
+            //}
+            note.PublicId = Guid.NewGuid().ToString();
             note.UpdatedAt = DateTime.UtcNow;
 
             await _noteRepository.UpdateAsync(note);
 
-            Console.WriteLine($"[SHARE] NoteId={note.NoteId}, NewPublicId={note.PublicId}, IsPublic={note.IsPublic}, UpdatedAt={note.UpdatedAt}");
+            Console.WriteLine($"[SHARE] NoteId={note.NoteId}, NewPublicId={note.PublicId}, IsPublic={note.IsPublic}, UpdatedAt={note.UpdatedAt}, AllowComment={note.AllowPublicComment}");
 
             return note.PublicId;
         }
@@ -620,5 +629,72 @@ namespace NoteManagementFunction.Services
 
             return (MapToResponse(note), atomResponses);
         }
+
+        public async Task AddCommentAsync(AddCommentRequest request, string publicId, string authorName, string authorEmail)
+        {
+            var note = await _noteRepository.GetByPublicIdAsync(publicId);
+            if (note == null || !note.IsPublic)
+                throw new Exception("Note not found or not public");
+
+            if (!note.AllowPublicComment)
+                throw new Exception("Commenting is disabled for this note");
+
+            var comment = new NoteComment
+            {
+                CommentId = Guid.NewGuid().ToString(),
+                ParentCommentId = request.ParentCommentId,
+                NoteId = note.NoteId,
+                AtomId = request.AtomId,
+                Content = request.Content,
+                AuthorName = authorName,
+                AuthorEmail = authorEmail,
+                AttachmentUrls = request.AttachmentUrls ?? new List<string>(),
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _commentRepository.AddCommentAsync(comment);
+        }
+
+        public async Task<List<NoteComment>> GetCommentsAsync(string publicId, string? atomId = null)
+        {
+            var note = await _noteRepository.GetByPublicIdAsync(publicId);
+            if (note == null) return new();
+
+            return atomId != null
+                ? await _commentRepository.GetCommentsByAtomIdAsync(note.NoteId, atomId)
+                : await _commentRepository.GetCommentsByNoteIdAsync(note.NoteId);
+        }
+
+        public async Task<NoteComment?> GetCommentByIdAsync(string commentId)
+        {
+            return await _commentRepository.GetCommentByIdAsync(commentId);
+        }
+
+        public async Task<bool> ResolveCommentAsync(string commentId, string userEmail)
+        {
+            return await _commentRepository.MarkCommentAsResolvedAsync(commentId, userEmail);
+        }
+
+        public async Task<bool> UpdateCommentAsync(string commentId, string newContent, string requesterEmail)
+        {
+            var comment = await _commentRepository.GetCommentByIdAsync(commentId);
+            if (comment == null || comment.AuthorEmail != requesterEmail) return false;
+
+            return await _commentRepository.UpdateCommentAsync(commentId, newContent);
+        }
+
+        public async Task<bool> DeleteCommentAsync(string commentId, string requesterEmail)
+        {
+            var comment = await _commentRepository.GetCommentByIdAsync(commentId);
+            if (comment == null || comment.AuthorEmail != requesterEmail) return false;
+
+            return await _commentRepository.DeleteCommentAsync(commentId);
+        }
+
+        public async Task<List<NoteComment>> GetThreadByParentIdAsync(string parentCommentId)
+        {
+            return await _commentRepository.GetThreadByParentIdAsync(parentCommentId);
+        }
+
     }
 }

@@ -104,4 +104,32 @@ public static class JwtHelper
 
     }
 
+    public static (string Email, string FirstName, string LastName, string UserId, string Role)? GetUserInfoFromRequest(IDictionary<string, string> headers, string secret)
+    {
+        var authHeader = headers.FirstOrDefault(h => h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)).Value;
+        if (string.IsNullOrWhiteSpace(authHeader))
+            return null;
+
+        var token = authHeader.Replace("Bearer ", "");
+        var claims = ValidateToken(token, secret);
+        if (claims == null) return null;
+
+        Console.WriteLine("===== [JWT CLAIMS] =====");
+        foreach (var claim in claims.Claims)
+        {
+            Console.WriteLine($"[CLAIM] {claim.Type} = {claim.Value}");
+        }
+        Console.WriteLine("========================");
+
+        var email =
+    claims.FindFirst("email")?.Value ??
+    claims.FindFirst(ClaimTypes.Email)?.Value ??
+    claims.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress")?.Value ??
+    "";
+        var firstName = claims.FindFirst("firstname")?.Value ?? "";
+        var lastName = claims.FindFirst("lastname")?.Value ?? "";
+        var userId = claims.FindFirst("userid")?.Value ?? "";
+        var role = claims.FindFirst("role")?.Value ?? "";
+        return (email, firstName, lastName, userId, role);
+    }
 }

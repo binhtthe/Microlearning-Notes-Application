@@ -23,6 +23,6 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\"",
+    "environment-variables"    : "\"TABLE_NAME\"=\"NoteComments\";\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\";\"BUCKET_NAME\"=\"micronotes-comment-attachments\"",
     "image-tag"                : ""
 }

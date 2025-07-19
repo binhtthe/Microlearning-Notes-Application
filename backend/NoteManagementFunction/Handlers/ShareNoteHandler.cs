@@ -60,7 +60,7 @@ public class ShareNoteHandler
                 return BuildErrorResponse(HttpStatusCode.Unauthorized, "Unauthorized", ex.Message);
             }
 
-            var publicId = await _noteService.ShareNoteAsync(shareRequest.NoteId, userId);
+            var publicId = await _noteService.ShareNoteAsync(shareRequest.NoteId, userId, shareRequest.AllowPublicComment);
             if (string.IsNullOrEmpty(publicId))
             {
                 _logger.LogError("Forbidden: user does not own note");

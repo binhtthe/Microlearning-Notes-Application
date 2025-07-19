@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, memo } from "react";
 import axiosInstance from "@/API/axiosInstance";
 import type { Atom } from "@/types/atom";
 import MindmapCanvas from "../mindmap/MindmapCanvas";
@@ -9,7 +9,7 @@ interface MindmapViewerProps {
   readOnly?: boolean;
 }
 
-export default function MindmapViewer({ noteId, readOnly = true }: MindmapViewerProps) {
+function MindmapViewer({ noteId, readOnly = true }: MindmapViewerProps) {
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const graphRef = useRef<Graph | null>(null);
@@ -42,9 +42,12 @@ export default function MindmapViewer({ noteId, readOnly = true }: MindmapViewer
     <MindmapCanvas
       atoms={atoms}
       readOnly={readOnly}
+      autoZoomToFit={true}
       onGraphReady={(graph) => {
         graphRef.current = graph;
       }}
     />
   );
-} 
+}
+
+export default memo(MindmapViewer); 

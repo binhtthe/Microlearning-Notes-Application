@@ -23,7 +23,8 @@ namespace NoteManagementFunction.Handlers
             _noteService = new NoteService(
                 new NoteRepository(dynamoDb),
                 new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index"),
-                new AtomRepository(dynamoDb)
+                new AtomRepository(dynamoDb),
+                new NoteCommentRepository(dynamoDb)
             );
         }
 

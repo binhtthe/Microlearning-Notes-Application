@@ -10,6 +10,7 @@ using Common.Helpers;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
 using Common.Requests;
+using Amazon.S3;
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
@@ -22,18 +23,20 @@ namespace NoteManagementFunction
         private readonly INoteRepository _noteRepository;
         private readonly IAtomRepository _atomRepository;
         private readonly IUserRepository _userRepository;
+        private readonly NoteCommentRepository _commentRepository;
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
         private readonly TextExtractionService _textExtractionService;
 
         public Function()
         {
-             var dynamoDb = new AmazonDynamoDBClient();
+            var dynamoDb = new AmazonDynamoDBClient();
             _noteRepository = new NoteRepository(dynamoDb);
             _atomRepository = new AtomRepository(dynamoDb);
             _userRepository = new UserRepository(dynamoDb);
+            _commentRepository = new NoteCommentRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            _noteService = new NoteService(_noteRepository, _luceneSearchService, _atomRepository);
+            _noteService = new NoteService(_noteRepository, _luceneSearchService, _atomRepository, _commentRepository);
             _textExtractionService = new TextExtractionService();
         }
 
@@ -43,11 +46,12 @@ namespace NoteManagementFunction
             {
                 var method = request.RequestContext.Http.Method.ToUpper();
                 var path = request.RequestContext.Http.Path;
+                var s3Client = new AmazonS3Client();
+                var commentUploadService = new CommentUploadService(s3Client);
 
                 context.Logger.LogInformation($"Processing request: {method} {path}");
                 context.Logger.LogInformation($"Request body: {request.Body}");
 
-               
 
                 // Handle CORS preflight requests
                 if (method == "OPTIONS")
@@ -101,7 +105,7 @@ namespace NoteManagementFunction
                     {
                         noteId = pathParts[2];
                         context.Logger.LogInformation($"Extracted noteId: {noteId}");
-                        
+
                         // Set the noteId as a path parameter so handlers can access it
                         if (request.PathParameters == null)
                             request.PathParameters = new Dictionary<string, string>();
@@ -109,6 +113,48 @@ namespace NoteManagementFunction
                     }
                 }
 
+                // Extract parentCommentId from path for thread fetch
+                if (path.StartsWith("/notes/public/comments/") && path.EndsWith("/thread"))
+                {
+                    var pathParts = path.Split('/');
+                    if (pathParts.Length >= 5)
+                    {
+                        var parentCommentId = pathParts[4];
+                        context.Logger.LogInformation($"Extracted parentCommentId: {parentCommentId}");
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["parentCommentId"] = parentCommentId;
+                    }
+                }
+
+                // Extract commentId from path for upload attachment
+                if (path.StartsWith("/notes/public/comments/") && path.EndsWith("/attachments"))
+                {
+                    var pathParts = path.Split('/');
+                    if (pathParts.Length >= 5)
+                    {
+                        var commentId = pathParts[4];
+                        context.Logger.LogInformation($"Extracted commentId: {commentId}");
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["commentId"] = commentId;
+                    }
+                }
+
+                // Extract publicId from path for all /notes/public/{publicId}/... endpoints
+                if (path.StartsWith("/notes/public/"))
+                {
+                    var pathParts = path.Split('/');
+                    // /notes/public/{publicId}/...
+                    if (pathParts.Length >= 4)
+                    {
+                        var publicId = pathParts[3];
+                        context.Logger.LogInformation($"Extracted publicId: {publicId}");
+                        if (request.PathParameters == null)
+                            request.PathParameters = new Dictionary<string, string>();
+                        request.PathParameters["publicId"] = publicId;
+                    }
+                }
 
 
                 var response = method switch
@@ -129,11 +175,47 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/extract-text-from-document") => await new ExtractTextFromDocumentHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/export") => await new ExportNoteHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportNoteRequest>(request.Body), context),
                     "POST" when path.EndsWith("/notes/export-to-google-docs") => await new ExportToGoogleDocsHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportToGoogleDocsRequest>(request.Body), context),
-                    
+
                     // Share note
-                    "POST" when path.EndsWith("/share-note") => await new ShareNoteHandler(_noteService, context).HandleAsync(request),
-                    // Access public note 
-                    "GET" when path.StartsWith("/public/") => await new GetPublicNoteHandler(_noteService, context).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes/share-note") => await new ShareNoteHandler(_noteService, context).HandleAsync(request),
+                    // Add comment
+                    "POST" when path.StartsWith("/notes/public/") && path.EndsWith("/comments") =>
+                        await new CommentHandler(_noteService).AddComment(request),
+
+                    // Get all comments
+                    "GET" when path.StartsWith("/notes/public/") && path.EndsWith("/comments") =>
+                        await new CommentHandler(_noteService).GetComments(
+                            request.PathParameters["publicId"],
+                            request.QueryStringParameters != null && request.QueryStringParameters.TryGetValue("atomId", out var atomId) ? atomId : null
+                        ),
+
+                    // Get single comment
+                    "GET" when path.StartsWith("/notes/public/comments/") && !path.EndsWith("/thread") =>
+                        await new CommentHandler(_noteService).GetCommentById(request.PathParameters["commentId"]),
+
+                    // Mark as resolved
+                    "PATCH" when path.StartsWith("/notes/public/comments/") && path.EndsWith("/resolve") =>
+                        await new CommentHandler(_noteService).ResolveComment(request.PathParameters["commentId"], request),
+
+                    // Update comment
+                    "PATCH" when path.StartsWith("/notes/public/comments/") =>
+                        await new CommentHandler(_noteService).UpdateComment(request.PathParameters["commentId"], request),
+
+                    // Delete comment
+                    "DELETE" when path.StartsWith("/notes/public/comments/") =>
+                        await new CommentHandler(_noteService).DeleteComment(request.PathParameters["commentId"], request),
+
+                    // Get thread (replies) for a comment
+                    "GET" when path.StartsWith("/notes/public/comments/") && path.EndsWith("/thread") =>
+                        await new CommentHandler(_noteService).GetThreadByParentId(request.PathParameters["parentCommentId"]),
+
+                    // Access public note (must be last of all /notes/public/ cases)
+                    "GET" when path.StartsWith("/notes/public/") =>
+                        await new GetPublicNoteHandler(_noteService, context).HandleAsync(request),
+
+                    // Upload attachment to comment (must be above general /notes/public/comments/ and /notes/public/ routes)
+                    "POST" when path.StartsWith("/notes/public/comments/") && path.EndsWith("/attachments") =>
+                        await new UploadCommentHandler(commentUploadService).GenerateUploadUrl(request, context),
 
                     // Trash bin endpoints
                     "POST" when path.EndsWith("/notes/soft-delete") => await new SoftDeleteNoteHandler(_noteService).HandleAsync(request),
@@ -148,6 +230,7 @@ namespace NoteManagementFunction
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request),
 
+                    // Fixed: Make this async and await the Task.FromResult
                     _ => new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 404,
@@ -159,7 +242,7 @@ namespace NoteManagementFunction
                 // Add CORS headers to all responses
                 if (response.Headers == null)
                     response.Headers = new Dictionary<string, string>();
-                
+
                 foreach (var header in GetCorsHeaders())
                 {
                     response.Headers[header.Key] = header.Value;
