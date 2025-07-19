@@ -157,8 +157,8 @@ function EditNotePage() {
         setIsLoading(false);
         console.log('✅ Note data loaded and state updated successfully');
         console.log('📄 Note format:', noteFormat, 'Content preview:', noteContent.substring(0, 100));
-      } catch (error) {
-        console.error('Error loading note data:', error);
+      } catch {
+        console.error('Error loading note data');
         setLoadError('Failed to load note data');
         setIsLoading(false);
       }
