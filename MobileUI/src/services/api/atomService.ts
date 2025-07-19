@@ -343,6 +343,30 @@ export const atomService = {
   },
 
   /**
+   * Soft delete an atom (move to trash)
+   */
+  softDeleteAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Soft deleting atom:', atomId);
+
+      const request: SoftDeleteAtomRequest = { atomId, userId };
+      const response = await api.post<ApiResponse<any>>(`${ATOMS_ENDPOINT}/soft-delete`, request);
+
+      if (response.error) {
+        console.error('[API] Error soft deleting atom:', response.error.message);
+        return false;
+      }
+
+      console.log('[API] Atom soft deleted successfully');
+      // The backend returns { success: boolean } in the response body
+      return response.data?.data?.success === true;
+    } catch (error) {
+      console.error('[API] Exception in softDeleteAtom:', error);
+      return false;
+    }
+  },
+
+  /**
    * Get atom by ID
    */
   getAtomById: async (atomId: string): Promise<ApiResponse<UIAtom>> => {

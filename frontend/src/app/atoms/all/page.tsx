@@ -337,8 +337,7 @@ export default function AllAtomsPage() {
     if (!pendingDeleteId) return;
     setShowConfirm(false);
     try {
-      const userId = getCurrentUserId();
-      const success = await atomService.softDeleteAtom(pendingDeleteId, userId);
+      const success = await atomService.softDeleteAtom(pendingDeleteId);
       if (success) {
         setAllAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
         setFilteredAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
