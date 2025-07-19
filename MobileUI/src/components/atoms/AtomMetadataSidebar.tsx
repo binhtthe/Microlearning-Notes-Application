@@ -6,11 +6,10 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Modal,
-  FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
+import DropDownPicker from 'react-native-dropdown-picker';
 import { useThemeColor } from '@/src/hooks';
 import { notesService } from '@/src/services/api/notesService';
 import { useAuth } from '@/src/context/AuthContext';
@@ -20,6 +19,8 @@ interface Note {
   title: string;
   createdAt: string;
 }
+
+const NO_SOURCE_NOTE = 'NO_SOURCE_NOTE';
 
 interface AtomMetadataSidebarProps {
   tags: string[];
@@ -45,8 +46,9 @@ export function AtomMetadataSidebar({
   const [newTag, setNewTag] = useState('');
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(true);
-  const [showNotesModal, setShowNotesModal] = useState(false);
-
+  const [openSourceNote, setOpenSourceNote] = useState(false);
+  const [sourceNoteValue, setSourceNoteValue] = useState<string>(sourceNoteId || NO_SOURCE_NOTE);
+  
   // Theme colors
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
@@ -57,6 +59,15 @@ export function AtomMetadataSidebar({
 
   // Get user information from auth context
   const { user } = useAuth();
+
+  // Transform notes for dropdown
+  const dropdownItems = [
+    { label: 'No source note', value: NO_SOURCE_NOTE },
+    ...notes.map(note => ({
+      label: note.title,
+      value: note.noteId,
+    }))
+  ];
 
   // Fetch user's notes for source selection
   useEffect(() => {
@@ -109,31 +120,11 @@ export function AtomMetadataSidebar({
     }
   };
 
-  const getSelectedNoteName = () => {
-    if (!sourceNoteId) return 'No source note';
-    const selectedNote = notes.find(note => note.noteId === sourceNoteId);
-    return selectedNote ? selectedNote.title : 'Unknown note';
+  // Handle source note change
+  const handleSourceNoteChange = (value: string) => {
+    setSourceNoteValue(value);
+    onSourceNoteChange(value === NO_SOURCE_NOTE ? null : value);
   };
-
-  const renderNoteItem = ({ item }: { item: Note }) => (
-    <TouchableOpacity
-      style={[styles.noteItem, { 
-        backgroundColor: cardColor,
-        borderColor: borderColor
-      }]}
-      onPress={() => {
-        onSourceNoteChange(item.noteId);
-        setShowNotesModal(false);
-      }}
-    >
-      <Text style={[styles.noteTitle, { color: textColor }]} numberOfLines={2}>
-        {item.title}
-      </Text>
-      <Text style={[styles.noteDate, { color: mutedColor }]}>
-        {new Date(item.createdAt).toLocaleDateString()}
-      </Text>
-    </TouchableOpacity>
-  );
 
   return (
     <ScrollView style={[styles.container, { backgroundColor }]} showsVerticalScrollIndicator={false}>
@@ -193,7 +184,6 @@ export function AtomMetadataSidebar({
         {/* Header */}
         <View style={styles.assessmentHeader}>
           <Text style={[styles.assessmentTitle, { color: textColor }]}>Assessment Scores</Text>
-          <Text style={[styles.assessmentSubtitle, { color: mutedColor }]}>AI-generated • Editable</Text>
         </View>
 
         {/* Importance Section */}
@@ -208,7 +198,7 @@ export function AtomMetadataSidebar({
             </Text>
           </View>
           <Slider
-            style={styles.slider}
+            style={{ width: "100%", height: 40 }}
             minimumValue={1.0}
             maximumValue={5.0}
             step={0.1}
@@ -217,11 +207,6 @@ export function AtomMetadataSidebar({
             minimumTrackTintColor="#eab308"
             maximumTrackTintColor="#e5e7eb"
             thumbTintColor="#eab308"
-            thumbStyle={{ 
-              backgroundColor: "#eab308",
-              width: 20,
-              height: 20
-            }}
           />
         </View>
 
@@ -237,7 +222,7 @@ export function AtomMetadataSidebar({
             </Text>
           </View>
           <Slider
-            style={styles.slider}
+            style={{ width: "100%", height: 40 }}
             minimumValue={1.0}
             maximumValue={5.0}
             step={0.1}
@@ -246,75 +231,101 @@ export function AtomMetadataSidebar({
             minimumTrackTintColor="#9333ea"
             maximumTrackTintColor="#e5e7eb"
             thumbTintColor="#9333ea"
-            thumbStyle={{ 
-              backgroundColor: "#9333ea",
-              width: 20,
-              height: 20
-            }}
           />
         </View>
       </View>
 
-      {/* Source Note Assignment Section */}
-      <View style={styles.section}>
+      {/* Source Note Section */}
+      <View style={[styles.section, { zIndex: 1000 }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="document-text-outline" size={20} color={tintColor} />
           <Text style={[styles.sectionTitle, { color: textColor }]}>Source Note</Text>
         </View>
-
-        <TouchableOpacity
-          style={[styles.sourceNoteButton, { 
-            backgroundColor: cardColor,
-            borderColor: borderColor
-          }]}
-          onPress={() => setShowNotesModal(true)}
-          disabled={isLoadingNotes}
-        >
-          <Text style={[styles.sourceNoteText, { color: textColor }]} numberOfLines={1}>
-            {isLoadingNotes ? 'Loading notes...' : getSelectedNoteName()}
-          </Text>
-          <Ionicons name="chevron-down" size={20} color={mutedColor} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Notes Selection Modal */}
-      <Modal
-        visible={showNotesModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-      >
-        <View style={[styles.modalContainer, { backgroundColor }]}>
-          <View style={[styles.modalHeader, { borderBottomColor: borderColor }]}>
-            <Text style={[styles.modalTitle, { color: textColor }]}>Select Source Note</Text>
-            <TouchableOpacity onPress={() => setShowNotesModal(false)}>
-              <Ionicons name="close" size={24} color={textColor} />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.noteItem, { 
-              backgroundColor: cardColor,
-              borderColor: borderColor
-            }]}
-            onPress={() => {
-              onSourceNoteChange(null);
-              setShowNotesModal(false);
+        
+        <View style={[styles.dropdownContainer, { zIndex: 1000 }]}>
+          <DropDownPicker
+            open={openSourceNote}
+            value={sourceNoteValue}
+            items={dropdownItems}
+            setOpen={setOpenSourceNote}
+            setValue={setSourceNoteValue}
+            onChangeValue={(value) => {
+              if (value) {
+                onSourceNoteChange(value === NO_SOURCE_NOTE ? null : value);
+              }
             }}
-          >
-            <Text style={[styles.noteTitle, { color: textColor }]}>
-              No source note
-            </Text>
-          </TouchableOpacity>
-
-          <FlatList
-            data={notes}
-            renderItem={renderNoteItem}
-            keyExtractor={(item) => item.noteId}
-            style={styles.notesList}
-            showsVerticalScrollIndicator={false}
+            loading={isLoadingNotes}
+            placeholder="Select a source note"
+            style={{
+              backgroundColor: cardColor,
+              borderColor: borderColor,
+              minHeight: 36,
+              borderRadius: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 4,
+            }}
+            textStyle={{
+              color: textColor,
+              fontSize: 14,
+              fontWeight: '400',
+              lineHeight: 20,
+              textAlign: 'left',
+              textAlignVertical: 'center',
+            }}
+            dropDownContainerStyle={{
+              backgroundColor: cardColor,
+              borderColor: borderColor,
+              borderWidth: 1,
+              borderTopWidth: 0,
+              borderRadius: 8,
+              borderTopLeftRadius: 0,
+              borderTopRightRadius: 0,
+              maxHeight: 200,
+            }}
+            listMode="SCROLLVIEW"
+            scrollViewProps={{
+              nestedScrollEnabled: true,
+            }}
+            dropDownDirection="BOTTOM"
+            placeholderStyle={{
+              color: mutedColor,
+              fontSize: 14,
+              fontWeight: '400',
+            }}
+            listItemLabelStyle={{
+              color: textColor,
+              fontSize: 14,
+              fontWeight: '400',
+              textAlign: 'left',
+              width: '100%',
+            }}
+            listItemContainerStyle={{
+              height: 36,
+              justifyContent: 'center',
+              alignItems: 'center',
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: borderColor,
+              paddingHorizontal: 12,
+            }}
+            selectedItemContainerStyle={{
+              backgroundColor: tintColor + '10',
+            }}
+            selectedItemLabelStyle={{
+              color: tintColor,
+              fontWeight: '500',
+            }}
+            showArrowIcon={true}
+            ArrowDownIconComponent={({ style }) => (
+              <Ionicons name="chevron-down" size={20} color={mutedColor} />
+            )}
+            ArrowUpIconComponent={({ style }) => (
+              <Ionicons name="chevron-up" size={20} color={mutedColor} />
+            )}
           />
         </View>
-      </Modal>
+        {/* Add flexible space for dropdown when open */}
+        {openSourceNote && <View style={{ flex: 1, minHeight: 100 }} />}
+      </View>
     </ScrollView>
   );
 }
@@ -382,17 +393,11 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   assessmentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     marginBottom: 16,
   },
   assessmentTitle: {
     fontSize: 14,
     fontWeight: '500',
-  },
-  assessmentSubtitle: {
-    fontSize: 12,
   },
   scoreSection: {
     marginBottom: 16,
@@ -416,56 +421,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  slider: {
-    width: '100%',
-    height: 40,
-  },
-  sourceNoteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  sourceNoteText: {
-    flex: 1,
-    fontSize: 16,
-    marginRight: 8,
-  },
-  modalContainer: {
-    flex: 1,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  notesList: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  noteItem: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginVertical: 4,
-  },
-  noteTitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  noteDate: {
-    fontSize: 12,
+  dropdownContainer: {
+    marginTop: 8,
+    marginBottom: 0,
   },
 });

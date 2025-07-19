@@ -5,6 +5,7 @@ import {
   Platform,
   ScrollView,
   Alert,
+  View,
 } from 'react-native';
 import { router } from 'expo-router';
 
@@ -101,11 +102,7 @@ export default function CreateAtomScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
-    >
+    <View style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}>
       {/* Custom Header */}
       <CreateAtomHeader
         hasContent={hasContent}
@@ -114,50 +111,56 @@ export default function CreateAtomScreen() {
         onBack={handleBack}
       />
 
-      <ScrollView
-        style={styles.content}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ flexGrow: 1 }}
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
       >
-        {/* Title and Content Input */}
-        <AtomContentInput
-          title={title}
-          content={content}
-          wordCount={wordCount}
-          onTitleChange={setTitle}
-          onContentChange={setContent}
-          onContentFocus={handleContentFocus}
-          onContentBlur={handleContentBlur}
-        />
+        <ScrollView
+          style={styles.scrollView}
+          showsVerticalScrollIndicator={true}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.contentContainer}>
+            {/* Title and Content Input */}
+            <AtomContentInput
+              title={title}
+              content={content}
+              wordCount={wordCount}
+              onTitleChange={setTitle}
+              onContentChange={setContent}
+              onContentFocus={handleContentFocus}
+              onContentBlur={handleContentBlur}
+            />
 
-        {/* Metadata Sidebar */}
-        <AtomMetadataSidebar
-          tags={tags}
-          onTagsChange={setTags}
-          difficulty={difficulty}
-          onDifficultyChange={setDifficulty}
-          importance={importance}
-          onImportanceChange={setImportance}
-          sourceNoteId={sourceNoteId}
-          onSourceNoteChange={setSourceNoteId}
-        />
-      </ScrollView>
+            {/* Metadata Sidebar */}
+            <AtomMetadataSidebar
+              tags={tags}
+              onTagsChange={setTags}
+              difficulty={difficulty}
+              onDifficultyChange={setDifficulty}
+              importance={importance}
+              onImportanceChange={setImportance}
+              sourceNoteId={sourceNoteId}
+              onSourceNoteChange={setSourceNoteId}
+            />
+          </View>
+        </ScrollView>
 
-      {/* Bottom Toolbar */}
-      <AtomFormattingToolbar
-        wordCount={wordCount}
-        isRecording={formattingActions.isRecording}
-        showFormattingToolbar={formattingActions.showFormattingToolbar}
-        isFormattingActive={false}
-        onFormatting={formattingActions.handleFormatting}
-        onToggleRecording={formattingActions.toggleRecording}
-        onToggleFormattingToolbar={formattingActions.toggleFormattingToolbar}
-        onImageUpload={(uri) => {
-          // Handle image upload logic here
-          console.log('Image uploaded:', uri);
-        }}
-      />
+        {/* Bottom Toolbar */}
+        <AtomFormattingToolbar
+          isRecording={formattingActions.isRecording}
+          showFormattingToolbar={formattingActions.showFormattingToolbar}
+          isFormattingActive={false}
+          onFormatting={formattingActions.handleFormatting}
+          onToggleRecording={formattingActions.toggleRecording}
+          onToggleFormattingToolbar={formattingActions.toggleFormattingToolbar}
+          onImageUpload={(uri) => {
+            // Handle image upload logic here
+            console.log('Image uploaded:', uri);
+          }}
+        />
+      </KeyboardAvoidingView>
 
       {/* More Actions Modal */}
       <MoreActionsModal
@@ -169,7 +172,7 @@ export default function CreateAtomScreen() {
         onDuplicateNote={handleDuplicateAtom}
         onClearAll={handleClearAll}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -177,7 +180,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  content: {
+  keyboardAvoidingView: {
     flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  contentContainer: {
+    flexGrow: 1,
+    paddingBottom: 50, // Increased padding to ensure Source Note is fully visible
   },
 });

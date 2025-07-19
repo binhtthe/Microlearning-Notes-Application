@@ -14,6 +14,7 @@ export default function NoteDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [actualAtomCount, setActualAtomCount] = useState(0);
   const insets = useSafeAreaInsets();
 
   // Format date to relative time
@@ -28,6 +29,23 @@ export default function NoteDetailPage() {
     if (diffInDays < 7) return `${diffInDays} days ago`;
     if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
     return `${Math.floor(diffInDays / 30)} months ago`;
+  };
+
+  // Fetch actual atom count
+  const fetchAtomCount = async (noteId: string) => {
+    try {
+      const response = await notesService.getAtomsByNoteId(noteId);
+      if (response.error) {
+        console.error('Error fetching atoms:', response.error);
+        return;
+      }
+      if (response.data?.data?.atoms) {
+        const nonArchivedAtoms = response.data.data.atoms.filter(atom => !atom.isArchived);
+        setActualAtomCount(nonArchivedAtoms.length);
+      }
+    } catch (error) {
+      console.error('Error fetching atom count:', error);
+    }
   };
 
   // Handle archive/unarchive note
@@ -126,6 +144,8 @@ export default function NoteDetailPage() {
           setNote(null);
         } else {
           setNote(response.data.data);
+          // Fetch actual atom count after getting note
+          await fetchAtomCount(response.data.data.noteId);
         }
       } catch (e) {
         setError('Failed to load note.');
@@ -228,6 +248,7 @@ export default function NoteDetailPage() {
         <TouchableOpacity 
           style={styles.backButton}
           onPress={() => router.back()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={24} color={currentColors.text} />
         </TouchableOpacity>
@@ -247,12 +268,18 @@ export default function NoteDetailPage() {
             <ThemedText style={styles.noteDateText}>
               Updated {formatDate(note.updatedAt)}
             </ThemedText>
-            {note.isArchived && (
-              <View style={styles.archivedBadge}>
-                <Ionicons name="archive" size={12} color={currentColors.warning} />
-                <ThemedText style={styles.archivedText}>Archived</ThemedText>
+            <View style={styles.statsContainer}>
+              <View style={styles.statItem}>
+                <Ionicons name="book-outline" size={14} color={currentColors.muted} />
+                <ThemedText style={styles.statText}>{actualAtomCount} atoms</ThemedText>
               </View>
-            )}
+              {note.isArchived && (
+                <View style={styles.archivedBadge}>
+                  <Ionicons name="archive" size={12} color={currentColors.warning} />
+                  <ThemedText style={styles.archivedText}>Archived</ThemedText>
+                </View>
+              )}
+            </View>
           </View>
         </View>
 
@@ -326,37 +353,6 @@ export default function NoteDetailPage() {
         <ThemedView style={styles.contentSection}>
           <ThemedText style={styles.noteContent}>{note.content}</ThemedText>
         </ThemedView>
-
-        {/* Quick Stats */}
-        <View style={styles.quickStatsSection}>
-          <View style={styles.quickStatItem}>
-            <Ionicons name="book-outline" size={16} color={currentColors.muted} />
-            <ThemedText style={styles.quickStatText}>{note.atomCount} atoms</ThemedText>
-          </View>
-          <View style={styles.quickStatItem}>
-            <Ionicons name="text" size={16} color={currentColors.muted} />
-            <ThemedText style={styles.quickStatText}>{note.wordCount} words</ThemedText>
-          </View>
-          <View style={styles.quickStatItem}>
-            <Ionicons name="star" size={16} color={currentColors.muted} />
-            <ThemedText style={styles.quickStatText}>
-              Quality: {note.qualityScore?.toFixed(1) || 'N/A'}
-            </ThemedText>
-          </View>
-          <View style={styles.quickStatItem}>
-            <Ionicons name="analytics" size={16} color={currentColors.muted} />
-            <ThemedText style={styles.quickStatText}>
-              Density: {note.knowledgeDensity?.toFixed(1) || 'N/A'}
-            </ThemedText>
-          </View>
-        </View>
-
-        {/* Creation Info */}
-        <View style={styles.infoSection}>
-          <ThemedText style={styles.infoText}>
-            Created {formatDate(note.createdAt)}
-          </ThemedText>
-        </View>
       </ScrollView>
     </ThemedView>
   );
@@ -370,15 +366,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: currentColors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: currentColors.card,
   },
   backButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: `${currentColors.muted}10`,
+    padding: 4,
   },
   headerTitle: {
     fontSize: 18,
@@ -486,6 +479,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.6,
   },
+  statsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  statItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  statText: {
+    fontSize: 13,
+    opacity: 0.7,
+    fontWeight: '500',
+  },
   archivedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -575,42 +583,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     opacity: 0.85,
-  },
-
-  // Quick Stats
-  quickStatsSection: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-    gap: 12,
-  },
-  quickStatItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: `${currentColors.muted}08`,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 6,
-    minWidth: '48%',
-  },
-  quickStatText: {
-    fontSize: 13,
-    opacity: 0.7,
-    fontWeight: '500',
-  },
-
-  // Info Section
-  infoSection: {
-    paddingVertical: 16,
-    borderTopWidth: 1,
-    borderTopColor: `${currentColors.border}30`,
-  },
-  infoText: {
-    fontSize: 13,
-    opacity: 0.5,
-    textAlign: 'center',
-    fontStyle: 'italic',
   },
 }); 

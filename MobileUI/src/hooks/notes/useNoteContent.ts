@@ -72,6 +72,7 @@ export function useNoteContent() {
   // Duplicate note
   const duplicateNote = () => {
     setTitle(title + ' (Copy)');
+    setContentChanged(true);
   };
 
   // Mark content as changed
@@ -84,15 +85,26 @@ export function useNoteContent() {
     setContentChanged(false);
   };
 
+  // Initialize content without marking as changed
+  const initializeContent = (newTitle: string, newContent: string) => {
+    setTitle(newTitle);
+    setContent(newContent);
+    setContentChanged(false);
+  };
+
   // Enhanced setters that automatically mark content as changed
   const handleTitleChange = (newTitle: string) => {
-    setTitle(newTitle);
-    setContentChanged(true);
+    if (newTitle !== title) {
+      setTitle(newTitle);
+      setContentChanged(true);
+    }
   };
 
   const handleContentChange = (newContent: string) => {
-    setContent(newContent);
-    setContentChanged(true);
+    if (newContent !== content) {
+      setContent(newContent);
+      setContentChanged(true);
+    }
   };
 
   return {
@@ -111,6 +123,7 @@ export function useNoteContent() {
     // Actions
     setTitle: handleTitleChange,
     setContent: handleContentChange,
+    initializeContent,
     handleSelectionChange,
     handleContentFocus,
     handleContentBlur,

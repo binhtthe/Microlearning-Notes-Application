@@ -63,6 +63,16 @@ public class AtomResponses
         public string Message { get; set; }
     }
 
+    public class RestoreAtomResponse
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public bool ReviewDataRestored { get; set; }
+        public int AttemptsRestored { get; set; }
+        public int QuestionsRestored { get; set; }
+        public List<string> ValidationWarnings { get; set; } = new List<string>();
+    }
+
     public class ExtractAtomsResponse
     {
         public bool Success { get; set; }
