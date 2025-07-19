@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Plus } from 'lucide-react'
+import { Search, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
 import { uniq } from 'lodash'
 import { API_URL } from '@/API/URIB'
 
@@ -478,13 +478,13 @@ export default function AllAtomsPage() {
                   <button
                     onClick={() => handlePageChange(currentPage - 1)}
                     disabled={currentPage === 1}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
                       currentPage === 1
                         ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                         : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                     }`}
                   >
-                    &lt;
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
                   {/* Page Numbers */}
                   {(() => {
@@ -519,13 +519,13 @@ export default function AllAtomsPage() {
                   <button
                     onClick={() => handlePageChange(currentPage + 1)}
                     disabled={currentPage === totalPages}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
                       currentPage === totalPages
                         ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                         : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                     }`}
                   >
-                    &gt;
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
