@@ -7,6 +7,7 @@ import Link from "next/link"
 import { CredentialResponse } from '@react-oauth/google'
 import { GoogleLogin } from '@react-oauth/google'
 import { Eye, EyeOff } from 'lucide-react'
+import { toast } from 'react-toastify'
 
 interface FormErrors {
   email?: string;
@@ -32,7 +33,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [formErrors, setFormErrors] = useState<FormErrors>({})
-  const [isEmailChecking, setIsEmailChecking] = useState(false)
+  // Remove isEmailChecking state as it's no longer needed
 
   // Validation functions
   const validateEmail = (email: string): string | null => {
@@ -110,28 +111,16 @@ export default function RegisterPage() {
     return Object.keys(errors).length === 0
   }
 
-  const checkEmailExists = async (email: string) => {
-    if (!email || validateEmail(email)) return
-
-    try {
-      setIsEmailChecking(true)
-      const response = await axios.post(`${API_URL}/auth/check-email`, { email })
-      
-      if (response.data.exists) {
-        setFormErrors(prev => ({ ...prev, email: "This email is already registered" }))
-      } else {
-        setFormErrors(prev => {
-          const newErrors = { ...prev }
-          delete newErrors.email
-          return newErrors
-        })
-      }
-    } catch (error) {
-      console.error("Error checking email:", error)
-    } finally {
-      setIsEmailChecking(false)
-    }
-  }
+  // const checkEmailExists = async (email: string) => {
+  //   // This function is now only called during form submission
+  //   try {
+  //     const response = await axios.post(`${API_URL}/auth/check-email`, { email })
+  //     return response.data.exists
+  //   } catch (error) {
+  //     console.error("Error checking email:", error)
+  //     throw error
+  //   }
+  // }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -154,13 +143,22 @@ export default function RegisterPage() {
     const emailError = validateEmail(form.email)
     if (emailError) {
       setFormErrors(prev => ({ ...prev, email: emailError }))
-    } else {
-      checkEmailExists(form.email)
     }
+    // Remove automatic email checking on blur
   }
 
   const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     try {
+      toast.dismiss() // Dismiss all existing toasts
+      toast.info("Processing Google login...", {
+        position: "top-right",
+        autoClose: 2000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
       const res = await axios.post(`${API_URL}/auth/google-login`, {
         credential: credentialResponse.credential,
       });
@@ -173,9 +171,31 @@ export default function RegisterPage() {
       localStorage.setItem("token", data.token);
       localStorage.setItem("refreshToken", data.refreshToken);
 
-      router.push(data.role === "vip" ? "/premium" : "/home"); 
+      toast.dismiss() // Dismiss previous toast
+      toast.success("Google login successful! Redirecting...", {
+        position: "top-right",
+        autoClose: 2000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
+      // Add slight delay for better UX
+      setTimeout(() => {
+        router.push(data.role === "vip" ? "/premium" : "/home");
+      }, 1000)
     } catch (error) {
       console.error("Google login failed", error);
+      toast.dismiss() // Dismiss previous toast
+      toast.error("Google login failed. Please try again.", {
+        position: "top-right",
+        autoClose: 4000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
       setError("Google login failed.");
     }
   };
@@ -185,26 +205,94 @@ export default function RegisterPage() {
     setError("")
 
     if (!validateForm()) {
+      toast.dismiss() // Dismiss all existing toasts
+      toast.error("Please fix the errors in the form", {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
       return
     }
 
     const { email, password, firstName, lastName } = form
 
+    // Check email exists before proceeding with registration
     try {
       setLoading(true)
+      
+      // Remove the "Checking email availability..." toast
+      // Just check directly without showing intermediate toast
+
+      const emailCheckResponse = await axios.post(`${API_URL}/auth/check-email`, { email })
+      
+      if (emailCheckResponse.data.exists) {
+        setFormErrors(prev => ({ ...prev, email: "This email is already registered" }))
+        toast.dismiss() // Dismiss any existing toasts
+        toast.error("This email is already registered", {
+          position: "top-right",
+          autoClose: 3000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+        })
+        setLoading(false)
+        return
+      }
+
+      // If email is available, proceed with registration
+      toast.dismiss() // Dismiss any existing toasts
+      toast.info("Creating your account...", {
+        position: "top-right",
+        autoClose: 2000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
       const res = await axios.post(`${API_URL}/auth/register`, {
         email: email,
         password: password,
         firstName: firstName,
         lastName: lastName
       })
+      
       const data = res.data
-      alert(data.message)
-      router.push(`/verify?email=${email}`)
+      
+      toast.dismiss() // Dismiss previous toast
+      toast.success(data.message || "Registration successful! Please check your email for verification.", {
+        position: "top-right",
+        autoClose: 5000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
+      // Add slight delay for better UX
+      setTimeout(() => {
+        router.push(`/verify?email=${email}`)
+      }, 1500)
+
     } catch (err: unknown) {
-  const axiosError = err as { response?: { data?: { message?: string } }; message?: string };
-  const msg = axiosError.response?.data?.message || axiosError.message || "Registration failed";
-  setError(msg);
+      const axiosError = err as { response?: { data?: { message?: string } }; message?: string };
+      const msg = axiosError.response?.data?.message || axiosError.message || "Registration failed";
+      
+      toast.dismiss() // Dismiss previous toast
+      toast.error(msg, {
+        position: "top-right",
+        autoClose: 5000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+      
+      setError(msg);
     } finally {
       setLoading(false)
     }
@@ -237,7 +325,6 @@ export default function RegisterPage() {
               }`}
             />
             {formErrors.email && <p className="text-red-500 text-xs mt-1">{formErrors.email}</p>}
-            {isEmailChecking && <p className="text-blue-500 text-xs mt-1">Checking email availability...</p>}
           </div>
 
           <div className="flex flex-col md:flex-row gap-4">
@@ -340,44 +427,23 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg">
-            <p className="font-medium mb-1">Password requirements:</p>
-            <ul className="space-y-1">
-              <li className={`${form.password.length >= 8 ? 'text-green-600' : 'text-gray-500'}`}>
-                ✓ At least 8 characters
-              </li>
-              <li className={`${/(?=.*[a-z])/.test(form.password) ? 'text-green-600' : 'text-gray-500'}`}>
-                ✓ One lowercase letter
-              </li>
-              <li className={`${/(?=.*[A-Z])/.test(form.password) ? 'text-green-600' : 'text-gray-500'}`}>
-                ✓ One uppercase letter
-              </li>
-              <li className={`${/(?=.*\d)/.test(form.password) ? 'text-green-600' : 'text-gray-500'}`}>
-                ✓ One number
-              </li>
-              <li className={`${/(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>?])/.test(form.password) ? 'text-green-600' : 'text-gray-500'}`}>
-                ✓ One special character
-              </li>
-            </ul>
-          </div>
-
           <button 
             type="submit" 
             disabled={loading || Object.keys(formErrors).length > 0}
             className="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-lg font-semibold py-3 rounded-xl shadow-md transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loading ? "Registering..." : "Register"}
+            {loading ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 
         <div className="text-center mt-6 text-sm text-gray-600">
           Already have an account?{" "}
           <Link href="/login" className="text-indigo-600 font-semibold hover:underline">
-            Sign in
+            SIGN IN
           </Link>
         </div>
 
-        <div className="mt-8">
+        <div className="mt-4">
           <div className="flex items-center justify-center text-gray-400 text-sm mb-4">
             <span className="border-t border-gray-300 w-1/5"></span>
             <span className="px-3">Or continue with</span>
@@ -388,7 +454,18 @@ export default function RegisterPage() {
             <div style={{ transform: "scale(1.2)", transformOrigin: "center" }}>
               <GoogleLogin
                 onSuccess={(credentialResponse) => handleGoogleSuccess(credentialResponse)}
-                onError={() => setError("Google login failed.")}
+                onError={() => {
+                  toast.dismiss() // Dismiss any existing toasts
+                  toast.error("Google login failed. Please try again.", {
+                    position: "top-right",
+                    autoClose: 4000,
+                    hideProgressBar: false,
+                    closeOnClick: true,
+                    pauseOnHover: true,
+                    draggable: true,
+                  })
+                  setError("Google login failed.")
+                }}
               />
             </div>
           </div>

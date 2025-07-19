@@ -3,11 +3,12 @@
 import { useState, useEffect } from "react";
 import { jwtDecode } from "jwt-decode";
 import Link from "next/link";
-import { LogOut } from "lucide-react";
 import SettingsPopup from "./settings/SettingsPopup";
 import { useTranslation } from "../hooks/useTranslation";
-import Image from 'next/image';
-import { userProfileService } from '@/services/userProfileService';
+import Image from "next/image";
+import { userProfileService } from "@/services/userProfileService";
+// Thêm import ở đầu file
+import UserDropdownPopup from "./ui/UserDropdownPopup";
 
 import {
   Plus,
@@ -20,7 +21,6 @@ import {
   Star,
   ChevronRight,
   ChevronLeft,
-  Settings,
   Clock,
   MessageCircle,
   Trash2,
@@ -50,7 +50,8 @@ export default function Sidebar({
   const [userName, setUserName] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [userEmail, setUserEmail] = useState("");
-  const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
+  const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
+    useState(false);
   const [userId, setUserId] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
 
@@ -101,7 +102,7 @@ export default function Sidebar({
         // Lấy avatar nếu có userId
         const uid = decoded.sub || decoded.userId || "";
         if (uid) {
-          userProfileService.getUserProfile(uid).then(res => {
+          userProfileService.getUserProfile(uid).then((res) => {
             if (res.success && res.data && res.data.avatar) {
               setAvatar(res.data.avatar);
             }
@@ -160,7 +161,13 @@ export default function Sidebar({
           {sidebarCollapsed ? (
             <div className="flex justify-center">
               {avatar ? (
-                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" />
+                <Image
+                  src={avatar}
+                  alt="Avatar"
+                  width={36}
+                  height={36}
+                  className="rounded-lg object-cover w-9 h-9"
+                />
               ) : (
                 <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer">
                   <span className="text-white font-semibold text-sm">
@@ -170,9 +177,15 @@ export default function Sidebar({
               )}
             </div>
           ) : (
-            <button className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
+            <div className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
               {avatar ? (
-                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" />
+                <Image
+                  src={avatar}
+                  alt="Avatar"
+                  width={36}
+                  height={36}
+                  className="rounded-lg object-cover w-9 h-9"
+                />
               ) : (
                 <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
                   <span className="text-white font-semibold text-sm">
@@ -180,14 +193,14 @@ export default function Sidebar({
                   </span>
                 </div>
               )}
-              {/* Chỉ hiện tên, không hiện email */}
-              <Link href={userId ? `/users/${userId}/profile` : "#"} className="flex-1 text-left min-w-0 cursor-pointer">
-                <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
-                  {userName || "John Doe"}
-                </p>
-              </Link>
-              <ChevronRight className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--foreground)] transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100" />
-            </button>
+
+              <UserDropdownPopup
+                userName={userName || "John Doe"}
+                userEmail={userEmail}
+                userId={userId}
+                onSettingsClick={() => setShowSettings(true)}
+              />
+            </div>
           )}
         </div>
 
@@ -195,7 +208,9 @@ export default function Sidebar({
         <button
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           className="absolute -right-3 top-6 w-6 h-6 bg-[var(--secondary)] text-white rounded-full flex items-center justify-center hover:bg-[var(--secondary-hover)] transition-colors shadow-md border-2 border-white z-20"
-          title={sidebarCollapsed ? t('ui.expandSidebar') : t('ui.collapseSidebar')}
+          title={
+            sidebarCollapsed ? t("ui.expandSidebar") : t("ui.collapseSidebar")
+          }
         >
           {sidebarCollapsed ? (
             <ChevronRight className="w-4 h-4" />
@@ -210,7 +225,7 @@ export default function Sidebar({
             <Link href="/notes/create">
               <button
                 className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
-                title={t('ui.newNote')}
+                title={t("ui.newNote")}
               >
                 <Plus className="w-7 h-7" />
               </button>
@@ -219,7 +234,7 @@ export default function Sidebar({
             <Link href="/notes/create">
               <button className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors">
                 <Plus className="w-4 h-4" />
-                <span>{t('ui.newNote')}</span>
+                <span>{t("ui.newNote")}</span>
               </button>
             </Link>
           )}
@@ -230,7 +245,7 @@ export default function Sidebar({
             {!sidebarCollapsed && (
               <div className="mb-3">
                 <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
-                  {t('ui.workspace')}
+                  {t("ui.workspace")}
                 </h3>
               </div>
             )}
@@ -244,13 +259,13 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } bg-[var(--accent)] text-[var(--primary)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.home') : ""}
+                title={sidebarCollapsed ? t("nav.home") : ""}
               >
                 <BarChart3
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (
-                  <span className="text-sm font-medium">{t('nav.home')}</span>
+                  <span className="text-sm font-medium">{t("nav.home")}</span>
                 )}
               </Link>
               <Link
@@ -260,12 +275,14 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.pricing') : ""}
+                title={sidebarCollapsed ? t("nav.pricing") : ""}
               >
                 <DollarSign
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.pricing')}</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">{t("nav.pricing")}</span>
+                )}
               </Link>
               <Link
                 href="/notes/by-user"
@@ -274,13 +291,13 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.allNotes') : ""}
+                title={sidebarCollapsed ? t("nav.allNotes") : ""}
               >
                 <FileText
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.allNotes')}</span>
+                  <span className="text-sm">{t("nav.allNotes")}</span>
                 )}
               </Link>
               <Link
@@ -290,11 +307,11 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.recycleBin') : ""}
+                title={sidebarCollapsed ? t("nav.recycleBin") : ""}
               >
                 <Trash2 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.recycleBin')}</span>
+                  <span className="text-sm">{t("nav.recycleBin")}</span>
                 )}
               </Link>
               <Link
@@ -304,13 +321,13 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.allAtoms') : ""}
+                title={sidebarCollapsed ? t("nav.allAtoms") : ""}
               >
                 <BookOpen
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.allAtoms')}</span>
+                  <span className="text-sm">{t("nav.allAtoms")}</span>
                 )}
               </Link>
               <Link
@@ -320,11 +337,11 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.knowledgeGraph') : ""}
+                title={sidebarCollapsed ? t("nav.knowledgeGraph") : ""}
               >
                 <Network className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.knowledgeGraph')}</span>
+                  <span className="text-sm">{t("nav.knowledgeGraph")}</span>
                 )}
               </Link>
               <Link
@@ -334,11 +351,11 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.recallStudio') : ""}
+                title={sidebarCollapsed ? t("nav.recallStudio") : ""}
               >
                 <Target className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.recallStudio')}</span>
+                  <span className="text-sm">{t("nav.recallStudio")}</span>
                 )}
               </Link>
               <Link
@@ -348,19 +365,21 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.chatAI') : ""}
+                title={sidebarCollapsed ? t("nav.chatAI") : ""}
               >
                 <MessageCircle
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.chatAI')}</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">{t("nav.chatAI")}</span>
+                )}
               </Link>
             </div>
 
             {!sidebarCollapsed && (
               <div className="mb-3 mt-6">
                 <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
-                  {t('ui.private')}
+                  {t("ui.private")}
                 </h3>
               </div>
             )}
@@ -375,13 +394,15 @@ export default function Sidebar({
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
                 title={
-                  sidebarCollapsed ? `${t('nav.reviewQueue')} (${todayReviewCount})` : ""
+                  sidebarCollapsed
+                    ? `${t("nav.reviewQueue")} (${todayReviewCount})`
+                    : ""
                 }
               >
                 <Clock className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
                   <>
-                    <span className="text-sm">{t('nav.reviewQueue')}</span>
+                    <span className="text-sm">{t("nav.reviewQueue")}</span>
                     <span className="ml-auto bg-[var(--primary)] text-white text-xs px-2 py-1 rounded-full min-w-[20px] text-center">
                       {todayReviewCount}
                     </span>
@@ -400,12 +421,14 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.progress') : ""}
+                title={sidebarCollapsed ? t("nav.progress") : ""}
               >
                 <TrendingUp
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.progress')}</span>}
+                {!sidebarCollapsed && (
+                  <span className="text-sm">{t("nav.progress")}</span>
+                )}
               </Link>
               <Link
                 href="#"
@@ -414,24 +437,12 @@ export default function Sidebar({
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
                 } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.favorites') : ""}
+                title={sidebarCollapsed ? t("nav.favorites") : ""}
               >
                 <Star className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.favorites')}</span>
+                  <span className="text-sm">{t("nav.favorites")}</span>
                 )}
-              </Link>
-              <Link
-                href="/logout"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.logout') : ""}
-              >
-                <LogOut className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.logout')}</span>}
               </Link>
 
               {/* Add new button */}
@@ -441,31 +452,13 @@ export default function Sidebar({
                   className="flex items-center space-x-3 px-2 py-2 rounded-lg hover:bg-[var(--accent)] transition-all hover:shadow-sm text-[var(--muted)] hover:text-[var(--foreground)] group"
                 >
                   <Plus className="w-4 h-4 group-hover:text-[var(--primary)]" />
-                  <span className="text-sm">{t('nav.addNew')}</span>
+                  <span className="text-sm">{t("nav.addNew")}</span>
                 </Link>
               )}
             </div>
           </div>
 
           {/* Bottom section - Settings and other options */}
-          <div className="pt-4 border-t border-[var(--border)]">
-            <div className="space-y-1">
-              <button
-                onClick={() => setShowSettings(true)}
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm w-full`}
-                title={sidebarCollapsed ? t('nav.settings') : ""}
-              >
-                <Settings
-                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
-                />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.settings')}</span>}
-              </button>
-            </div>
-          </div>
         </nav>
         {/* End of sidebar content */}
       </aside>

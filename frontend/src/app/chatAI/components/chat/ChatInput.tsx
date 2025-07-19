@@ -27,25 +27,24 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
   }
   
   if (mode === 'ask') {
-    return "Ask about your notes or search your knowledge base... (Enter to send)";
+    return "Ask or find anyhing about your notes";
   } else {
-    return "Research any topic and get comprehensive information... (Enter to send)";
+    return "Research any topic or find information";
   }
 };
 
-const getModeExamples = (mode: ChatMode) => {
-  if (mode === 'ask') {
-    return [  
-      "Show me my notes", 
+// const getModeExamples = (mode: ChatMode) => {
+//   if (mode === 'ask') {
+//     return [  
+//       "Show me my notes", 
       
-    ];
-  } else {
-    return [
-      "Research the latest trends in AI",
-      "Explain quantum computing principles",
-    ];
-  }
-};
+//     ];
+//   } else {
+//     return [
+//       "Research the latest trends in AI",
+//     ];
+//   }
+// };
 
 export const ChatInput: React.FC<ChatInputProps> = ({
   input,
@@ -67,9 +66,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   };
 
-  const handleExampleClick = (example: string) => {
-    setInput(example);
-  };
+  // const handleExampleClick = (example: string) => {
+  //   setInput(example);
+  // };
 
   return (
     <div className="border-t border-gray-200 bg-white p-6">
@@ -142,7 +141,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             />
             
             {/* Mode Examples on the right */}
-            <div className="flex items-center gap-2">
+            {/* <div className="flex items-center gap-2">
               <span className="text-xs text-gray-500">
                 {chatMode === 'ask' ? '💡 Try:' : '🔍 Try:'}
               </span>
@@ -156,17 +155,17 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   {example}
                 </button>
               ))}
-            </div>
+            </div> */}
           </div>
         )}
 
-        <div className="text-sm text-gray-500 mt-3 text-center">
+        {/* <div className="text-sm text-gray-500 mt-3 text-center">
           <span className={`font-medium ${chatMode === 'ask' ? 'text-blue-600' : 'text-green-600'}`}>
             {chatMode === 'ask' ? '🔍 Ask Mode' : '🌍 Research Mode'}
           </span>
           {' • '}
           Powered by LangGraph AI Agent with Cross-Session Memory & Personalized Learning
-        </div>
+        </div> */}
       </div>
     </div>
   );

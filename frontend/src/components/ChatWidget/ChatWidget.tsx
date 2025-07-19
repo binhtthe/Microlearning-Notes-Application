@@ -33,25 +33,27 @@ const ChatWidget: React.FC = () => {
   }
 
   return (
-    <>
-      {/* Floating Button - Absolute positioned */}
+  <>
+    {/* Floating Button - Ẩn khi popup mở */}
+    {!isOpen && (
       <div style={buttonStyle}>
         <FloatingButton
           onClick={toggleOpen}
-          isOpen={isOpen}
-          position={{ x: 0, y: 0 }} // Reset since we handle positioning in parent
+          isOpen={false} // Luôn false vì chỉ hiện khi đóng
+          position={{ x: 0, y: 0 }}
           onDrag={updatePosition}
         />
       </div>
+    )}
 
-      {/* Chat Popup */}
-      <ChatPopup
-        isOpen={isOpen}
-        onClose={close}
-        buttonPosition={position}
-      />
-    </>
-  )
+    {/* Chat Popup */}
+    <ChatPopup
+      isOpen={isOpen}
+      onClose={close}
+      buttonPosition={position}
+    />
+  </>
+)
 }
 
 export default ChatWidget

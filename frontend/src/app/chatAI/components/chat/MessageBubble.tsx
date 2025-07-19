@@ -18,7 +18,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
         isUser ? "flex-row-reverse" : ""
       }`}>
         {/* Avatar */}
-        <div className={`flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-sm relative ${
+        <div className={`flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center shadow-sm relative ${
           isUser
             ? "bg-gradient-to-br from-blue-600 to-blue-700 text-white"
             : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 border border-slate-200"

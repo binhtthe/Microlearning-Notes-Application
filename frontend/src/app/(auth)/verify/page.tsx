@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
 import axios from "axios"
 import { API_URL } from "@/API/URIB";
+import { toast } from 'react-toastify'
 
 function VerifyCodeInner() {
   const searchParams = useSearchParams()
@@ -12,8 +13,8 @@ function VerifyCodeInner() {
 
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
-  const [error, setError] = useState("")
-  const [message, setMessage] = useState("")
+  const [, setError] = useState("")
+  const [, setMessage] = useState("")
   const [loading, setLoading] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
 
@@ -30,6 +31,14 @@ function VerifyCodeInner() {
       console.log("📧 Email loaded for verification:", emailToUse)
     } else {
       setError("Email is required for verification. Please go back to login.")
+      toast.error("Email is required for verification. Please go back to login.", {
+        position: "top-right",
+        autoClose: 4000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
     }
   }, [searchParams])
 
@@ -48,23 +57,61 @@ function VerifyCodeInner() {
 
     if (!email) {
       setError("Email is required for verification")
+      toast.dismiss()
+      toast.error("Email is required for verification", {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
       setLoading(false)
       return
     }
 
     if (!code || code.length !== 6) {
       setError("Please enter a valid 6-digit verification code")
+      toast.dismiss()
+      toast.error("Please enter a valid 6-digit verification code", {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
       setLoading(false)
       return
     }
 
     try {
+      toast.dismiss()
+      toast.info("Verifying your code...", {
+        position: "top-right",
+        autoClose: 2000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
       const res = await axios.post(`${API_URL}/auth/verify`, {
         email: email.toLowerCase().trim(),
         code: code
       })
       const data = res.data
       setMessage(data.message)
+      
+      toast.dismiss()
+      toast.success(data.message || "Email verified successfully! Redirecting to login...", {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
       
       // 🧹 Clear sessionStorage after successful verification
       sessionStorage.removeItem("verificationEmail")
@@ -80,6 +127,15 @@ function VerifyCodeInner() {
         axiosError.response?.data?.message || axiosError.message || "Verification failed";
       
       setError(errorMessage);
+      toast.dismiss()
+      toast.error(errorMessage, {
+        position: "top-right",
+        autoClose: 4000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
     } finally {
       setLoading(false)
     }
@@ -91,11 +147,32 @@ function VerifyCodeInner() {
     setMessage("")
     
     try {
+      toast.dismiss()
+      toast.info("Sending verification code...", {
+        position: "top-right",
+        autoClose: 2000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
+
       await axios.post(`${API_URL}/auth/resend-code`, { 
         email: email.toLowerCase().trim() 
       })
+      
       setMessage("Verification code resent to your email.")
       setResendCooldown(30)
+      
+      toast.dismiss()
+      toast.success("Verification code resent to your email!", {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
     } catch (err: unknown) {
       const axiosError = err as {
         response?: { data?: { message?: string } };
@@ -103,48 +180,69 @@ function VerifyCodeInner() {
       };
       const errorMessage =
         axiosError.response?.data?.message || axiosError.message || "Failed to resend code";
+      
       setError(errorMessage);
+      toast.dismiss()
+      toast.error(errorMessage, {
+        position: "top-right",
+        autoClose: 4000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      })
     }
   }
 
   const handleBackToLogin = () => {
     // 🧹 Clear sessionStorage when going back
     sessionStorage.removeItem("verificationEmail")
+    toast.dismiss()
+    toast.info("Redirecting to login...", {
+      position: "top-right",
+      autoClose: 2000,
+      hideProgressBar: false,
+      closeOnClick: true,
+      pauseOnHover: true,
+      draggable: true,
+    })
     router.push("/login")
   }
 
-  const handleRegisterAgain = () => {
-    // 🧹 Clear sessionStorage when going to register
-    sessionStorage.removeItem("verificationEmail")
-    router.push("/register")
-  }
+  // const handleRegisterAgain = () => {
+  //   // 🧹 Clear sessionStorage when going to register
+  //   sessionStorage.removeItem("verificationEmail")
+  //   toast.dismiss()
+  //   toast.info("Redirecting to register...", {
+  //     position: "top-right",
+  //     autoClose: 2000,
+  //     hideProgressBar: false,
+  //     closeOnClick: true,
+  //     pauseOnHover: true,
+  //     draggable: true,
+  //   })
+  //   router.push("/register")
+  // }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 px-4">
-      <div className="bg-white/90 backdrop-blur-md border border-white/50 shadow-2xl rounded-2xl p-8 w-full max-w-md">
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Enter Verification Code</h1>
-        <p className="text-sm text-gray-600 mb-4">
-          We&apos;ve sent a verification code to your email address.
-        </p>
+      <div className="bg-white/90 backdrop-blur-md border border-white/50 shadow-2xl rounded-2xl p-8 w-full max-w-md space-y-6">
+        {/* Header */}
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-gray-800 mb-2">Enter Verification Code</h1>
+          <p className="text-sm text-gray-600">
+            We&apos;ve sent a verification code to your email address.
+          </p>
+        </div>
 
-        <div className="bg-gray-100 text-sm text-gray-700 p-4 rounded-lg mb-6">
-          <p className="text-gray-500 mb-1">Recipient:</p>
+        {/* Email Display */}
+        <div className="bg-gray-100 text-sm text-gray-700 p-4 rounded-lg">
+          <p className="text-gray-500 text-xs mb-1">Recipient:</p>
           <p className="font-medium break-words">{email || "[Loading...]"}</p>
         </div>
 
-        {error && (
-          <div className="text-red-500 text-sm mb-3 p-3 bg-red-50 rounded-lg border border-red-200">
-            {error}
-          </div>
-        )}
-        
-        {message && (
-          <div className="text-green-600 text-sm mb-3 p-3 bg-green-50 rounded-lg border border-green-200">
-            {message}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 mb-5">
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
           <input
             type="text"
             placeholder="Enter 6-digit code"
@@ -157,13 +255,14 @@ function VerifyCodeInner() {
           <button
             type="submit"
             disabled={loading || code.length !== 6 || !email}
-            className="bg-gradient-to-br from-indigo-500 to-purple-500 text-white font-medium px-6 py-3 rounded-xl hover:shadow-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full bg-gradient-to-br from-indigo-500 to-purple-500 text-white font-medium px-6 py-3 rounded-xl hover:shadow-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {loading ? "Verifying..." : "Verify Email"}
           </button>
         </form>
 
-        <div className="text-sm text-gray-600 text-center mb-4">
+        {/* Actions */}
+        <div className="flex items-center justify-center gap-4 text-sm">
           <button
             onClick={handleResend}
             disabled={resendCooldown > 0 || !email}
@@ -171,25 +270,17 @@ function VerifyCodeInner() {
           >
             {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend Code"}
           </button>
-        </div>
-
-        <div className="flex gap-2 text-center text-sm">
+          
           <button
             onClick={handleBackToLogin}
-            className="flex-1 text-indigo-600 hover:underline py-2"
+            className="text-indigo-600 hover:underline"
           >
             Back to Login
           </button>
-          <span className="text-gray-400">•</span>
-          <button
-            onClick={handleRegisterAgain}
-            className="flex-1 text-gray-600 hover:underline py-2"
-          >
-            Register Again
-          </button>
         </div>
 
-        <div className="mt-6 p-3 bg-blue-50 rounded-lg border border-blue-200">
+        {/* Info Note */}
+        <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
           <p className="text-xs text-blue-800">
             <strong>Note:</strong> Your verification code will remain valid for 30 minutes. 
             You can verify your email at any time using the code sent to your inbox.

@@ -1,7 +1,7 @@
 // components/ChatWidget/ChatPopup.tsx
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '@/app/chatAI/hooks/useAuth'
 import { useChat } from '@/app/chatAI/hooks/useChat'
 import { ChatMessages } from '@/app/chatAI/components/chat/ChatMessages'
@@ -20,6 +20,12 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
 }) => {
   const { userId } = useAuth()
   const [input, setInput] = useState('')
+  
+  // Popup dragging states
+  const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
+  const popupRef = useRef<HTMLDivElement>(null)
 
   const {
     currentChatId,
@@ -42,6 +48,82 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     }
   }, [isOpen, userId, currentChatId, startNewChat])
 
+  // Load saved popup position
+  useEffect(() => {
+    if (isOpen) {
+      const savedPosition = localStorage.getItem('chatPopupPosition')
+      if (savedPosition) {
+        try {
+          setPopupPosition(JSON.parse(savedPosition))
+        } catch {
+          setPopupPosition({ x: 0, y: 0 })
+        }
+      }
+    }
+  }, [isOpen])
+
+  // Save popup position
+  useEffect(() => {
+    if (isOpen && (popupPosition.x !== 0 || popupPosition.y !== 0)) {
+      localStorage.setItem('chatPopupPosition', JSON.stringify(popupPosition))
+    }
+  }, [popupPosition, isOpen])
+
+  // Memoize mouse event handlers
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!isDragging) return
+
+    const newX = e.clientX - dragStart.x
+    const newY = e.clientY - dragStart.y
+
+    // Boundary constraints - Updated for w-[500px]
+    const popupWidth = 500 // w-[500px]
+    const popupHeight = 600
+    const padding = 10
+
+    const maxX = window.innerWidth - popupWidth - padding
+    const maxY = window.innerHeight - popupHeight - padding
+    const minX = padding
+    const minY = padding
+
+    const constrainedX = Math.min(Math.max(newX, minX), maxX)
+    const constrainedY = Math.min(Math.max(newY, minY), maxY)
+
+    setPopupPosition({ x: constrainedX, y: constrainedY })
+  }, [isDragging, dragStart])
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false)
+  }, [])
+
+  // Handle popup drag
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true)
+    const rect = popupRef.current?.getBoundingClientRect()
+    if (rect) {
+      setDragStart({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      })
+    }
+    e.preventDefault()
+  }
+
+  // Add global mouse events for dragging
+  useEffect(() => {
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+      document.body.style.userSelect = 'none'
+      
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove)
+        document.removeEventListener('mouseup', handleMouseUp)
+        document.body.style.userSelect = ''
+      }
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp])
+
   // Handle send message
   const onSend = async () => {
     if (!input.trim()) return
@@ -52,11 +134,20 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
 
   if (!isOpen) return null
 
-  // Calculate popup position (same as before)
+  // Calculate popup position
   const getPopupPosition = () => {
+    // If dragged, use dragged position
+    if (popupPosition.x !== 0 || popupPosition.y !== 0) {
+      return {
+        left: popupPosition.x,
+        top: popupPosition.y
+      }
+    }
+
+    // Default position relative to button
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
-    const popupWidth = 384
+    const popupWidth = 500 // Updated to match w-[500px]
     const popupHeight = 600
     
     let bottom = 90
@@ -82,67 +173,81 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     return { bottom, right }
   }
 
-  const popupPosition = getPopupPosition()
+  const finalPosition = getPopupPosition()
 
   return (
-    // components/ChatWidget/ChatPopup.tsx - Update messages area
-<div 
-  className="fixed w-96 h-[600px] bg-white border border-gray-200 rounded-xl shadow-xl z-40 flex flex-col"
-  style={{
-    bottom: `${popupPosition.bottom}px`,
-    right: `${popupPosition.right}px`,
-  }}
->
-  {/* Header - Fixed */}
-  <div className="flex-shrink-0 p-3 border-b border-gray-200 flex justify-between items-center bg-gradient-to-r from-blue-50 to-purple-50 rounded-t-xl">
-    <div className="flex items-center gap-2">
-      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-      <h3 className="font-semibold text-gray-800 text-sm">MicroNote AI</h3>
-      {memoryContext && memoryContext.context_notes_count > 0 && (
-        <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
-          {memoryContext.context_notes_count} notes
-        </span>
-      )}
-    </div>
-    <button 
-      onClick={onClose}
-      className="text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-full p-1 transition-colors"
+    <div 
+      ref={popupRef}
+      className={`fixed w-[500px] h-[600px] bg-white border border-gray-200 rounded-xl shadow-xl z-40 flex flex-col ${
+        isDragging ? 'shadow-2xl' : ''
+      }`}
+      style={{
+        ...(finalPosition.left !== undefined ? 
+          { left: `${finalPosition.left}px`, top: `${finalPosition.top}px` } :
+          { bottom: `${finalPosition.bottom}px`, right: `${finalPosition.right}px` }
+        ),
+        cursor: isDragging ? 'grabbing' : 'default'
+      }}
     >
-      ✕
-    </button>
-  </div>
-  
-  {/* Messages Area - Scrollable */}
-  <div className="flex-1 overflow-y-auto overflow-x-hidden">
-    <ChatMessages
-      messages={messages}
-      memoryContext={memoryContext}
-      showMemoryPanel={false}
-      setShowMemoryPanel={() => {}}
-      onPersonalizedSuggestion={handlePersonalizedSuggestion}
-      onQuickReply={handleQuickReply}
-      isLoading={isLoading}
-      waitingForApproval={waitingForApproval}
-    />
-  </div>
-  
-  {/* Input Area - Fixed */}
-  <div className="flex-shrink-0 border-t border-gray-200">
-    <ChatInput
-      input={input}
-      setInput={setInput}
-      onSend={onSend}
-      isLoading={isLoading}
-      waitingForApproval={waitingForApproval}
-      currentChatId={currentChatId}
-      memoryContext={memoryContext}
-      showMemoryPanel={false}
-      setShowMemoryPanel={() => {}}
-      chatMode={chatMode}
-      setChatMode={setChatMode}
-    />
-  </div>
-</div>
+      {/* Header - Draggable */}
+      <div 
+        className={`flex-shrink-0 p-3 border-b border-gray-200 flex justify-between items-center bg-gradient-to-r from-blue-50 to-purple-50 rounded-t-xl ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+        onMouseDown={handleMouseDown}
+      >
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+          <h3 className="font-semibold text-gray-800 text-sm select-none">MicroNote AI</h3>
+          {memoryContext && memoryContext.context_notes_count > 0 && (
+            <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full select-none">
+              {memoryContext.context_notes_count} notes
+            </span>
+          )}
+          {isDragging && (
+            <span className="text-xs text-gray-500 select-none"></span>
+          )}
+        </div>
+        <button 
+          onClick={onClose}
+          className="text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-full p-1 transition-colors"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          ✕
+        </button>
+      </div>
+      
+      {/* Messages Area - Scrollable */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+        <ChatMessages
+          messages={messages}
+          memoryContext={memoryContext}
+          showMemoryPanel={false}
+          setShowMemoryPanel={() => {}}
+          onPersonalizedSuggestion={handlePersonalizedSuggestion}
+          onQuickReply={handleQuickReply}
+          isLoading={isLoading}
+          waitingForApproval={waitingForApproval}
+        />
+      </div>
+      
+      {/* Input Area - Fixed */}
+      <div className="flex-shrink-0 border-t border-gray-200 rounded-b-xl overflow-hidden">
+        <ChatInput
+          input={input}
+          setInput={setInput}
+          onSend={onSend}
+          isLoading={isLoading}
+          waitingForApproval={waitingForApproval}
+          currentChatId={currentChatId}
+          memoryContext={memoryContext}
+          showMemoryPanel={false}
+          setShowMemoryPanel={() => {}}
+          chatMode={chatMode}
+          setChatMode={setChatMode}
+        />
+      </div>
+    </div>
   )
 }
 

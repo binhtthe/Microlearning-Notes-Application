@@ -37,9 +37,6 @@ export const useChat = (userId: string | null) => {
   // Helper functions
   const getGreetingMessage = (): ChatMessage => {
     const greetings = [
-      "Hello! I'm your AI Assistant with enhanced memory.",
-      "Welcome back! I remember our previous conversations.",
-      "Hi there! Ready to continue exploring your knowledge?",
       "Greetings! Your personalized AI companion is ready.",
     ];
 

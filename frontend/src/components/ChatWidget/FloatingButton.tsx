@@ -113,7 +113,7 @@ const FloatingButton: React.FC<FloatingButtonProps> = ({
         touchAction: 'none'
       }}
     >
-      {isOpen ? '✕' : '💬'}
+      {isOpen ? '✕' : '🤖'}
     </button>
   )
 }

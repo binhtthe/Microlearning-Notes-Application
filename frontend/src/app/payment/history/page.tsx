@@ -566,7 +566,8 @@ export default function PaymentHistoryPage() {
               onClose={() => setShowModal(false)}
               title="Transaction Details"
               size="lg"
-              overlayColor="gray"
+             // overlayColor="white"
+              showOverlay={false}
             >
               {selectedTransaction && (
                 <div className="space-y-4">
