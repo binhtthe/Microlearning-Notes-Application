@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import DropDownPicker from 'react-native-dropdown-picker';
 import { useThemeColor } from '@/src/hooks';
@@ -214,7 +214,7 @@ export function AtomMetadataSidebar({
         <View style={styles.scoreSection}>
           <View style={styles.scoreHeader}>
             <View style={styles.scoreLabel}>
-              <Ionicons name="school" size={14} color="#9333EA" />
+              <MaterialCommunityIcons name="bug" size={14} color="#9333EA" />
               <Text style={[styles.scoreName, { color: textColor }]}>Difficulty</Text>
             </View>
             <Text style={[styles.scoreValue, { color: textColor }]}>

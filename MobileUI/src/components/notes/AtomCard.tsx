@@ -8,7 +8,8 @@ import {
   Alert,
   ScrollView
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { currentColors } from '@/src/constants';
 import { UIAtom } from '@/src/services/api/atomService';
 
@@ -35,6 +36,12 @@ export function AtomCard({
   const [editContent, setEditContent] = useState(atom.content);
   const [editTags, setEditTags] = useState(atom.tags.join(', '));
 
+  const handlePress = () => {
+    if (!isEditing) {
+      router.push(`/atoms/${atom.atomId}`);
+    }
+  };
+
   const handleSave = () => {
     if (!editTitle.trim()) {
       Alert.alert('Error', 'Title is required');
@@ -52,7 +59,7 @@ export function AtomCard({
       tags: editTags.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0)
     };
 
-    onEdit?.(atom.id, updatedAtom);
+    onEdit?.(atom.atomId, updatedAtom);
     onToggleEdit?.();
   };
 
@@ -77,7 +84,7 @@ export function AtomCard({
               'Move this atom to trash? You can restore it later.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Move to Trash', onPress: () => onSoftDelete?.(atom.id) }
+                { text: 'Move to Trash', onPress: () => onSoftDelete?.(atom.atomId) }
               ]
             );
           }
@@ -91,7 +98,7 @@ export function AtomCard({
               'Permanently delete this atom? This action cannot be undone.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete Forever', style: 'destructive', onPress: () => onDelete?.(atom.id) }
+                { text: 'Delete Forever', style: 'destructive', onPress: () => onDelete?.(atom.atomId) }
               ]
             );
           }
@@ -113,7 +120,11 @@ export function AtomCard({
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: currentColors.card }]}>
+    <TouchableOpacity 
+      style={[styles.container, { backgroundColor: currentColors.card }]}
+      onPress={handlePress}
+      activeOpacity={0.7}
+    >
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -132,7 +143,7 @@ export function AtomCard({
             </View>
             
             <View style={styles.scoreItem}>
-              <Ionicons name="trending-up" size={12} color={getDifficultyColor(atom.difficultyScore)} />
+              <MaterialCommunityIcons name="bug" size={12} color={getDifficultyColor(atom.difficultyScore)} />
               <Text style={[styles.scoreText, { color: getDifficultyColor(atom.difficultyScore) }]}>
                 {Math.round(atom.difficultyScore * 100)}%
               </Text>
@@ -199,6 +210,25 @@ export function AtomCard({
             <Text style={[styles.description, { color: currentColors.muted }]}>
               {atom.content}
             </Text>
+            {/* Source Note */}
+            {atom.noteId && atom.noteTitle && atom.noteTitle !== 'No Source Note' ? (
+              <TouchableOpacity 
+                style={styles.sourceNoteButton}
+                onPress={() => router.push(`/notes/${atom.noteId}`)}
+              >
+                <Ionicons name="document-text" size={14} color={currentColors.primary} />
+                <Text style={[styles.sourceNoteText, { color: currentColors.primary }]}>
+                  {atom.noteTitle}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.sourceNoteButton, styles.disabledSourceNote]}>
+                <Ionicons name="document-text" size={14} color={currentColors.muted} />
+                <Text style={[styles.sourceNoteText, { color: currentColors.muted }]}>
+                  No Source Note
+                </Text>
+              </View>
+            )}
           </>
         )}
       </View>
@@ -217,7 +247,7 @@ export function AtomCard({
           </ScrollView>
         </View>
       )}
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -328,5 +358,19 @@ const styles = StyleSheet.create({
   tagText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  sourceNoteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingVertical: 4,
+  },
+  sourceNoteText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  disabledSourceNote: {
+    opacity: 0.5,
   },
 }); 

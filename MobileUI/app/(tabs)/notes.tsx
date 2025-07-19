@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard, Pressable } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard, Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
@@ -12,6 +12,7 @@ import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
 import { AtomCard } from '@/src/components/notes/AtomCard';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
@@ -342,7 +343,7 @@ const ArchiveNoteModal = ({
                         <Ionicons
                           name={selectedAtoms.includes(atom.atomId) ? "checkbox" : "square-outline"}
                           size={20}
-                          color={selectedAtoms.includes(atom.atomId) ? '#8B5CF6' : '#9CA3AF'}
+                          color={selectedAtoms.includes(atom.atomId) ? '#FF8C00' : '#9CA3AF'}
                         />
                       </View>
                       <ThemedText style={[
@@ -554,54 +555,54 @@ const DeleteNoteModal = ({
           <View style={styles.selectionModeContainer}>
             <TouchableOpacity
               style={[
-                styles.archiveSelectionModeButton,
-                selectionMode === 'all' && styles.archiveSelectionModeButtonActive
+                styles.deleteSelectionModeButton,
+                selectionMode === 'all' && styles.deleteSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('all')}
             >
               <Ionicons 
                 name="checkmark-done" 
                 size={16} 
-                color={selectionMode === 'all' ? '#FFFFFF' : '#FF8C00'} 
+                color={selectionMode === 'all' ? '#FFFFFF' : '#DC2626'} 
               />
               <ThemedText style={[
-                styles.archiveSelectionModeText,
+                styles.deleteSelectionModeText,
                 selectionMode === 'all' && styles.selectionModeTextActive
               ]}>All</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.archiveSelectionModeButton,
-                selectionMode === 'none' && styles.archiveSelectionModeButtonActive
+                styles.deleteSelectionModeButton,
+                selectionMode === 'none' && styles.deleteSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('none')}
             >
               <Ionicons 
                 name="close" 
                 size={16} 
-                color={selectionMode === 'none' ? '#FFFFFF' : '#FF8C00'} 
+                color={selectionMode === 'none' ? '#FFFFFF' : '#DC2626'} 
               />
               <ThemedText style={[
-                styles.archiveSelectionModeText,
+                styles.deleteSelectionModeText,
                 selectionMode === 'none' && styles.selectionModeTextActive
               ]}>None</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity
               style={[
-                styles.archiveSelectionModeButton,
-                selectionMode === 'custom' && styles.archiveSelectionModeButtonActive
+                styles.deleteSelectionModeButton,
+                selectionMode === 'custom' && styles.deleteSelectionModeButtonActive
               ]}
               onPress={() => handleSelectionModeChange('custom')}
             >
               <Ionicons 
                 name="options" 
                 size={16} 
-                color={selectionMode === 'custom' ? '#FFFFFF' : '#FF8C00'} 
+                color={selectionMode === 'custom' ? '#FFFFFF' : '#DC2626'} 
               />
               <ThemedText style={[
-                styles.archiveSelectionModeText,
+                styles.deleteSelectionModeText,
                 selectionMode === 'custom' && styles.selectionModeTextActive
               ]}>Toggle</ThemedText>
             </TouchableOpacity>
@@ -784,12 +785,92 @@ const EmptyState = ({ onCreateNote, onRefresh, userId }: { onCreateNote: () => v
   );
 };
 
+// Type definitions
+const TABS = {
+  NOTES: 'notes' as const,
+  ATOMS: 'atoms' as const,
+};
+type TabType = 'notes' | 'atoms';
+
+// Helper function to check tab type
+const isNotesTab = (tab: TabType): tab is 'notes' => tab === TABS.NOTES;
+const isAtomsTab = (tab: TabType): tab is 'atoms' => tab === TABS.ATOMS;
+
+// Score indicator component that fills a single icon in parts
+const ScoreIndicator = ({ 
+  score, 
+  icon, 
+  filledColor, 
+  emptyColor = currentColors.muted + '40'
+}: { 
+  score: number, 
+  icon: 'bug' | 'star', // Changed from 'shield' to 'bug'
+  filledColor: string,
+  emptyColor?: string
+}) => {
+  const iconSize = 16;
+  const fillPercentage = (score / 5) * 100;
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {/* Icon with fill effect */}
+      <View style={{ position: 'relative', width: iconSize, height: iconSize }}>
+        {/* Empty icon background */}
+        {icon === 'bug' ? (
+          <MaterialCommunityIcons
+            name="bug-outline"
+            size={iconSize}
+            color={emptyColor}
+            style={{ position: 'absolute' }}
+          />
+        ) : (
+          <Ionicons
+            name={`${icon}-outline`}
+            size={iconSize}
+            color={emptyColor}
+            style={{ position: 'absolute' }}
+          />
+        )}
+        {/* Filled icon overlay */}
+        <View style={{
+          position: 'absolute',
+          width: `${fillPercentage}%`,
+          height: '100%',
+          overflow: 'hidden'
+        }}>
+          {icon === 'bug' ? (
+            <MaterialCommunityIcons
+              name="bug"
+              size={iconSize}
+              color={filledColor}
+              style={{ position: 'absolute' }}
+            />
+          ) : (
+            <Ionicons
+              name={icon}
+              size={iconSize}
+              color={filledColor}
+              style={{ position: 'absolute' }}
+            />
+          )}
+        </View>
+      </View>
+      
+      {/* Simple score text */}
+      <Text style={[styles.scoreText, { color: currentColors.muted + '99' }]}>
+        {score}/5
+      </Text>
+    </View>
+  );
+};
+
 export default function NotesScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user, isAuthenticated, isLoading: authLoading, refreshToken } = useAuth();
+  const toast = useToastContext();
 
   // Tab state
-  const [activeTab, setActiveTab] = useState<'notes' | 'atoms'>('notes');
+  const [activeTab, setActiveTab] = useState<TabType>(TABS.NOTES);
 
   // State management
   const [notes, setNotes] = useState<NoteWithAtoms[]>([]);
@@ -809,26 +890,24 @@ export default function NotesScreen() {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   // Level color system for tab switcher - Purple theme
-  const getLevelBackgroundColor = (tabName: 'notes' | 'atoms') => {
-    switch (tabName) {
-      case 'notes':
-        return `${currentColors.primary}15`; // Light purple - Level 3 style
-      case 'atoms':
-        return `${currentColors.secondary}15`; // Light secondary purple - Level 3 style
-      default:
-        return `${currentColors.muted}15`;
+  const getLevelBackgroundColor = (tabName: TabType) => {
+    if (isNotesTab(tabName)) {
+      return `${currentColors.primary}15`; // Light purple - Level 3 style
     }
+    if (isAtomsTab(tabName)) {
+      return `${currentColors.secondary}15`; // Light secondary purple - Level 3 style
+    }
+    return `${currentColors.muted}15`;
   };
 
-  const getLevelActiveColor = (tabName: 'notes' | 'atoms') => {
-    switch (tabName) {
-      case 'notes':
-        return currentColors.primary; // Purple - Level 3 style
-      case 'atoms':
-        return currentColors.secondary; // Secondary purple - Level 3 style
-      default:
-        return currentColors.primary;
+  const getLevelActiveColor = (tabName: TabType) => {
+    if (isNotesTab(tabName)) {
+      return currentColors.primary; // Purple - Level 3 style
     }
+    if (isAtomsTab(tabName)) {
+      return currentColors.secondary; // Secondary purple - Level 3 style
+    }
+    return currentColors.primary;
   };
 
   const [deleteConfirmationModalVisible, setDeleteConfirmationModalVisible] = useState(false);
@@ -1069,7 +1148,7 @@ export default function NotesScreen() {
   }, [authLoading, isAuthenticated, user, activeTab]);
 
   // Handle tab change
-  const handleTabChange = (tab: 'notes' | 'atoms') => {
+  const handleTabChange = (tab: TabType) => {
     console.log(`[TAB SWITCH] Switching from ${activeTab} to ${tab}`);
     console.log(`[TAB SWITCH] Search mode: ${isSearchMode}, Query: "${searchQuery}"`);
     
@@ -1172,49 +1251,44 @@ export default function NotesScreen() {
   // Handle atom archive
   const handleArchiveAtom = async (atomId: string, shouldArchive: boolean) => {
     try {
-      console.log(`📚 [ATOMS] ${shouldArchive ? 'Archiving' : 'Unarchiving'} atom:`, atomId);
+      const atomToUpdate = atoms.find(atom => atom.atomId === atomId);
+      if (!atomToUpdate) return;
+
+      const response = await atomService.archiveAtom(atomId, shouldArchive);
       
-      const success = await atomService.archiveAtom(atomId, shouldArchive);
-      
-      if (success) {
-        // Update local state
-        setAtoms(prevAtoms => 
-          prevAtoms.map(atom => 
-            atom.id === atomId 
-              ? { ...atom, isArchived: shouldArchive }
-              : atom
-          )
-        );
-        
-        console.log(`✅ [ATOMS] Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
-      } else {
-        console.error(`❌ [ATOMS] Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom`);
-        setAtomsError(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. Please try again.`);
+      if (!response.success) {
+        toast.error(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. ${response.message}`);
+        return;
       }
+
+      setAtoms(prevAtoms => prevAtoms.map(atom => 
+        atom.atomId === atomId 
+          ? { ...atom, isArchived: shouldArchive }
+          : atom
+      ));
+
+      toast.success(`Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
     } catch (error) {
-      console.error(`❌ [ATOMS] Exception in handleArchiveAtom:`, error);
-      setAtomsError(`An error occurred while ${shouldArchive ? 'archiving' : 'unarchiving'} the atom.`);
+      console.error('Error archiving atom:', error);
+      toast.error('An error occurred while archiving atom');
     }
   };
 
   // Handle atom deletion
   const handleDeleteAtom = async (atomId: string) => {
     try {
-      console.log('📚 [ATOMS] Deleting atom:', atomId);
+      const response = await atomService.deleteAtom(atomId);
       
-      const success = await atomService.deleteAtom(atomId);
-      
-      if (success) {
-        // Remove from local state
-        setAtoms(prevAtoms => prevAtoms.filter(atom => atom.id !== atomId));
-        console.log('✅ [ATOMS] Atom deleted successfully');
-      } else {
-        console.error('❌ [ATOMS] Failed to delete atom');
-        setAtomsError('Failed to delete atom. Please try again.');
+      if (!response.success) {
+        toast.error(`Failed to delete atom. ${response.message}`);
+        return;
       }
+
+      setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== atomId));
+      toast.success('Atom deleted successfully');
     } catch (error) {
-      console.error('❌ [ATOMS] Exception in handleDeleteAtom:', error);
-      setAtomsError('An error occurred while deleting the atom.');
+      console.error('Error deleting atom:', error);
+      toast.error('An error occurred while deleting atom');
     }
   };
 
@@ -1274,7 +1348,7 @@ export default function NotesScreen() {
           errorMessage = "Server error. Please try again later.";
         }
         
-        Alert.alert("Error", errorMessage);
+        toast.error(errorMessage);
         return;
       }
       
@@ -1287,7 +1361,7 @@ export default function NotesScreen() {
         
         if (atomsResponse.error) {
           console.error(`❌ [NOTES PAGE] Failed to archive atoms:`, atomsResponse.error.message);
-          Alert.alert("Warning", "Note archived successfully, but some atoms could not be archived. Please try again.");
+          toast.warning("Note archived successfully, but some atoms could not be archived. Please try again.");
           return;
         }
         
@@ -1295,11 +1369,10 @@ export default function NotesScreen() {
       }
       
       // Validate successful response format  
-      // Backend returns { Success: true, Data: {...}, Message: "..." }
       const isSuccess = noteResponse.data?.success;
       if (!noteResponse.data || !isSuccess) {
         console.error('❌ [NOTES PAGE] API returned unsuccessful response for note archive operation');
-        Alert.alert("Error", noteResponse.data?.message || `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`);
+        toast.error(noteResponse.data?.message || `Failed to ${archive ? 'archive' : 'unarchive'} note. Please try again.`);
         return;
       }
       
@@ -1314,34 +1387,14 @@ export default function NotesScreen() {
         ? `Note and ${selectedAtomIds.length} atoms archived successfully`
         : `Note unarchived successfully`;
       
-      Alert.alert(
-        "Success", 
-        successMessage,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              console.log(`✅ [NOTES PAGE] ${archive ? 'Archive' : 'Unarchive'} operation completed successfully`);
-            }
-          }
-        ]
-      );
+      toast.success(successMessage);
+      console.log(`✅ [NOTES PAGE] ${archive ? 'Archive' : 'Unarchive'} operation completed successfully`);
       
     } catch (error) {
       console.error(`💥 [NOTES PAGE] Unexpected error ${archive ? 'archiving' : 'unarchiving'} note:`, error);
-      Alert.alert(
-        "Error", 
-        "An unexpected error occurred. Please try again later.",
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              // Refresh notes list to ensure UI is in sync
-              fetchNotes();
-            }
-          }
-        ]
-      );
+      toast.error("An unexpected error occurred. Please try again later.");
+      // Refresh notes list to ensure UI is in sync
+      fetchNotes();
     } finally {
       setIsArchiving(false);
     }
@@ -1399,14 +1452,14 @@ export default function NotesScreen() {
             errorMessage = "Server error. Please try again later.";
           }
           
-          Alert.alert("Error", errorMessage);
+          toast.error(errorMessage);
           return;
         }
         
         // Validate successful response format
         if (!response.data || !response.data.success) {
           console.error('❌ [NOTES PAGE] API returned unsuccessful response for note deletion');
-          Alert.alert("Error", response.data?.message || "Failed to delete note. Please try again.");
+          toast.error(response.data?.message || "Failed to delete note. Please try again.");
           return;
         }
         
@@ -1421,35 +1474,13 @@ export default function NotesScreen() {
         await fetchNotes();
         
         // Show success message with the backend handler's message
-        Alert.alert(
-          "Success", 
-          response.data.message || "Note deleted successfully",
-          [
-            {
-              text: "OK",
-              onPress: () => {
-                // Optional: Navigate back or perform any cleanup
-                console.log('✅ [NOTES PAGE] Delete operation completed successfully');
-              }
-            }
-          ]
-        );
+        toast.success(response.data.message || "Note deleted successfully");
         
       } catch (error) {
         console.error('💥 [NOTES PAGE] Unexpected error deleting note:', error);
-        Alert.alert(
-          "Error", 
-          "An unexpected error occurred. Please try again later.",
-          [
-            {
-              text: "OK",
-              onPress: () => {
-                // Refresh notes list to ensure UI is in sync
-                fetchNotes();
-              }
-            }
-          ]
-        );
+        toast.error("An unexpected error occurred. Please try again later.");
+        // Refresh notes list to ensure UI is in sync
+        fetchNotes();
       } finally {
         setIsDeleting(false);
       }
@@ -1488,7 +1519,7 @@ export default function NotesScreen() {
           errorMessage = "Server error. Please try again later.";
         }
         
-        Alert.alert("Error", errorMessage);
+        toast.error(errorMessage);
         return;
       }
       
@@ -1501,7 +1532,7 @@ export default function NotesScreen() {
         
         if (atomsResponse.error) {
           console.error(`❌ [NOTES PAGE] Failed to delete atoms:`, atomsResponse.error.message);
-          Alert.alert("Warning", "Note deleted successfully, but some atoms could not be deleted. Please try again.");
+          toast.warning("Note deleted successfully, but some atoms could not be deleted. Please try again.");
           return;
         }
         
@@ -1512,7 +1543,7 @@ export default function NotesScreen() {
       const isSuccess = noteResponse.data?.success;
       if (!noteResponse.data || !isSuccess) {
         console.error('❌ [NOTES PAGE] API returned unsuccessful response for note delete operation');
-        Alert.alert("Error", noteResponse.data?.message || `Failed to delete note. Please try again.`);
+        toast.error(noteResponse.data?.message || `Failed to delete note. Please try again.`);
         return;
       }
       
@@ -1527,34 +1558,14 @@ export default function NotesScreen() {
         ? `Note and ${selectedAtomIds.length} atoms deleted successfully`
         : `Note deleted successfully`;
       
-      Alert.alert(
-        "Success", 
-        successMessage,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              console.log(`✅ [NOTES PAGE] Delete operation completed successfully`);
-            }
-          }
-        ]
-      );
+      toast.success(successMessage);
+      console.log(`✅ [NOTES PAGE] Delete operation completed successfully`);
       
     } catch (error) {
       console.error(`💥 [NOTES PAGE] Unexpected error deleting note:`, error);
-      Alert.alert(
-        "Error", 
-        "An unexpected error occurred. Please try again later.",
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              // Refresh notes list to ensure UI is in sync
-              fetchNotes();
-            }
-          }
-        ]
-      );
+      toast.error("An unexpected error occurred. Please try again later.");
+      // Refresh notes list to ensure UI is in sync
+      fetchNotes();
     } finally {
       setIsDeletingWithAtoms(false);
     }
@@ -1775,7 +1786,7 @@ export default function NotesScreen() {
           onPress={() => handleTabChange('atoms')}
         >
           <Ionicons 
-            name="flash-outline" 
+            name="book-outline" 
             size={20} 
             color={activeTab === 'atoms' ? currentColors.primary : currentColors.muted} 
           />
@@ -1805,7 +1816,7 @@ export default function NotesScreen() {
         <EmptyState onCreateNote={handleAddNote} onRefresh={fetchNotes} userId={user?.userid} />
       ) : (activeTab === 'atoms' && atoms.length === 0) ? (
         <View style={styles.emptyStateContainer}>
-          <Ionicons name="flash-outline" size={64} color={currentColors.muted} />
+          <Ionicons name="book-outline" size={64} color={currentColors.muted} />
           <ThemedText style={styles.emptyStateTitle}>No Atoms Yet</ThemedText>
           <ThemedText style={styles.emptyStateDescription}>
             {atomsError ? 'Failed to load atoms from database. Please check console logs.' : 'Create some notes and extract atoms to see them here'}
@@ -1844,35 +1855,44 @@ export default function NotesScreen() {
                 </View>
               )}
               
-              {((activeTab === 'notes' && searchResults.length === 0) || 
-                (activeTab === 'atoms' && atomSearchResults.length === 0)) && 
-                !isSearching && !searchError && (
-                <View style={styles.searchNoResultsContainer}>
-                  <Ionicons name={activeTab === 'notes' ? "document-text-outline" : "cube-outline"} size={48} color={currentColors.text + '40'} />
-                  <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
-                  <ThemedText style={styles.searchNoResultsDescription}>
-                    No {activeTab} match "{searchQuery}". Try different keywords.
-                  </ThemedText>
-                </View>
-              )}
-              
-              {((activeTab === 'notes' && searchResults.length > 0) || 
-                (activeTab === 'atoms' && atomSearchResults.length > 0)) && 
-                !isSearching && !searchError && (
-                <View style={styles.searchResultsHeader}>
-                  <ThemedText style={styles.searchResultsCount}>
-                    {activeTab === 'notes' 
-                      ? `${searchResults.length} result${searchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
-                      : `${atomSearchResults.length} result${atomSearchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
-                    }
-                  </ThemedText>
-                </View>
-              )}
+              {(() => {
+                const noResults = (isNotesTab(activeTab) && searchResults.length === 0) || 
+                                (isAtomsTab(activeTab) && atomSearchResults.length === 0);
+                const hasResults = (isNotesTab(activeTab) && searchResults.length > 0) || 
+                                 (isAtomsTab(activeTab) && atomSearchResults.length > 0);
+                
+                if (noResults && !isSearching && !searchError) {
+                  return (
+                    <View style={styles.searchNoResultsContainer}>
+                      <Ionicons name={isNotesTab(activeTab) ? "document-text-outline" : "cube-outline"} size={48} color={currentColors.text + '40'} />
+                      <ThemedText style={styles.searchNoResultsTitle}>No Results Found</ThemedText>
+                      <ThemedText style={styles.searchNoResultsDescription}>
+                        No {activeTab} match "{searchQuery}". Try different keywords.
+                      </ThemedText>
+                    </View>
+                  );
+                }
+                
+                if (hasResults && !isSearching && !searchError) {
+                  return (
+                    <View style={styles.searchResultsHeader}>
+                      <ThemedText style={styles.searchResultsCount}>
+                        {isNotesTab(activeTab)
+                          ? `${searchResults.length} result${searchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                          : `${atomSearchResults.length} result${atomSearchResults.length !== 1 ? 's' : ''} for "${searchQuery}"`
+                        }
+                      </ThemedText>
+                    </View>
+                  );
+                }
+                
+                return null;
+              })()}
                 </>
               )}
               
               {/* Notes List - hide when user starts typing in search mode */}
-              {activeTab === 'notes' && (() => {
+              {isNotesTab(activeTab) && (() => {
                 // If in search mode and user has typed something, only show search results (or empty if no results)
                 if (isSearchMode && searchQuery.trim()) {
                   return searchResults; // This will be empty array until search completes
@@ -2001,10 +2021,10 @@ export default function NotesScreen() {
                 return atoms;
               })().map((atom) => (
                 <TouchableOpacity
-                  key={atom.id}
+                  key={atom.atomId}
                   onPress={() => {
-                    console.log('📚 [ATOMS] Atom pressed:', atom.id, atom.title);
-                    // Navigate to atom detail or edit
+                    console.log('📚 [ATOMS] Atom pressed:', atom.atomId, atom.title);
+                    router.push(`/atoms/${atom.atomId}`);
                   }}
                   activeOpacity={0.7}
                 >
@@ -2061,40 +2081,22 @@ export default function NotesScreen() {
                     <View style={styles.noteFooter}>
                       <View style={styles.scoresContainer}>
                         {/* Difficulty Indicator - Shield icon with fill */}
-                        <View style={styles.scoreIndicator}>
-                          <View style={styles.iconWithFill}>
-                            {/* Background shield (unfilled) for difficulty */}
-                            <Ionicons name="shield-outline" size={16} color={currentColors.muted} />
-                            {/* Filled portion overlay */}
-                            <View style={[
-                              styles.iconFillOverlay, 
-                              { width: `${((atom.difficultyScore || 3) / 5) * 100}%` }
-                            ]}>
-                              <Ionicons name="shield" size={16} color="#8B5CF6" />
-                            </View>
-                          </View>
-                          <ThemedText style={styles.scoreText}>
-                            {atom.difficultyScore || 3}/5
-                          </ThemedText>
+                        <View style={styles.scoreItem}>
+                          <ScoreIndicator
+                            score={atom.difficultyScore}
+                            icon="bug"
+                            filledColor={currentColors.primary}
+                          />
                         </View>
 
                         {/* Importance Indicator - Star icon with fill */}
-                        <View style={styles.scoreIndicator}>
-                          <View style={styles.iconWithFill}>
-                            {/* Background star (unfilled) */}
-                            <Ionicons name="star-outline" size={16} color={currentColors.muted} />
-                            {/* Filled portion overlay */}
-                            <View style={[
-                              styles.iconFillOverlay, 
-                              { width: `${((atom.importanceScore || 3) / 5) * 100}%` }
-                            ]}>
-                              <Ionicons name="star" size={16} color="#F59E0B" />
-                            </View>
+                                                  <View style={styles.scoreItem}>
+                            <ScoreIndicator
+                              score={atom.importanceScore}
+                              icon="star"
+                              filledColor="#F59E0B"
+                            />
                           </View>
-                          <ThemedText style={styles.scoreText}>
-                            {atom.importanceScore || 3}/5
-                          </ThemedText>
-                        </View>
                       </View>
                       
                       <View style={styles.actionButtons}>
@@ -2103,7 +2105,7 @@ export default function NotesScreen() {
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            console.log('Edit atom:', atom.id);
+                            console.log('Edit atom:', atom.atomId);
                           }}
                         >
                           <Ionicons name="pencil" size={16} color={currentColors.primary} />
@@ -2114,7 +2116,7 @@ export default function NotesScreen() {
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleArchiveAtom(atom.id, !atom.isArchived);
+                            handleArchiveAtom(atom.atomId, !atom.isArchived);
                           }}
                         >
                           <Ionicons 
@@ -2129,7 +2131,7 @@ export default function NotesScreen() {
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleDeleteAtom(atom.id);
+                            handleDeleteAtom(atom.atomId);
                           }}
                         >
                           <Ionicons name="trash" size={16} color={currentColors.error} />
@@ -3060,10 +3062,12 @@ const styles = StyleSheet.create({
   atomOptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: `${currentColors.border}30`,
+    padding: 12,
+    marginBottom: 8,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   archiveModalActions: {
     flexDirection: 'row',
@@ -3166,7 +3170,7 @@ const styles = StyleSheet.create({
     padding: 8, // Giảm từ 10
     borderRadius: 8,
     borderLeftWidth: 3, // Giảm từ 4
-    borderLeftColor: '#8B5CF6',
+    borderLeftColor: '#FF8C00',
   },
   infoBannerText: {
     fontSize: 13,
@@ -3239,31 +3243,30 @@ const styles = StyleSheet.create({
   newAtomOptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12, // Giảm từ 14
-    paddingHorizontal: 14, // Giảm từ 16
-    marginBottom: 6, // Giảm từ 10
-    borderRadius: 10, // Giảm từ 12
-    backgroundColor: '#F9FAFB',
+    padding: 12,
+    marginBottom: 8,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
   newAtomOptionRowSelected: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#DC2626', // Đổi màu thành đỏ cho delete
-    borderWidth: 2,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E5E7EB',
+    borderWidth: 1,
   },
   newCheckboxContainer: {
     marginRight: 12,
   },
   newAtomOptionTitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#374151',
     flex: 1,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   newAtomOptionTitleSelected: {
     color: '#1F2937',
-    fontWeight: '600',
+    fontWeight: '500',
   },
   selectionSummaryContainer: {
     paddingVertical: 8, // Giảm từ 12
@@ -3383,10 +3386,10 @@ const styles = StyleSheet.create({
     borderLeftColor: '#DC2626',
   },
   warningBannerText: {
-    fontSize: 13,
-    color: '#DC2626',
-    marginLeft: 8,
     flex: 1,
+    fontSize: 12,
+    marginLeft: 8,
+    color: '#9CA3AF',
   },
   newDeleteModalContent: {
     flex: 1,
@@ -3594,27 +3597,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 16,
   },
-  scoreIndicator: {
+  scoreItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  iconWithFill: {
-    position: 'relative',
-    width: 16,
-    height: 16,
-  },
-  iconFillOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    height: '100%',
-    overflow: 'hidden',
-  },
   scoreText: {
     fontSize: 12,
-    color: currentColors.text,
-    opacity: 0.7,
+    color: currentColors.muted + '99',
   },
   typeBadge: {
     backgroundColor: `${currentColors.primary}15`,
@@ -3639,5 +3629,28 @@ const styles = StyleSheet.create({
     color: currentColors.muted,
     marginTop: 4,
     marginBottom: 8,
+  },
+  deleteSelectionModeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DC2626',
+    backgroundColor: 'transparent',
+    marginHorizontal: 4,
+    gap: 6,
+  },
+  deleteSelectionModeButtonActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  deleteSelectionModeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#DC2626',
   },
 });

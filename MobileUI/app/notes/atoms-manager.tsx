@@ -13,7 +13,7 @@ import {
 import Slider from '@react-native-community/slider';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
@@ -23,6 +23,7 @@ import { useThemeColor } from '@/src/hooks';
 
 // Services
 import { UIAtom, atomService } from '@/src/services/api/atomService';
+import { notesService } from '@/src/services/api/notesService';
 
 // Hooks
 import { useAuth } from '@/src/context/AuthContext';
@@ -36,6 +37,7 @@ export default function AtomsManagerScreen() {
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
+  const [isLoadingExistingAtoms, setIsLoadingExistingAtoms] = useState(false);
   const [showManualCreator, setShowManualCreator] = useState(false);
   const [manualAtomForm, setManualAtomForm] = useState({
     title: '',
@@ -52,17 +54,53 @@ export default function AtomsManagerScreen() {
   const tabIconDefaultColor = useThemeColor({}, 'tabIconDefault');
   const tintColor = useThemeColor({}, 'tint');
 
-  // Parse atoms from params
+  // Parse atoms from params and load existing atoms if in edit mode
   useEffect(() => {
-    if (params.atoms && typeof params.atoms === 'string') {
-      try {
-        const atoms = JSON.parse(params.atoms);
-        setExtractedAtoms(atoms);
-      } catch (error) {
-        console.error('Error parsing atoms:', error);
+    const loadAtoms = async () => {
+      const noteId = params.noteId as string;
+      const isEditMode = params.isEditMode === 'true';
+      
+      // First, try to parse atoms from params
+      if (params.atoms && typeof params.atoms === 'string') {
+        try {
+          const atoms = JSON.parse(params.atoms);
+          setExtractedAtoms(atoms);
+          
+          // If atoms were passed and we're not in edit mode, we're done
+          if (atoms.length > 0 && !isEditMode) {
+            return;
+          }
+        } catch (error) {
+          console.error('Error parsing atoms:', error);
+        }
       }
-    }
-  }, [params.atoms]);
+      
+      // If we're in edit mode and have a noteId, try to load existing atoms
+      if (isEditMode && noteId) {
+        setIsLoadingExistingAtoms(true);
+        try {
+          console.log('🔍 Loading existing atoms for note:', noteId);
+          const response = await notesService.getAtomsByNoteId(noteId);
+          
+          if (response.data?.success && response.data.data) {
+            const uiAtoms = atomService.transformAtomsForUI(response.data.data);
+            console.log('✅ Loaded existing atoms:', uiAtoms.length);
+            setExtractedAtoms(uiAtoms);
+            setIsAllSaved(true); // Existing atoms are already saved
+          } else {
+            console.log('📝 No existing atoms found for note');
+            // If no atoms found, keep the atoms from params (could be empty array)
+          }
+        } catch (error) {
+          console.error('❌ Error loading existing atoms:', error);
+        } finally {
+          setIsLoadingExistingAtoms(false);
+        }
+      }
+    };
+    
+    loadAtoms();
+  }, [params.atoms, params.noteId, params.isEditMode]);
 
   const handleBack = () => {
     if (editingAtomId) {
@@ -287,7 +325,22 @@ export default function AtomsManagerScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.atomsListContent}
       >
+        {/* Loading State for Existing Atoms */}
+        {isLoadingExistingAtoms && (
+          <View style={[styles.emptyContainer, { minHeight: 200 }]}>
+            <ActivityIndicator size="large" color={tintColor} />
+            <Text style={[styles.emptyTitle, { color: textColor, marginTop: 16 }]}>
+              Loading Atoms...
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: tabIconDefaultColor }]}>
+              Fetching existing atoms for this note
+            </Text>
+          </View>
+        )}
+        
         {/* Manual Atom Creator */}
+        {!isLoadingExistingAtoms && (
+          <>
         {!showManualCreator ? (
           <TouchableOpacity
             style={[styles.addManualButton, { backgroundColor: tintColor + '15', borderColor: tintColor + '40' }]}
@@ -405,7 +458,7 @@ export default function AtomsManagerScreen() {
               <View style={styles.scoreSection}>
                 <View style={styles.scoreHeader}>
                   <View style={styles.scoreLabel}>
-                    <Ionicons name="shield" size={14} color="#8B5CF6" />
+                    <MaterialCommunityIcons name="bug" size={14} color="#8B5CF6" />
                     <Text style={[styles.scoreLabelText, { color: textColor }]}>Difficulty</Text>
                   </View>
                   <Text style={[styles.scoreValue, { color: textColor }]}>{manualAtomForm.difficultyScore.toFixed(1)}/5.0</Text>
@@ -448,7 +501,7 @@ export default function AtomsManagerScreen() {
           <View style={styles.atomsSection}>
             {/* Section Header */}
             <View style={styles.sectionHeader}>
-              <Ionicons name="bulb" size={20} color={tintColor} />
+              <Ionicons name="book-outline" size={20} color={tintColor} />
               <Text style={[styles.sectionTitle, { color: textColor }]}>All Atoms ({extractedAtoms.length})</Text>
             </View>
             
@@ -479,6 +532,8 @@ export default function AtomsManagerScreen() {
               Create manual atoms or extract them from content
             </Text>
           </View>
+        )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -570,7 +625,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 12,
     borderWidth: 2,
-    borderStyle: 'dashed',
+    borderStyle: 'solid',
     marginBottom: 16,
     gap: 8,
   },

@@ -4,3 +4,4 @@ export { useNoteAutoSave } from './useNoteAutoSave';
 export { useAtomExtraction } from './useAtomExtraction';
 export { useFormattingActions } from './useFormattingActions';
 export { useTrashNotes } from './useTrashNotes';
+export { useDeleteNoteWithAtoms } from './useDeleteNoteWithAtoms';

@@ -104,3 +104,28 @@ export interface Atom {
   title: string;
   content: string;
 }
+
+export interface UpdateAtomRequest {
+  userId: string;
+  atomId: string;
+  title: string;
+  content: string;
+  tags: string[];
+  importanceScore?: number;
+  difficultyScore?: number;
+  noteId?: string;
+}
+
+export interface SearchAtomsRequest {
+  query: string;
+  userId: string;
+  searchType: 'basic' | 'fulltext' | 'phonetic';
+  page: number;
+  pageSize: number;
+  includeArchived: boolean;
+}
+
+export interface SoftDeleteAtomRequest {
+  atomId: string;
+  userId: string;
+}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useColorScheme } from '@/src/hooks';
 import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/src/services/api/unifiedReviewService';
@@ -13,6 +13,7 @@ import { DraggableFAB } from '@/src/components/shared/ui';
 import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { getReviewLevelColor } from '@/src/utils/unifiedReviewUtils';
+import { IconSymbol } from '@/src/components/shared/ui';
 
 interface BackendAtom {
   atomId: string;
@@ -52,7 +53,7 @@ const ScoreIndicator = ({
   emptyColor = currentColors.muted + '40'
 }: { 
   score: number, 
-  icon: 'shield' | 'star', 
+  icon: 'bug' | 'star',
   filledColor: string,
   emptyColor?: string
 }) => {
@@ -64,12 +65,21 @@ const ScoreIndicator = ({
       {/* Icon with fill effect */}
       <View style={{ position: 'relative', width: iconSize, height: iconSize }}>
         {/* Empty icon background */}
-        <Ionicons
-          name={`${icon}-outline`}
-          size={iconSize}
-          color={emptyColor}
-          style={{ position: 'absolute' }}
-        />
+        {icon === 'bug' ? (
+          <MaterialCommunityIcons
+            name="bug-outline"
+            size={iconSize}
+            color={emptyColor}
+            style={{ position: 'absolute' }}
+          />
+        ) : (
+          <Ionicons
+            name={`${icon}-outline`}
+            size={iconSize}
+            color={emptyColor}
+            style={{ position: 'absolute' }}
+          />
+        )}
         {/* Filled icon overlay */}
         <View style={{
           position: 'absolute',
@@ -77,12 +87,21 @@ const ScoreIndicator = ({
           height: '100%',
           overflow: 'hidden'
         }}>
-          <Ionicons
-            name={icon}
-            size={iconSize}
-            color={filledColor}
-            style={{ position: 'absolute' }}
-          />
+          {icon === 'bug' ? (
+            <MaterialCommunityIcons
+              name="bug"
+              size={iconSize}
+              color={filledColor}
+              style={{ position: 'absolute' }}
+            />
+          ) : (
+            <Ionicons
+              name={icon}
+              size={iconSize}
+              color={filledColor}
+              style={{ position: 'absolute' }}
+            />
+          )}
         </View>
       </View>
       
@@ -670,7 +689,7 @@ export default function HomeScreen() {
                             <View style={styles.scoreItem}>
                               <ScoreIndicator
                                 score={atom.difficultyScore}
-                                icon="shield"
+                                icon="bug"
                                 filledColor={currentColors.primary}
                               />
                             </View>
