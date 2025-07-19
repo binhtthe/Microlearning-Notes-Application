@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
-import axiosInstance from "@/API/axiosInstance";  
+import axiosInstance from "@/API/axiosInstance";
 import parse, { HTMLReactParserOptions, Text } from 'html-react-parser';
 import {
   MessageCircle,
@@ -133,82 +133,65 @@ function groupCommentsByParent(comments: Comment[]) {
 function injectSelectionSpans(html: string, selectionComments: Comment[], hoveredSelectionAtomId: string | null, hoveredCommentAtomId: string | null) {
   if (!selectionComments.length) return parse(html);
 
-  // Sort comments by atomId to ensure consistent highlighting order (longer text first)
+  // Sort comments by selection length (longest first)
   const sortedComments = [...selectionComments].sort((a, b) => {
     const aText = a.atomId?.slice('selection:'.length) || '';
     const bText = b.atomId?.slice('selection:'.length) || '';
     return bText.length - aText.length;
   });
 
-  // Create a map of text to comments for quick lookup
-  const textToCommentMap = new Map<string, Comment>();
-  sortedComments.forEach(comment => {
-    if (comment.atomId && comment.atomId.startsWith('selection:')) {
-      const selectedText = comment.atomId.slice('selection:'.length);
-      if (selectedText) {
-        textToCommentMap.set(selectedText, comment);
-      }
-    }
-  });
-
   const options: HTMLReactParserOptions = {
     replace: (domNode) => {
       if (domNode.type === 'text') {
         const textNode = domNode as Text;
-        const textData = textNode.data;
-        let hasChanges = false;
-
-        // Check each selection text
-        textToCommentMap.forEach((comment, selectedText) => {
-          const idx = textData.indexOf(selectedText);
-          if (idx !== -1) {
-            // Check if this text is already wrapped (to avoid double wrapping)
-            const beforeText = textData.substring(0, idx);
-            const afterText = textData.substring(idx + selectedText.length);
-            
-            // Check if the text before and after doesn't contain HTML tags
-            if (!beforeText.includes('<') && !afterText.includes('<')) {
-              const isActive = hoveredSelectionAtomId === comment.atomId || hoveredCommentAtomId === comment.atomId;
-              
-              const result = (
-                <>
-                  {beforeText}
-                  <span
-                    key={`selection-${comment.commentId}`}
-                    data-selection-atomid={comment.atomId}
-                    data-selection-text={selectedText}
-                    className={`${isActive ? 'bg-yellow-300' : 'bg-yellow-200'} px-1 rounded cursor-pointer`}
-                    style={{
-                      userSelect: 'text',
-                      WebkitUserSelect: 'text',
-                      MozUserSelect: 'text',
-                      msUserSelect: 'text'
-                    }}
-                    onMouseOver={() => {
-                      // This will be handled by the parent component
-                    }}
-                    onMouseOut={() => {
-                      // This will be handled by the parent component
-                    }}
-                  >
-                    {selectedText}
-                  </span>
-                  {afterText}
-                </>
-              );
-              hasChanges = true;
-              return result; // Only handle one selection per text node to avoid conflicts
+        const text = textNode.data;
+        const result: React.ReactNode[] = [];
+        let lastIndex = 0;
+        // For each selection comment, find and wrap the selected text
+        sortedComments.forEach(comment => {
+          if (!comment.atomId || !comment.atomId.startsWith('selection:')) return;
+          const selectedText = comment.atomId.slice('selection:'.length);
+          if (!selectedText) return;
+          let idx = text.indexOf(selectedText, lastIndex);
+          while (idx !== -1) {
+            // Push text before selection
+            if (idx > lastIndex) {
+              result.push(text.slice(lastIndex, idx));
             }
+            // Only highlight if hoveredSelectionAtomId or hoveredCommentAtomId matches this atomId
+            const isActive =
+              hoveredSelectionAtomId === comment.atomId ||
+              hoveredCommentAtomId === comment.atomId;
+            result.push(
+              <span
+                key={`selection-${comment.commentId}-${idx}`}
+                data-selection-atomid={comment.atomId}
+                data-selection-text={selectedText}
+                className={`${isActive ? 'bg-yellow-300' : 'bg-yellow-200'} px-1 rounded cursor-pointer`}
+                style={{
+                  userSelect: 'text',
+                  WebkitUserSelect: 'text',
+                  MozUserSelect: 'text',
+                  msUserSelect: 'text'
+                }}
+              >
+                {selectedText}
+              </span>
+            );
+            lastIndex = idx + selectedText.length;
+            idx = text.indexOf(selectedText, lastIndex);
           }
         });
-
-        if (hasChanges) {
-          return null; // This will be handled by the return statement above
+        // Push the rest of the text
+        if (lastIndex < text.length) {
+          result.push(text.slice(lastIndex));
+        }
+        if (result.length > 0) {
+          return <>{result}</>;
         }
       }
     }
   };
-
   return parse(html, options);
 }
 
@@ -227,7 +210,14 @@ function renderReplies(
   menuOpen: string | null,
   setMenuOpen: (id: string | null) => void,
   handleCopyLink: (commentId: string) => void,
-  isAuthenticated: boolean
+  isAuthenticated: boolean,
+  activeReply: string | null,
+  replyText: string,
+  setReplyText: (text: string) => void,
+  setActiveReply: (id: string | null) => void,
+  handleSendReply: (parentCommentId: string) => void,
+  replyInputRefs: React.MutableRefObject<{ [key: string]: HTMLDivElement | null }>,
+  handleKeyPress: (e: React.KeyboardEvent, action: () => void) => void,
 ) {
   const replies = commentsByParent[commentId] || [];
   if (replies.length === 0) return null;
@@ -313,6 +303,45 @@ function renderReplies(
             <div className="text-sm border-l-4 border-yellow-400 pl-3">{reply.content}</div>
           )}
 
+          {/* Reply bar logic for nested replies */}
+          {isAuthenticated && (
+            <div className="mt-2">
+              {activeReply === reply.commentId ? (
+                <div
+                  ref={el => { replyInputRefs.current[reply.commentId] = el; }}
+                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
+                >
+                  <input
+                    className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
+                    style={{ minHeight: 0 }}
+                    placeholder="Reply..."
+                    value={replyText}
+                    onChange={e => setReplyText(e.target.value)}
+                    onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(reply.commentId))}
+                  />
+                  <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
+                    <Paperclip className="w-5 h-5" />
+                    <input type="file" className="hidden" />
+                  </label>
+                  <button
+                    className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
+                    onClick={() => replyText && handleSendReply(reply.commentId)}
+                    disabled={!replyText}
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="text-xs text-gray-500 hover:text-[var(--primary)] mt-1"
+                  onClick={() => setActiveReply(reply.commentId)}
+                >
+                  Reply
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Recursively render nested replies */}
           {renderReplies(
             reply.commentId,
@@ -328,7 +357,14 @@ function renderReplies(
             menuOpen,
             setMenuOpen,
             handleCopyLink,
-            isAuthenticated
+            isAuthenticated,
+            activeReply,
+            replyText,
+            setReplyText,
+            setActiveReply,
+            handleSendReply,
+            replyInputRefs,
+            handleKeyPress
           )}
         </div>
       ))}
@@ -352,7 +388,7 @@ export default function PublicNotePage() {
 
   // Modal state
   const [showCommentModal, setShowCommentModal] = useState(false);
-  const [commentContext, setCommentContext] = useState<{ type: "selection" | "block"; value: string }>({ type: "selection", value: "" });
+  const [commentContext] = useState<{ type: "selection" | "block"; value: string }>({ type: "selection", value: "" });
   const [commentText, setCommentText] = useState("");
   const [commentFile, setCommentFile] = useState<File | null>(null);
 
@@ -411,6 +447,10 @@ export default function PublicNotePage() {
   // Add state for inline block comment input
   const [activeBlockComment, setActiveBlockComment] = useState<string | null>(null);
   const [blockCommentText, setBlockCommentText] = useState("");
+
+  // Add state for inline selection comment input
+  const [activeSelectionComment, setActiveSelectionComment] = useState<string | null>(null);
+  const [selectionCommentText, setSelectionCommentText] = useState("");
 
 
 
@@ -474,6 +514,8 @@ export default function PublicNotePage() {
   useEffect(() => {
     const handleSelectionChange = () => {
       if (!isAuthenticated) return;
+      // Prevent resetting selection state if currently adding a selection comment
+      if (activeSelectionComment) return;
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed) {
         setShowCommentButton(false);
@@ -508,7 +550,7 @@ export default function PublicNotePage() {
     return () => {
       document.removeEventListener("selectionchange", handleSelectionChange);
     };
-  }, [isAuthenticated, contentRef]);
+  }, [isAuthenticated, contentRef, activeSelectionComment]);
 
   // Handler for clicking the comment button (selection)
   const handleCommentButtonClick = () => {
@@ -516,8 +558,8 @@ export default function PublicNotePage() {
       toast.error("Please login to comment");
       return;
     }
-    setCommentContext({ type: "selection", value: selectedText });
-    setShowCommentModal(true);
+    setActiveSelectionComment(selectedText);
+    setSelectionCommentText("");
   };
 
   // Handler for block comment button
@@ -555,6 +597,34 @@ export default function PublicNotePage() {
     }
   };
 
+  // Handler for sending selection comment
+  const handleSendSelectionComment = async (selectedText: string) => {
+    if (!isAuthenticated) {
+      toast.error("Please login to comment");
+      return;
+    }
+    if (!selectionCommentText.trim()) return;
+    try {
+      await axiosInstance.post(`/notes/public/${publicId}/comments`, {
+        NoteId: note?.noteId,
+        AtomId: `selection:${selectedText}`,
+        Content: selectionCommentText,
+        ParentCommentId: '', // root comment
+      }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      setActiveSelectionComment(null);
+      setSelectionCommentText("");
+      setShowCommentButton(false);
+      setSelectionRect(null);
+      setSelectedText("");
+      fetchComments();
+    } catch (err) {
+      setCommentError("Failed to submit comment");
+      console.error("Failed to submit comment", err);
+    }
+  };
+
   // Handler for file input
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -568,6 +638,7 @@ export default function PublicNotePage() {
       toast.error("Please login to comment");
       return;
     }
+    if (!commentText.trim()) return;
     setCommentError(null);
     try {
       // Determine atomId for block or selection
@@ -593,6 +664,14 @@ export default function PublicNotePage() {
     } catch (err) {
       setCommentError("Failed to submit comment");
       console.error("Failed to submit comment", err);
+    }
+  };
+
+  // Handler for keyboard events
+  const handleKeyPress = (e: React.KeyboardEvent, action: () => void) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      action();
     }
   };
 
@@ -650,10 +729,6 @@ export default function PublicNotePage() {
 
   // Handler for confirming inline edit
   const handleConfirmEdit = async (commentId: string) => {
-    if (!isAuthenticated) {
-      toast.error("Please login to edit comments");
-      return;
-    }
     try {
       await axiosInstance.patch(`/notes/public/comments/${commentId}`, {
         Content: editText,
@@ -677,10 +752,6 @@ export default function PublicNotePage() {
 
   // Handler for marking as resolved
   const handleResolveComment = async (commentId: string) => {
-    if (!isAuthenticated) {
-      toast.error("Please login to resolve comments");
-      return;
-    }
     try {
       await axiosInstance.patch(`/notes/public/comments/${commentId}/resolve`, {}, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -911,10 +982,10 @@ export default function PublicNotePage() {
                   {note.title}
                 </h1>
                 <div className="bg-[var(--card)] border-2 border-[var(--border)] rounded-xl shadow-md p-8 mt-4">
-                  <div 
-                    ref={contentRef} 
+                  <div
+                    ref={contentRef}
                     className="prose dark:prose-invert max-w-none relative"
-                    style={{ 
+                    style={{
                       userSelect: 'text',
                       WebkitUserSelect: 'text',
                       MozUserSelect: 'text',
@@ -934,7 +1005,7 @@ export default function PublicNotePage() {
                           key={block.id || idx}
                           data-block-id={block.id}
                           className={`my-6 transition-all duration-200 relative group ${isBlockHighlighted ? 'bg-yellow-100 dark:bg-yellow-900/20 rounded-lg p-2 -m-2' : ''}`}
-                          style={{ 
+                          style={{
                             userSelect: 'text',
                             WebkitUserSelect: 'text',
                             MozUserSelect: 'text',
@@ -943,7 +1014,7 @@ export default function PublicNotePage() {
                         >
                           <div
                             className="select-text"
-                            style={{ 
+                            style={{
                               userSelect: 'text',
                               WebkitUserSelect: 'text',
                               MozUserSelect: 'text',
@@ -977,6 +1048,7 @@ export default function PublicNotePage() {
                                       placeholder="Thêm bình luận..."
                                       value={blockCommentText}
                                       onChange={e => setBlockCommentText(e.target.value)}
+                                      onKeyPress={e => handleKeyPress(e, () => blockCommentText.trim() && handleSendBlockComment(blockId))}
                                       autoFocus
                                     />
                                     <label className="cursor-pointer text-gray-400 hover:text-gray-600 transition">
@@ -1032,16 +1104,64 @@ export default function PublicNotePage() {
                     })}
                   </div>
                   {isAuthenticated && showCommentButton && selectionRect && (
-                    <button
-                      className="fixed z-50 flex items-center gap-1 px-3 py-1.5 bg-white rounded-full shadow-lg border border-gray-200 dark:border-zinc-700 hover:bg-gray-100 transition text-sm"
-                      style={{
-                        top: selectionRect.bottom + window.scrollY + 8,
-                        left: selectionRect.left + window.scrollX,
-                      }}
-                      onClick={handleCommentButtonClick}
-                    >
-                      <MessageCircle className="w-4 h-4 mr-1 text-[var(--primary)]" /> Comment
-                    </button>
+                    activeSelectionComment === selectedText ? (
+                      <div
+                        className="fixed z-50 bg-white rounded-lg shadow-lg border border-gray-200 dark:border-zinc-700 p-3 min-w-[300px]"
+                        style={{
+                          top: selectionRect.bottom + window.scrollY + 8,
+                          left: selectionRect.left + window.scrollX,
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            className="flex-1 border-none outline-none text-sm"
+                            placeholder="Thêm bình luận..."
+                            value={selectionCommentText}
+                            onChange={e => setSelectionCommentText(e.target.value)}
+                            onKeyPress={e => handleKeyPress(e, () => selectionCommentText.trim() && handleSendSelectionComment(selectedText))}
+                            autoFocus
+                          />
+                          <label className="cursor-pointer text-gray-400 hover:text-gray-600 transition">
+                            <Paperclip className="w-4 h-4" />
+                            <input type="file" className="hidden" />
+                          </label>
+                          <div className="w-px h-4 bg-gray-300"></div>
+                          <button
+                            className={`w-6 h-6 rounded-full transition ${selectionCommentText.trim()
+                              ? 'bg-blue-500 text-white hover:bg-blue-600'
+                              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                              }`}
+                            onClick={() => selectionCommentText.trim() && handleSendSelectionComment(selectedText)}
+                            disabled={!selectionCommentText.trim()}
+                          >
+                            ✓
+                          </button>
+                          <button
+                            className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
+                            onClick={() => {
+                              setActiveSelectionComment(null);
+                              setSelectionCommentText("");
+                              setShowCommentButton(false);
+                              setSelectionRect(null);
+                              setSelectedText("");
+                            }}
+                          >
+                            X
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        className="fixed z-50 flex items-center gap-1 px-3 py-1.5 bg-white rounded-full shadow-lg border border-gray-200 dark:border-zinc-700 hover:bg-gray-100 transition text-sm"
+                        style={{
+                          top: selectionRect.bottom + window.scrollY + 8,
+                          left: selectionRect.left + window.scrollX,
+                        }}
+                        onClick={handleCommentButtonClick}
+                      >
+                        <MessageCircle className="w-4 h-4 mr-1 text-[var(--primary)]" /> Comment
+                      </button>
+                    )
                   )}
                   {isAuthenticated && showCommentModal && (
                     <CommentModal
@@ -1156,7 +1276,9 @@ export default function PublicNotePage() {
                               </button>
                             </div>
                           ) : (
-                            <div className="text-sm border-l-4 border-yellow-400 pl-3">{comment.content}</div>
+                            <div className="text-sm text-black leading-relaxed border-l-4 border-yellow-400 pl-3">
+                              {comment.content}
+                            </div>
                           )}
                           {/* Reply bar logic */}
                           {isAuthenticated && (
@@ -1172,6 +1294,7 @@ export default function PublicNotePage() {
                                     placeholder="Reply..."
                                     value={replyText}
                                     onChange={e => setReplyText(e.target.value)}
+                                    onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
                                   <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
                                     <Paperclip className="w-5 h-5" />
@@ -1187,7 +1310,7 @@ export default function PublicNotePage() {
                                 </div>
                               ) : (
                                 <button
-                                  className="text-xs text-gray-500 hover:text-[var(--primary)] mt-1"
+                                  className="text-xs text-blue-600 hover:text-blue-800 mt-1 transition opacity-100"
                                   onClick={() => setActiveReply(comment.commentId)}
                                 >
                                   Reply
@@ -1211,7 +1334,14 @@ export default function PublicNotePage() {
                             menuOpen,
                             setMenuOpen,
                             handleCopyLink,
-                            isAuthenticated
+                            isAuthenticated,
+                            activeReply,
+                            replyText,
+                            setReplyText,
+                            setActiveReply,
+                            handleSendReply,
+                            replyInputRefs,
+                            handleKeyPress,
                           )}
                         </div>
                       ))}
@@ -1317,6 +1447,7 @@ export default function PublicNotePage() {
                                     placeholder="Reply..."
                                     value={replyText}
                                     onChange={e => setReplyText(e.target.value)}
+                                    onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
                                   <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
                                     <Paperclip className="w-5 h-5" />
@@ -1356,7 +1487,14 @@ export default function PublicNotePage() {
                             menuOpen,
                             setMenuOpen,
                             handleCopyLink,
-                            isAuthenticated
+                            isAuthenticated,
+                            activeReply,
+                            replyText,
+                            setReplyText,
+                            setActiveReply,
+                            handleSendReply,
+                            replyInputRefs,
+                            handleKeyPress
                           )}
                         </div>
                       ))}
@@ -1543,178 +1681,71 @@ export default function PublicNotePage() {
 
                     {/* Comments for this date */}
                     {dateComments.map((comment) => (
-                      <div key={comment.commentId}>
-                        <div className={`p-4 border-b border-gray-200`}>
-                          {/* Comment Header */}
-                          <div className="flex items-start gap-3 mb-2">
-                            {/* Avatar */}
-                            <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {comment.authorName.charAt(0).toUpperCase()}
-                            </div>
-
-                            {/* Comment Info */}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between mb-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-medium text-black">{comment.authorName}</span>
-                                  <span className="text-xs text-gray-500">{formatCommentDate(comment.createdAt)}</span>
-                                  {comment.isResolved && (
-                                    <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full">
-                                      Resolved
-                                    </span>
-                                  )}
-                                </div>
-
-                                {/* Action buttons - match the image */}
-                                {isAuthenticated && (
-                                  <div className="flex items-center gap-1">
-                                    {/* Checkmark for resolve */}
-                                    {!comment.isResolved && (
-                                      <button
-                                        className="p-1 hover:bg-green-100 rounded-full transition"
-                                        onClick={() => handleResolveComment(comment.commentId)}
-                                        title="Mark as resolved"
-                                      >
-                                        <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                          <path d="M5 13l4 4L19 7" />
-                                        </svg>
-                                      </button>
-                                    )}
-
-                                    {/* 3-dot menu */}
-                                    <div className="relative">
-                                      <button
-                                        className="p-1 hover:bg-gray-100 rounded-full transition"
-                                        onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                                      >
-                                        <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                          <path d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                                        </svg>
-                                      </button>
-
-                                      {/* Dropdown menu */}
-                                      {menuOpen === comment.commentId && (
-                                        <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
-                                          <button
-                                            className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                                            onClick={() => handleEditComment(comment)}
-                                          >
-                                            <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                              <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                            </svg>
-                                            Edit comment
-                                          </button>
-                                          <button
-                                            className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                                            onClick={() => handleCopyLink(comment.commentId)}
-                                          >
-                                            <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                              <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
-                                              <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-                                            </svg>
-                                            Copy link to comment
-                                          </button>
-                                          <button
-                                            className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
-                                            onClick={() => handleDeleteComment(comment.commentId)}
-                                          >
-                                            <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                              <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-                                            </svg>
-                                            Delete comment
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Comment Content with inline edit */}
-                              {editingCommentId === comment.commentId ? (
-                                <div className="flex items-center gap-2 mt-1">
-                                  <input
-                                    className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-                                    value={editText}
-                                    onChange={e => setEditText(e.target.value)}
-                                    autoFocus
-                                  />
-                                  <button
-                                    className={`w-6 h-6 rounded-full transition ${editText.trim()
-                                      ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                      }`}
-                                    onClick={() => editText.trim() && handleConfirmEdit(comment.commentId)}
-                                    disabled={!editText.trim()}
-                                  >
-                                    ✓
-                                  </button>
-                                  <button
-                                    className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
-                                    onClick={handleCancelEdit}
-                                  >
-                                    X
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="text-sm text-black leading-relaxed border-l-4 border-yellow-400 pl-3">
-                                  {comment.content}
-                                </div>
-                              )}
-
-                              {/* Reply input */}
-                              {isAuthenticated && (
-                                <>
-                                  {activeReply === comment.commentId ? (
-                                    <div
-                                      ref={el => { replyInputRefs.current[comment.commentId] = el; }}
-                                      className="flex items-center gap-1 mt-2 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
-                                    >
-                                      <input
-                                        className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
-                                        style={{ minHeight: 0 }}
-                                        placeholder="Reply..."
-                                        value={replyText}
-                                        onChange={e => setReplyText(e.target.value)}
-                                      />
-                                      <button
-                                        className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
-                                        onClick={() => replyText && handleSendReply(comment.commentId)}
-                                        disabled={!replyText}
-                                      >
-                                        <Send className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      className="text-xs text-blue-600 hover:text-blue-800 mt-2 transition"
-                                      onClick={() => setActiveReply(comment.commentId)}
-                                    >
-                                      Reply...
-                                    </button>
-                                  )}
-                                </>
-                              )}
-
-                              {/* Render replies */}
-                              {renderReplies(
-                                comment.commentId,
-                                commentsByParent,
-                                0,
-                                editingCommentId,
-                                editText,
-                                setEditText,
-                                handleEditComment,
-                                handleConfirmEdit,
-                                handleCancelEdit,
-                                handleDeleteComment,
-                                menuOpen,
-                                setMenuOpen,
-                                handleCopyLink,
-                                isAuthenticated
-                              )}
-                            </div>
+                      <div key={comment.commentId} className="p-4 border-b border-gray-200">
+                        <div className="flex items-start gap-3 mb-2">
+                          {/* Avatar */}
+                          <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                            {comment.authorName.charAt(0).toUpperCase()}
                           </div>
+                          {/* Comment Info */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-black">{comment.authorName}</span>
+                              <span className="text-xs text-gray-500">{formatCommentDate(comment.createdAt)}</span>
+                              {comment.isResolved && (
+                                <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full">Resolved</span>
+                              )}
+                            </div>
+                            <div className="text-sm text-black truncate max-w-[180px]">{comment.content}</div>
+                            {/* Replies: show as indented blocks below the main comment */}
+                            {commentsByParent[comment.commentId] && commentsByParent[comment.commentId].length > 0 && (
+                              <div className="ml-8 mt-1 space-y-2">
+                                {commentsByParent[comment.commentId].map(r => (
+                                  <div key={r.commentId} className="bg-gray-100 rounded px-3 py-2 text-xs text-gray-800 relative group">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-medium">{r.authorName}</span>
+                                      <span className="text-[10px] text-gray-400">{formatCommentDate(r.createdAt)}</span>
+                                    </div>
+                                    <div>{r.content}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          {/* 3-dot menu for main comment only on hover */}
+                          {isAuthenticated && (
+                            <div className="relative">
+                              <button
+                                className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
+                                onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                              >
+                                <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
+                              </button>
+                              {/* Dropdown menu for main comment */}
+                              {menuOpen === comment.commentId && (
+                                <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
+                                  <button
+                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                                    onClick={() => handleEditComment(comment)}
+                                  >
+                                    <Pencil className="w-4 h-4" /> Edit comment
+                                  </button>
+                                  <button
+                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                                    onClick={() => handleCopyLink(comment.commentId)}
+                                  >
+                                    <Link2 className="w-4 h-4" /> Copy link to comment
+                                  </button>
+                                  <button
+                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
+                                    onClick={() => handleDeleteComment(comment.commentId)}
+                                  >
+                                    <Trash2 className="w-4 h-4" /> Delete comment
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1759,6 +1790,12 @@ function CommentModal({ context, text, setText, file, onClose, onSend, handleFil
           placeholder="Write your comment..."
           value={text}
           onChange={e => setText(e.target.value)}
+          onKeyPress={e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              onSend();
+            }
+          }}
         />
         <div className="flex items-center gap-2">
           <label className="cursor-pointer flex items-center gap-1 text-gray-500 hover:text-[var(--primary)]">
