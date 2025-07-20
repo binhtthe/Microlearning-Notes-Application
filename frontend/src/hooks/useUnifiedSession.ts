@@ -1883,7 +1883,8 @@ export function useUnifiedSession(sessionId?: string) {
                   return;
                 }
 
-                // Move to next atom with proper Level 3 state restoration
+                // Move to next atom with proper state management
+                const nextIsLevel1 = sessionState.currentAtom?.currentLevel === 1;
                 const nextIsLevel3 = sessionState.currentAtom?.currentLevel === 3;
                 const nextHasLevel3Question = nextIsLevel3 && sessionState.currentQuestion;
                 const nextLevel3DifficultyFromQuestion = nextHasLevel3Question ? sessionState.currentQuestion.difficultyLevel : null;
@@ -1891,7 +1892,8 @@ export function useUnifiedSession(sessionId?: string) {
                 setState(prev => ({
                   ...prev,
                   currentAtom: sessionState.currentAtom,
-                  currentQuestion: sessionState.currentQuestion,
+                  // For Level 1 atoms, don't set a question to ensure user sees question type selection
+                  currentQuestion: nextIsLevel1 ? null : sessionState.currentQuestion,
                   sessionMetrics: sessionState.metrics,
                   feedback: null,
                   hasAnswered: false,
@@ -1899,7 +1901,8 @@ export function useUnifiedSession(sessionId?: string) {
                   selectedAnswer: '',
                   showFlashcardBack: false,
                   responseStartTime: Date.now(),
-                  isWaitingForQuestionTypeSelection: sessionState.currentAtom?.currentLevel === 1,
+                  // For Level 1, always show question type selection
+                  isWaitingForQuestionTypeSelection: nextIsLevel1 || sessionState.nextAction === 'select_question_type',
                   // Proper Level 3 state restoration for next atom
                   showDifficultySelection: nextIsLevel3 && !nextHasLevel3Question,
                   selectedDifficulty: nextLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
@@ -1908,6 +1911,12 @@ export function useUnifiedSession(sessionId?: string) {
                   status: 'active',
                   isSubmitting: false
                 }));
+
+                console.log('✅ Skip completed - moved to next atom', {
+                  atomLevel: sessionState.currentAtom?.currentLevel,
+                  willShowQuestionTypeSelection: nextIsLevel1,
+                  hasQuestion: !!sessionState.currentQuestion
+                });
 
                 console.log('✅ Level 3 skip completed - moved to next atom');
                 return;
@@ -1932,7 +1941,8 @@ export function useUnifiedSession(sessionId?: string) {
                 return;
               }
 
-              // Otherwise, force progression to next atom with proper Level 3 state restoration
+              // Otherwise, force progression to next atom with proper state management
+              const nextIsLevel1 = sessionState.currentAtom?.currentLevel === 1;
               const nextIsLevel3 = sessionState.currentAtom?.currentLevel === 3;
               const nextHasLevel3Question = nextIsLevel3 && sessionState.currentQuestion;
               const nextLevel3DifficultyFromQuestion = nextHasLevel3Question ? sessionState.currentQuestion.difficultyLevel : null;
@@ -1940,7 +1950,8 @@ export function useUnifiedSession(sessionId?: string) {
               setState(prev => ({
                 ...prev,
                 currentAtom: sessionState.currentAtom,
-                currentQuestion: sessionState.currentQuestion,
+                // For Level 1 atoms, don't set a question to ensure user sees question type selection
+                currentQuestion: nextIsLevel1 ? null : sessionState.currentQuestion,
                 sessionMetrics: sessionState.metrics,
                 isSubmitting: false,
                 hasAnswered: false,
@@ -1950,7 +1961,8 @@ export function useUnifiedSession(sessionId?: string) {
                 showFlashcardBack: false,
                 responseStartTime: Date.now(),
                 currentAction: sessionState.nextAction,
-                isWaitingForQuestionTypeSelection: sessionState.nextAction === 'select_question_type',
+                // For Level 1, always show question type selection
+                isWaitingForQuestionTypeSelection: nextIsLevel1 || sessionState.nextAction === 'select_question_type',
                 // Proper Level 3 state restoration
                 showDifficultySelection: nextIsLevel3 && !nextHasLevel3Question,
                 selectedDifficulty: nextLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
@@ -1958,9 +1970,16 @@ export function useUnifiedSession(sessionId?: string) {
                 questionSwapCount: 0
               }));
 
+              console.log('✅ Force progression completed - moved to next atom', {
+                atomLevel: sessionState.currentAtom?.currentLevel,
+                willShowQuestionTypeSelection: nextIsLevel1,
+                hasQuestion: !!sessionState.currentQuestion
+              });
+
             } catch (forceError) {
               console.error('❌ Error forcing progression:', forceError);
-              // Fall back to normal state update with proper Level 3 state restoration
+              // Fall back to normal state update with proper state management
+              const fallbackIsLevel1 = response.currentAtom?.currentLevel === 1;
               const fallbackIsLevel3 = response.currentAtom?.currentLevel === 3;
               const fallbackHasLevel3Question = fallbackIsLevel3 && response.currentQuestion;
               const fallbackLevel3DifficultyFromQuestion = fallbackHasLevel3Question ? response.currentQuestion?.difficultyLevel : null;
@@ -1968,7 +1987,8 @@ export function useUnifiedSession(sessionId?: string) {
               setState(prev => ({
                 ...prev,
                 currentAtom: response.currentAtom,
-                currentQuestion: response.currentQuestion,
+                // For Level 1 atoms, don't set a question to ensure user sees question type selection
+                currentQuestion: fallbackIsLevel1 ? null : response.currentQuestion,
                 sessionMetrics: response.metrics,
                 isSubmitting: false,
                 hasAnswered: false,
@@ -1978,7 +1998,8 @@ export function useUnifiedSession(sessionId?: string) {
                 showFlashcardBack: false,
                 responseStartTime: Date.now(),
                 currentAction: response.nextAction,
-                isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type',
+                // For Level 1, always show question type selection
+                isWaitingForQuestionTypeSelection: fallbackIsLevel1 || response.nextAction === 'select_question_type',
                 // Proper Level 3 state restoration
                 showDifficultySelection: fallbackIsLevel3 && !fallbackHasLevel3Question,
                 selectedDifficulty: fallbackLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
@@ -1987,7 +2008,8 @@ export function useUnifiedSession(sessionId?: string) {
               }));
             }
           } else {
-            // Normal progression detected with proper Level 3 state restoration
+            // Normal progression detected with proper state management
+            const normalIsLevel1 = response.currentAtom?.currentLevel === 1;
             const normalIsLevel3 = response.currentAtom?.currentLevel === 3;
             const normalHasLevel3Question = normalIsLevel3 && response.currentQuestion;
             const normalLevel3DifficultyFromQuestion = normalHasLevel3Question ? response.currentQuestion?.difficultyLevel : null;
@@ -1995,7 +2017,8 @@ export function useUnifiedSession(sessionId?: string) {
             setState(prev => ({
               ...prev,
               currentAtom: response.currentAtom,
-              currentQuestion: response.currentQuestion,
+              // For Level 1 atoms, don't set a question to ensure user sees question type selection
+              currentQuestion: normalIsLevel1 ? null : response.currentQuestion,
               sessionMetrics: response.metrics,
               isSubmitting: false,
               hasAnswered: false,
@@ -2005,7 +2028,8 @@ export function useUnifiedSession(sessionId?: string) {
               showFlashcardBack: false,
               responseStartTime: Date.now(),
               currentAction: response.nextAction,
-              isWaitingForQuestionTypeSelection: response.nextAction === 'select_question_type',
+              // For Level 1, always show question type selection
+              isWaitingForQuestionTypeSelection: normalIsLevel1 || response.nextAction === 'select_question_type',
               // Proper Level 3 state restoration
               showDifficultySelection: normalIsLevel3 && !normalHasLevel3Question,
               selectedDifficulty: normalLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
