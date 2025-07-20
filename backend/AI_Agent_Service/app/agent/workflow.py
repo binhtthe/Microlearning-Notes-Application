@@ -184,10 +184,10 @@ class AgentOrchestrator:
                             })
                             
                             # ✅ ENHANCED: Create response with mode-aware formatting
-                            mode_prefix = f"🔍 [ASK]" if chat_mode == "ask" else f"🌍 [RESEARCH]"
-                            formatted_content = f"{mode_prefix} {content}"
+                            # mode_prefix = f"🔍 [ASK]" if chat_mode == "ask" else f"🌍 [RESEARCH]"
+                            # formatted_content = f"{mode_prefix} {content}"
                             
-                            direct_response = AIMessage(content=formatted_content)
+                            direct_response = AIMessage(content=content)
                             return {"messages": [direct_response]}
                             
                     except Exception as e:

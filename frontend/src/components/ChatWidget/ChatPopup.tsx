@@ -77,8 +77,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     const newY = e.clientY - dragStart.y
 
     // Boundary constraints - Updated for w-[500px]
-    const popupWidth = 500 // w-[500px]
-    const popupHeight = 600
+    const popupWidth = 700 // w-[500px]
+    const popupHeight = 800
     const padding = 10
 
     const maxX = window.innerWidth - popupWidth - padding
@@ -147,8 +147,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     // Default position relative to button
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
-    const popupWidth = 500 // Updated to match w-[500px]
-    const popupHeight = 600
+    const popupWidth = 700 // Updated to match w-[500px]
+    const popupHeight = 800
     
     let bottom = 90
     let right = 16
@@ -178,7 +178,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   return (
     <div 
       ref={popupRef}
-      className={`fixed w-[500px] h-[600px] bg-white border border-gray-200 rounded-xl shadow-xl z-40 flex flex-col ${
+      className={`fixed w-[700px] h-[800px] bg-white border border-gray-200 rounded-xl shadow-xl z-40 flex flex-col ${
         isDragging ? 'shadow-2xl' : ''
       }`}
       style={{

@@ -37,10 +37,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
 
         {/* Message Content */}
         <div className={`relative ${
-          isUser ? "bg-gradient-to-br from-blue-600 to-blue-700 text-white" : "bg-white border border-slate-200"
+          isUser ? "bg-gray-100 text-gray-900" : "bg-white border border-slate-200"
         } rounded-2xl shadow-sm`}>
           {/* Message bubble pointer */}
-          <div className={`absolute top-4 w-3 h-3 transform rotate-45 ${
+          <div className={` ${
             isUser
               ? "-right-1.5 bg-gradient-to-br from-blue-600 to-blue-700"
               : "-left-1.5 bg-white border-l border-t border-slate-200"
@@ -48,8 +48,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
 
           {/* Main content */}
           <div className="px-6 py-4">
-            <div className={`whitespace-pre-wrap text-sm leading-relaxed ${
-              isUser ? "text-white" : "text-slate-800"
+            <div className={`whitespace-pre-wrap text-base leading-relaxed ${
+              isUser ? "text-gray-900" : "text-slate-800"
             }`}>
               {message.content}
             </div>
@@ -71,14 +71,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
               </div>
             )}
 
-            {/* Timestamp */}
+            {/* Timestamp
             {message.timestamp && (
               <div className={`text-xs mt-3 ${
                 isUser ? "text-blue-200" : "text-slate-400"
               }`}>
                 {formatTime(message.timestamp)}
               </div>
-            )}
+            )} */}
           </div>
         </div>
       </div>
