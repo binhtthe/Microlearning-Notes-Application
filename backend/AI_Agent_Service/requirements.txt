@@ -3,7 +3,7 @@ pydantic==2.9.2
 python-dotenv==1.0.1
 openai==1.54.4
 boto3==1.35.36
-mangum==0.18.2
+mangum==0.19.0
 # Removed heavy dependencies that may cause package size issues
 # scikit-learn>=1.4.0
 # numpy>=1.24.3
