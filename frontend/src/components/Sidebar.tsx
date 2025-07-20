@@ -25,6 +25,9 @@ import {
   MessageCircle,
   Trash2,
   BookOpen,
+  TrendingUp,
+  Star,
+  LogOut,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -52,6 +55,8 @@ export default function Sidebar({
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const [todayReviewCount, setTodayReviewCount] = useState(0);
+  const [userId, setUserId] = useState("");
 
   // Google Picker constants
   const CLIENT_ID =
@@ -105,6 +110,8 @@ export default function Sidebar({
             }
           });
         }
+        // Set userId for UserDropdownPopup
+        setUserId(decoded.sub || decoded.userId || "");
       }
     } catch (error) {
       console.error("Failed to decode token:", error);
@@ -188,7 +195,7 @@ export default function Sidebar({
                 userId={userId}
                 onSettingsClick={() => setShowSettings(true)}
               />
-            </div>
+            </button>
           )}
         </div>
 
