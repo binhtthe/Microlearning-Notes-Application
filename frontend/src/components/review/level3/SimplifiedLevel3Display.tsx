@@ -211,10 +211,9 @@ export function SimplifiedLevel3Display({
                   ? 'bg-white text-gray-900 border-blue-400 ring-2 ring-blue-100 shadow-sm'
                   : 'bg-gray-50 text-gray-900 border-gray-300 hover:border-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white'
               }`}
-              maxLength={2000}
             />
             <div className="absolute bottom-2 right-2 text-xs text-gray-400 bg-white px-2 py-1 rounded shadow-sm">
-              {validation.characterCount}/2000
+              {validation.characterCount} characters
             </div>
           </div>
 
