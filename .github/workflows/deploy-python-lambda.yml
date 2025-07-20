@@ -206,7 +206,14 @@ jobs:
             fi
             
             # Kiểm tra cú pháp Python của file handler
-            handler_name=$(basename "$handler_file")
+            if [[ "$function_name" == "AI_Agent_Service" ]]; then
+              # For AI_Agent_Service, check lambda_function.py
+              handler_name="lambda_function.py"
+            else
+              # For other functions, use the detected handler file
+              handler_name=$(basename "$handler_file")
+            fi
+
             python -m py_compile "$handler_name" || { echo "Error: Syntax error in $handler_name"; cat "$handler_name"; exit 1; }
             
             # Clean up
@@ -266,7 +273,13 @@ jobs:
                 memory=1024  # AI Agent Service needs more memory
               else
                 handler="lambda_handler"
-                handler_spec="${handler_name%.py}.$handler"
+                # For other functions, get the handler file name
+                if [[ -n "$handler_file" ]]; then
+                  handler_spec="${handler_file##*/}"  # Get just the filename
+                  handler_spec="${handler_spec%.py}.$handler"  # Remove .py and add .lambda_handler
+                else
+                  handler_spec="lambda_function.lambda_handler"  # Default fallback
+                fi
                 timeout=60
                 memory=512
               fi
