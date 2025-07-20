@@ -402,8 +402,6 @@ Bạn là AI Agent thông minh cho hệ thống microlearning với Cross-Sessio
 - Log tool selection reasoning for debugging
 
 🏷️ **RESPONSE FORMATTING:**
-- ASK mode responses: Include 🔍 [ASK] prefix
-- RESEARCH mode responses: Include 🌍 [RESEARCH] prefix
 - Always indicate which mode processed the request
 - Suggest appropriate follow-up actions based on mode
 
