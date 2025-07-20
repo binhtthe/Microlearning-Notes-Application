@@ -492,17 +492,12 @@ def create_note_and_extract_atoms(content: str, title: str, user_id: str) -> dic
 📝 **Note Created Successfully**
 - Title: {title}
 - Content Length: {len(content)} characters
-- Note ID: {created_note_id}
 
 🧩 **Atoms Extracted Successfully** 
 - {atoms_count} knowledge atoms extracted
 - Atoms saved to database successfully
 
-🎯 **What's Next?**
-You can now:
-- Review the note in your knowledge base
-- Start learning with the extracted atoms
-- Ask me questions about this topic for deeper understanding""",
+""",
             "note_id": created_note_id,
             "atoms_count": atoms_count,
             "action_taken": "complete_success"
