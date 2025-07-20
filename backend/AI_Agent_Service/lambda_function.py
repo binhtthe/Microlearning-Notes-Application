@@ -15,7 +15,7 @@ lambda_handler = Mangum(
     lifespan="off",
     api_gateway_base_path="/"
 )
-# deploy 14 - fixed mangum version
+# deploy 15 - added langchain dependencies
 def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
     AWS Lambda handler function cho HTTP API v2
