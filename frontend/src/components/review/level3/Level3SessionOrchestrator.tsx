@@ -38,6 +38,7 @@ interface Level3SessionOrchestratorProps {
   onPauseSession?: () => void;
   onDifficultySelect?: (difficulty: 'easy' | 'medium' | 'hard') => void;
   onCloseCompletionChoice?: () => void;
+  onResetCurrentAction?: () => void;
   currentAction?: string | null;
   level3PopupClosed?: boolean;
 }
@@ -54,6 +55,7 @@ export function Level3SessionOrchestrator({
   onPauseSession,
   onDifficultySelect,
   onCloseCompletionChoice,
+  onResetCurrentAction,
   currentAction,
   level3PopupClosed
 }: Level3SessionOrchestratorProps) {
@@ -139,12 +141,17 @@ export function Level3SessionOrchestrator({
     <div className="min-h-screen bg-gray-50">
       {/* Check if we need to show completion choice after feedback */}
       {state.showFeedback && state.feedback && (
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="max-w-2xl w-full">
+        <div className="min-h-screen w-full overflow-y-auto">
+          <div className="w-full">
             <Level3FeedbackDisplay
               feedback={state.feedback}
               onNext={onContinueAfterFeedback}
               isLoading={state.isSubmitting}
+              showActionButtons={Boolean(currentAction === 'show_level3_feedback' && level3PopupClosed)}
+              onContinueToNextAtom={onContinueToNextAtom}
+              onPauseSession={onPauseSession}
+              onResetCurrentAction={onResetCurrentAction}
+              isSubmitting={state.isSubmitting}
             />
 
             {/* Show completion choices after feedback */}

@@ -92,6 +92,7 @@ export function Level3IntegratedInterface({
   isSwappingQuestion,
   questionSwapCount,
   selectedDifficulty,
+  showDifficultySelection,
   isLoading,
   onDifficultySelect,
   onAnswerChange,
@@ -99,6 +100,23 @@ export function Level3IntegratedInterface({
   onSwapQuestion,
   onContinueAfterFeedback
 }: Level3IntegratedInterfaceProps) {
+  
+  // Use difficulty from question if selectedDifficulty is not set but we have a question (resume scenario)
+  const effectiveDifficulty = selectedDifficulty || (currentQuestion?.difficultyLevel as 'easy' | 'medium' | 'hard' | null);
+  
+  // Debug logging for pause/resume issue
+  React.useEffect(() => {
+    console.log('🎯 Level3IntegratedInterface state:', {
+      selectedDifficulty,
+      showDifficultySelection,
+      hasCurrentQuestion: !!currentQuestion,
+      questionId: currentQuestion?.questionId,
+      questionDifficultyLevel: currentQuestion?.difficultyLevel,
+      effectiveDifficulty,
+      shouldShowFullDifficultySelection: (!selectedDifficulty && !currentQuestion),
+      shouldShowSplitScreen: (selectedDifficulty || currentQuestion)
+    });
+  }, [selectedDifficulty, showDifficultySelection, currentQuestion, effectiveDifficulty]);
 
 
 
@@ -124,7 +142,7 @@ export function Level3IntegratedInterface({
             {/* Difficulty Steps */}
             <div className="flex justify-between relative z-10 text-sm">
               {difficultyOptions.map((option, index) => {
-                const isSelected = selectedDifficulty === option.value;
+                const isSelected = effectiveDifficulty === option.value;
                 const isSwapLimitReached = (questionSwapCount || 0) >= 3;
                 // Only disable non-selected options when swap limit is reached
                 const isDisabled = isLoading || (isSwapLimitReached && !isSelected);
@@ -132,7 +150,12 @@ export function Level3IntegratedInterface({
                 return (
                   <div key={option.value} className="flex flex-col items-center">
                     <button
-                      onClick={() => onDifficultySelect(option.value)}
+                      onClick={() => {
+                        // Only allow difficulty selection if we don't have a question from resume
+                        if (!currentQuestion || selectedDifficulty) {
+                          onDifficultySelect(option.value);
+                        }
+                      }}
                       disabled={isDisabled}
                       className={`w-8 h-8 rounded-full border-2 flex items-center justify-center font-bold text-xs mb-2 transition-all duration-300 ${
                         isSelected 
@@ -160,38 +183,38 @@ export function Level3IntegratedInterface({
           </div>
 
           {/* Selected Difficulty Details */}
-          {selectedDifficulty && (
+          {effectiveDifficulty && (
             <div className={`p-4 rounded-xl border flex-1 ${
-              difficultyOptions.find(opt => opt.value === selectedDifficulty)?.borderColor
-            } ${difficultyOptions.find(opt => opt.value === selectedDifficulty)?.bgGradient}`}>
+              difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.borderColor
+            } ${difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.bgGradient}`}>
               <div className="flex items-start space-x-3">
                 <div className={`p-2 rounded-lg ${
-                  difficultyOptions.find(opt => opt.value === selectedDifficulty)?.iconBg
+                  difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.iconBg
                 } flex-shrink-0`}>
                   {React.createElement(
-                    difficultyOptions.find(opt => opt.value === selectedDifficulty)?.icon || Target,
-                    { className: `w-4 h-4 ${difficultyOptions.find(opt => opt.value === selectedDifficulty)?.iconColor}` }
+                    difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.icon || Target,
+                    { className: `w-4 h-4 ${difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.iconColor}` }
                   )}
                 </div>
                 <div>
                   <h4 className={`font-semibold text-sm ${
-                    difficultyOptions.find(opt => opt.value === selectedDifficulty)?.textColor
+                    difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.textColor
                   }`}>
-                    {difficultyOptions.find(opt => opt.value === selectedDifficulty)?.title}
+                    {difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.title}
                   </h4>
                   <p className={`text-xs ${
-                    difficultyOptions.find(opt => opt.value === selectedDifficulty)?.textColor
+                    difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.textColor
                   } opacity-80 mb-2`}>
-                    {difficultyOptions.find(opt => opt.value === selectedDifficulty)?.description}
+                    {difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.description}
                   </p>
                   <div className="flex items-center space-x-2">
                     <Clock className={`w-3 h-3 ${
-                      difficultyOptions.find(opt => opt.value === selectedDifficulty)?.iconColor
+                      difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.iconColor
                     }`} />
                     <span className={`text-xs ${
-                      difficultyOptions.find(opt => opt.value === selectedDifficulty)?.textColor
+                      difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.textColor
                     }`}>
-                      {difficultyOptions.find(opt => opt.value === selectedDifficulty)?.timeEstimate}
+                      {difficultyOptions.find(opt => opt.value === effectiveDifficulty)?.timeEstimate}
                     </span>
                   </div>
                 </div>
@@ -259,7 +282,7 @@ export function Level3IntegratedInterface({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-1 relative z-10">
             {difficultyOptions.map((option, index) => {
               const IconComponent = option.icon;
-              const isSelected = selectedDifficulty === option.value;
+              const isSelected = effectiveDifficulty === option.value;
 
               const isSwapLimitReached = (questionSwapCount || 0) >= 3;
               // Only disable non-selected options when swap limit is reached
@@ -286,7 +309,12 @@ export function Level3IntegratedInterface({
                   {/* Main Card */}
                   <div className="flex justify-center">
                     <button
-                      onClick={() => onDifficultySelect(option.value)}
+                      onClick={() => {
+                        // Only allow difficulty selection if we don't have a question from resume
+                        if (!currentQuestion || selectedDifficulty) {
+                          onDifficultySelect(option.value);
+                        }
+                      }}
                       disabled={isDisabled}
                       className={`w-3/4 p-4 rounded-2xl border-2 transition-all duration-300 transform bg-gradient-to-br ${
                         isDisabled 
@@ -356,13 +384,14 @@ export function Level3IntegratedInterface({
   // Render feedback interface
   const renderFeedbackInterface = () => (
     <div className="h-full overflow-hidden">
-      <div className="max-w-4xl mx-auto p-6 h-full">
-        <div className="bg-white rounded-3xl overflow-hidden h-full flex flex-col">
-          <div className="flex-1 overflow-y-auto p-4">
+      <div className="w-full h-full">
+        <div className="bg-white overflow-hidden h-full flex flex-col">
+          <div className="flex-1 overflow-y-auto">
             <Level3FeedbackDisplay
               feedback={feedback!}
               onNext={onContinueAfterFeedback}
               isLoading={isSubmitting}
+              showActionButtons={false}
             />
           </div>
         </div>
@@ -381,8 +410,8 @@ export function Level3IntegratedInterface({
 
           {/* Main Content Area */}
           <div className="max-w-7xl mx-auto h-full">
-            {/* Show initial full difficulty selection if no difficulty selected */}
-            {!selectedDifficulty ? (
+            {/* Show initial full difficulty selection if no difficulty selected AND no current question */}
+            {(!selectedDifficulty && !currentQuestion) ? (
               <div className="bg-white rounded-3xl h-full overflow-hidden flex flex-col">
                 <div className="flex-1 p-4">
                   {renderDifficultySelection(false)}
@@ -407,6 +436,7 @@ export function Level3IntegratedInterface({
               </div>
             ) : (
               /* Split-screen layout: Difficulty selection + Question content */
+              /* Show this when we have selectedDifficulty OR when we have a currentQuestion (for resume scenarios) */
               <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
                 {/* Left: Compact Difficulty Selection */}
                 <div className="lg:col-span-1 h-full">
@@ -426,7 +456,7 @@ export function Level3IntegratedInterface({
                           </div>
                           <h3 className="text-lg font-semibold text-gray-800 mb-4">Crafting Your Challenge</h3>
                           <p className="text-gray-600 mb-6 text-sm">
-                            Generating a {selectedDifficulty} complexity scenario
+                            Generating a {effectiveDifficulty || 'medium'} complexity scenario
                           </p>
                           <div className="flex items-center justify-center space-x-2 text-sm text-gray-500 mt-4">
                             <div className="w-2 h-2 bg-purple-400 rounded-full animate-bounce"></div>
@@ -457,7 +487,7 @@ export function Level3IntegratedInterface({
                           </div>
                           <h3 className="text-lg font-semibold text-gray-700 mb-2">Question Generation</h3>
                           <p className="text-gray-500 text-sm">
-                            Your {selectedDifficulty} difficulty question will appear here once generated.
+                            Your {effectiveDifficulty || 'medium'} difficulty question will appear here once generated.
                           </p>
                         </div>
                       </div>

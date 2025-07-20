@@ -90,10 +90,21 @@ function UnifiedSessionPageContent() {
 
   // Skip confirmation handlers
   const handleSkipAtomClick = () => {
+    console.log('🚀 Skip Atom button clicked', {
+      currentLevel: currentAtom?.currentLevel,
+      isSkipping,
+      hasCurrentQuestion: !!currentQuestion,
+      isWaitingForQuestionTypeSelection,
+      showDifficultySelection
+    });
     setShowSkipConfirmation(true);
   };
 
   const handleSkipConfirm = async () => {
+    console.log('✅ Skip confirmed - starting skip process', {
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
     setShowSkipConfirmation(false);
     setIsSkipping(true);
 
@@ -105,8 +116,15 @@ function UnifiedSessionPageContent() {
   };
 
   const skipAtomWithProgress = async () => {
+    console.log('🔄 skipAtomWithProgress called', {
+      hasCurrentAtom: !!currentAtom,
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
+    
     if (!currentAtom) {
       // Reset state if no current atom
+      console.log('❌ No current atom, resetting skip state');
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
       return;
@@ -119,6 +137,7 @@ function UnifiedSessionPageContent() {
       };
 
       if (currentAtom.currentLevel === 1) {
+        console.log('🔄 Processing Level 1 skip');
         const currentAttempts = currentAtom.level1Attempts?.length || 0;
         const maxAttempts = 3;
         const remainingAttempts = maxAttempts - currentAttempts;
@@ -132,6 +151,7 @@ function UnifiedSessionPageContent() {
         // Call the skipAtom function from the hook with progress callback
         await skipAtom(progressCallback);
       } else {
+        console.log(`🔄 Processing Level ${currentAtom.currentLevel} skip`);
         setSkipProgress({
           current: 0,
           total: 1,
@@ -142,14 +162,16 @@ function UnifiedSessionPageContent() {
       }
 
       // If we reach here, the skip was successful
+      console.log('✅ Skip process completed successfully');
       // Reset the loading state and progress after a short delay to allow UI transition
       setTimeout(() => {
         setIsSkipping(false);
         setSkipProgress({ current: 0, total: 0, message: '' });
+        console.log('✅ Skip state reset after successful completion');
       }, 500);
 
     } catch (error) {
-      console.error('Error skipping atom:', error);
+      console.error('❌ Error skipping atom:', error);
       // Only reset state on error
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
@@ -259,7 +281,13 @@ function UnifiedSessionPageContent() {
   // Show difficulty selection for Level 3 if no question and not already showing difficulty selection
   React.useEffect(() => {
     if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !showDifficultySelection) {
+      console.log('🎯 Triggering Level 3 difficulty selection - no question exists');
       showLevel3DifficultySelection();
+    } else if (currentAtom && currentAtom.currentLevel === 3 && currentQuestion) {
+      console.log('✅ Level 3 question already exists, skipping difficulty selection', {
+        questionId: currentQuestion.questionId,
+        difficultyLevel: currentQuestion.difficultyLevel
+      });
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
@@ -456,8 +484,8 @@ function UnifiedSessionPageContent() {
   // Continue with the main session UI in the next part...
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header Section - Compact */}
-      <div className="max-w-7xl mx-auto px-4 pt-2 pb-2">
+      {/* Header Section - Compact - Always visible */}
+      <div className={hasAnswered && feedback && feedback.level === 3 ? "w-full px-4 pt-2 pb-2 bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50" : "max-w-7xl mx-auto px-4 pt-2 pb-2"}>
         <div className="mb-2">
           <div className="flex items-center justify-between">
             {/* Left: Navigation and Title */}
@@ -600,8 +628,9 @@ function UnifiedSessionPageContent() {
         </div>
       </div>
 
-      {/* Main content - Unified question rendering */}
-      <div className="max-w-7xl mx-auto px-4 pt-2">
+      {/* Main content - Unified question rendering - Hide when Level 3 feedback is shown */}
+      {!(hasAnswered && feedback && feedback.level === 3) && (
+        <div className="max-w-7xl mx-auto px-4 pt-2">
 
 
         {/* Handle Level 1 question type selection */}
@@ -713,72 +742,7 @@ function UnifiedSessionPageContent() {
           </div>
         )}
 
-        {/* Handle Level 3 rendering - full width */}
-        {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
-          <Level3SessionOrchestrator
-            state={{
-              isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
-              error: error || null,
-              currentAtom: currentAtom,
-              currentQuestion: currentQuestion,
-              userAnswer: userAnswer,
-              hasAnswered: hasAnswered,
-              feedback: feedback,
-              showFeedback: hasAnswered && !!feedback,
-              isSubmitting: isSubmitting,
-              isSwappingQuestion: isSwappingQuestion,
-              questionSwapCount: questionSwapCount,
-              ragContextLoading: false, // TODO: Add RAG context loading state
-              selectedDifficulty: selectedDifficulty,
-              showDifficultySelection: showDifficultySelection
-            }}
-            atomIndex={0} // TODO: Get actual atom index
-            totalAtoms={1} // TODO: Get actual total atoms
-            onAnswerChange={setUserAnswer}
-            onSubmitAnswer={submitAnswer}
-            onContinueAfterFeedback={continueAfterSuccess}
-            onBackToReview={() => router.push('/reviews')}
-            onEndSession={() => router.push('/reviews')}
-            onGenerateLevel3Question={generateLevel3Question}
-            onSwapQuestion={swapLevel3Question}
-            onContinueToNextAtom={continueToNextAtom}
-            onPauseSession={pauseSession}
-            onDifficultySelect={selectDifficulty}
-            onCloseCompletionChoice={() => setLevel3PopupClosed(true)}
-            currentAction={currentAction}
-            level3PopupClosed={level3PopupClosed}
-          />
-        )}
 
-        {/* Show Continue and Pause buttons for Level 3 when popup is closed but failure action is still active */}
-        {Boolean(currentAction === 'show_level3_feedback' && level3PopupClosed) && (
-          <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="flex justify-center space-x-3">
-              <button
-                onClick={() => {
-                  resetCurrentAction();
-                  continueToNextAtom();
-                }}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <ArrowRight className="w-4 h-4" />
-                <span>Continue Learning</span>
-              </button>
-              <button
-                onClick={() => {
-                  resetCurrentAction();
-                  pauseSession();
-                }}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <Pause className="w-4 h-4" />
-                <span>Take a Break</span>
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Handle Level 1 rendering with sidebar layout */}
         {currentQuestion && currentAtom && !isWaitingForQuestionTypeSelection && currentQuestion.level === 1 && (
@@ -1036,7 +1000,48 @@ function UnifiedSessionPageContent() {
           notifications={notifications}
           onRemoveNotification={removeNotification}
         />
-      </div>
+        </div>
+      )}
+
+      {/* Handle Level 3 rendering - full screen when feedback is shown */}
+      {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
+        <div className={hasAnswered && feedback && feedback.level === 3 ? "fixed top-20 left-0 right-0 bottom-0 z-50 bg-white overflow-y-auto" : ""}>
+          <Level3SessionOrchestrator
+          state={{
+            isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
+            error: error || null,
+            currentAtom: currentAtom,
+            currentQuestion: currentQuestion,
+            userAnswer: userAnswer,
+            hasAnswered: hasAnswered,
+            feedback: feedback,
+            showFeedback: hasAnswered && !!feedback,
+            isSubmitting: isSubmitting,
+            isSwappingQuestion: isSwappingQuestion,
+            questionSwapCount: questionSwapCount,
+            ragContextLoading: false, // TODO: Add RAG context loading state
+            selectedDifficulty: selectedDifficulty,
+            showDifficultySelection: showDifficultySelection
+          }}
+          atomIndex={0} // TODO: Get actual atom index
+          totalAtoms={1} // TODO: Get actual total atoms
+          onAnswerChange={setUserAnswer}
+          onSubmitAnswer={submitAnswer}
+          onContinueAfterFeedback={continueAfterSuccess}
+          onBackToReview={() => router.push('/reviews')}
+          onEndSession={() => router.push('/reviews')}
+          onGenerateLevel3Question={generateLevel3Question}
+          onSwapQuestion={swapLevel3Question}
+          onContinueToNextAtom={continueToNextAtom}
+          onPauseSession={pauseSession}
+          onDifficultySelect={selectDifficulty}
+          onCloseCompletionChoice={() => setLevel3PopupClosed(true)}
+          onResetCurrentAction={resetCurrentAction}
+          currentAction={currentAction}
+          level3PopupClosed={level3PopupClosed}
+          />
+        </div>
+      )}
     </div>
   );
 }
