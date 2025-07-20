@@ -20,8 +20,6 @@ import {
   DollarSign,
   ChevronRight,
   ChevronLeft,
-  Settings,
-  Clock,
   MessageCircle,
   Trash2,
   BookOpen,
@@ -55,7 +53,7 @@ export default function Sidebar({
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
-  const [todayReviewCount, setTodayReviewCount] = useState(0);
+  const [todayReviewCount] = useState(0);
   const [userId, setUserId] = useState("");
 
   // Google Picker constants
@@ -81,7 +79,7 @@ export default function Sidebar({
     };
     load: (lib: string, callback: () => void) => void;
   };
-
+//
   // Use external state if provided, otherwise use internal state
   const sidebarCollapsed =
     externalSidebarCollapsed !== undefined

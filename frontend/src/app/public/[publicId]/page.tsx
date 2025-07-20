@@ -943,7 +943,6 @@ export default function PublicNotePage() {
         {isAuthenticated && (
           <div className={`hidden lg:block transition-all duration-300 ease-in-out border-r border-[var(--border)] bg-[var(--card)] ${sidebarCollapsed ? 'w-20' : 'w-64'}`}>
             <Sidebar
-              todayReviewCount={0}
               sidebarCollapsed={sidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsed}
             />

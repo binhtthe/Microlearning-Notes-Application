@@ -133,7 +133,6 @@ export default function Dashboard() {
             userName={userName}
             isLoadingReviews={isLoadingReviews}
             reviewError={reviewError}
-            todayReviewCount={todayReviewAtoms.length}
           />
 
           {/* Stats Grid */}

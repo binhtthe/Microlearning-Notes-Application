@@ -2,14 +2,12 @@ interface WelcomeSectionProps {
   userName: string
   isLoadingReviews: boolean
   reviewError: string | null
-  todayReviewCount: number
 }
 
 export default function WelcomeSection({ 
   userName, 
   isLoadingReviews, 
-  reviewError, 
-  todayReviewCount 
+  reviewError 
 }: WelcomeSectionProps) {
   return (
     <div className="mb-8">
@@ -21,10 +19,8 @@ export default function WelcomeSection({
           'Loading your review schedule...'
         ) : reviewError ? (
           'Having trouble loading your review data.'
-        ) : todayReviewCount === 0 ? (
-          'Great job! You\'re all caught up with your reviews.'
         ) : (
-          `You have ${todayReviewCount} atoms to review today. Let's strengthen your knowledge!`
+          'Great job! You\'re all caught up with your reviews.'
         )}
       </p>
     </div>
