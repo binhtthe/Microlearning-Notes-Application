@@ -60,7 +60,7 @@ export const chatAPI = {
   sendQuery: async (payload: RequestPayload): Promise<LangGraphResponse> => {
     try {
       const response = await axios.post<LangGraphResponse>(
-        `${AGENT_BASE_URL}/agent/query`,
+        `${API_BASE_URL}/agent/query`,
         payload,
         {
           timeout: 60000,
