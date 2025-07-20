@@ -73,10 +73,12 @@ export default function NoteCard({
             </h2>
 
             {/* Atoms and Word Count Section */}
-            <div className="flex items-center gap-4 mb-1 text-xs text-[var(--muted)]">
-              <span>Atoms: {note.atomCount !== undefined ? note.atomCount : 'N/A'}</span>
-              <span>Words: {note.wordCount !== undefined ? note.wordCount : 'N/A'}</span>
-            </div>
+            {!onlyRecycleBin && (
+              <div className="flex items-center gap-4 mb-1 text-xs text-[var(--muted)]">
+                <span>Atoms: {note.atomCount !== undefined ? note.atomCount : 'N/A'}</span>
+                <span>Words: {note.wordCount !== undefined ? note.wordCount : 'N/A'}</span>
+              </div>
+            )}
 
             <p className="text-sm text-[var(--muted)] line-clamp-4">
               {note.preview || "No content available."}
