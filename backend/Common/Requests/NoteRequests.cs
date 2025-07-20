@@ -141,5 +141,15 @@ namespace Common.Requests
     {
         [Required]
         public string NoteId { get; set; }
+        public bool AllowPublicComment { get; set; } = true;
+    }
+
+    public class AddCommentRequest
+    {
+        public string NoteId { get; set; }
+        public string? AtomId { get; set; }
+        public string? ParentCommentId { get; set; }
+        public string Content { get; set; }
+        public List<string> AttachmentUrls { get; set; } = new();
     }
 }

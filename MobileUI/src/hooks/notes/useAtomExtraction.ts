@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
@@ -21,30 +21,66 @@ export function useAtomExtraction({
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [hasExtractedCurrentContent, setHasExtractedCurrentContent] = useState(false);
+  const [hasLoadedExistingAtoms, setHasLoadedExistingAtoms] = useState(false);
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
   const [isLoadingExistingAtoms, setIsLoadingExistingAtoms] = useState(false);
 
   // Get user information from auth context
   const { user } = useAuth();
 
+  // Add safety mechanisms to prevent React errors
+  const isMountedRef = useRef(true);
+  const isUpdatingRef = useRef(false);
+
+  // Track user interaction to reset hasExtractedCurrentContent when user starts editing
+  const [userHasStartedEditing, setUserHasStartedEditing] = useState(false);
+  
+  // Function to call when user starts editing (focus on title or content)
+  const handleUserStartedEditing = () => {
+    if (!userHasStartedEditing && hasLoadedExistingAtoms) {
+      setHasExtractedCurrentContent(false);
+      setUserHasStartedEditing(true);
+    }
+  };
+
   // Load existing atoms when note ID is available
   useEffect(() => {
     const loadExistingAtoms = async () => {
-      if (!savedNoteId) return;
+      if (!savedNoteId) {
+        return;
+      }
 
-      setIsLoadingExistingAtoms(true);
       try {
+        if (!isMountedRef.current) return;
+        setIsLoadingExistingAtoms(true);
+
         const response = await notesService.getAtomsByNoteId(savedNoteId);
+        
+        if (!isMountedRef.current) return;
+
         if (response.data?.success && response.data.data) {
           const uiAtoms = atomService.transformAtomsForUI(response.data.data);
           setExtractedAtoms(uiAtoms);
           setIsAllSaved(true);
+          setHasLoadedExistingAtoms(true);
           setHasExtractedCurrentContent(true);
+        } else if (response.data?.data?.atoms) {
+          // Handle different API response format: {data: {atoms: [...]}}
+          const uiAtoms = atomService.transformAtomsForUI(response.data.data.atoms);
+          setExtractedAtoms(uiAtoms);
+          setIsAllSaved(true);
+          setHasLoadedExistingAtoms(true);
+          setHasExtractedCurrentContent(true);
+        } else {
+          setExtractedAtoms([]);
+          setHasLoadedExistingAtoms(false);
         }
       } catch (error) {
         console.error('Error loading existing atoms:', error);
       } finally {
-        setIsLoadingExistingAtoms(false);
+        if (isMountedRef.current) {
+          setIsLoadingExistingAtoms(false);
+        }
       }
     };
 
@@ -53,10 +89,11 @@ export function useAtomExtraction({
 
   // Handle extract atoms
   const handleExtractAtoms = async () => {
-    if (!content.trim()) {
+    if (!content.trim() || !isMountedRef.current || isUpdatingRef.current) {
       return;
     }
     
+    isUpdatingRef.current = true;
     setIsExtracting(true);
     
     try {
@@ -77,11 +114,15 @@ export function useAtomExtraction({
       
       const extractionResult = await atomService.extractAtoms(extractRequest);
 
+      // Check mount state before updating state
+      if (!isMountedRef.current) return;
+
       if (extractionResult.success && extractionResult.extractedAtoms) {
         const uiAtoms = atomService.transformAtomsForUI(extractionResult.extractedAtoms);
         setExtractedAtoms(uiAtoms);
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
+        setHasLoadedExistingAtoms(false); // Clear existing atoms flag since we have new atoms
 
         if (uiAtoms.length > 0) {
           Alert.alert('Atoms Extracted Successfully!', `${uiAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
@@ -95,14 +136,20 @@ export function useAtomExtraction({
         setExtractedAtoms(fallbackAtoms);
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
+        setHasLoadedExistingAtoms(false); // Clear existing atoms flag
         Alert.alert('Atoms Extracted Successfully!', `${fallbackAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
       }
       
     } catch (error) {
       console.error('Error extracting atoms:', error);
-      Alert.alert('Extraction Failed', 'Unable to extract atoms. Please try again.');
+      if (isMountedRef.current) {
+        Alert.alert('Extraction Failed', 'Unable to extract atoms. Please try again.');
+      }
     } finally {
-      setIsExtracting(false);
+      if (isMountedRef.current) {
+        setIsExtracting(false);
+      }
+      isUpdatingRef.current = false;
     }
   };
   
@@ -184,10 +231,7 @@ export function useAtomExtraction({
 
   // Reset atoms when content changes
   const resetAtomsForContentChange = () => {
-    if (extractedAtoms.length > 0) {
-      setExtractedAtoms([]);
-    }
-    setIsAllSaved(false);
+    // Don't clear existing atoms, just mark that current content hasn't been extracted
     setHasExtractedCurrentContent(false);
     onContentChanged();
   };
@@ -197,7 +241,17 @@ export function useAtomExtraction({
     setExtractedAtoms([]);
     setIsAllSaved(false);
     setHasExtractedCurrentContent(false);
+    setHasLoadedExistingAtoms(false);
   };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      isUpdatingRef.current = false;
+    };
+  }, []);
 
   return {
     // State
@@ -206,8 +260,10 @@ export function useAtomExtraction({
     isSaving,
     isAllSaved,
     hasExtractedCurrentContent,
+    hasLoadedExistingAtoms,
     editingAtomId,
     isLoadingExistingAtoms,
+    userHasStartedEditing,
 
     // Actions
     handleExtractAtoms,
@@ -215,6 +271,7 @@ export function useAtomExtraction({
     handleEditAtom,
     handleDeleteAtom,
     handleToggleAtomEdit,
+    handleUserStartedEditing,
     resetAtomsForContentChange,
     clearAllAtoms,
   };

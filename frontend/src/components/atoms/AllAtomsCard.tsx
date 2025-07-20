@@ -2,7 +2,6 @@ import { useRouter } from 'next/navigation'
 import { BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 import { atomService } from '@/services/atomService'
-import { getCurrentUserId } from '@/utils/auth'
 import { useState } from 'react'
 // Helper to convert HTML to plain text
 function htmlToText(html: string) {
@@ -135,13 +134,7 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
     }
     setDeleting(true);
     try {
-      const userId = await getCurrentUserId();
-      if (!userId) {
-        alert('User not found. Please login again.');
-        setDeleting(false);
-        return;
-      }
-      const success = await atomService.softDeleteAtom(atom.id, userId);
+      const success = await atomService.softDeleteAtom(atom.id);
       if (success) {
         window.location.reload();
       } else {

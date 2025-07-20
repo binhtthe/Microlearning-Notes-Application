@@ -7,7 +7,6 @@ import axiosInstance from "@/API/axiosInstance";
 import Sidebar from "@/components/Sidebar";
 import {
   BookOpen,
-  Tag,
   Pencil,
   Calendar,
   Archive,
@@ -42,17 +41,6 @@ interface NoteData {
   isDeleted: boolean;
   deletedAt?: string | null;
 }
-
-const tagColors = [
-  "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
-  "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-  "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300",
-  "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300",
-  "bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-300",
-  "bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300",
-];
-
-const getTagColor = (index: number) => tagColors[index % tagColors.length];
 
 // Utility function to format relative time (same as NoteCard.tsx)
 const formatRelativeTime = (dateString: string): string => {
@@ -108,7 +96,7 @@ export default function NoteDetailPage() {
     setIsSharing(true);
 
     try {
-      const res = await axiosInstance.post("/share-note", {
+      const res = await axiosInstance.post("/notes/share-note", {
         noteId: noteData.noteId,
       });
 
@@ -230,23 +218,6 @@ export default function NoteDetailPage() {
                           </div>
                         </div>
                       )}
-                    </div>
-                  </CardContent>
-                </Card>
-                {/* Tags */}
-                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <Tag className="h-5 w-5 text-[var(--primary)]" /> Tags
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-2">
-                      {noteData.tags?.map((tag, index) => (
-                        <Badge key={tag} className={getTagColor(index)}>
-                          #{tag}
-                        </Badge>
-                      ))}
                     </div>
                   </CardContent>
                 </Card>

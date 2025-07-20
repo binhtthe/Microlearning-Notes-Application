@@ -22,6 +22,7 @@ import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
+import MindmapViewer from "@/components/notes/MindmapViewer";
 
 // Hooks
 import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
@@ -31,6 +32,7 @@ import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 // Utils and Services
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
+import { atomService } from "@/services/atomService";
 
 
 const md = new MarkdownIt();
@@ -77,6 +79,8 @@ function EditNotePage() {
   const [wordCount, setWordCount] = useState(0);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showMindmapViewer, setShowMindmapViewer] = useState(false);
+  const [hasExistingMindmap, setHasExistingMindmap] = useState(false);
 
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -140,11 +144,21 @@ function EditNotePage() {
         setSourceUrl(noteSourceUrl);
         setSavedNoteId(noteData.id);
 
+        // Check if mindmap exists for this note
+        try {
+          const mindmapResponse = await atomService.getAllAtomsByUser();
+          const noteAtoms = mindmapResponse.filter(atom => atom.noteId === noteData.id);
+          setHasExistingMindmap(noteAtoms.length > 0);
+        } catch {
+          console.log('No existing mindmap found for this note');
+          setHasExistingMindmap(false);
+        }
+
         setIsLoading(false);
         console.log('✅ Note data loaded and state updated successfully');
         console.log('📄 Note format:', noteFormat, 'Content preview:', noteContent.substring(0, 100));
-      } catch (error) {
-        console.error('Error loading note data:', error);
+      } catch {
+        console.error('Error loading note data');
         setLoadError('Failed to load note data');
         setIsLoading(false);
       }
@@ -264,7 +278,7 @@ function EditNotePage() {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
           <p className="text-[var(--foreground-secondary)]">Loading note data...</p>
           <p className="text-sm text-[var(--foreground-secondary)] mt-2">
-            Fetching title, content, tags, and settings...
+            Fetching title, content, and settings...
           </p>
         </div>
       </div>
@@ -324,16 +338,6 @@ function EditNotePage() {
     // Image upload logic would go here
     console.log('Image upload:', e.target.files);
   };
-
-  // Note configuration handlers
-  const handleTagsChange = (newTags: string[]) => {
-    setTags(newTags);
-    setContentChanged(true);
-    // Auto-save will handle sending the updated tags to the backend
-  };
-
-
-
   // Atom extraction handlers
   const handleExtractAtoms = async () => {
     if (editor) {
@@ -378,6 +382,18 @@ function EditNotePage() {
     setShowMindmapModal(true);
   };
 
+  const handleViewMindmap = () => {
+    if (!savedNoteId) {
+      showNotification(
+        "Note Not Saved",
+        "Please save your note before viewing the mindmap.",
+        "error"
+      );
+      return;
+    }
+    setShowMindmapViewer(true);
+  };
+
   // Hàm xử lý khi import thành công
   const handleImportSuccess = (content: string, format: string) => {
     if (!editor) return;
@@ -415,9 +431,11 @@ function EditNotePage() {
               onMenuToggle={toggleMenu}
               onExtractAtoms={handleExtractAtoms}
               onMindmapClick={handleMindmapClick}
+              onViewMindmap={handleViewMindmap}
               hasContent={hasContent}
               isExtracting={isExtracting}
               hasExtractedCurrentContent={hasExtractedCurrentContent}
+              hasExistingMindmap={hasExistingMindmap}
               autoSaveStatus={saveStatus}
             />
 
@@ -466,13 +484,49 @@ function EditNotePage() {
                   )}
                 </div>
                 
+                {/* Mindmap Viewer - Show when mindmap is generated */}
+                {showMindmapViewer && savedNoteId && (
+                  <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                    <div className="relative w-[95vw] max-w-7xl h-[90vh] bg-white rounded-xl shadow-2xl overflow-hidden">
+                      <div className="absolute top-0 left-0 right-0 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-gray-200 px-6 py-4 z-10">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                              <span className="text-white text-lg">🧠</span>
+                            </div>
+                            <h2 className="text-xl font-semibold text-gray-800">
+                              {title} - Mindmap
+                            </h2>
+                          </div>
+                          <button
+                            onClick={() => setShowMindmapViewer(false)}
+                            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+                            title="Close mindmap viewer"
+                          >
+                            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="w-full h-full pt-20">
+                        <MindmapViewer noteId={savedNoteId} readOnly={true} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
                 {showMindmapModal && savedNoteId && (
                   <MindmapModal
                     noteId={savedNoteId}
                     title={title}
                     content={editor?.getHTML() || ""}
-                    mode="view"
-                    onClose={() => setShowMindmapModal(false)}
+                    mode="create"
+                    onClose={() => {
+                      setShowMindmapModal(false);
+                      // After mindmap generation, show the viewer
+                      setShowMindmapViewer(true);
+                    }}
                   />
                 )}
               </div>
@@ -494,8 +548,7 @@ function EditNotePage() {
             onRejectSuggestion={handleRejectSuggestion}
             onAddManualAtom={(atomData) => addManualAtom(atomData, savedNoteId)}
             noteId={savedNoteId}
-            tags={tags}
-            onTagsChange={handleTagsChange}
+            // Remove tags and onTagsChange props if present
           />
           
           {showImportModal && (

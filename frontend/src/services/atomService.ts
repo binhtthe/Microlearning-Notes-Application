@@ -5,6 +5,9 @@ import {
   ExtractAtomsResponse,
   UIAtom,
   SaveAtomPayload,
+  UpdateAtomRequest,
+  SearchAtomsRequest,
+  SoftDeleteAtomRequest,
 } from '@/types/atom';
 import { noteService } from './noteService';
 
@@ -471,15 +474,15 @@ export const atomService = {
         return false;
       }
 
-      const requestBody = {
-        userId: userId,
-        atomId: atomId,
+      const requestBody: UpdateAtomRequest = {
+        userId,
+        atomId,
         title: updatedAtom.title,
         content: updatedAtom.content,
         tags: updatedAtom.tags,
         importanceScore: updatedAtom.importanceScore,
         difficultyScore: updatedAtom.difficultyScore,
-        noteId: updatedAtom.noteId
+        noteId: updatedAtom.noteId || undefined
       };
 
       console.log('Updating atom with request body:', requestBody);
@@ -559,7 +562,7 @@ export const atomService = {
 
       console.log('Searching atoms with query:', query, 'searchType:', searchType);
 
-      const requestBody = {
+      const requestBody: SearchAtomsRequest = {
         query: query.trim(),
         userId,
         searchType,
@@ -674,9 +677,16 @@ export const atomService = {
   /**
    * Soft delete an atom (move to recycle bin)
    */
-  async softDeleteAtom(atomId: string, userId: string): Promise<boolean> {
+  async softDeleteAtom(atomId: string): Promise<boolean> {
     try {
-      const requestBody = { atomId, userId };
+      const userId = await this.getCurrentUserId();
+
+      if (!userId) {
+        console.error('UserId is required to soft delete atom');
+        return false;
+      }
+
+      const requestBody: SoftDeleteAtomRequest = { atomId, userId };
       const response = await fetch(`${API_URL}/atoms/soft-delete`, {
         method: 'POST',
         headers: {

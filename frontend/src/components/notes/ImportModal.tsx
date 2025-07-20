@@ -138,7 +138,7 @@ export default function ImportModal({ open, onClose, onImportSuccess }: ImportMo
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex items-center justify-center z-50 animate-fadeInOverlay">
+    <div className="fixed inset-0 bg-white/30 backdrop-blur-[4px] flex items-center justify-center z-[10002] animate-fadeInOverlay">
       <div className="bg-white rounded-2xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative animate-fadeIn">
         <h2 className="text-xl font-bold mb-10 text-center flex items-center gap-2">
           <Plus className="w-6 h-6 text-[var(--primary)]" />

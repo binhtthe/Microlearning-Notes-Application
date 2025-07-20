@@ -127,51 +127,81 @@ export function useAtomContent() {
     setContentChanged(false);
   };
 
+  // Initialize content without marking as changed (for edit mode)
+  const initializeContent = (initialData: {
+    title?: string;
+    content?: string;
+    tags?: string[];
+    difficulty?: number;
+    importance?: number;
+    sourceNoteId?: string | null;
+  }) => {
+    // Use direct setters to avoid triggering contentChanged
+    if (initialData.title !== undefined) {
+      setTitle(initialData.title);
+    }
+    if (initialData.content !== undefined) {
+      setContent(initialData.content);
+    }
+    if (initialData.tags !== undefined) {
+      setTags(initialData.tags);
+    }
+    if (initialData.difficulty !== undefined) {
+      setDifficulty(initialData.difficulty);
+    }
+    if (initialData.importance !== undefined) {
+      setImportance(initialData.importance);
+    }
+    if (initialData.sourceNoteId !== undefined) {
+      setSourceNoteId(initialData.sourceNoteId);
+    }
+    
+    // Explicitly set contentChanged to false - no need for setTimeout since we used direct setters
+    setContentChanged(false);
+  };
+
   // Enhanced setters that automatically mark content as changed
   const handleTitleChange = (newTitle: string) => {
-    setTitle(newTitle);
-    // Only mark as changed if there's actual content
-    if (newTitle.trim().length > 0 || content.trim().length > 0) {
+    if (newTitle !== title) {
+      setTitle(newTitle);
       setContentChanged(true);
     }
   };
 
   const handleContentChange = (newContent: string) => {
-    setContent(newContent);
-    // Only mark as changed if there's actual content
-    if (newContent.trim().length > 0 || title.trim().length > 0) {
+    if (newContent !== content) {
+      setContent(newContent);
       setContentChanged(true);
     }
   };
 
   const handleTagsChange = (newTags: string[]) => {
-    setTags(newTags);
-    // Only mark as changed if there's actual content
-    if (title.trim().length > 0 || content.trim().length > 0) {
+    // Compare arrays properly
+    const tagsChanged = newTags.length !== tags.length ||
+                       newTags.some((tag, index) => tag !== tags[index]);
+    if (tagsChanged) {
+      setTags(newTags);
       setContentChanged(true);
     }
   };
 
   const handleDifficultyChange = (newDifficulty: number) => {
-    setDifficulty(newDifficulty);
-    // Only mark as changed if there's actual content
-    if (title.trim().length > 0 || content.trim().length > 0) {
+    if (newDifficulty !== difficulty) {
+      setDifficulty(newDifficulty);
       setContentChanged(true);
     }
   };
 
   const handleImportanceChange = (newImportance: number) => {
-    setImportance(newImportance);
-    // Only mark as changed if there's actual content
-    if (title.trim().length > 0 || content.trim().length > 0) {
+    if (newImportance !== importance) {
+      setImportance(newImportance);
       setContentChanged(true);
     }
   };
 
   const handleSourceNoteChange = (newSourceNoteId: string | null) => {
-    setSourceNoteId(newSourceNoteId);
-    // Only mark as changed if there's actual content
-    if (title.trim().length > 0 || content.trim().length > 0) {
+    if (newSourceNoteId !== sourceNoteId) {
+      setSourceNoteId(newSourceNoteId);
       setContentChanged(true);
     }
   };
@@ -214,6 +244,14 @@ export function useAtomContent() {
     setDifficulty: handleDifficultyChange,
     setImportance: handleImportanceChange,
     setSourceNoteId: handleSourceNoteChange,
+    
+    // Direct setters for internal use (don't trigger contentChanged)
+    setTitleDirect: setTitle,
+    setContentDirect: setContent,
+    setTagsDirect: setTags,
+    setDifficultyDirect: setDifficulty,
+    setImportanceDirect: setImportance,
+    setSourceNoteIdDirect: setSourceNoteId,
     handleSelectionChange,
     handleContentFocus,
     handleContentBlur,
@@ -223,6 +261,7 @@ export function useAtomContent() {
     duplicateAtom,
     markContentChanged,
     markContentSaved,
+    initializeContent,
     addTag,
     removeTag,
   };

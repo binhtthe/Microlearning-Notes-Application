@@ -345,7 +345,7 @@ export default function Sidebar({
                 )}
               </Link>
               <Link
-                href="/reviews/unified/review-intro"
+                href="/reviews/unified/atomDueReview"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"

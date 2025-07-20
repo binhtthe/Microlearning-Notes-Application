@@ -32,7 +32,7 @@ export function useNoteContent() {
     } else if (!isContentFocused) {
       contentLabelAnimation.setValue(0);
     }
-  }, [content, isContentFocused, contentLabelAnimation]);
+  }, [content, isContentFocused]);
 
   // Handle text selection change
   const handleSelectionChange = (event: any) => {

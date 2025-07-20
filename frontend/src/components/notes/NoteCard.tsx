@@ -17,6 +17,8 @@ interface Note {
   isArchived: boolean;
   createdAt: string;
   tags?: string[];
+  atomCount?: number;
+  wordCount?: number;
 }
 
 interface NoteCardProps {
@@ -63,27 +65,18 @@ export default function NoteCard({
         <Link href={`/notes/${note.id}`} className="block">
           <div className="cursor-pointer">
             <div className="flex flex-wrap items-center gap-1 mb-1">
-              {note.tags?.[0] && (
-                <span className="text-base font-medium bg-[var(--accent)] px-1.5 py-0.5 rounded-full">
-                  {note.tags[0]}
-                </span>
-              )}
-              {!onlyRecycleBin && (
-                <span
-                  className={`text-base font-medium px-1.5 py-0.5 rounded-full ${
-                    note.isArchived
-                      ? "bg-yellow-100 text-yellow-800"
-                      : "bg-green-100 text-green-800"
-                  }`}
-                >
-                  {note.isArchived ? "Archived" : "Active"}
-                </span>
-              )}
+              {/* Tag and status display removed as per request */}
             </div>
 
             <h2 className="text-lg font-semibold text-[var(--foreground)] mb-1 truncate">
               {note.title || "Untitled Note"}
             </h2>
+
+            {/* Atoms and Word Count Section */}
+            <div className="flex items-center gap-4 mb-1 text-xs text-[var(--muted)]">
+              <span>Atoms: {note.atomCount !== undefined ? note.atomCount : 'N/A'}</span>
+              <span>Words: {note.wordCount !== undefined ? note.wordCount : 'N/A'}</span>
+            </div>
 
             <p className="text-sm text-[var(--muted)] line-clamp-4">
               {note.preview || "No content available."}

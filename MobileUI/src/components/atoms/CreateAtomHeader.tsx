@@ -19,6 +19,7 @@ interface CreateAtomHeaderProps {
   saveStatus?: AutoSaveStatus;
   onShowMoreMenu: () => void;
   onBack?: () => void;
+  isEditMode?: boolean;
 }
 
 export function CreateAtomHeader({
@@ -26,6 +27,7 @@ export function CreateAtomHeader({
   saveStatus = 'idle',
   onShowMoreMenu,
   onBack,
+  isEditMode = false,
 }: CreateAtomHeaderProps) {
 
   // Call all hooks at the top level to avoid conditional hook calls
@@ -77,7 +79,7 @@ export function CreateAtomHeader({
 
       <View style={styles.titleContainer}>
         <Text style={[styles.headerTitle, { color: textColor }]}>
-          Create Atom
+          {isEditMode ? 'Edit Atom' : 'Create Atom'}
         </Text>
 
         <AutoSaveStatusIndicator

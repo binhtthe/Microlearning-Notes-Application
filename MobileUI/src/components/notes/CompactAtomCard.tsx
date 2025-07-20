@@ -8,7 +8,7 @@ import {
   Alert,
   Animated,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors } from '@/src/constants';
 import { UIAtom } from '@/src/services/api/atomService';
 
@@ -109,7 +109,7 @@ export function CompactAtomCard({
               </View>
 
               <View style={styles.scoreItem}>
-                <Ionicons name="trending-up" size={12} color={getDifficultyColor(atom.difficultyScore)} />
+                <MaterialCommunityIcons name="bug" size={12} color={getDifficultyColor(atom.difficultyScore)} />
                 <Text style={[styles.scoreText, { color: getDifficultyColor(atom.difficultyScore) }]}>
                   {Math.round(atom.difficultyScore * 5)}/5
                 </Text>

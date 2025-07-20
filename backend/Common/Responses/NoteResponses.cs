@@ -26,6 +26,8 @@ namespace Common.Responses
         public string UserId { get; set; }
         public bool IsDeleted { get; set; }
         public DateTime? DeletedAt { get; set; }
+        public bool IsPublic { get; set; }  
+        public bool AllowPublicComment { get; set; }
     }
 
     public class NoteListResponse
@@ -78,5 +80,19 @@ namespace Common.Responses
         public string FileName { get; set; }
         public string FileBase64 { get; set; }
         public string ContentType { get; set; }
+    }
+
+    public class CommentResponse
+    {
+        public string CommentId { get; set; }
+        public string AtomId { get; set; }
+        public string ParentCommentId { get; set; }
+        public string Content { get; set; }
+        public string AuthorName { get; set; }
+        public string AuthorEmail { get; set; }
+        public List<string> AttachmentUrls { get; set; }
+        public bool IsResolved { get; set; }
+        public string? ResolvedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 } 

@@ -24,6 +24,8 @@ interface ApiNote {
   isArchived: boolean;
   createdAt: string;
   tags?: string[];
+  atomCount?: number;
+  wordCount?: number;
 }
 
 
@@ -34,6 +36,8 @@ interface Note {
   isArchived: boolean;
   createdAt: string;
   tags?: string[];
+  atomCount?: number;
+  wordCount?: number;
 }
 
 
@@ -111,7 +115,9 @@ export default function NotesListPage() {
         preview: htmlToText(note.content),
         isArchived: note.isArchived,
         createdAt: note.createdAt,
-        tags: note.tags
+        tags: note.tags,
+        atomCount: note.atomCount !== undefined ? note.atomCount : undefined,
+        wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
       }));
  
       const sorted = mapped.sort((a, b) =>
@@ -306,7 +312,9 @@ export default function NotesListPage() {
           preview: htmlToText(note.content),
           isArchived: note.isArchived,
           createdAt: note.createdAt,
-          tags: note.tags
+          tags: note.tags,
+          atomCount: note.atomCount !== undefined ? note.atomCount : undefined,
+          wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
         }));
         setFilteredNotes(mapped);
       } catch (error: unknown) {
@@ -418,30 +426,31 @@ export default function NotesListPage() {
           </div>
           {/* Search + Tags */}
           <div className="flex items-center justify-between mb-6">
-            <div className="relative w-full max-w-xl">
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={handleSearch}
-                placeholder="Search notes..."
-                className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
-              />
-              <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
-            </div>
-            {/* Tag filter dropdown */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
-              <select
-                id="tag-filter"
-                className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-                value={selectedTag}
-                onChange={e => handleTagFilter(e.target.value)}
-              >
-                <option value="All">All</option>
-                {allTags.map(tag => (
-                  <option key={tag} value={tag}>{tag}</option>
-                ))}
-              </select>
+            <div className="flex w-full gap-4">
+              <div className="relative" style={{ flex: 8 }}>
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={handleSearch}
+                  placeholder="Search notes..."
+                  className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
+                />
+                <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
+              </div>
+              <div className="flex items-center gap-2 justify-end" style={{ flex: 2 }}>
+                <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
+                <select
+                  id="tag-filter"
+                  className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+                  value={selectedTag}
+                  onChange={e => handleTagFilter(e.target.value)}
+                >
+                  <option value="All">All</option>
+                  {allTags.map(tag => (
+                    <option key={tag} value={tag}>{tag}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
           {/* Notes list + Pagination */}

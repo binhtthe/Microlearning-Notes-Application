@@ -250,8 +250,8 @@ export default function MindmapModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="relative w-[95vw] max-w-7xl h-[90vh] bg-white rounded-xl shadow-lg overflow-hidden">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="relative w-[95vw] max-w-7xl h-[90vh] bg-white rounded-xl shadow-2xl overflow-hidden">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-gray-600 hover:text-black z-10"

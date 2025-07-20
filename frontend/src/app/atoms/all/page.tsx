@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Plus } from 'lucide-react'
+import { Search, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
 import { uniq } from 'lodash'
 import { API_URL } from '@/API/URIB'
 
@@ -13,7 +13,6 @@ import { UIAtom } from '@/types/atom'
 
 // Import components for All Atoms page
 import AllAtomsGrid from '@/components/atoms/AllAtomsGrid'
-import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState } from '@/components/review/ReviewStates'
 import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal'
 import Notification from '@/components/common/Notification'
@@ -337,8 +336,7 @@ export default function AllAtomsPage() {
     if (!pendingDeleteId) return;
     setShowConfirm(false);
     try {
-      const userId = getCurrentUserId();
-      const success = await atomService.softDeleteAtom(pendingDeleteId, userId);
+      const success = await atomService.softDeleteAtom(pendingDeleteId);
       if (success) {
         setAllAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
         setFilteredAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
@@ -353,7 +351,7 @@ export default function AllAtomsPage() {
       setPendingDeleteId(null);
     }
   };
-
+//test
   // Hàm hủy popup
   const handleCancelDelete = () => {
     setShowConfirm(false);
@@ -469,14 +467,68 @@ export default function AllAtomsPage() {
 
             {/* Pagination Controls */}
             {!loading && !isSearching && filteredAtoms.length > 0 && (
-              <PaginationControls
-                currentPage={currentPage}
-                totalPages={totalPages}
-                startIndex={startIndex}
-                endIndex={endIndex}
-                totalAtoms={totalAtoms}
-                onPageChange={handlePageChange}
-              />
+              <div className="flex items-center justify-between mt-2.5">
+                {/* Pagination Info */}
+                <div className="text-sm text-[var(--foreground-secondary)]">
+                  Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms} atoms
+                </div>
+                {/* Pagination Controls */}
+                <div className="flex items-center space-x-2">
+                  {/* Previous Button */}
+                  <button
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === 1
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  {/* Page Numbers */}
+                  {(() => {
+                    const pages = [];
+                    const maxVisiblePages = 3;
+                    if (totalPages <= maxVisiblePages) {
+                      for (let i = 1; i <= totalPages; i++) pages.push(i);
+                    } else {
+                      if (currentPage <= 2) {
+                        pages.push(1, 2, 3);
+                      } else if (currentPage >= totalPages - 1) {
+                        pages.push(totalPages - 2, totalPages - 1, totalPages);
+                      } else {
+                        pages.push(currentPage - 1, currentPage, currentPage + 1);
+                      }
+                    }
+                    return pages.map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                          currentPage === pageNum
+                            ? 'bg-[var(--primary)] text-white'
+                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ));
+                  })()}
+                  {/* Next Button */}
+                  <button
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === totalPages
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             )}
 
             {showConfirm && (

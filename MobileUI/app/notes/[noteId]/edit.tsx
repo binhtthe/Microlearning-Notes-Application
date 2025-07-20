@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 // Components
 import {
-  CreateNoteHeader,
+  EditNoteHeader,
   NoteContentInput,
   FormattingBottomToolbar,
   MoreActionsModal,
@@ -59,12 +59,23 @@ export default function EditNoteScreen() {
     initializeContent,
   } = noteContent;
 
-  // Auto-save hook with enhanced features
+  // Enhanced focus handlers that trigger editing state
+  const handleTitleFocus = () => {
+    atomExtraction.handleUserStartedEditing();
+  };
+
+  const handleContentFocusWithEdit = () => {
+    atomExtraction.handleUserStartedEditing();
+    handleContentFocus(); // Call original focus handler
+  };
+
+  // Auto-save hook with enhanced features - pass existing noteId for updates
   const autoSave = useNoteAutoSave({
     title,
     content,
     hasContent,
     contentChanged,
+    existingNoteId: noteId, // Pass existing noteId so auto-save knows to update
     onContentSaved: markContentSaved,
   });
 
@@ -140,14 +151,8 @@ export default function EditNoteScreen() {
     loadNote();
   }, [noteId, initializeContent]);
 
-  // Handle content changes to reset atoms when needed
-  useEffect(() => {
-    if (hasContent && (atomExtraction.isAllSaved || atomExtraction.hasExtractedCurrentContent)) {
-      atomExtraction.resetAtomsForContentChange();
-    } else if (!hasContent) {
-      atomExtraction.clearAllAtoms();
-    }
-  }, [content, hasContent, atomExtraction]);
+  // Handle content changes - let the hook handle the logic naturally
+  // No need for useEffect to avoid infinite loops
 
   // Handle extract atoms and navigate to atoms manager
   const handleExtractAtoms = async () => {
@@ -163,17 +168,17 @@ export default function EditNoteScreen() {
     }
   };
 
-  // Handle view atoms (when atoms already exist)
+  // Handle view atoms - for edit mode, always navigate to atoms manager
+  // The atoms manager will handle loading existing atoms from the noteId
   const handleViewAtoms = () => {
-    if (atomExtraction.extractedAtoms.length > 0) {
-      router.push({
-        pathname: '/notes/atoms-manager',
-        params: {
-          atoms: JSON.stringify(atomExtraction.extractedAtoms),
-          noteId: noteId || '',
-        }
-      });
-    }
+    router.push({
+      pathname: '/notes/atoms-manager',
+      params: {
+        atoms: JSON.stringify(atomExtraction.extractedAtoms),
+        noteId: noteId || '',
+        isEditMode: 'true', // Flag to indicate this is from edit mode
+      }
+    });
   };
 
   // Handle more actions
@@ -236,12 +241,13 @@ export default function EditNoteScreen() {
       <StatusBar style="auto" />
 
       {/* Header */}
-      <CreateNoteHeader
+      <EditNoteHeader
         title="Edit Note"
         hasContent={hasContent}
         hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
         isExtracting={atomExtraction.isExtracting || atomExtraction.isLoadingExistingAtoms}
         extractedAtomsCount={atomExtraction.extractedAtoms.length}
+        hasLoadedExistingAtoms={atomExtraction.hasLoadedExistingAtoms}
         saveStatus={autoSave.saveStatus}
         onExtractAtoms={handleExtractAtoms}
         onViewAtoms={handleViewAtoms}
@@ -261,7 +267,8 @@ export default function EditNoteScreen() {
           wordCount={wordCount}
           onTitleChange={setTitle}
           onContentChange={setContent}
-          onContentFocus={handleContentFocus}
+          onTitleFocus={handleTitleFocus}
+          onContentFocus={handleContentFocusWithEdit}
           onContentBlur={handleContentBlur}
         />
       </ScrollView>
