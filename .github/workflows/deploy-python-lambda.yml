@@ -3,7 +3,7 @@ name: Deploy Python Lambda Functions
 on:
   push:
     branches:
-      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718]
+      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718, test]
     paths:
       - "backend/**/*.py"
       - "backend/**/requirements.txt"
@@ -11,10 +11,10 @@ on:
       - "!backend/**/*.csproj"
 
 env:
-  PYTHON_VERSION: '3.11'
-  AWS_REGION: 'ap-southeast-1'
-  IAM_ROLE: 'arn:aws:iam::078944522241:role/IamServiceAdm'
-  LAMBDA_ARCHITECTURE: 'x86_64'
+  PYTHON_VERSION: "3.11"
+  AWS_REGION: "ap-southeast-1"
+  IAM_ROLE: "arn:aws:iam::078944522241:role/IamServiceAdm"
+  LAMBDA_ARCHITECTURE: "x86_64"
 
 jobs:
   deploy:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       matrix:
         region: [ap-southeast-1]
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
