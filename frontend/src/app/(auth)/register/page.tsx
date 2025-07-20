@@ -320,9 +320,7 @@ export default function RegisterPage() {
               onBlur={handleEmailBlur}
               required
               placeholder="you@example.com"
-              className={`w-full border rounded-xl px-5 py-3 text-sm shadow-sm ${
-                formErrors.email ? 'border-red-500 bg-red-50' : 'bg-gray-50'
-              }`}
+              className={`w-full rounded-xl px-5 py-3 text-sm shadow-sm border-2 focus:outline-none transition ${formErrors.email ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
             />
             {formErrors.email && <p className="text-red-500 text-xs mt-1">{formErrors.email}</p>}
           </div>
@@ -340,9 +338,7 @@ export default function RegisterPage() {
                 onChange={handleChange}
                 required
                 placeholder="First Name"
-                className={`w-full border rounded-xl px-5 py-3 text-sm shadow-sm ${
-                  formErrors.firstName ? 'border-red-500 bg-red-50' : 'bg-gray-50'
-                }`}
+                className={`w-full rounded-xl px-5 py-3 text-sm shadow-sm border-2 focus:outline-none transition ${formErrors.firstName ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
               />
               {formErrors.firstName && <p className="text-red-500 text-xs mt-1">{formErrors.firstName}</p>}
             </div>
@@ -359,9 +355,7 @@ export default function RegisterPage() {
                 onChange={handleChange}
                 required
                 placeholder="Last Name"
-                className={`w-full border rounded-xl px-5 py-3 text-sm shadow-sm ${
-                  formErrors.lastName ? 'border-red-500 bg-red-50' : 'bg-gray-50'
-                }`}
+                className={`w-full rounded-xl px-5 py-3 text-sm shadow-sm border-2 focus:outline-none transition ${formErrors.lastName ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
               />
               {formErrors.lastName && <p className="text-red-500 text-xs mt-1">{formErrors.lastName}</p>}
             </div>
@@ -382,9 +376,7 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   required
                   placeholder="Password"
-                  className={`w-full border rounded-xl px-5 py-3 text-sm shadow-sm pr-12 ${
-                    formErrors.password ? 'border-red-500 bg-red-50' : 'bg-blue-50'
-                  }`}
+                  className={`w-full rounded-xl px-5 py-3 text-sm shadow-sm pr-12 border-2 focus:outline-none transition ${formErrors.password ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
                 />
                 <button
                   type="button"
@@ -411,9 +403,7 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   required
                   placeholder="Confirm Password"
-                  className={`w-full border rounded-xl px-5 py-3 text-sm shadow-sm pr-12 ${
-                    formErrors.confirmPassword ? 'border-red-500 bg-red-50' : 'bg-blue-50'
-                  }`}
+                  className={`w-full rounded-xl px-5 py-3 text-sm shadow-sm pr-12 border-2 focus:outline-none transition ${formErrors.confirmPassword ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
                 />
                 <button
                   type="button"

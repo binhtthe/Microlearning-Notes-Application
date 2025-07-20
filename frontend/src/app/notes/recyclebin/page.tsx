@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import { API_URL } from "@/API/URIB";
-import { Trash2, RotateCcw } from "lucide-react";
+import { Trash2, RotateCcw, FileText, BookOpen } from "lucide-react";
 import NoteCard from "@/components/notes/NoteCard";
 import Notification from "@/components/common/Notification";
 import Sidebar from "@/components/Sidebar";
@@ -318,16 +318,18 @@ export default function RecycleBinPage() {
             <h1 className="text-3xl font-bold">Recycle Bin</h1>
             <div className="flex gap-2">
               <button
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === 'note' ? 'bg-[var(--primary)] text-white' : 'bg-[var(--card)] text-[var(--foreground-secondary)]'}`}
+                className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center space-x-2 ${activeTab === 'note' ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'bg-[var(--card)] text-[var(--foreground-secondary)]'}`}
                 onClick={() => setActiveTab('note')}
               >
-                Note
+                <FileText className="w-5 h-5" />
+                <span>Notes ({notes.length})</span>
               </button>
               <button
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === 'atom' ? 'bg-[var(--primary)] text-white' : 'bg-[var(--card)] text-[var(--foreground-secondary)]'}`}
+                className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center space-x-2 ${activeTab === 'atom' ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'bg-[var(--card)] text-[var(--foreground-secondary)]'}`}
                 onClick={() => setActiveTab('atom')}
               >
-                Atom
+                <BookOpen className="w-5 h-5" />
+                <span>Atoms ({atoms.length})</span>
               </button>
             </div>
           </div>

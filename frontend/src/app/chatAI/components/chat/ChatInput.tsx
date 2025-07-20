@@ -107,7 +107,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           )}
 
         {/* Input Area */}
-        <div className="flex w-full border border-gray-300 rounded-lg overflow-hidden bg-white focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 shadow-sm">
+        <div className="flex w-full border-2 border-[var(--primary)] rounded-lg overflow-hidden bg-white shadow-sm">
           <input
             type="text"
             value={input}

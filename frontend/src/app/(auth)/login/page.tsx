@@ -297,11 +297,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => handleChange('email', e.target.value)}
                 onBlur={handleEmailBlur}
-                className={`w-full px-4 py-3 bg-white border rounded-xl shadow-sm focus:outline-none focus:ring-2 transition ${
-                  formErrors.email 
-                    ? 'border-red-500 bg-red-50 focus:ring-red-500' 
-                    : 'border-gray-300 focus:ring-indigo-500'
-                }`}
+                className={`w-full px-4 py-3 bg-white rounded-xl shadow-sm focus:outline-none transition border-2 ${formErrors.email ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
                 required
               />
               {formErrors.email && <p className="text-red-500 text-xs mt-1">{formErrors.email}</p>}
@@ -319,11 +315,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => handleChange('password', e.target.value)}
                   onBlur={handlePasswordBlur}
-                  className={`w-full px-4 py-3 bg-white border rounded-xl shadow-sm focus:outline-none focus:ring-2 transition pr-12 ${
-                    formErrors.password 
-                      ? 'border-red-500 bg-red-50 focus:ring-red-500' 
-                      : 'border-gray-300 focus:ring-indigo-500'
-                  }`}
+                  className={`w-full px-4 py-3 bg-white rounded-xl shadow-sm focus:outline-none transition pr-12 border-2 ${formErrors.password ? 'border-red-500 bg-red-50' : 'border-[var(--primary)]'}`}
                   required
                 />
                 <button
