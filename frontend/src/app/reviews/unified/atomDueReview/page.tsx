@@ -438,6 +438,7 @@ function TodaysAtomReviewPageContent() {
           startingSession={startingSession}
           hasExistingSession={hasExistingSession}
           isExistingSessionPaused={isExistingSessionPaused}
+          onGuideClick={() => router.push('/reviews/unified/review-intro')}
         />
 
         {/* Progress Bar */}

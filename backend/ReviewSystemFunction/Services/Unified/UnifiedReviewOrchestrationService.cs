@@ -1326,18 +1326,28 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            // For Level 3 completion, show feedback and choices instead of immediately moving to next atom
+            // For Level 3 successful completion, actually move to next atom but show Level 3 feedback
+            // This provides the progression data the frontend needs while still showing feedback
             if (currentAtom.CurrentLevel == 3)
             {
+                // Store the completed atom info for potential feedback display
+                var completedAtomTitle = currentAtom.Title;
+                var completedAtomId = currentAtom.AtomId;
+
+                // Actually move to the next atom to provide progression data
+                var nextAtomResponse = await MoveToNextAtomAsync(session, context, evaluation);
+
+                // Modify the response to show Level 3 feedback action but with next atom data
                 return new UnifiedSessionResponse
                 {
-                    SessionId = session.SessionId,
-                    Status = session.Status,
-                    CurrentAtom = currentAtom,
-                    Metrics = session.Metrics,
-                    IsSessionComplete = false,
-                    NextAction = "show_level3_feedback", // Special action for frontend
-                    Messages = new List<string> { "Level 3 completed successfully! Review your feedback and choose next action." }
+                    SessionId = nextAtomResponse.SessionId,
+                    Status = nextAtomResponse.Status,
+                    CurrentAtom = nextAtomResponse.CurrentAtom, // This is the NEXT atom for progression
+                    CurrentQuestion = nextAtomResponse.CurrentQuestion,
+                    Metrics = nextAtomResponse.Metrics,
+                    IsSessionComplete = nextAtomResponse.IsSessionComplete,
+                    NextAction = "show_level3_feedback", // Show feedback first, but progression data is ready
+                    Messages = new List<string> { $"Level 3 completed successfully for '{completedAtomTitle}'! Review your feedback and choose next action." }
                 };
             }
 
@@ -1409,7 +1419,31 @@ namespace ReviewSystemFunction.Services.Unified
                     break;
             }
 
-            // Return current session state without moving to next atom
+            // For Level 3 failures, also provide progression data like successful completions
+            if (currentAtom.CurrentLevel == 3)
+            {
+                // Store the failed atom info for feedback display
+                var failedAtomTitle = currentAtom.Title;
+                var failedAtomId = currentAtom.AtomId;
+
+                // Actually move to the next atom to provide progression data
+                var nextAtomResponse = await MoveToNextAtomAsync(session, context, evaluation);
+
+                // Modify the response to show Level 3 feedback action but with next atom data
+                return new UnifiedSessionResponse
+                {
+                    SessionId = nextAtomResponse.SessionId,
+                    Status = nextAtomResponse.Status,
+                    CurrentAtom = nextAtomResponse.CurrentAtom, // This is the NEXT atom for progression
+                    CurrentQuestion = nextAtomResponse.CurrentQuestion,
+                    Metrics = nextAtomResponse.Metrics,
+                    IsSessionComplete = nextAtomResponse.IsSessionComplete,
+                    NextAction = nextAction, // show_level3_feedback
+                    Messages = new List<string> { $"Level 3 failed for '{failedAtomTitle}'. Review your feedback and choose next action." }
+                };
+            }
+
+            // Return current session state without moving to next atom for Levels 1 & 2
             // The frontend will handle showing feedback and completion choices
             return new UnifiedSessionResponse
             {
