@@ -384,8 +384,8 @@ export default function AllAtomsPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search atoms... (powered by backend search)"
-              className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+              placeholder="Search atoms..."
+              className="w-full border-2 border-[var(--primary)] bg-[var(--card)] rounded-lg py-2 px-4 pr-10 text-sm text-[var(--foreground)] focus:outline-none"
             />
             <div className="absolute right-3 top-2.5">
               {isSearching ? (
@@ -399,7 +399,7 @@ export default function AllAtomsPage() {
             <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)] mr-2">Filter by tag:</label>
             <select
               id="tag-filter"
-              className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+              className="w-40 border-2 border-[var(--primary)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none"
               value={selectedTag}
               onChange={e => handleTagFilter(e.target.value)}
             >

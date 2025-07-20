@@ -152,11 +152,11 @@ export function AtomConfigSidebar({
               onChange={(e) => setNewTag(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Add a tag..."
-              className="flex-1 px-3 py-2 text-sm border-[0.5px] border-[var(--border)] rounded-md bg-[var(--background)] text-[var(--foreground)] placeholder-[var(--muted)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] focus:border-[var(--primary)]"
+              className="flex-1 px-3 py-2 text-sm border-2 border-[var(--primary)] rounded-md bg-[var(--background)] text-[var(--foreground)] placeholder-[var(--muted)] focus:outline-none"
             />
             <button
               onClick={handleAddTag}
-              className="w-6 h-6 bg-[var(--primary)] text-white rounded-md hover:bg-[var(--primary)]/90 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md active:scale-95"
+              className="w-6 h-6 bg-[var(--primary)] text-white rounded-md hover:bg-[var(--primary)]/90 transition-all duration-200 flex items-center justify-center shadow-sm hover:shadow-md active:scale-95 self-center"
             >
               <svg 
                 viewBox="0 0 24 24" 

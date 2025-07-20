@@ -152,7 +152,7 @@ function VerifyCodeInner() {
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             maxLength={6}
             required
-            className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white text-sm shadow-sm text-center text-lg font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            className="w-full border-2 border-[var(--primary)] rounded-xl px-4 py-3 bg-white text-sm shadow-sm text-center text-lg font-mono focus:outline-none"
           />
           <button
             type="submit"

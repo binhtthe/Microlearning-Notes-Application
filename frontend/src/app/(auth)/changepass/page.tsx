@@ -106,7 +106,7 @@ export default function ChangePassword() {
                 placeholder="Enter password"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                className="w-full border border-gray-300 bg-white rounded-xl px-4 py-3 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all shadow-sm"
+                className="w-full border-2 border-[var(--primary)] bg-white rounded-xl px-4 py-3 pr-10 text-sm focus:outline-none transition-all shadow-sm"
               />
               <button
                 type="button"
