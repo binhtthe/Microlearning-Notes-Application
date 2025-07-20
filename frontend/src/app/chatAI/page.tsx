@@ -7,10 +7,10 @@ import { ChatContainer } from "./components/chat/ChatContainer";
 
 export default function ChatAIPage() {
   return (
-    <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50/30">
-      {/* Left Sidebar - Navigation */}
-      <div className="w-64 flex-shrink-0 bg-white border-r border-slate-200/60 shadow-sm">
-        <Sidebar todayReviewCount={3} />
+    <div className="flex h-screen bg-gray-50 text-gray-900">
+      {/* Main Sidebar */}
+      <div className="w-64 flex-shrink-0">
+        <Sidebar />
       </div>
 
       {/* Main Chat Area */}

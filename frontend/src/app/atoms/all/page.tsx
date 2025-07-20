@@ -362,7 +362,6 @@ export default function AllAtomsPage() {
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
       {/* Fixed Notion-style Sidebar */}
       <Sidebar
-        todayReviewCount={0} // No review count for all atoms page
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />

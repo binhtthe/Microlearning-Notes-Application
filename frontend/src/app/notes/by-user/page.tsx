@@ -405,7 +405,6 @@ export default function NotesListPage() {
   <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
     {/* Sidebar */}
     <Sidebar
-      todayReviewCount={0}
       sidebarCollapsed={sidebarCollapsed}
       setSidebarCollapsed={setSidebarCollapsed}
     />

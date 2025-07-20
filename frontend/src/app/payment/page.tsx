@@ -42,7 +42,6 @@ export default function PaymentPage() {
   const [activePlans, setActivePlans] = useState<ActivePlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [todayReviewCount] = useState(0);
 
   useEffect(() => {
     const initializeUser = async () => {
@@ -115,7 +114,6 @@ export default function PaymentPage() {
     return (
       <div className="flex">
         <Sidebar
-          todayReviewCount={todayReviewCount}
           sidebarCollapsed={sidebarCollapsed}
           setSidebarCollapsed={setSidebarCollapsed}
         />
@@ -131,7 +129,6 @@ export default function PaymentPage() {
   return (
     <div className="flex min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
       <Sidebar
-        todayReviewCount={todayReviewCount}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />

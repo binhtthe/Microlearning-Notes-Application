@@ -154,11 +154,10 @@ export default function EditProfilePage() {
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
-      <Sidebar
-        todayReviewCount={0}
-        sidebarCollapsed={sidebarCollapsed}
-        setSidebarCollapsed={setSidebarCollapsed}
-      />
+          <Sidebar
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
+    />
       <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
         <div className="flex-1 overflow-hidden p-6">
           <div className="max-w-6xl mx-auto px-4 py-8">

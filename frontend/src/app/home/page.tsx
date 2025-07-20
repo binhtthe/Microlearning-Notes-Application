@@ -121,7 +121,6 @@ export default function Dashboard() {
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       {/* Fixed Notion-style Sidebar */}
       <Sidebar
-        todayReviewCount={todayReviewAtoms.length}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />
