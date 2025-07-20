@@ -1032,38 +1032,89 @@ export function useUnifiedSession(sessionId?: string) {
 
     // Utilities
     getCurrentAttemptNumber: () => {
-      if (!state.currentAtom) return 1;
+      if (!state.currentAtom) {
+        console.log('🔢 getCurrentAttemptNumber: No current atom, returning 1');
+        return 1;
+      }
+
+      // Helper function to get attempt count, ignoring temporary Level 3 attempts on non-Level 3 atoms
+      const getAttemptCount = (level: number) => {
+        if (!state.currentAtom) return 0;
+
+        switch (level) {
+          case 1:
+            const level1Count = state.currentAtom.level1Attempts?.length || 0;
+            console.log(`🔢 Level 1 attempts count: ${level1Count}`);
+            return level1Count;
+          case 2:
+            const level2Count = state.currentAtom.level2Attempts?.length || 0;
+            console.log(`🔢 Level 2 attempts count: ${level2Count}`);
+            return level2Count;
+          case 3:
+            const level3Count = state.currentAtom.level3Attempts?.length || 0;
+            const atomLevel = state.currentAtom.currentLevel;
+            const questionLevel = state.currentQuestion?.level;
+            const completionStatus = state.currentAtom.completionStatus;
+
+            // Check multiple conditions to determine if we should count Level 3 attempts
+            const isReallyAtLevel3 = atomLevel === 3 || (state.currentQuestion && questionLevel === 3);
+            const hasTemporaryAttempts = completionStatus === 'showing_level3_feedback' ||
+                                       (atomLevel !== 3 && level3Count > 0);
+
+            console.log(`🔍 Level 3 attempt counting logic:`, {
+              level3Count,
+              atomLevel,
+              questionLevel,
+              completionStatus,
+              isReallyAtLevel3,
+              hasTemporaryAttempts,
+              atomId: state.currentAtom.atomId
+            });
+
+            // Only count Level 3 attempts if we're actually at Level 3 AND don't have temporary attempts
+            if (isReallyAtLevel3 && !hasTemporaryAttempts) {
+              console.log(`🔢 Level 3 attempts count (real): ${level3Count}`);
+              return level3Count;
+            } else {
+              // Ignore temporary Level 3 attempts when not at Level 3 or when they're temporary
+              console.log(`🧹 Ignoring ${level3Count} temporary Level 3 attempts (Level ${atomLevel}, status: ${completionStatus})`);
+              return 0;
+            }
+          default:
+            return 0;
+        }
+      };
+
+      let attemptNumber;
+      let calculationMethod;
 
       // If we have a current question, use its level
       if (state.currentQuestion) {
-        switch (state.currentQuestion.level) {
-          case 1:
-            return state.currentAtom.level1Attempts.length + 1;
-          case 2:
-            return state.currentAtom.level2Attempts.length + 1;
-          case 3:
-            return state.currentAtom.level3Attempts.length + 1;
-          default:
-            return 1;
-        }
+        attemptNumber = getAttemptCount(state.currentQuestion.level) + 1;
+        calculationMethod = `question level ${state.currentQuestion.level}`;
       }
-
       // If no current question but we have an atom, use the atom's current level
-      // This handles the case when resuming and waiting for question type selection
-      if (state.currentAtom.currentLevel) {
-        switch (state.currentAtom.currentLevel) {
-          case 1:
-            return state.currentAtom.level1Attempts.length + 1;
-          case 2:
-            return state.currentAtom.level2Attempts.length + 1;
-          case 3:
-            return state.currentAtom.level3Attempts.length + 1;
-          default:
-            return 1;
-        }
+      else if (state.currentAtom.currentLevel) {
+        attemptNumber = getAttemptCount(state.currentAtom.currentLevel) + 1;
+        calculationMethod = `atom level ${state.currentAtom.currentLevel}`;
+      }
+      else {
+        attemptNumber = 1;
+        calculationMethod = 'fallback';
       }
 
-      return 1;
+      console.log('🔢 getCurrentAttemptNumber calculation:', {
+        atomId: state.currentAtom.atomId,
+        atomLevel: state.currentAtom.currentLevel,
+        questionLevel: state.currentQuestion?.level,
+        level1Attempts: state.currentAtom.level1Attempts?.length || 0,
+        level2Attempts: state.currentAtom.level2Attempts?.length || 0,
+        level3Attempts: state.currentAtom.level3Attempts?.length || 0,
+        calculationMethod,
+        finalAttemptNumber: attemptNumber
+      });
+
+      return attemptNumber;
     },
 
     getMaxAttempts: () => {
@@ -1081,61 +1132,103 @@ export function useUnifiedSession(sessionId?: string) {
       return 1;
     },
 
-    // Continue to next atom - handles both pending progression and fetching next atom
+    // Continue to next atom - always calls backend to ensure cleanup logic runs
     continueToNextAtom: async () => {
+      console.log('🚀 CONTINUE TO NEXT ATOM CALLED - Starting cleanup process');
+      console.log('🔍 Current state:', {
+        sessionId: state.sessionId,
+        currentAtomId: state.currentAtom?.atomId,
+        currentLevel: state.currentAtom?.currentLevel,
+        pendingProgression: !!state.pendingProgression
+      });
+
       if (!state.sessionId || !state.currentAtom) {
         console.error('❌ No session ID or current atom available for continue to next atom');
         return;
       }
 
-      // If we have pending progression, use it first
-      if (state.pendingProgression) {
-        console.log('🔄 Using pending progression to continue to next atom');
-        
-        // Check if the pending progression actually moved us to a different atom
-        const gotProgression = state.pendingProgression.currentAtom.atomId !== state.currentAtom.atomId ||
-                              state.pendingProgression.currentAtom.currentLevel !== state.currentAtom.currentLevel;
-        
-        if (gotProgression) {
-          // Proper Level 3 state restoration for pending progression
-          const nextIsLevel3 = state.pendingProgression!.currentAtom?.currentLevel === 3;
-          const nextHasLevel3Question = nextIsLevel3 && state.pendingProgression!.currentQuestion;
-          const nextLevel3DifficultyFromQuestion = nextHasLevel3Question ? state.pendingProgression!.currentQuestion.difficultyLevel : null;
+      // IMPORTANT: Always call backend instead of using cached pendingProgression
+      // This ensures that cleanup logic runs to remove temporary Level 3 attempts
+      console.log('🔄 Calling backend to continue to next atom (ensures cleanup runs)');
 
-          setState(prev => ({
-            ...prev,
-            currentAtom: state.pendingProgression!.currentAtom,
-            currentQuestion: state.pendingProgression!.currentQuestion,
-            sessionMetrics: state.pendingProgression!.metrics,
-            feedback: null,
-            hasAnswered: false,
-            pendingProgression: null,
-            currentAction: null,
-            isWaitingForQuestionTypeSelection: state.pendingProgression!.currentAtom?.currentLevel === 1,
-            // Proper Level 3 state restoration
-            showDifficultySelection: nextIsLevel3 && !nextHasLevel3Question,
-            selectedDifficulty: nextLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
-            responseStartTime: Date.now(),
-            questionSwapCount: 0,
-            userAnswer: '',
-            selectedAnswer: '',
-            showFlashcardBack: false
-          }));
-          return;
-        }
-      }
-
-      console.log('🔄 Continue to next atom - forcing progression like skip atom');
-      setState(prev => ({ ...prev, isSubmitting: true }));
+      setState(prev => ({
+        ...prev,
+        isSubmitting: true,
+        pendingProgression: null, // Clear cached data to force backend call
+        currentAction: null
+      }));
 
       try {
         // Get authenticated user ID
         const { getCurrentUserId } = await import('@/utils/auth');
         getCurrentUserId(); // Get userId but don't store it since we don't use it in this context
 
-        // Force progression by getting current session state to move to next atom
+        // First get current session state to see where we are
         const sessionState = await unifiedReviewService.getSessionState(state.sessionId);
-        console.log('🔄 Force progression - session state:', sessionState);
+        console.log('🔄 Current session state:', sessionState);
+        console.log('🔍 Cleanup detection check:', {
+          atomId: sessionState.currentAtom?.atomId,
+          currentLevel: sessionState.currentAtom?.currentLevel,
+          level3AttemptsCount: sessionState.currentAtom?.level3Attempts?.length || 0,
+          level3Attempts: sessionState.currentAtom?.level3Attempts,
+          needsCleanup: sessionState.currentAtom?.level3Attempts?.length > 0 && sessionState.currentAtom.currentLevel !== 3
+        });
+        console.log('🔍 Full session state for debugging:', sessionState);
+
+        // If the current atom has temporary Level 3 attempts, trigger cleanup by generating a question
+        // This will call GenerateAndStoreQuestionAsync which has cleanup logic
+        if (sessionState.currentAtom?.level3Attempts?.length > 0 && sessionState.currentAtom.currentLevel !== 3) {
+          console.log('🧹 CLEANUP TRIGGERED: Detected temporary Level 3 attempts on non-Level 3 atom, triggering cleanup via question generation');
+
+          // Generate a question for the current level to trigger cleanup
+          const questionType = sessionState.currentAtom.currentLevel === 1 ? 'multiple_choice' : 'expression';
+          const difficulty = sessionState.currentAtom.currentLevel === 3 ? 'medium' : undefined;
+
+          try {
+            console.log('📞 Making generateQuestion API call to trigger cleanup...');
+            const cleanupResult = await unifiedReviewService.generateQuestion(state.sessionId, {
+              atomId: sessionState.currentAtom.atomId,
+              level: sessionState.currentAtom.currentLevel,
+              questionType: questionType,
+              difficulty: difficulty
+            });
+            console.log('✅ Cleanup API call completed:', cleanupResult);
+
+            // Get updated session state after cleanup
+            console.log('🔄 Getting updated session state after cleanup...');
+            const cleanedSessionState = await unifiedReviewService.getSessionState(state.sessionId);
+            console.log('🔄 Session state after cleanup:', cleanedSessionState);
+            console.log('🔍 Cleanup verification:', {
+              beforeLevel3Attempts: sessionState.currentAtom?.level3Attempts?.length || 0,
+              afterLevel3Attempts: cleanedSessionState.currentAtom?.level3Attempts?.length || 0,
+              cleanupSuccessful: (cleanedSessionState.currentAtom?.level3Attempts?.length || 0) === 0
+            });
+
+            // Use the cleaned session state but DON'T use the generated question
+            // The question was only generated to trigger cleanup, not for the user to answer
+            sessionState.currentAtom = cleanedSessionState.currentAtom;
+            // sessionState.currentQuestion = cleanedSessionState.currentQuestion; // DON'T use cleanup question
+
+            // IMPORTANT: Update the local state with cleaned atom data but no question
+            // This ensures the user sees the question type selection screen
+            setState(prev => ({
+              ...prev,
+              currentAtom: cleanedSessionState.currentAtom,
+              currentQuestion: null, // Clear question to show type selection
+              isWaitingForQuestionTypeSelection: cleanedSessionState.currentAtom?.currentLevel === 1,
+              selectedAnswer: '',
+              userAnswer: '',
+              hasAnswered: false,
+              feedback: null
+            }));
+
+            console.log('🔄 Local state updated with cleaned atom data (question cleared for type selection)');
+          } catch (error) {
+            console.error('❌ Failed to trigger cleanup via question generation:', error);
+            console.error('❌ Error details:', error instanceof Error ? error.message : String(error));
+            // Continue with original session state
+          }
+        }
         
         // Check if session is complete
         if (sessionState.isSessionComplete) {
@@ -1164,13 +1257,15 @@ export function useUnifiedSession(sessionId?: string) {
           // Normal progression detected - move to next atom
           // Proper Level 3 state restoration for continue to next atom
           const nextIsLevel3 = sessionState.currentAtom?.currentLevel === 3;
+          const nextIsLevel1 = sessionState.currentAtom?.currentLevel === 1;
           const nextHasLevel3Question = nextIsLevel3 && sessionState.currentQuestion;
           const nextLevel3DifficultyFromQuestion = nextHasLevel3Question ? sessionState.currentQuestion.difficultyLevel : null;
 
           setState(prev => ({
             ...prev,
             currentAtom: sessionState.currentAtom,
-            currentQuestion: sessionState.currentQuestion,
+            // For Level 1 atoms, don't set a question to ensure user sees question type selection
+            currentQuestion: nextIsLevel1 ? null : sessionState.currentQuestion,
             sessionMetrics: sessionState.metrics,
             isSubmitting: false,
             hasAnswered: false,
@@ -1180,13 +1275,20 @@ export function useUnifiedSession(sessionId?: string) {
             showFlashcardBack: false,
             responseStartTime: Date.now(),
             currentAction: sessionState.nextAction,
-            isWaitingForQuestionTypeSelection: sessionState.nextAction === 'select_question_type',
+            // For Level 1, always show question type selection
+            isWaitingForQuestionTypeSelection: nextIsLevel1 || sessionState.nextAction === 'select_question_type',
             // Proper Level 3 state restoration
             showDifficultySelection: sessionState.nextAction === 'select_difficulty' || (nextIsLevel3 && !nextHasLevel3Question),
             selectedDifficulty: nextLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
             pendingProgression: null,
             questionSwapCount: 0
           }));
+
+          console.log('✅ Successfully continued to next atom', {
+            atomLevel: sessionState.currentAtom?.currentLevel,
+            willShowQuestionTypeSelection: nextIsLevel1,
+            hasQuestion: !!sessionState.currentQuestion
+          });
           
           console.log('✅ Successfully continued to next atom');
         } else {
