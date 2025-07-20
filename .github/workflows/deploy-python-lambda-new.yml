@@ -146,12 +146,36 @@ jobs:
             
             if [[ -s "requirements.txt" ]]; then
               echo "Installing Python dependencies for $function_name"
-              pip install -r requirements.txt -t . \
-                --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
-                --implementation cp \
-                --python-version ${PYTHON_VERSION} \
-                --only-binary=:all: --upgrade \
-                --no-cache-dir
+
+              # Special handling for AI_Agent_Service pydantic dependencies
+              if [[ "$function_name" == "AI_Agent_Service" ]]; then
+                echo "Installing dependencies with pydantic_core fix for AI_Agent_Service"
+
+                # First install pydantic and pydantic_core specifically for Lambda
+                pip install pydantic==2.5.3 pydantic_core==2.14.6 -t . \
+                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
+                  --implementation cp \
+                  --python-version ${PYTHON_VERSION} \
+                  --only-binary=:all: --upgrade \
+                  --no-cache-dir
+
+                # Then install other dependencies
+                pip install -r requirements.txt -t . \
+                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
+                  --implementation cp \
+                  --python-version ${PYTHON_VERSION} \
+                  --only-binary=:all: --upgrade \
+                  --no-cache-dir \
+                  --force-reinstall
+              else
+                # Standard installation for other functions
+                pip install -r requirements.txt -t . \
+                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
+                  --implementation cp \
+                  --python-version ${PYTHON_VERSION} \
+                  --only-binary=:all: --upgrade \
+                  --no-cache-dir
+              fi
             else
               echo "No dependencies to install for $function_name"
             fi
@@ -169,6 +193,24 @@ jobs:
                 echo "Error: pydantic dependency specified but not installed"
                 cd "$INITIAL_DIR"
                 continue
+              fi
+
+              # Special verification for AI_Agent_Service pydantic_core
+              if [[ "$function_name" == "AI_Agent_Service" ]]; then
+                if [[ ! -d "pydantic_core" ]]; then
+                  echo "Error: pydantic_core not installed for AI_Agent_Service"
+                  cd "$INITIAL_DIR"
+                  continue
+                fi
+
+                # Check if pydantic_core binary exists
+                if [[ ! -f "pydantic_core/_pydantic_core.cpython-311-x86_64-linux-gnu.so" ]] && [[ ! -f "pydantic_core/_pydantic_core.*.so" ]]; then
+                  echo "Warning: pydantic_core binary may not be compatible with Lambda runtime"
+                  echo "Contents of pydantic_core directory:"
+                  ls -la pydantic_core/ || echo "pydantic_core directory not accessible"
+                fi
+
+                echo "✅ pydantic_core verification completed"
               fi
             fi
             

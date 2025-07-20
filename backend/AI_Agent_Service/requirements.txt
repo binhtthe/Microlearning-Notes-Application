@@ -1,15 +1,16 @@
-fastapi>=0.104.1
-uvicorn>=0.24.0
-pydantic>=2.5.0
-python-dotenv>=1.0.0
-openai>=1.3.0
-boto3>=1.34.0
-scikit-learn>=1.4.0
-numpy>=1.24.3
-# THÊM MỚI cho LangGraph
-langgraph>=0.0.26
-langchain>=0.1.0
-langchain-openai>=0.0.2
-langchain-core>=0.1.0
-langsmith>=0.0.69
-mangum>=0.17.0
+fastapi==0.104.1
+pydantic==2.5.3
+pydantic-core==2.14.6
+python-dotenv==1.0.0
+openai==1.11.0
+boto3==1.34.0
+mangum==0.17.0
+# Removed heavy dependencies that may cause package size issues
+# scikit-learn>=1.4.0
+# numpy>=1.24.3
+# langgraph>=0.0.26
+# langchain>=0.1.0
+# langchain-openai>=0.0.2
+# langchain-core>=0.1.0
+# langsmith>=0.0.69
+# uvicorn>=0.24.0  # Not needed for Lambda
