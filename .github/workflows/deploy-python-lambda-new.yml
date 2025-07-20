@@ -153,7 +153,7 @@ jobs:
 
                 # First install pydantic and pydantic_core specifically for Lambda Python 3.13
                 echo "Installing pydantic for Python 3.13..."
-                pip install pydantic==2.9.2 pydantic_core==2.27.1 -t . \
+                pip install pydantic==2.9.2 -t . \
                   --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
                   --implementation cp \
                   --python-version ${PYTHON_VERSION} \
@@ -205,12 +205,21 @@ jobs:
                 fi
 
                 # Check if pydantic_core binary exists
-                if [[ ! -f "pydantic_core/_pydantic_core.cpython-313-x86_64-linux-gnu.so" ]] && [[ ! -f "pydantic_core/_pydantic_core.*.so" ]]; then
-                  echo "Warning: pydantic_core binary may not be compatible with Lambda runtime"
+                echo "Verifying pydantic_core installation..."
+                if [[ -d "pydantic_core" ]]; then
                   echo "Contents of pydantic_core directory:"
                   ls -la pydantic_core/ || echo "pydantic_core directory not accessible"
                   echo "Looking for Python 3.13 compatible binaries..."
                   find pydantic_core/ -name "*.so" -type f 2>/dev/null || echo "No .so files found"
+
+                  # Check for any Python 3.13 compatible binary
+                  if find pydantic_core/ -name "*cpython-313*.so" -type f | grep -q .; then
+                    echo "✅ Found Python 3.13 compatible pydantic_core binary"
+                  else
+                    echo "⚠️  Warning: No Python 3.13 specific binary found, but pydantic should handle compatibility"
+                  fi
+                else
+                  echo "❌ pydantic_core directory not found"
                 fi
 
                 echo "✅ pydantic_core verification completed"
