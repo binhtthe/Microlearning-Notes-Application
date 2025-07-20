@@ -3,12 +3,21 @@ name: Deploy Python Lambda Functions
 on:
   push:
     branches:
-      [main, master, ngocanh, quanganh, tranbinh, thehuy, hungnnhe161718, test]
-    paths:
-      - "backend/**/*.py"
-      - "backend/**/requirements.txt"
-      - "!backend/**/*.cs"
-      - "!backend/**/*.csproj"
+      - main
+      - master
+      - ngocanh
+      - quanganh
+      - tranbinh
+      - thehuy
+      - hungnnhe161718
+      - test
+    # Temporarily remove path restrictions to test
+    # paths:
+    #   - "backend/**/*.py"
+    #   - "backend/**/requirements.txt"
+    #   - "backend/AI_Agent_Service/**"
+    #   - "!backend/**/*.cs"
+    #   - "!backend/**/*.csproj"
   workflow_dispatch:  # Allow manual trigger
 
 env:
@@ -58,6 +67,13 @@ jobs:
             backend/AI_Agent_Service/**/*.py
             backend/AI_Agent_Service/**/requirements.txt
           separator: " "
+
+      - name: Debug workflow trigger
+        run: |
+          echo "Workflow triggered successfully!"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Event: ${{ github.event_name }}"
+          echo "Repository: ${{ github.repository }}"
 
       - name: Deploy Lambda functions
         shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
