@@ -138,7 +138,7 @@ export default function NoteDetailPage() {
       <div
         className={`hidden lg:block transition-all duration-300 w-64 border-r border-[var(--border)] bg-[var(--card)]`}
       >
-        <Sidebar todayReviewCount={0} />
+        <Sidebar />
       </div>
       {/* Sidebar Toggle Button for right sidebar */}
       <button

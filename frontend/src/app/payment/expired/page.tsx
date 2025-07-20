@@ -19,7 +19,6 @@ export default function ExpiredPlansPage() {
   
   // Sidebar states
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [todayReviewCount] = useState(0);
 
   // Helper functions
   const formatCurrency = (amount: number, currency: string = 'USD'): string => {
@@ -95,7 +94,6 @@ export default function ExpiredPlansPage() {
     return (
       <div className="flex">
         <Sidebar 
-          todayReviewCount={todayReviewCount}
           sidebarCollapsed={sidebarCollapsed}
           setSidebarCollapsed={setSidebarCollapsed}
         />
@@ -115,7 +113,6 @@ export default function ExpiredPlansPage() {
     <div className="flex">
       {/* Sidebar */}
       <Sidebar 
-        todayReviewCount={todayReviewCount}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />

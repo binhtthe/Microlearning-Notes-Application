@@ -421,11 +421,10 @@ function TodaysAtomReviewPageContent() {
       <NotificationContainer />
 
       {/* Fixed Notion-style Sidebar */}
-      <Sidebar
-        todayReviewCount={totalAtoms - learnedToday}
-        sidebarCollapsed={sidebarCollapsed}
-        setSidebarCollapsed={setSidebarCollapsed}
-      />
+          <Sidebar
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
+    />
 
       {/* Main Content */}
       <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>

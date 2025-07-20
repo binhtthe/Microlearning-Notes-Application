@@ -4,7 +4,11 @@ import React, { useEffect, useState, useRef } from 'react';
 import { userPreferenceService, UserPreference } from '@/services/userPreferenceService';
 import { getCurrentUserId } from '@/utils/auth';
 
-const THEME_OPTIONS = ['Light', 'Dark', 'Auto'];
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'auto', label: 'Auto' },
+];
 const REVIEW_DIFFICULTY_OPTIONS = ['Easy', 'Medium', 'Hard'];
 const REVIEW_MODE_OPTIONS = ['Spaced', 'Classic'];
 const NOTIFICATION_OPTIONS = ['Daily', 'None'];
@@ -108,8 +112,8 @@ const PreferenceSection = () => {
               <p className="text-xs text-gray-500">Choose your preferred theme</p>
             </div>
             <CustomDropdown
-              options={THEME_OPTIONS.map(opt => ({ value: opt, label: opt }))}
-              value={preferences.theme || 'Auto'}
+              options={THEME_OPTIONS}
+              value={preferences.theme || 'auto'}
               onChange={val => handleChange('theme', val)}
               disabled={updating}
             />
@@ -197,21 +201,13 @@ const PreferenceSection = () => {
               <button
                 type="button"
                 aria-label="Toggle Auto-save"
-                className={`relative inline-flex h-10 w-20 items-center rounded-full transition-colors duration-300 focus:outline-none border-2 border-white shadow-md ${preferences.autoExtractAtoms ? 'bg-purple-600' : 'bg-gray-300'}`}
+                className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors duration-300 focus:outline-none border-2 border-white shadow-md ${preferences.autoExtractAtoms ? 'bg-purple-600' : 'bg-gray-300'}`}
                 onClick={() => handleChange('autoExtractAtoms', !preferences.autoExtractAtoms)}
                 disabled={updating}
               >
                 <span
-                  className={`inline-block h-9 w-9 transform rounded-full bg-white shadow-lg ring-1 ring-purple-200 transition-transform duration-300 ${preferences.autoExtractAtoms ? 'translate-x-10' : 'translate-x-1'}`}
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-1 ring-purple-200 transition-transform duration-300 ${preferences.autoExtractAtoms ? 'translate-x-5' : 'translate-x-1'}`}
                 />
-                <span
-                  className={`absolute left-2 text-sm font-bold transition-colors duration-200 ${preferences.autoExtractAtoms ? 'text-white' : 'text-gray-400'}`}
-                  style={{ letterSpacing: '0.05em' }}
-                >OFF</span>
-                <span
-                  className={`absolute right-2 text-sm font-bold transition-colors duration-200 ${preferences.autoExtractAtoms ? 'text-white' : 'text-gray-400'}`}
-                  style={{ letterSpacing: '0.05em' }}
-                >ON</span>
               </button>
             </div>
           </div>

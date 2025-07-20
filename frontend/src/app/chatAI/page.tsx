@@ -12,7 +12,7 @@ export default function ChatAIPage() {
     <div className="flex h-screen bg-gray-50 text-gray-900">
       {/* Main Sidebar */}
       <div className="w-64 flex-shrink-0">
-        <Sidebar todayReviewCount={3} />
+        <Sidebar />
       </div>
 
       {/* Chat Container */}

@@ -133,7 +133,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId, onEdit
               <h2 className="text-3xl font-bold text-slate-800">{profile!.firstName} {profile!.lastName}</h2>
               <button
                 onClick={handleEdit}
-                className="ml-2 flex items-center justify-center w-10 h-10 p-0 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl text-base"
+                className="ml-2 flex items-center justify-center w-10 h-10 p-0 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all duration-200 text-base"
               >
                 <Edit3 className="w-5 h-5" />
               </button>
@@ -174,7 +174,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ userId, onEdit
         </div>
 
         {/* Delete Account button */}
-        <div className="w-full flex justify-start mt-0">
+        <div className="w-full flex justify-start mt-4">
           <button
             onClick={() => setShowConfirm(true)}
             className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-full font-semibold shadow-sm transition disabled:opacity-60 max-w-xs text-sm"

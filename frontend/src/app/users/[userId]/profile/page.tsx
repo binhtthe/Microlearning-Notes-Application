@@ -101,7 +101,6 @@ export default function ProfilePage() {
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
       <Sidebar
-        todayReviewCount={0}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />

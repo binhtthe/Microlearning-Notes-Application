@@ -16,6 +16,7 @@ import {
   MousePointer,
   Settings,
 } from "lucide-react";
+import Link from 'next/link';
 
 interface SlideOutMenuProps {
   isOpen: boolean;
@@ -51,12 +52,12 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
           </button>
 
           {/* MicroNotes Home */}
-          <div className="flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer">
+          <Link href="/home" className="flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors cursor-pointer">
             <Home className="w-4 h-4 text-[var(--foreground-secondary)]" />
             <span className="text-sm text-[var(--foreground)] font-medium">
               MicroNotes Home
             </span>
-          </div>
+          </Link>
 
           {/* Document Section */}
           <div>

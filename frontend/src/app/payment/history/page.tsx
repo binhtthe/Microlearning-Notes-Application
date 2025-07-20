@@ -22,10 +22,7 @@ export default function PaymentHistoryPage() {
   const [filter, setFilter] = useState<
     "all" | "completed" | "failed" | "pending"
   >("all");
-
-  // Sidebar states
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [todayReviewCount] = useState(0);
 
   // Delete transaction states
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -290,7 +287,6 @@ export default function PaymentHistoryPage() {
     return (
       <div className="flex">
         <Sidebar
-          todayReviewCount={todayReviewCount}
           sidebarCollapsed={sidebarCollapsed}
           setSidebarCollapsed={setSidebarCollapsed}
         />
@@ -316,7 +312,6 @@ export default function PaymentHistoryPage() {
     <div className="flex">
       {/* Sidebar */}
       <Sidebar
-        todayReviewCount={todayReviewCount}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />

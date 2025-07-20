@@ -38,6 +38,7 @@ const SettingsPage: React.FC = () => {
   const [showProfile, setShowProfile] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileData, setProfileData] = useState<UserProfile | null>(null);
 
@@ -62,6 +63,7 @@ const SettingsPage: React.FC = () => {
         console.error('Failed to decode token:', error);
       }
     }
+    setAvatarLoadError(false);
   }, []);
 
   const menuItems = [
@@ -154,6 +156,17 @@ const SettingsPage: React.FC = () => {
     }
   };
 
+  const getInitials = () => {
+    if (userInfo?.firstname || userInfo?.lastname) {
+      return `${userInfo?.firstname?.[0] || ''}${userInfo?.lastname?.[0] || ''}`.toUpperCase();
+    }
+    if (userInfo?.email) {
+      return userInfo.email.slice(0, 2).toUpperCase();
+    }
+    return 'U';
+  };
+  const handleAvatarError = () => setAvatarLoadError(true);
+
   return (
     <div className="h-full w-full bg-gray-50">
       <div className="w-full h-full px-0">
@@ -164,11 +177,11 @@ const SettingsPage: React.FC = () => {
               <div className="p-6 border-b border-gray-200">
                 <div className="flex items-center space-x-3 cursor-pointer" onClick={handleAvatarClick}>
                   <div className="relative">
-                    {avatar ? (
-                      <Image src={avatar} alt="Avatar" width={48} height={48} className="rounded-full object-cover w-12 h-12" />
+                    {avatar && !avatarLoadError ? (
+                      <Image src={avatar} alt="Avatar" width={48} height={48} className="rounded-full object-cover w-12 h-12" onError={handleAvatarError} unoptimized={true} />
                     ) : (
-                      <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                        <User className="w-6 h-6 text-white" />
+                      <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-lg font-bold">
+                        {getInitials()}
                       </div>
                     )}
                     <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white"></div>
