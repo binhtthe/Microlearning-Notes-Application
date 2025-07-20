@@ -23,9 +23,6 @@ import {
   MessageCircle,
   Trash2,
   BookOpen,
-  TrendingUp,
-  Star,
-  LogOut,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -53,7 +50,6 @@ export default function Sidebar({
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
-  const [todayReviewCount] = useState(0);
   const [userId, setUserId] = useState("");
 
   // Google Picker constants
@@ -294,20 +290,6 @@ export default function Sidebar({
                 )}
               </Link>
               <Link
-                href="/notes/recyclebin"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.recycleBin') : ""}
-              >
-                <Trash2 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.recycleBin')}</span>
-                )}
-              </Link>
-              <Link
                 href="/atoms/all"
                 className={`flex items-center ${
                   sidebarCollapsed
@@ -367,95 +349,20 @@ export default function Sidebar({
                   <span className="text-sm">{t("nav.chatAI")}</span>
                 )}
               </Link>
-            </div>
-
-            {!sidebarCollapsed && (
-              <div className="mb-3 mt-6">
-                <h3 className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-2 px-2">
-                  {t('ui.private')}
-                </h3>
-              </div>
-            )}
-
-            {/* Private Section */}
-            <div className="space-y-1 mt-4">
               <Link
                 href="/notes/recyclebin"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all relative hover:shadow-sm`}
-                title={
-                  sidebarCollapsed ? `${t('nav.reviewQueue')} (${todayReviewCount})` : ""
-                }
+                } ${pathname === "/notes/recyclebin" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
+                title={sidebarCollapsed ? t('nav.recycleBin') : ""}
               >
                 <Trash2 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <>
-                    <span className="text-sm">{t('nav.reviewQueue')}</span>
-                    <span className="ml-auto bg-[var(--primary)] text-white text-xs px-2 py-1 rounded-full min-w-[20px] text-center">
-                      {todayReviewCount}
-                    </span>
-                  </>
-                )}
-                {sidebarCollapsed && (
-                  <span className="absolute -top-1 -right-1 bg-[var(--primary)] text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
-                    {todayReviewCount}
-                  </span>
+                  <span className="text-sm">{t('nav.recycleBin')}</span>
                 )}
               </Link>
-              <Link
-                href="#"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.progress') : ""}
-              >
-                <TrendingUp
-                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
-                />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.progress')}</span>}
-              </Link>
-              <Link
-                href="#"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.favorites') : ""}
-              >
-                <Star className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.favorites')}</span>
-                )}
-              </Link>
-              <Link
-                href="/logout"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t('nav.logout') : ""}
-              >
-                <LogOut className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
-                {!sidebarCollapsed && <span className="text-sm">{t('nav.logout')}</span>}
-              </Link>
-
-              {/* Add new button */}
-              {!sidebarCollapsed && (
-                <Link
-                  href="/notes/create"
-                  className="flex items-center space-x-3 px-2 py-2 rounded-lg hover:bg-[var(--accent)] transition-all hover:shadow-sm text-[var(--muted)] hover:text-[var(--foreground)] group"
-                >
-                  <Plus className="w-4 h-4 group-hover:text-[var(--primary)]" />
-                  <span className="text-sm">{t('nav.addNew')}</span>
-                </Link>
-              )}
             </div>
 
           </div>
