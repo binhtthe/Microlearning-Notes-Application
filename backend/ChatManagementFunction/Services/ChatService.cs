@@ -14,6 +14,7 @@ namespace ChatManagementFunction.Services
             _repository = repository;
         }
 //test
+//test
         public Task SaveChatMessage(ChatMessage message)
         {
             return _repository.SaveMessage(message);

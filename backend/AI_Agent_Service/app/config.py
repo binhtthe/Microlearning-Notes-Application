@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 if os.path.exists('.env'):
     load_dotenv()
 
+# test
 # Lambda environment variables
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-1") 
