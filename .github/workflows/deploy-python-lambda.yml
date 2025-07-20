@@ -238,16 +238,47 @@ jobs:
             unzip -l "$zip_file"
             
             echo "Package size: $(du -h $zip_file | cut -f1)"
-            
+
+            # Check package size and use S3 if too large
+            package_size=$(stat -c%s "$zip_file")
+            echo "Package size in bytes: $package_size"
+
+            # AWS Lambda direct upload limit is ~50MB, use S3 for larger packages
+            if [[ $package_size -gt 52428800 ]]; then
+              echo "Package is larger than 50MB, uploading to S3 first"
+              s3_bucket="microlearning-lambda-deployments"  # You may need to create this bucket
+              s3_key="lambda-packages/${function_name}/${function_name}-$(date +%Y%m%d-%H%M%S).zip"
+
+              # Upload to S3
+              aws s3 cp "$zip_file" "s3://${s3_bucket}/${s3_key}" --region ${AWS_REGION}
+              echo "Uploaded to S3: s3://${s3_bucket}/${s3_key}"
+
+              use_s3=true
+            else
+              echo "Package size is acceptable for direct upload"
+              use_s3=false
+            fi
+
             # Deploy to AWS Lambda
             echo "Deploying $function_name to ${AWS_REGION}"
             
             if aws lambda get-function --function-name "$function_name" --region ${AWS_REGION} 2>/dev/null; then
               echo "Function exists, updating code for $function_name"
-              aws lambda update-function-code \
-                --function-name "$function_name" \
-                --zip-file "fileb://$zip_file" \
-                --region ${AWS_REGION}
+
+              if [[ "$use_s3" == "true" ]]; then
+                echo "Updating function code from S3"
+                aws lambda update-function-code \
+                  --function-name "$function_name" \
+                  --s3-bucket "$s3_bucket" \
+                  --s3-key "$s3_key" \
+                  --region ${AWS_REGION}
+              else
+                echo "Updating function code with direct upload"
+                aws lambda update-function-code \
+                  --function-name "$function_name" \
+                  --zip-file "fileb://$zip_file" \
+                  --region ${AWS_REGION}
+              fi
 
               aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
 
@@ -284,16 +315,31 @@ jobs:
                 memory=512
               fi
 
-              aws lambda create-function \
-                --function-name "$function_name" \
-                --runtime python${PYTHON_VERSION} \
-                --role ${IAM_ROLE} \
-                --handler "$handler_spec" \
-                --zip-file "fileb://$zip_file" \
-                --timeout $timeout \
-                --memory-size $memory \
-                --region ${AWS_REGION} \
-                --description "Python Lambda function: $function_name"
+              if [[ "$use_s3" == "true" ]]; then
+                echo "Creating function from S3"
+                aws lambda create-function \
+                  --function-name "$function_name" \
+                  --runtime python${PYTHON_VERSION} \
+                  --role ${IAM_ROLE} \
+                  --handler "$handler_spec" \
+                  --code S3Bucket="$s3_bucket",S3Key="$s3_key" \
+                  --timeout $timeout \
+                  --memory-size $memory \
+                  --region ${AWS_REGION} \
+                  --description "Python Lambda function: $function_name"
+              else
+                echo "Creating function with direct upload"
+                aws lambda create-function \
+                  --function-name "$function_name" \
+                  --runtime python${PYTHON_VERSION} \
+                  --role ${IAM_ROLE} \
+                  --handler "$handler_spec" \
+                  --zip-file "fileb://$zip_file" \
+                  --timeout $timeout \
+                  --memory-size $memory \
+                  --region ${AWS_REGION} \
+                  --description "Python Lambda function: $function_name"
+              fi
               
               aws lambda wait function-active --function-name "$function_name" --region ${AWS_REGION}
             fi
