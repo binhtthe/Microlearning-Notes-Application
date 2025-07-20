@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 env:
-  PYTHON_VERSION: "3.11"
+  PYTHON_VERSION: "3.13"
   AWS_REGION: "ap-southeast-1"
   IAM_ROLE: "arn:aws:iam::078944522241:role/IamServiceAdm"
   LAMBDA_ARCHITECTURE: "x86_64"
@@ -151,8 +151,9 @@ jobs:
               if [[ "$function_name" == "AI_Agent_Service" ]]; then
                 echo "Installing dependencies with pydantic_core fix for AI_Agent_Service"
 
-                # First install pydantic and pydantic_core specifically for Lambda
-                pip install pydantic==2.5.3 pydantic_core==2.14.6 -t . \
+                # First install pydantic and pydantic_core specifically for Lambda Python 3.13
+                echo "Installing pydantic for Python 3.13..."
+                pip install pydantic==2.9.2 pydantic_core==2.27.1 -t . \
                   --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
                   --implementation cp \
                   --python-version ${PYTHON_VERSION} \
@@ -204,10 +205,12 @@ jobs:
                 fi
 
                 # Check if pydantic_core binary exists
-                if [[ ! -f "pydantic_core/_pydantic_core.cpython-311-x86_64-linux-gnu.so" ]] && [[ ! -f "pydantic_core/_pydantic_core.*.so" ]]; then
+                if [[ ! -f "pydantic_core/_pydantic_core.cpython-313-x86_64-linux-gnu.so" ]] && [[ ! -f "pydantic_core/_pydantic_core.*.so" ]]; then
                   echo "Warning: pydantic_core binary may not be compatible with Lambda runtime"
                   echo "Contents of pydantic_core directory:"
                   ls -la pydantic_core/ || echo "pydantic_core directory not accessible"
+                  echo "Looking for Python 3.13 compatible binaries..."
+                  find pydantic_core/ -name "*.so" -type f 2>/dev/null || echo "No .so files found"
                 fi
 
                 echo "✅ pydantic_core verification completed"
@@ -343,7 +346,7 @@ jobs:
                 echo "Creating function from S3"
                 aws lambda create-function \
                   --function-name "$function_name" \
-                  --runtime python${PYTHON_VERSION} \
+                  --runtime python3.13 \
                   --role ${IAM_ROLE} \
                   --handler "$handler_spec" \
                   --code S3Bucket="$s3_bucket",S3Key="$s3_key" \
@@ -355,7 +358,7 @@ jobs:
                 echo "Creating function with direct upload"
                 aws lambda create-function \
                   --function-name "$function_name" \
-                  --runtime python${PYTHON_VERSION} \
+                  --runtime python3.13 \
                   --role ${IAM_ROLE} \
                   --handler "$handler_spec" \
                   --zip-file "fileb://$zip_file" \

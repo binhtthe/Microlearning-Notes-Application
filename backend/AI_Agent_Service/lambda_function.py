@@ -15,7 +15,7 @@ lambda_handler = Mangum(
     lifespan="off",
     api_gateway_base_path="/"
 )
-# deploy 11 - fixed pydantic_core dependencies
+# deploy 12 - fixed Python 3.13 compatibility
 def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
     AWS Lambda handler function cho HTTP API v2
