@@ -1326,23 +1326,34 @@ namespace ReviewSystemFunction.Services.Unified
 
             context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
-            // For Level 3 successful completion, actually move to next atom but show Level 3 feedback
-            // This provides the progression data the frontend needs while still showing feedback
+            // For Level 3 successful completion, preserve feedback while providing progression data
+            // This ensures both feedback display and progression work correctly
             if (currentAtom.CurrentLevel == 3)
             {
-                // Store the completed atom info for potential feedback display
+                // Store the completed atom info and feedback for display
                 var completedAtomTitle = currentAtom.Title;
                 var completedAtomId = currentAtom.AtomId;
+                var completedAtomLevel3Attempts = currentAtom.Level3Attempts?.ToList(); // Preserve Level 3 attempts
 
                 // Actually move to the next atom to provide progression data
                 var nextAtomResponse = await MoveToNextAtomAsync(session, context, evaluation);
+
+                // Create a hybrid response: next atom for progression, but preserve completed atom's feedback
+                // We'll return the next atom but ensure the completed atom's Level 3 attempts are preserved
+                var hybridCurrentAtom = nextAtomResponse.CurrentAtom;
+                if (hybridCurrentAtom != null && completedAtomLevel3Attempts?.Count > 0)
+                {
+                    // Copy the Level 3 attempts from completed atom to the response atom for feedback display
+                    // This is a special case for Level 3 feedback display while maintaining progression
+                    hybridCurrentAtom.Level3Attempts = completedAtomLevel3Attempts;
+                }
 
                 // Modify the response to show Level 3 feedback action but with next atom data
                 return new UnifiedSessionResponse
                 {
                     SessionId = nextAtomResponse.SessionId,
                     Status = nextAtomResponse.Status,
-                    CurrentAtom = nextAtomResponse.CurrentAtom, // This is the NEXT atom for progression
+                    CurrentAtom = hybridCurrentAtom, // Next atom with completed atom's Level 3 feedback
                     CurrentQuestion = nextAtomResponse.CurrentQuestion,
                     Metrics = nextAtomResponse.Metrics,
                     IsSessionComplete = nextAtomResponse.IsSessionComplete,
@@ -1419,22 +1430,31 @@ namespace ReviewSystemFunction.Services.Unified
                     break;
             }
 
-            // For Level 3 failures, also provide progression data like successful completions
+            // For Level 3 failures, preserve feedback while providing progression data
             if (currentAtom.CurrentLevel == 3)
             {
-                // Store the failed atom info for feedback display
+                // Store the failed atom info and feedback for display
                 var failedAtomTitle = currentAtom.Title;
                 var failedAtomId = currentAtom.AtomId;
+                var failedAtomLevel3Attempts = currentAtom.Level3Attempts?.ToList(); // Preserve Level 3 attempts
 
                 // Actually move to the next atom to provide progression data
                 var nextAtomResponse = await MoveToNextAtomAsync(session, context, evaluation);
+
+                // Create a hybrid response: next atom for progression, but preserve failed atom's feedback
+                var hybridCurrentAtom = nextAtomResponse.CurrentAtom;
+                if (hybridCurrentAtom != null && failedAtomLevel3Attempts?.Count > 0)
+                {
+                    // Copy the Level 3 attempts from failed atom to the response atom for feedback display
+                    hybridCurrentAtom.Level3Attempts = failedAtomLevel3Attempts;
+                }
 
                 // Modify the response to show Level 3 feedback action but with next atom data
                 return new UnifiedSessionResponse
                 {
                     SessionId = nextAtomResponse.SessionId,
                     Status = nextAtomResponse.Status,
-                    CurrentAtom = nextAtomResponse.CurrentAtom, // This is the NEXT atom for progression
+                    CurrentAtom = hybridCurrentAtom, // Next atom with failed atom's Level 3 feedback
                     CurrentQuestion = nextAtomResponse.CurrentQuestion,
                     Metrics = nextAtomResponse.Metrics,
                     IsSessionComplete = nextAtomResponse.IsSessionComplete,
