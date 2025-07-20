@@ -54,6 +54,8 @@ jobs:
           files: |
             backend/*Function/**/*.py
             backend/*Function/**/requirements.txt
+            backend/AI_Agent_Service/**/*.py
+            backend/AI_Agent_Service/**/requirements.txt
           separator: " "
 
       - name: Deploy Lambda functions
@@ -93,7 +95,14 @@ jobs:
 
           LAMBDA_DIRS=()
           for file_path in $CHANGED_FILES; do
-            lambda_dir=$(echo "$file_path" | grep -o 'backend/[^/]*Function' | sort -u)
+            # Handle both *Function pattern and AI_Agent_Service pattern
+            lambda_dir=""
+            if [[ "$file_path" =~ backend/[^/]*Function ]]; then
+              lambda_dir=$(echo "$file_path" | grep -o 'backend/[^/]*Function' | sort -u)
+            elif [[ "$file_path" =~ backend/AI_Agent_Service ]]; then
+              lambda_dir="backend/AI_Agent_Service"
+            fi
+
             if [[ ! " ${LAMBDA_DIRS[@]} " =~ " $lambda_dir " ]] && [[ ! -z "$lambda_dir" ]]; then
               LAMBDA_DIRS+=("$lambda_dir")
               echo "Found Python Lambda project directory: $lambda_dir"
@@ -102,7 +111,16 @@ jobs:
 
           for lambda_dir in "${LAMBDA_DIRS[@]}"; do
             echo "Processing Python Lambda project: $lambda_dir"
-            function_name=$(basename "$lambda_dir")
+
+            # Extract function name based on directory structure
+            if [[ "$lambda_dir" == "backend/AI_Agent_Service" ]]; then
+              # For AI_Agent_Service, use a specific Lambda function name
+              function_name="AI_Agent_Service"
+            else
+              # For *Function directories, use the directory name
+              function_name=$(basename "$lambda_dir")
+            fi
+
             echo "Function name: $function_name"
             
             if [[ ! -d "$lambda_dir" ]]; then
@@ -127,16 +145,28 @@ jobs:
             rm -rf temp_deploy *.zip
             mkdir -p temp_deploy
             cd temp_deploy
-            
-            # Tìm và sao chép file Python chứa hàm handler
-            handler_file=$(find ../ -maxdepth 1 -name "*.py" -exec grep -l "def[[:space:]]\+lambda_handler" {} \; | head -1)
-            if [[ -z "$handler_file" ]]; then
-              echo "Error: No Python file with lambda_handler function found in $lambda_dir"
-              ls -la ..
-              exit 1
+
+            # Special handling for AI_Agent_Service
+            if [[ "$function_name" == "AI_Agent_Service" ]]; then
+              echo "Special handling for AI_Agent_Service"
+              # Copy lambda_function.py (main handler)
+              cp ../lambda_function.py . || { echo "Error: Failed to copy lambda_function.py"; exit 1; }
+              # Copy the entire app directory
+              cp -r ../app . || { echo "Error: Failed to copy app directory"; exit 1; }
+              # Copy requirements.txt
+              cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
+            else
+              # Standard handling for other functions
+              # Tìm và sao chép file Python chứa hàm handler
+              handler_file=$(find ../ -maxdepth 1 -name "*.py" -exec grep -l "def[[:space:]]\+lambda_handler" {} \; | head -1)
+              if [[ -z "$handler_file" ]]; then
+                echo "Error: No Python file with lambda_handler function found in $lambda_dir"
+                ls -la ..
+                exit 1
+              fi
+              cp "$handler_file" . || { echo "Error: Failed to copy $handler_file"; exit 1; }
+              cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             fi
-            cp "$handler_file" . || { echo "Error: Failed to copy $handler_file"; exit 1; }
-            cp ../requirements.txt . || { echo "Error: No requirements.txt found in $lambda_dir"; exit 1; }
             
             # Kiểm tra nội dung trước khi cài đặt
             echo "Contents of temp_deploy before installation:"
@@ -211,20 +241,44 @@ jobs:
                 --function-name "$function_name" \
                 --zip-file "fileb://$zip_file" \
                 --region ${AWS_REGION}
-              
+
               aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
+
+              # Update configuration for AI_Agent_Service if needed
+              if [[ "$function_name" == "AI_Agent_Service" ]]; then
+                echo "Updating AI_Agent_Service configuration"
+                aws lambda update-function-configuration \
+                  --function-name "$function_name" \
+                  --handler "lambda_function.handler" \
+                  --timeout 300 \
+                  --memory-size 1024 \
+                  --region ${AWS_REGION}
+
+                aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
+              fi
             else
               echo "Creating new function: $function_name"
-              
-              handler="lambda_handler"  # Giả định handler là lambda_handler, có thể điều chỉnh nếu khác
+
+              # Set handler based on function type
+              if [[ "$function_name" == "AI_Agent_Service" ]]; then
+                handler_spec="lambda_function.handler"  # Use the handler function, not lambda_handler object
+                timeout=300  # AI Agent Service needs more time
+                memory=1024  # AI Agent Service needs more memory
+              else
+                handler="lambda_handler"
+                handler_spec="${handler_name%.py}.$handler"
+                timeout=60
+                memory=512
+              fi
+
               aws lambda create-function \
                 --function-name "$function_name" \
                 --runtime python${PYTHON_VERSION} \
                 --role ${IAM_ROLE} \
-                --handler "${handler_name%.py}.$handler" \
+                --handler "$handler_spec" \
                 --zip-file "fileb://$zip_file" \
-                --timeout 60 \
-                --memory-size 512 \
+                --timeout $timeout \
+                --memory-size $memory \
                 --region ${AWS_REGION} \
                 --description "Python Lambda function: $function_name"
               
