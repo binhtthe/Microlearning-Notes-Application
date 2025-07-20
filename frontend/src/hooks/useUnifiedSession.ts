@@ -1340,14 +1340,37 @@ export function useUnifiedSession(sessionId?: string) {
       setState(prev => ({ ...prev, isSubmitting: true }));
 
       try {
+        // Check if this is a successful Level 3 completion
+        const isLevel3Success = state.currentAction === 'show_level3_feedback';
+
         // Check if user failed and should move to next atom before pausing
+        // NOTE: Only failure feedback should trigger progression, not success feedback
         const shouldMoveToNextAtom = state.currentAction && (
           state.currentAction === 'show_level1_failure_feedback' ||
-          state.currentAction === 'show_level2_failure_feedback' ||
-          state.currentAction === 'show_level3_feedback'
+          state.currentAction === 'show_level2_failure_feedback'
+          // Removed 'show_level3_feedback' because that's SUCCESS feedback, not failure
         );
 
-        if (shouldMoveToNextAtom && state.currentAtom) {
+        console.log('🔄 Pause session analysis:', {
+          currentAction: state.currentAction,
+          isLevel3Success,
+          shouldMoveToNextAtom,
+          atomId: state.currentAtom?.atomId
+        });
+
+        // Handle Level 3 success case - just pause without trying to submit answers
+        if (isLevel3Success) {
+          console.log('✅ Level 3 completed successfully, pausing session without answer submission');
+
+          // Clear the current action and proceed directly to pause
+          setState(prev => ({
+            ...prev,
+            currentAction: null,
+            feedback: null
+          }));
+
+          // Skip the progression logic and go directly to pause API call
+        } else if (shouldMoveToNextAtom && state.currentAtom) {
           console.log('🔄 User failed current level, forcing progression to next atom before pause:', {
             currentAction: state.currentAction,
             currentAtomId: state.currentAtom.atomId,
@@ -1486,6 +1509,7 @@ export function useUnifiedSession(sessionId?: string) {
         }
 
         // Use the orchestration service pause method
+        console.log('📞 Making pause API call...');
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com'}/reviews/unified/sessions/${state.sessionId}/pause`, {
           method: 'POST',
           headers: {
@@ -1498,6 +1522,7 @@ export function useUnifiedSession(sessionId?: string) {
         }
 
         await response.json(); // Consume response
+        console.log('✅ Session paused successfully');
 
         setState(prev => ({
           ...prev,
