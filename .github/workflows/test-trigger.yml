@@ -1,0 +1,25 @@
+name: Test Workflow Trigger
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        
+      - name: Test trigger
+        run: |
+          echo "🎉 Workflow triggered successfully!"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Event: ${{ github.event_name }}"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Repository: ${{ github.repository }}"
+          
+      - name: List changed files
+        run: |
+          echo "Changed files in this commit:"
+          git diff --name-only HEAD~1 HEAD || echo "No previous commit to compare"
