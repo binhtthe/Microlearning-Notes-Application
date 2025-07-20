@@ -154,6 +154,7 @@ export interface UnifiedEvaluationResult {
   correctAspects?: string[];
   incorrectAspects?: string[];
   missingAspects?: string[];
+  improvements?: string[]; // Enhanced improvement suggestions from Lambda
   knowledgeGaps?: string[];
   teacherComment?: string;
   studyRecommendations?: string[];

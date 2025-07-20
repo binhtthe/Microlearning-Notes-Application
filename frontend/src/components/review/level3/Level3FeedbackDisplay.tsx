@@ -9,7 +9,13 @@ import {
   Target,
   TrendingUp,
   Clock,
-  Lightbulb
+  Lightbulb,
+  Brain,
+  Search,
+  MessageSquare,
+  Users,
+  BarChart3,
+  AlertTriangle
 } from 'lucide-react';
 
 interface Level3FeedbackDisplayProps {
@@ -134,35 +140,132 @@ export function Level3FeedbackDisplay({
         </div>
       </div>
 
-      {/* Enhanced Main Feedback Card */}
-      <div>
-        {/* Overall Feedback */}
-        {/* <div className="mb-8">
+      {/* Detailed Scoring Breakdown */}
+      {(feedback.conceptualUnderstanding || feedback.appliedThinking || feedback.depthAndQuality || feedback.communication) && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+          <div className="flex items-center space-x-3 mb-6">
+            <div className="p-2 bg-blue-100 rounded-lg">
+              <BarChart3 className="w-5 h-5 text-blue-600" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Detailed Scoring Breakdown</h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {feedback.conceptualUnderstanding !== undefined && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Brain className="w-4 h-4 text-purple-600" />
+                    <span className="text-sm font-medium text-gray-700">Conceptual Understanding</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${feedback.conceptualUnderstanding >= 80 ? 'text-green-600' : feedback.conceptualUnderstanding >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                    {feedback.conceptualUnderstanding}/100
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full transition-all duration-500 ${feedback.conceptualUnderstanding >= 80 ? 'bg-green-500' : feedback.conceptualUnderstanding >= 60 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                    style={{ width: `${feedback.conceptualUnderstanding}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {feedback.appliedThinking !== undefined && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Target className="w-4 h-4 text-blue-600" />
+                    <span className="text-sm font-medium text-gray-700">Applied Thinking</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${feedback.appliedThinking >= 80 ? 'text-green-600' : feedback.appliedThinking >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                    {feedback.appliedThinking}/100
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full transition-all duration-500 ${feedback.appliedThinking >= 80 ? 'bg-green-500' : feedback.appliedThinking >= 60 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                    style={{ width: `${feedback.appliedThinking}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {feedback.depthAndQuality !== undefined && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Search className="w-4 h-4 text-indigo-600" />
+                    <span className="text-sm font-medium text-gray-700">Depth & Quality</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${feedback.depthAndQuality >= 80 ? 'text-green-600' : feedback.depthAndQuality >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                    {feedback.depthAndQuality}/100
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full transition-all duration-500 ${feedback.depthAndQuality >= 80 ? 'bg-green-500' : feedback.depthAndQuality >= 60 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                    style={{ width: `${feedback.depthAndQuality}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {feedback.communication !== undefined && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <MessageSquare className="w-4 h-4 text-green-600" />
+                    <span className="text-sm font-medium text-gray-700">Communication</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${feedback.communication >= 80 ? 'text-green-600' : feedback.communication >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                    {feedback.communication}/100
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full transition-all duration-500 ${feedback.communication >= 80 ? 'bg-green-500' : feedback.communication >= 60 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                    style={{ width: `${feedback.communication}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Overall Feedback */}
+      {feedback.feedback && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
           <div className="flex items-center space-x-3 mb-4">
             <div className="p-2 bg-blue-100 rounded-lg">
-              <FileText className="w-5 h-5 text-blue-600" />
+              <MessageSquare className="w-5 h-5 text-blue-600" />
             </div>
             <h3 className="text-lg font-bold text-gray-900">Overall Assessment</h3>
           </div>
           <div className="bg-blue-50 rounded-lg p-6 border border-blue-200">
             <p className="text-blue-800 leading-relaxed">{feedback.feedback}</p>
           </div>
-        </div> */}
+        </div>
+      )}
 
-        {/* Enhanced Detailed Feedback */}
-        {/* {feedback.detailedFeedback && (
-          <div className="mb-8">
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="p-2 bg-indigo-100 rounded-lg">
-                <Lightbulb className="w-5 h-5 text-indigo-600" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">Detailed Analysis</h3>
+      {/* Detailed Feedback */}
+      {feedback.detailedFeedback && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="p-2 bg-indigo-100 rounded-lg">
+              <Lightbulb className="w-5 h-5 text-indigo-600" />
             </div>
-            <div className="bg-indigo-50 rounded-lg p-6 border border-indigo-200">
-              <p className="text-indigo-800 leading-relaxed">{feedback.detailedFeedback}</p>
-            </div>
+            <h3 className="text-lg font-bold text-gray-900">Detailed Analysis</h3>
           </div>
-        )} */}
+          <div className="bg-indigo-50 rounded-lg p-6 border border-indigo-200">
+            <p className="text-indigo-800 leading-relaxed whitespace-pre-wrap">{feedback.detailedFeedback}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Enhanced Main Feedback Card */}
+      <div>
 
         {/* What You Got Right - Level 3 Specific */}
         {feedback.correctAspects && feedback.correctAspects.length > 0 && (
@@ -245,6 +348,28 @@ export function Level3FeedbackDisplay({
                   <li key={index} className="flex items-start space-x-3 text-orange-800">
                     <span className="w-2 h-2 bg-orange-500 rounded-full mt-2 flex-shrink-0"></span>
                     <span className="leading-relaxed">{gap}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Improvement Suggestions - Enhanced Level 3 Specific */}
+        {feedback.improvements && feedback.improvements.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="p-2 bg-purple-100 rounded-lg">
+                <TrendingUp className="w-5 h-5 text-purple-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Improvement Suggestions</h3>
+            </div>
+            <div className="bg-gradient-to-br from-purple-50 to-indigo-50 border border-purple-200 rounded-xl p-6 shadow-sm">
+              <ul className="space-y-3">
+                {feedback.improvements.map((improvement, index) => (
+                  <li key={index} className="flex items-start space-x-3 text-purple-800">
+                    <span className="w-2 h-2 bg-purple-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="leading-relaxed">{improvement}</span>
                   </li>
                 ))}
               </ul>

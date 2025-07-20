@@ -220,7 +220,7 @@ namespace ReviewSystemFunction.Services.Unified
                     context);
 
                 // Step 4: Convert Python response to UnifiedQuestionData
-                var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, context);
+                var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, difficultyLevel, context);
 
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question using {contentSource}: {questionData.QuestionType}");
                 return questionData;
@@ -300,7 +300,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// <summary>
         /// Convert Python Lambda response to UnifiedQuestionData
         /// </summary>
-        private UnifiedQuestionData ConvertPythonResponseToUnifiedQuestion(JsonElement pythonResult, string atomId, RAGContextResult ragContext, ILambdaContext context)
+        private UnifiedQuestionData ConvertPythonResponseToUnifiedQuestion(JsonElement pythonResult, string atomId, RAGContextResult ragContext, string difficultyLevel, ILambdaContext context)
         {
             try
             {
@@ -338,6 +338,8 @@ namespace ReviewSystemFunction.Services.Unified
                         ["rag_source_note"] = ragContext?.SourceNoteId ?? "",
                         ["rag_context_length"] = ragContext?.CombinedContext?.Length ?? 0,
                         ["estimated_time_minutes"] = estimatedTimeMinutes,
+                        ["difficultyLevel"] = difficultyLevel, // Store difficulty level for evaluation
+                        ["selectedDifficulty"] = difficultyLevel, // Alternative key for compatibility
                         ["pythonLambdaResponse"] = pythonResult
                     }
                 };
@@ -431,7 +433,9 @@ namespace ReviewSystemFunction.Services.Unified
                 Metadata = new Dictionary<string, object>
                 {
                     ["source"] = "fallback",
-                    ["generation_timestamp"] = DateTime.UtcNow.ToString("O")
+                    ["generation_timestamp"] = DateTime.UtcNow.ToString("O"),
+                    ["difficultyLevel"] = difficultyLevel,
+                    ["selectedDifficulty"] = difficultyLevel
                 }
             };
         }

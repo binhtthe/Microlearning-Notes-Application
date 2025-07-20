@@ -443,9 +443,20 @@ namespace Common.Models
         public string Feedback { get; set; } = "";
         public string DetailedFeedback { get; set; } = "";
 
-        // Enhanced evaluation details
-        public List<string> Strengths { get; set; } = new List<string>();
+        // Enhanced Level 3 evaluation fields from Lambda function
+        public List<string> CorrectAspects { get; set; } = new List<string>();
+        public List<string> IncorrectAspects { get; set; } = new List<string>();
+        public List<string> MissingAspects { get; set; } = new List<string>();
         public List<string> Improvements { get; set; } = new List<string>();
+
+        // Detailed scoring breakdown
+        public int ConceptualUnderstanding { get; set; }
+        public int AppliedThinking { get; set; }
+        public int DepthAndQuality { get; set; }
+        public int Communication { get; set; }
+
+        // Legacy evaluation details (for backward compatibility)
+        public List<string> Strengths { get; set; } = new List<string>();
         public List<string> NextSteps { get; set; } = new List<string>();
         public double ConfidenceScore { get; set; }
         public List<CriterionScore> CriterionScores { get; set; } = new List<CriterionScore>();
@@ -458,24 +469,13 @@ namespace Common.Models
         public string NextAction { get; set; } = "";
         public int ReviewIntervalDays { get; set; }
 
-        // Level 3 specific detailed scoring fields from Python Lambda
-        public int ConceptualUnderstanding { get; set; }
-        public int AppliedThinking { get; set; }
-        public int DepthAndQuality { get; set; }
-        public int Communication { get; set; }
-
-        // Actual Level 3 feedback fields from Python function
-        public List<string> CorrectAspects { get; set; } = new List<string>();
-        public List<string> IncorrectAspects { get; set; } = new List<string>();
-        public List<string> MissingAspects { get; set; } = new List<string>();
+        // Additional Level 3 feedback fields
         public List<string> KnowledgeGaps { get; set; } = new List<string>();
         public string TeacherComment { get; set; } = "";
         public List<string> StudyRecommendations { get; set; } = new List<string>();
         public List<string> ConceptsToReview { get; set; } = new List<string>();
         public List<string> PracticeActivities { get; set; } = new List<string>();
         public string EvaluationReasoning { get; set; } = "";
-
-        // Enhanced Level 3 feedback fields
         public List<string> ConceptGaps { get; set; } = new List<string>();
         public List<string> LearningRecommendations { get; set; } = new List<string>();
         public List<string> KeyInsights { get; set; } = new List<string>();

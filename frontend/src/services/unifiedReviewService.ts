@@ -200,6 +200,11 @@ export interface UnifiedEvaluationResult {
   strengths?: string[];
   areasForImprovement?: string[];
   nextSteps?: string[];
+  // Enhanced Level 3 feedback fields from Lambda function
+  correctAspects?: string[];
+  incorrectAspects?: string[];
+  missingAspects?: string[];
+  improvements?: string[];
   // Level 3 detailed scoring from Python Lambda
   conceptualUnderstanding?: number;
   appliedThinking?: number;
