@@ -15,7 +15,7 @@ lambda_handler = Mangum(
     lifespan="off",
     api_gateway_base_path="/"
 )
-# deploy 18 - preserved both boto3.docs and botocore.docs modules
+# deploy 19 - fixed OpenAI client initialization with centralized config
 def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
     AWS Lambda handler function cho HTTP API v2

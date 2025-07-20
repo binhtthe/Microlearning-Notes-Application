@@ -1,12 +1,11 @@
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from app.agent.embedding_store import EmbeddingStore
-from openai import OpenAI
-from app.config import OPENAI_API_KEY
+from app.config import create_openai_client
 import re
 import json
 
-client = OpenAI(api_key=OPENAI_API_KEY)
+client = create_openai_client()
 
 class SemanticSearchService:
     def __init__(self, embedding_store: EmbeddingStore):
