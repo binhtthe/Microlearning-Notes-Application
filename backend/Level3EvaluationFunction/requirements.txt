@@ -1,6 +1,7 @@
-# Python 3.13 compatible dependencies
-# Minimal dependencies - mostly uses Python standard library
+# Python 3.13 compatible dependencies for Level3EvaluationFunction
+# Enhanced evaluation system with OpenAI integration
 boto3==1.35.36
+openai>=1.0.0
 
 # The function uses the following standard library modules:
 # - json (for JSON parsing and serialization)
