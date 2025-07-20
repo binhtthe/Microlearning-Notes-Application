@@ -260,15 +260,19 @@ jobs:
               rm -rf ./pandas/tests 2>/dev/null || true
               rm -rf ./matplotlib/tests 2>/dev/null || true
 
-              # Remove docs directories but preserve botocore.docs (needed by boto3)
-              find . -type d -name "docs" -not -path "./botocore/docs" -exec rm -rf {} + 2>/dev/null || true
-              find . -type d -name "examples" -not -path "./botocore/*" -exec rm -rf {} + 2>/dev/null || true
+              # Remove docs directories but preserve boto3.docs and botocore.docs (needed by boto3)
+              find . -type d -name "docs" -not -path "./botocore/docs" -not -path "./boto3/docs" -exec rm -rf {} + 2>/dev/null || true
+              find . -type d -name "examples" -not -path "./botocore/*" -not -path "./boto3/*" -exec rm -rf {} + 2>/dev/null || true
 
-              # Preserve essential botocore modules
-              echo "Preserving essential botocore modules..."
+              # Preserve essential boto3 and botocore modules
+              echo "Preserving essential AWS SDK modules..."
               if [[ -d "botocore" ]]; then
                 echo "botocore directory found, preserving docs and data subdirectories"
-                ls -la botocore/ | head -10
+                ls -la botocore/ | head -5
+              fi
+              if [[ -d "boto3" ]]; then
+                echo "boto3 directory found, preserving docs and data subdirectories"
+                ls -la boto3/ | head -5
               fi
 
               echo "Cleanup completed"
