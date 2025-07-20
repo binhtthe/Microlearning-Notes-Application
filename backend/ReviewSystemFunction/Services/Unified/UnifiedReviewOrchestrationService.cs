@@ -541,6 +541,19 @@ namespace ReviewSystemFunction.Services.Unified
                     };
                 }
 
+                // Step 1.5: Clean up any temporary Level 3 attempts from feedback display
+                // This ensures clean state when generating new questions after viewing feedback
+                if (session.CurrentAtomIndex < session.AtomProgresses.Count)
+                {
+                    var currentSessionAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                    if (currentSessionAtom.CompletionStatus == "showing_level3_feedback")
+                    {
+                        context.Logger.LogInformation($"[UnifiedReview] Cleaning up temporary Level 3 attempts during question generation for atom: {currentSessionAtom.AtomId}");
+                        currentSessionAtom.Level3Attempts.Clear();
+                        currentSessionAtom.CompletionStatus = "not_started"; // Reset to proper initial state
+                    }
+                }
+
                 // Step 2: Find the atom in the session
                 var currentAtom = session.AtomProgresses.FirstOrDefault(a => a.AtomId == atomId);
                 if (currentAtom == null)
@@ -1345,7 +1358,11 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     // Copy the Level 3 attempts from completed atom to the response atom for feedback display
                     // This is a special case for Level 3 feedback display while maintaining progression
+                    // IMPORTANT: These attempts are ONLY for feedback display and should be cleaned up on next action
                     hybridCurrentAtom.Level3Attempts = completedAtomLevel3Attempts;
+
+                    // Mark this as a temporary feedback state to clean up later
+                    hybridCurrentAtom.CompletionStatus = "showing_level3_feedback";
                 }
 
                 // Modify the response to show Level 3 feedback action but with next atom data
@@ -1446,7 +1463,11 @@ namespace ReviewSystemFunction.Services.Unified
                 if (hybridCurrentAtom != null && failedAtomLevel3Attempts?.Count > 0)
                 {
                     // Copy the Level 3 attempts from failed atom to the response atom for feedback display
+                    // IMPORTANT: These attempts are ONLY for feedback display and should be cleaned up on next action
                     hybridCurrentAtom.Level3Attempts = failedAtomLevel3Attempts;
+
+                    // Mark this as a temporary feedback state to clean up later
+                    hybridCurrentAtom.CompletionStatus = "showing_level3_feedback";
                 }
 
                 // Modify the response to show Level 3 feedback action but with next atom data
@@ -1553,6 +1574,15 @@ namespace ReviewSystemFunction.Services.Unified
             // Get next atom - no automatic question generation
             var nextAtom = session.AtomProgresses[session.CurrentAtomIndex];
             nextAtom.CurrentQuestion = null; // Ensure no question is set
+
+            // Clean up any temporary Level 3 attempts that were added for feedback display
+            // These attempts belong to the previous atom and should not affect the new atom's state
+            if (nextAtom.CompletionStatus == "showing_level3_feedback")
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Cleaning up temporary Level 3 attempts from atom: {nextAtom.AtomId}");
+                nextAtom.Level3Attempts.Clear();
+                nextAtom.CompletionStatus = "not_started"; // Reset to proper initial state
+            }
 
             context.Logger.LogInformation($"[UnifiedReview] Moved to next atom: {nextAtom.AtomId} at level {nextAtom.CurrentLevel}");
 
@@ -2493,6 +2523,15 @@ namespace ReviewSystemFunction.Services.Unified
             if (session.CurrentAtomIndex < session.AtomProgresses.Count)
             {
                 responseAtom = session.AtomProgresses[session.CurrentAtomIndex];
+
+                // Clean up any temporary Level 3 attempts that were added for feedback display
+                // This ensures clean state when resuming the session
+                if (responseAtom.CompletionStatus == "showing_level3_feedback")
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Cleaning up temporary Level 3 attempts during pause for atom: {responseAtom.AtomId}");
+                    responseAtom.Level3Attempts.Clear();
+                    responseAtom.CompletionStatus = "not_started"; // Reset to proper initial state
+                }
             }
 
             return new UnifiedSessionResponse
