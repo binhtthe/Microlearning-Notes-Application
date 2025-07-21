@@ -136,22 +136,49 @@ export function Level3IntegratedInterface({
 
           {/* Horizontal Stepped Difficulty Selection */}
           <div className="relative mb-4 flex-shrink-0">
-            {/* Progress Line */}
-            <div className="absolute top-5 left-0 w-full h-0.5 bg-gradient-to-r from-emerald-200 via-purple-200 to-red-200 z-0"></div>
+            {/* Progress Line Container */}
+            <div className="absolute top-5 left-0 w-full h-0.5 flex items-center z-0">
+              <div className="w-full flex items-center justify-between px-8">
+                {/* Left section with number 1 */}
+                <div className="w-[43%] flex items-center">
+                  {/* Line between 1 and 2 */}
+                  <div className={`w-full h-0.5 transition-colors duration-300 ${
+                    effectiveDifficulty === 'easy' 
+                      ? 'bg-gray-100' 
+                      : effectiveDifficulty === 'medium' || effectiveDifficulty === 'hard'
+                        ? 'bg-gradient-to-r from-emerald-200 to-purple-200'
+                        : 'bg-gray-100'
+                  }`}></div>
+                </div>
+
+                {/* Center gap for number 2 */}
+                <div className="w-8"></div>
+
+                {/* Right section with number 3 */}
+                <div className="w-[43%] flex items-center">
+                  {/* Line between 2 and 3 */}
+                  <div className={`w-full h-0.5 transition-colors duration-300 ${
+                    effectiveDifficulty === 'hard'
+                      ? 'bg-gradient-to-r from-purple-200 to-red-200'
+                      : effectiveDifficulty === 'medium'
+                        ? 'bg-gray-100'
+                        : 'bg-gray-100'
+                  }`}></div>
+                </div>
+              </div>
+            </div>
 
             {/* Difficulty Steps */}
             <div className="flex justify-between relative z-10 text-sm">
               {difficultyOptions.map((option, index) => {
                 const isSelected = effectiveDifficulty === option.value;
                 const isSwapLimitReached = (questionSwapCount || 0) >= 3;
-                // Only disable non-selected options when swap limit is reached
-                const isDisabled = isLoading || (isSwapLimitReached && !isSelected);
+                const isDisabled = isLoading || isSwappingQuestion || (isSwapLimitReached && !isSelected);
 
                 return (
                   <div key={option.value} className="flex flex-col items-center">
                     <button
                       onClick={() => {
-                        // Only allow difficulty selection if we don't have a question from resume
                         if (!currentQuestion || selectedDifficulty) {
                           onDifficultySelect(option.value);
                         }
@@ -286,7 +313,7 @@ export function Level3IntegratedInterface({
 
               const isSwapLimitReached = (questionSwapCount || 0) >= 3;
               // Only disable non-selected options when swap limit is reached
-              const isDisabled = isLoading || (isSwapLimitReached && !isSelected);
+              const isDisabled = isLoading || isSwappingQuestion || (isSwapLimitReached && !isSelected);
 
               return (
                 <div
@@ -438,31 +465,31 @@ export function Level3IntegratedInterface({
               /* Split-screen layout: Difficulty selection + Question content */
               /* Show this when we have selectedDifficulty OR when we have a currentQuestion (for resume scenarios) */
               <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
-                {/* Left: Compact Difficulty Selection */}
-                <div className="lg:col-span-1 h-full">
-                  {renderDifficultySelection(true)}
-                </div>
+                {/* Left: Compact Difficulty Selection - Hide when loading */}
+                {(!isLoading || isSubmitting) && (!isSwappingQuestion || isSubmitting) && (
+                  <div className="lg:col-span-1 h-full">
+                    {renderDifficultySelection(true)}
+                  </div>
+                )}
 
-                {/* Right: Question Content */}
-                <div className="lg:col-span-3 h-full">
+                {/* Right: Question Content - Full width when loading */}
+                <div className={`${(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? 'lg:col-span-4' : 'lg:col-span-3'} h-full`}>
                   <div className="bg-white rounded-2xl overflow-hidden h-full flex flex-col">
-                    {isLoading ? (
-                      <div className="flex-1 flex items-center justify-center">
+                    {(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? (
+                      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
                         <div className="text-center">
-                          <div className="relative mb-4">
-                            <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-700 rounded-2xl flex items-center justify-center shadow-lg mx-auto">
-                              <RefreshCw className="w-6 h-6 text-white animate-spin" />
-                            </div>
+                          <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                            <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
                           </div>
-                          <h3 className="text-lg font-semibold text-gray-800 mb-4">Crafting Your Challenge</h3>
-                          <p className="text-gray-600 mb-6 text-sm">
-                            Generating a {effectiveDifficulty || 'medium'} complexity scenario
+                          <p className="text-gray-700 font-medium">
+                            {isSwappingQuestion ? 'Generating new question...' : 'Generating challenge question...'}
                           </p>
-                          <div className="flex items-center justify-center space-x-2 text-sm text-gray-500 mt-4">
-                            <div className="w-2 h-2 bg-purple-400 rounded-full animate-bounce"></div>
-                            <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                            <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                          </div>
+                          <p className="text-sm text-gray-500 mt-2">
+                            {isSwappingQuestion 
+                              ? 'Creating a different challenge scenario'
+                              : 'Creating a practical scenario for you'
+                            }
+                          </p>
                         </div>
                       </div>
                     ) : currentQuestion ? (
