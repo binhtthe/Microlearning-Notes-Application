@@ -43,7 +43,7 @@ namespace Common.Responses
         // Performance metrics
         public Level1PerformanceMetrics Performance { get; set; } = new();
 
-        // Scheduling information - NextReviewDate removed (using priority-based system)
+
         public string ReviewInterval { get; set; }
 
         // Session progress

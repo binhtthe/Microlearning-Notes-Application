@@ -1,3 +1,4 @@
+# Updated: 2025-07-20 - Fixed Python 3.13 compatibility
 import json
 import logging
 import random

@@ -29,12 +29,7 @@ public class AtomResponses
         public decimal? DifficultyScore { get; set; }
         // Priority field removed - calculated dynamically from UnifiedAttempts table
 
-        // Legacy fields removed - now calculated from UnifiedAttempts table:
-        // - CurrentInterval (spaced repetition interval)
-        // - EaseFactor (SuperMemo ease factor)
-        // - ReviewCount (total review count)
-        // - LastReviewDate (last review timestamp)
-        // - Level (current level)
+
         public List<string> Tags { get; set; } = new List<string>();
         public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }

@@ -86,8 +86,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     NoteId = atom.NoteId ?? string.Empty,
                     ReviewLevel = atom.CurrentLevel,
-                    // Legacy fields removed - now calculated from UnifiedAttempts table:
-                    // CurrentInterval, EaseFactor, ReviewCount, LastReviewDate
+
                 }).ToList();
 
                 // Calculate level counts

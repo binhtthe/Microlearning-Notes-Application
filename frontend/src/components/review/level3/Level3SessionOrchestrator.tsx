@@ -38,6 +38,7 @@ interface Level3SessionOrchestratorProps {
   onPauseSession?: () => void;
   onDifficultySelect?: (difficulty: 'easy' | 'medium' | 'hard') => void;
   onCloseCompletionChoice?: () => void;
+  onResetCurrentAction?: () => void;
   currentAction?: string | null;
   level3PopupClosed?: boolean;
 }
@@ -54,12 +55,13 @@ export function Level3SessionOrchestrator({
   onPauseSession,
   onDifficultySelect,
   onCloseCompletionChoice,
+  onResetCurrentAction,
   currentAction,
   level3PopupClosed
 }: Level3SessionOrchestratorProps) {
   
   // Loading state for initial setup
-  if (state.isLoading && !state.currentAtom) {
+  if (state.isLoading && !state.currentAtom && !state.isSubmitting) {
     return (
       <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
         <div className="text-center">
@@ -105,7 +107,7 @@ export function Level3SessionOrchestrator({
   }
 
   // RAG Context Loading state
-  if (state.ragContextLoading) {
+  if (state.ragContextLoading && !state.isSubmitting) {
     return (
       <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
         <div className="text-center">
@@ -119,16 +121,31 @@ export function Level3SessionOrchestrator({
     );
   }
 
-  // Question Loading state
-  if (state.isLoading && !state.currentQuestion) {
+  // Question Loading state - for initial generation
+  if (state.isLoading && !state.currentQuestion && !state.isSubmitting) {
     return (
-      <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
-            <RefreshCw className="w-8 h-8 text-[var(--primary)] animate-spin" />
+          <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+            <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
           </div>
-          <p className="text-[var(--foreground-secondary)] font-medium">Generating challenge question...</p>
-          <p className="text-sm text-[var(--muted)] mt-2">Creating a practical scenario for you</p>
+          <p className="text-gray-700 font-medium">Generating challenge question...</p>
+          <p className="text-sm text-gray-500 mt-2">Creating a practical scenario for you</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Question Swapping Loading state - for New Question button
+  if (state.isSwappingQuestion && !state.isSubmitting) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+            <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
+          </div>
+          <p className="text-gray-700 font-medium">Generating new question...</p>
+          <p className="text-sm text-gray-500 mt-2">Creating a different challenge scenario</p>
         </div>
       </div>
     );
@@ -139,12 +156,17 @@ export function Level3SessionOrchestrator({
     <div className="min-h-screen bg-gray-50">
       {/* Check if we need to show completion choice after feedback */}
       {state.showFeedback && state.feedback && (
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="max-w-2xl w-full">
+        <div className="min-h-screen w-full overflow-y-auto">
+          <div className="w-full">
             <Level3FeedbackDisplay
               feedback={state.feedback}
               onNext={onContinueAfterFeedback}
               isLoading={state.isSubmitting}
+              showActionButtons={Boolean(currentAction === 'show_level3_feedback' && level3PopupClosed)}
+              onContinueToNextAtom={onContinueToNextAtom}
+              onPauseSession={onPauseSession}
+              onResetCurrentAction={onResetCurrentAction}
+              isSubmitting={state.isSubmitting}
             />
 
             {/* Show completion choices after feedback */}

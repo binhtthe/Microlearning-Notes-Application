@@ -37,16 +37,7 @@ public class Atom
     // Extended Information
     public string? Description { get; set; }
 
-    // Legacy level-specific fields removed - now calculated from UnifiedAttempts table
 
-    // Daily review tracking removed - now calculated from UnifiedAttempts table
-    // - LastReviewedToday (calculated from attempt timestamps)
-
-    // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
-    // - Level1AttemptsUsed (calculated from attempt history)
-    // - Level2Mastery (calculated from attempt results)
-    // - Level3Mastery (calculated from attempt results)
-    // - Priority (calculated dynamically from UnifiedAttempts table)
 
     // Legacy fields removed - now calculated from UnifiedAttempts table:
     // - Level (current level) - calculated from attempt history

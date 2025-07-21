@@ -4,9 +4,9 @@ Description: Level 3 Evaluation Function for Atom Learning App
 
 Globals:
   Function:
-    Timeout: 30
-    MemorySize: 256
-    Runtime: python3.9
+    Timeout: 60
+    MemorySize: 512
+    Runtime: python3.11
 
 Resources:
   Level3EvaluationFunction:
@@ -14,9 +14,9 @@ Resources:
     Properties:
       CodeUri: .
       Handler: lambda_function.lambda_handler
-      Runtime: python3.9
-      Timeout: 30
-      MemorySize: 256
+      Runtime: python3.11
+      Timeout: 60
+      MemorySize: 512
       Environment:
         Variables:
           LOG_LEVEL: INFO

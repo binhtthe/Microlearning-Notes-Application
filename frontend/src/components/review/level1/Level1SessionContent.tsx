@@ -51,6 +51,8 @@ export function Level1SessionContent() {
 
   // Handle question type selection
   const handleQuestionTypeSelect = (questionType: QuestionType) => {
+    console.log('🎯 Selected question type:', questionType);
+    console.log('🔍 isSubmitting before generateLevel1Question:', isSubmitting);
     setSelectedQuestionType(questionType);
     generateLevel1Question(questionType);
   };
@@ -210,7 +212,27 @@ export function Level1SessionContent() {
 
           {/* Main Question Area */}
           <div className="lg:col-span-3">
-            {isWaitingForQuestionTypeSelection || (!selectedQuestionType && !currentQuestion) ? (
+            {(() => {
+              console.log('🔍 Rendering conditions:', {
+                isSubmitting,
+                isWaitingForQuestionTypeSelection,
+                selectedQuestionType,
+                hasCurrentQuestion: !!currentQuestion
+              });
+              return null;
+            })()}
+            {isSubmitting ? (
+              // Loading question
+              <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
+                <div className="text-center">
+                  <div className="w-16 h-16 bg-[var(--primary-light)] rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                    <Brain className="w-8 h-8 text-[var(--primary)] animate-spin" />
+                  </div>
+                  <p className="text-[var(--foreground-secondary)] font-medium">Generating challenge question...</p>
+                  <p className="text-sm text-[var(--muted)] mt-2">Creating a practical scenario for you</p>
+                </div>
+              </div>
+            ) : isWaitingForQuestionTypeSelection || (!selectedQuestionType && !currentQuestion) ? (
               // Welcome message - matches the image exactly
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
                 <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -219,17 +241,6 @@ export function Level1SessionContent() {
                 <h2 className="text-2xl font-bold text-gray-900 mb-3">Ready to Learn?</h2>
                 <p className="text-gray-600 text-base max-w-md mx-auto">
                   Choose a question type from the sidebar to get started with your review session.
-                </p>
-              </div>
-            ) : isSubmitting && !currentQuestion ? (
-              // Loading question
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
-                  <Brain className="w-6 h-6 text-blue-600" />
-                </div>
-                <h3 className="text-base font-semibold text-gray-900 mb-2">Generating Question...</h3>
-                <p className="text-gray-600 text-sm">
-                  Creating your {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name.toLowerCase()} question
                 </p>
               </div>
             ) : currentQuestion ? (

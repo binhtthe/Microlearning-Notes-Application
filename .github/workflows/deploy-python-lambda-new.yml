@@ -335,17 +335,37 @@ jobs:
 
               aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
 
+              # Update runtime configuration for all functions to Python 3.13
+              echo "Updating runtime configuration for $function_name"
               if [[ "$function_name" == "AI_Agent_Service" ]]; then
                 echo "Updating AI_Agent_Service configuration"
                 aws lambda update-function-configuration \
                   --function-name "$function_name" \
+                  --runtime python3.13 \
                   --handler "lambda_function.handler" \
                   --timeout 300 \
                   --memory-size 1024 \
                   --region ${AWS_REGION}
+              else
+                echo "Updating standard function configuration for $function_name"
+                # Determine handler for non-AI_Agent_Service functions
+                if [[ -n "$handler_file" ]]; then
+                  handler_spec="${handler_file##*/}"
+                  handler_spec="${handler_spec%.py}.lambda_handler"
+                else
+                  handler_spec="lambda_function.lambda_handler"
+                fi
 
-                aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
+                aws lambda update-function-configuration \
+                  --function-name "$function_name" \
+                  --runtime python3.13 \
+                  --handler "$handler_spec" \
+                  --timeout 60 \
+                  --memory-size 512 \
+                  --region ${AWS_REGION}
               fi
+
+              aws lambda wait function-updated --function-name "$function_name" --region ${AWS_REGION}
             else
               echo "Creating new function: $function_name"
 

@@ -8,7 +8,7 @@ namespace Common.Responses
         public int TotalCount { get; set; }
         public bool ReviewLimitReached { get; set; }
         public int EstimatedReviewTimeMinutes { get; set; }
-        // NextReviewTime removed - using priority-based algorithm
+
 
         // Level breakdown for frontend display
         public int Level1Count { get; set; }

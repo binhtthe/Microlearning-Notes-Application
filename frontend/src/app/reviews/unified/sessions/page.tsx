@@ -1,8 +1,9 @@
 'use client';
 
 import React, { Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag, RefreshCw } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -71,6 +72,7 @@ function UnifiedSessionPageContent() {
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
+  const [isGeneratingLevel1Question, setIsGeneratingLevel1Question] = React.useState(false);
 
   // Skip confirmation state
   const [showSkipConfirmation, setShowSkipConfirmation] = React.useState(false);
@@ -90,10 +92,21 @@ function UnifiedSessionPageContent() {
 
   // Skip confirmation handlers
   const handleSkipAtomClick = () => {
+    console.log('🚀 Skip Atom button clicked', {
+      currentLevel: currentAtom?.currentLevel,
+      isSkipping,
+      hasCurrentQuestion: !!currentQuestion,
+      isWaitingForQuestionTypeSelection,
+      showDifficultySelection
+    });
     setShowSkipConfirmation(true);
   };
 
   const handleSkipConfirm = async () => {
+    console.log('✅ Skip confirmed - starting skip process', {
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
     setShowSkipConfirmation(false);
     setIsSkipping(true);
 
@@ -105,8 +118,15 @@ function UnifiedSessionPageContent() {
   };
 
   const skipAtomWithProgress = async () => {
+    console.log('🔄 skipAtomWithProgress called', {
+      hasCurrentAtom: !!currentAtom,
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
+    
     if (!currentAtom) {
       // Reset state if no current atom
+      console.log('❌ No current atom, resetting skip state');
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
       return;
@@ -119,6 +139,7 @@ function UnifiedSessionPageContent() {
       };
 
       if (currentAtom.currentLevel === 1) {
+        console.log('🔄 Processing Level 1 skip');
         const currentAttempts = currentAtom.level1Attempts?.length || 0;
         const maxAttempts = 3;
         const remainingAttempts = maxAttempts - currentAttempts;
@@ -126,30 +147,33 @@ function UnifiedSessionPageContent() {
         setSkipProgress({
           current: 0,
           total: remainingAttempts,
-          message: 'Auto-generating questions and answers...'
+          message: 'Preparing your study session...'
         });
 
         // Call the skipAtom function from the hook with progress callback
         await skipAtom(progressCallback);
       } else {
+        console.log(`🔄 Processing Level ${currentAtom.currentLevel} skip`);
         setSkipProgress({
           current: 0,
           total: 1,
-          message: 'Auto-generating question and answer...'
+          message: 'Preparing your study session...'
         });
 
         await skipAtom(progressCallback);
       }
 
       // If we reach here, the skip was successful
+      console.log('✅ Skip process completed successfully');
       // Reset the loading state and progress after a short delay to allow UI transition
       setTimeout(() => {
         setIsSkipping(false);
         setSkipProgress({ current: 0, total: 0, message: '' });
+        console.log('✅ Skip state reset after successful completion');
       }, 500);
 
     } catch (error) {
-      console.error('Error skipping atom:', error);
+      console.error('❌ Error skipping atom:', error);
       // Only reset state on error
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
@@ -259,7 +283,13 @@ function UnifiedSessionPageContent() {
   // Show difficulty selection for Level 3 if no question and not already showing difficulty selection
   React.useEffect(() => {
     if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !showDifficultySelection) {
+      console.log('🎯 Triggering Level 3 difficulty selection - no question exists');
       showLevel3DifficultySelection();
+    } else if (currentAtom && currentAtom.currentLevel === 3 && currentQuestion) {
+      console.log('✅ Level 3 question already exists, skipping difficulty selection', {
+        questionId: currentQuestion.questionId,
+        difficultyLevel: currentQuestion.difficultyLevel
+      });
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
@@ -456,8 +486,8 @@ function UnifiedSessionPageContent() {
   // Continue with the main session UI in the next part...
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header Section - Compact */}
-      <div className="max-w-7xl mx-auto px-4 pt-2 pb-2">
+      {/* Header Section - Compact - Always visible */}
+      <div className={hasAnswered && feedback && feedback.level === 3 ? "w-full px-4 pt-2 pb-2 bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50" : "max-w-7xl mx-auto px-4 pt-2 pb-2"}>
         <div className="mb-2">
           <div className="flex items-center justify-between">
             {/* Left: Navigation and Title */}
@@ -600,8 +630,9 @@ function UnifiedSessionPageContent() {
         </div>
       </div>
 
-      {/* Main content - Unified question rendering */}
-      <div className="max-w-7xl mx-auto px-4 pt-2">
+      {/* Main content - Unified question rendering - Hide when Level 3 feedback is shown */}
+      {!(hasAnswered && feedback && feedback.level === 3) && (
+        <div className="max-w-7xl mx-auto px-4 pt-2">
 
 
         {/* Handle Level 1 question type selection */}
@@ -616,33 +647,54 @@ function UnifiedSessionPageContent() {
                 maxAttempts={getMaxAttempts()}
                 hasAnswered={hasAnswered}
                 feedback={feedback}
-                onQuestionTypeSelect={async (questionType) => {
-                  console.log('Selected question type:', questionType);
+                onQuestionTypeSelect={(questionType) => {
+                  console.log('🔥 FIRST SIDEBAR - Selected question type:', questionType);
                   setSelectedQuestionType(questionType);
+                  
+                  // Force React to render the loading state immediately
+                  flushSync(() => {
+                    setIsGeneratingLevel1Question(true);
+                  });
 
-                  // Generate Level 1 question with selected type
-                  try {
-                    await generateLevel1Question(questionType);
-                  } catch (error) {
-                    console.error('Failed to generate Level 1 question:', error);
-                  }
+                  // Call generateLevel1Question with a timeout to allow React to render
+                  setTimeout(async () => {
+                    try {
+                      await generateLevel1Question(questionType);
+                    } catch (error) {
+                      console.error('Failed to generate Level 1 question:', error);
+                    } finally {
+                      setIsGeneratingLevel1Question(false);
+                    }
+                  }, 1000); // 1 second delay to show loading screen
                 }}
               />
             </div>
 
-            {/* Main area showing selection prompt - Level 1 only */}
+            {/* Main area showing selection prompt or loading - Level 1 only */}
             <div className="flex-1">
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4" style={{backgroundColor: 'var(--primary-light)'}}>
-                  <Brain className="w-6 h-6 text-primary" />
+              {isGeneratingLevel1Question ? (
+                // Loading screen for attempt 1
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                  <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                    <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
+                  </div>
+                  <p className="text-gray-700 font-medium">Generating recognition question...</p>
+                  <p className="text-sm text-gray-500 mt-2">Preparing your knowledge check</p>
                 </div>
-                <h2 className="text-base font-bold text-gray-900 mb-3">Ready to Learn?</h2>
-                <div className="flex justify-center">
-                  <p className="text-gray-500 text-sm max-w-md text-center">
-                    Choose a question type from the sidebar to get started with your review session.
-                  </p>
+              ) : (
+                // Initial selection prompt
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                  <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4" style={{backgroundColor: 'var(--primary-light)'}}>
+                    <Brain className="w-6 h-6 text-primary" />
+                  </div>
+                  <h2 className="text-base font-bold text-gray-900 mb-3">Ready to Learn?</h2>
+                  <div className="flex justify-center">
+                    <p className="text-gray-500 text-sm max-w-md text-center">
+                      Choose a question type from the sidebar to get started with your review session.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -686,7 +738,7 @@ function UnifiedSessionPageContent() {
         {/* Show Continue and Pause buttons for Level 2 when popup is closed but failure action is still active */}
         {Boolean(currentAction === 'show_level2_failure_feedback' && level2PopupClosed) && (
           <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="mt-6 flex justify-center space-x-3">
+            <div className="flex justify-center space-x-3">
               <button
                 onClick={() => {
                   resetCurrentAction();
@@ -699,71 +751,10 @@ function UnifiedSessionPageContent() {
                 <span>Continue Learning</span>
               </button>
               <button
-                onClick={pauseSession}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <Pause className="w-4 h-4" />
-                <span>Take a Break</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Handle Level 3 rendering - full width */}
-        {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
-          <Level3SessionOrchestrator
-            state={{
-              isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
-              error: error || null,
-              currentAtom: currentAtom,
-              currentQuestion: currentQuestion,
-              userAnswer: userAnswer,
-              hasAnswered: hasAnswered,
-              feedback: feedback,
-              showFeedback: hasAnswered && !!feedback,
-              isSubmitting: isSubmitting,
-              isSwappingQuestion: isSwappingQuestion,
-              questionSwapCount: questionSwapCount,
-              ragContextLoading: false, // TODO: Add RAG context loading state
-              selectedDifficulty: selectedDifficulty,
-              showDifficultySelection: showDifficultySelection
-            }}
-            atomIndex={0} // TODO: Get actual atom index
-            totalAtoms={1} // TODO: Get actual total atoms
-            onAnswerChange={setUserAnswer}
-            onSubmitAnswer={submitAnswer}
-            onContinueAfterFeedback={continueAfterSuccess}
-            onBackToReview={() => router.push('/reviews')}
-            onEndSession={() => router.push('/reviews')}
-            onGenerateLevel3Question={generateLevel3Question}
-            onSwapQuestion={swapLevel3Question}
-            onContinueToNextAtom={continueToNextAtom}
-            onPauseSession={pauseSession}
-            onDifficultySelect={selectDifficulty}
-            onCloseCompletionChoice={() => setLevel3PopupClosed(true)}
-            currentAction={currentAction}
-            level3PopupClosed={level3PopupClosed}
-          />
-        )}
-
-        {/* Show Continue and Pause buttons for Level 3 when popup is closed but failure action is still active */}
-        {Boolean(currentAction === 'show_level3_feedback' && level3PopupClosed) && (
-          <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="mt-6 flex justify-center space-x-3">
-              <button
                 onClick={() => {
                   resetCurrentAction();
-                  continueToNextAtom();
+                  pauseSession();
                 }}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <ArrowRight className="w-4 h-4" />
-                <span>Continue Learning</span>
-              </button>
-              <button
-                onClick={pauseSession}
                 disabled={isSubmitting}
                 className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
               >
@@ -773,6 +764,8 @@ function UnifiedSessionPageContent() {
             </div>
           </div>
         )}
+
+
 
         {/* Handle Level 1 rendering with sidebar layout */}
         {currentQuestion && currentAtom && !isWaitingForQuestionTypeSelection && currentQuestion.level === 1 && (
@@ -787,27 +780,25 @@ function UnifiedSessionPageContent() {
                   maxAttempts={getMaxAttempts()}
                   hasAnswered={hasAnswered}
                   feedback={feedback}
-                  onQuestionTypeSelect={async (questionType) => {
-                    console.log('Selected question type for retry:', questionType);
+                  onQuestionTypeSelect={(questionType) => {
+                    console.log('🔥 SECOND SIDEBAR - Selected question type:', questionType);
                     setSelectedQuestionType(questionType);
+                    
+                    // Force React to render the loading state immediately
+                    flushSync(() => {
+                      setIsGeneratingLevel1Question(true);
+                    });
 
-                    // If user answered wrong and selecting new type for retry, generate new question
-                    if (hasAnswered && feedback && !feedback.isCorrect) {
-                      try {
-                        console.log('Generating new question for retry attempt with type:', questionType);
-                        await generateLevel1Question(questionType);
-                      } catch (error) {
-                        console.error('Failed to generate retry question:', error);
-                      }
-                    } else if (currentQuestion.questionType !== questionType) {
-                      // Only regenerate if it's a different question type and not in retry mode
+                    // Call generateLevel1Question with a timeout to allow React to render
+                    setTimeout(async () => {
                       try {
                         await generateLevel1Question(questionType);
-                        console.log('Regenerating question with type:', questionType);
                       } catch (error) {
-                        console.error('Failed to regenerate question:', error);
+                        console.error('Failed to generate Level 1 question:', error);
+                      } finally {
+                        setIsGeneratingLevel1Question(false);
                       }
-                    }
+                    }, 1000); // 1 second delay to show loading screen
                   }}
                 />
               </div>
@@ -817,20 +808,27 @@ function UnifiedSessionPageContent() {
             <div className="flex-1 space-y-6">
 
             {/* Level-specific question rendering - embedded logic */}
+
             {/* Level 1 loading state */}
-            {isSubmitting && !currentQuestion && selectedQuestionType && currentAtom?.currentLevel === 1 && (
+            {(() => {
+              console.log('🔍 Loading screen check:', {
+                isGeneratingLevel1Question,
+                currentQuestion: !!currentQuestion,
+                level: currentQuestion?.level,
+                shouldShow: isGeneratingLevel1Question
+              });
+              return isGeneratingLevel1Question;
+            })() && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-                <div className="w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse" style={{backgroundColor: 'var(--primary-light)'}}>
-                  <Brain className="w-5 h-5 text-primary" />
+                <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                  <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
                 </div>
-                <h3 className="text-base font-semibold text-gray-900 mb-2">Generating Question...</h3>
-                <p className="text-gray-600 text-sm">
-                  Creating your {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name.toLowerCase()} question
-                </p>
+                <p className="text-gray-700 font-medium">Generating recognition question...</p>
+                <p className="text-sm text-gray-500 mt-2">Preparing your knowledge check</p>
               </div>
             )}
             
-            {currentQuestion && currentQuestion.level === 1 && (
+            {currentQuestion && currentQuestion.level === 1 && !isGeneratingLevel1Question && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 {/* Question Text Display */}
                 <div className="text-center mb-6">
@@ -967,7 +965,10 @@ function UnifiedSessionPageContent() {
                       <span>Continue Learning</span>
                     </button>
                     <button
-                      onClick={pauseSession}
+                      onClick={() => {
+                        resetCurrentAction();
+                        pauseSession();
+                      }}
                       disabled={isSubmitting}
                       className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
                     >
@@ -1027,7 +1028,48 @@ function UnifiedSessionPageContent() {
           notifications={notifications}
           onRemoveNotification={removeNotification}
         />
-      </div>
+        </div>
+      )}
+
+      {/* Handle Level 3 rendering - full screen when feedback is shown */}
+      {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3)) && !isWaitingForQuestionTypeSelection && (
+        <div className={hasAnswered && feedback && feedback.level === 3 ? "fixed top-20 left-0 right-0 bottom-0 z-50 bg-white overflow-y-auto" : ""}>
+          <Level3SessionOrchestrator
+          state={{
+            isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
+            error: error || null,
+            currentAtom: currentAtom,
+            currentQuestion: currentQuestion,
+            userAnswer: userAnswer,
+            hasAnswered: hasAnswered,
+            feedback: feedback,
+            showFeedback: hasAnswered && !!feedback,
+            isSubmitting: isSubmitting,
+            isSwappingQuestion: isSwappingQuestion,
+            questionSwapCount: questionSwapCount,
+            ragContextLoading: false, // TODO: Add RAG context loading state
+            selectedDifficulty: selectedDifficulty,
+            showDifficultySelection: showDifficultySelection
+          }}
+          atomIndex={0} // TODO: Get actual atom index
+          totalAtoms={1} // TODO: Get actual total atoms
+          onAnswerChange={setUserAnswer}
+          onSubmitAnswer={submitAnswer}
+          onContinueAfterFeedback={continueAfterSuccess}
+          onBackToReview={() => router.push('/reviews')}
+          onEndSession={() => router.push('/reviews')}
+          onGenerateLevel3Question={generateLevel3Question}
+          onSwapQuestion={swapLevel3Question}
+          onContinueToNextAtom={continueToNextAtom}
+          onPauseSession={pauseSession}
+          onDifficultySelect={selectDifficulty}
+          onCloseCompletionChoice={() => setLevel3PopupClosed(true)}
+          onResetCurrentAction={resetCurrentAction}
+          currentAction={currentAction}
+          level3PopupClosed={level3PopupClosed}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -1039,11 +1081,3 @@ export default function UnifiedSessionPage() {
     </Suspense>
   )
 }
-
-
-
-
-
-
-
-

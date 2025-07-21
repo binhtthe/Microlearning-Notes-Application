@@ -39,8 +39,7 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"Calculating interval for atom {atomData.Id}: success_rating={successRating}, response_time={responseTimeMs}ms");
 
-                // Legacy SuperMemo fields - now calculated from UnifiedAttempts table
-                // Using default values since ReviewSchedule is deprecated
+                // Using default values for SuperMemo calculation
                 var currentInterval = 1; // Default interval
                 var easeFactor = DEFAULT_EASE_FACTOR; // Default ease factor
                 var reviewCount = 0; // Default review count
@@ -56,7 +55,7 @@ namespace ReviewSystemFunction.Services
                     difficultyScore
                 );
 
-                // NextReviewDate calculation removed - using priority-based system
+
 
                 // Determine performance category
                 var performanceCategory = GetPerformanceCategory(successRating);
@@ -74,7 +73,7 @@ namespace ReviewSystemFunction.Services
                     AtomId = atomData.Id ?? throw new InvalidOperationException("AtomId cannot be null"),
                     NewIntervalDays = newInterval,
                     EaseFactor = newEaseFactor,
-                    // NextReviewDate removed - using priority-based system
+
                     PerformanceCategory = performanceCategory,
                     RetentionProbability = retentionProbability,
                     NewDifficultyScore = newDifficultyScore,

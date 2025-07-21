@@ -27,35 +27,11 @@ public class ReviewAtom
     public decimal? DifficultyScore { get; set; } = 3.0m;
     public List<string> Tags { get; set; } = new List<string>();
 
-    // Legacy fields removed - now calculated from UnifiedAttempts table:
-    // - CurrentInterval (spaced repetition interval)
-    // - EaseFactor (SuperMemo ease factor)
-    // - ReviewCount (total review count)
-    // - LastReviewDate (last review timestamp)
+
     public required string CreatedAt { get; set; }
     public required string UpdatedAt { get; set; }
     public required string NoteId { get; set; }
-    
-    // Legacy level-specific tracking removed - now calculated from UnifiedAttempts table:
-    // - Level1Status, Level2Status, Level3Status (calculated from attempt results)
-    // - Level1CorrectCount, Level1AttemptCount (calculated from attempt history)
 
-    // Daily review tracking removed - now calculated from UnifiedAttempts table
-    // - LastReviewedToday (calculated from attempt timestamps)
-
-    // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
-    // - Level1AttemptsUsed (calculated from attempt history)
-    // - Level2Mastery (calculated from attempt results)
-    // - Level3Mastery (calculated from attempt results)
-    // - Priority (calculated dynamically from UnifiedAttempts table)
-
-    // Legacy fields removed - now calculated from UnifiedAttempts table:
-    // - Level (current level) - calculated from attempt progression
-    // - MasteryStatus (overall mastery status) - calculated from attempt results
-    // - LevelContent (level-specific content) - stored in UnifiedSessionQuestions
-
-    // Add the missing properties
-    public ReviewSchedule ReviewSchedule { get; set; } = new();
     public ReviewData ReviewData { get; set; } = new();
 
     // Current review level for this atom (1, 2, or 3) - indicates which level this atom is due for
