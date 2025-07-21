@@ -389,15 +389,17 @@ export function useUnifiedSession(sessionId?: string) {
       let level3DifficultyFromQuestion = null;
       if (hasLevel3Question) {
         // Try multiple sources for difficulty level
-        const metadata = currentQuestion.metadata as any;
+        const metadata = currentQuestion.metadata;
         level3DifficultyFromQuestion =
-          metadata?.difficultyLevel ||
-          metadata?.selectedDifficulty ||
+          (metadata?.difficultyLevel as string) ||
+          (metadata?.selectedDifficulty as string) ||
           // Try to extract from pythonLambdaResponse metadata
-          metadata?.pythonLambdaResponse?.difficultyLevel ||
+          (metadata?.pythonLambdaResponse as Record<string, unknown>)?.difficultyLevel as string ||
           // Try to extract from nested metadata
           (typeof metadata?.pythonLambdaResponse === 'object' &&
-           metadata?.pythonLambdaResponse?.metadata?.difficultyLevel) ||
+           metadata?.pythonLambdaResponse &&
+           (metadata?.pythonLambdaResponse as Record<string, unknown>)?.metadata &&
+           ((metadata?.pythonLambdaResponse as Record<string, unknown>)?.metadata as Record<string, unknown>)?.difficultyLevel as string) ||
           // Default fallback
           null;
       }
@@ -1304,13 +1306,15 @@ export function useUnifiedSession(sessionId?: string) {
           // Extract difficulty level from question metadata with multiple fallback strategies
           let nextLevel3DifficultyFromQuestion = null;
           if (nextHasLevel3Question) {
-            const metadata = sessionState.currentQuestion.metadata as any;
+            const metadata = sessionState.currentQuestion.metadata;
             nextLevel3DifficultyFromQuestion =
-              metadata?.difficultyLevel ||
-              metadata?.selectedDifficulty ||
-              metadata?.pythonLambdaResponse?.difficultyLevel ||
+              (metadata?.difficultyLevel as string) ||
+              (metadata?.selectedDifficulty as string) ||
+              (metadata?.pythonLambdaResponse as Record<string, unknown>)?.difficultyLevel as string ||
               (typeof metadata?.pythonLambdaResponse === 'object' &&
-               metadata?.pythonLambdaResponse?.metadata?.difficultyLevel) ||
+               metadata?.pythonLambdaResponse &&
+               (metadata?.pythonLambdaResponse as Record<string, unknown>)?.metadata &&
+               ((metadata?.pythonLambdaResponse as Record<string, unknown>)?.metadata as Record<string, unknown>)?.difficultyLevel as string) ||
               null;
           }
 
