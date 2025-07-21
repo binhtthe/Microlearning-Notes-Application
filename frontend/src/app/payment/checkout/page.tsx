@@ -38,7 +38,6 @@ function CheckoutContent() {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [todayReviewCount] = useState(0);
   const processedRef = useRef(false);
   const initializedRef = useRef(false);
   
@@ -148,7 +147,6 @@ function CheckoutContent() {
     return (
       <div className="flex min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
         <Sidebar
-          todayReviewCount={todayReviewCount}
           sidebarCollapsed={sidebarCollapsed}
           setSidebarCollapsed={setSidebarCollapsed}
         />
@@ -167,7 +165,6 @@ function CheckoutContent() {
   return (
     <div className="flex min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
       <Sidebar
-        todayReviewCount={todayReviewCount}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
       />
