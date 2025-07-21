@@ -71,9 +71,53 @@ export default function ReviewIntroPage() {
   const handleStartReview = useCallback(async () => {
     setLoading(true)
     try {
-      router.push('/reviews/unified/atomDueReview')
+      const userId = getCurrentUserId()
+      if (!userId) {
+        throw new Error('User not authenticated')
+      }
+
+      console.log('🚀 Starting unified review session from intro page...')
+      
+      // Check if we have an existing session to resume
+      console.log('🔍 Checking for existing session to resume...')
+      const existingSessionCheck = await reviewService.checkForExistingSession(userId)
+      
+      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
+        console.log('✅ Found existing session to resume:', existingSessionCheck.sessionData.sessionId)
+        
+        // Resume the existing session directly
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionCheck.sessionData.sessionId}`
+        console.log('🔗 Resuming existing session:', unifiedSessionUrl)
+        router.push(unifiedSessionUrl)
+        
+        console.log('✅ Existing session resumed successfully')
+        return
+      }
+
+      // No existing session found, create a new one
+      console.log('📝 No existing session found, creating new session...')
+
+      // Get or create today's unified session (15 atoms for daily session)
+      const sessionResponse = await reviewService.getTodaysSession(userId, 15)
+
+      console.log('✅ Today\'s priority-based session created:', sessionResponse.sessionId)
+      console.log('📊 Session contains atoms:', sessionResponse.atoms.length)
+
+      // Validate session has atoms
+      if (sessionResponse.atoms.length === 0) {
+        throw new Error('No atoms found in the review session')
+      }
+
+      // Route to the unified session interface
+      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`
+
+      console.log('🔗 Routing to session interface:', unifiedSessionUrl)
+      router.push(unifiedSessionUrl)
+
+      console.log('✅ Session navigation initiated')
     } catch (error) {
-      console.error('Error navigating to review:', error)
+      console.error('❌ Error starting review session:', error)
+      // Fallback to the atom review page
       router.push('/reviews/unified/atomDueReview')
     } finally {
       setLoading(false)

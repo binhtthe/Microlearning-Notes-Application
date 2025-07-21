@@ -1,8 +1,9 @@
 'use client';
 
 import React, { Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag } from 'lucide-react';
+import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag, RefreshCw } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
 import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
@@ -71,6 +72,7 @@ function UnifiedSessionPageContent() {
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
+  const [isGeneratingLevel1Question, setIsGeneratingLevel1Question] = React.useState(false);
 
   // Skip confirmation state
   const [showSkipConfirmation, setShowSkipConfirmation] = React.useState(false);
@@ -645,33 +647,54 @@ function UnifiedSessionPageContent() {
                 maxAttempts={getMaxAttempts()}
                 hasAnswered={hasAnswered}
                 feedback={feedback}
-                onQuestionTypeSelect={async (questionType) => {
-                  console.log('Selected question type:', questionType);
+                onQuestionTypeSelect={(questionType) => {
+                  console.log('🔥 FIRST SIDEBAR - Selected question type:', questionType);
                   setSelectedQuestionType(questionType);
+                  
+                  // Force React to render the loading state immediately
+                  flushSync(() => {
+                    setIsGeneratingLevel1Question(true);
+                  });
 
-                  // Generate Level 1 question with selected type
-                  try {
-                    await generateLevel1Question(questionType);
-                  } catch (error) {
-                    console.error('Failed to generate Level 1 question:', error);
-                  }
+                  // Call generateLevel1Question with a timeout to allow React to render
+                  setTimeout(async () => {
+                    try {
+                      await generateLevel1Question(questionType);
+                    } catch (error) {
+                      console.error('Failed to generate Level 1 question:', error);
+                    } finally {
+                      setIsGeneratingLevel1Question(false);
+                    }
+                  }, 1000); // 1 second delay to show loading screen
                 }}
               />
             </div>
 
-            {/* Main area showing selection prompt - Level 1 only */}
+            {/* Main area showing selection prompt or loading - Level 1 only */}
             <div className="flex-1">
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4" style={{backgroundColor: 'var(--primary-light)'}}>
-                  <Brain className="w-6 h-6 text-primary" />
+              {isGeneratingLevel1Question ? (
+                // Loading screen for attempt 1
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                  <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                    <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
+                  </div>
+                  <p className="text-gray-700 font-medium">Generating recognition question...</p>
+                  <p className="text-sm text-gray-500 mt-2">Preparing your knowledge check</p>
                 </div>
-                <h2 className="text-base font-bold text-gray-900 mb-3">Ready to Learn?</h2>
-                <div className="flex justify-center">
-                  <p className="text-gray-500 text-sm max-w-md text-center">
-                    Choose a question type from the sidebar to get started with your review session.
-                  </p>
+              ) : (
+                // Initial selection prompt
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                  <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4" style={{backgroundColor: 'var(--primary-light)'}}>
+                    <Brain className="w-6 h-6 text-primary" />
+                  </div>
+                  <h2 className="text-base font-bold text-gray-900 mb-3">Ready to Learn?</h2>
+                  <div className="flex justify-center">
+                    <p className="text-gray-500 text-sm max-w-md text-center">
+                      Choose a question type from the sidebar to get started with your review session.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -757,27 +780,25 @@ function UnifiedSessionPageContent() {
                   maxAttempts={getMaxAttempts()}
                   hasAnswered={hasAnswered}
                   feedback={feedback}
-                  onQuestionTypeSelect={async (questionType) => {
-                    console.log('Selected question type for retry:', questionType);
+                  onQuestionTypeSelect={(questionType) => {
+                    console.log('🔥 SECOND SIDEBAR - Selected question type:', questionType);
                     setSelectedQuestionType(questionType);
+                    
+                    // Force React to render the loading state immediately
+                    flushSync(() => {
+                      setIsGeneratingLevel1Question(true);
+                    });
 
-                    // If user answered wrong and selecting new type for retry, generate new question
-                    if (hasAnswered && feedback && !feedback.isCorrect) {
-                      try {
-                        console.log('Generating new question for retry attempt with type:', questionType);
-                        await generateLevel1Question(questionType);
-                      } catch (error) {
-                        console.error('Failed to generate retry question:', error);
-                      }
-                    } else if (currentQuestion.questionType !== questionType) {
-                      // Only regenerate if it's a different question type and not in retry mode
+                    // Call generateLevel1Question with a timeout to allow React to render
+                    setTimeout(async () => {
                       try {
                         await generateLevel1Question(questionType);
-                        console.log('Regenerating question with type:', questionType);
                       } catch (error) {
-                        console.error('Failed to regenerate question:', error);
+                        console.error('Failed to generate Level 1 question:', error);
+                      } finally {
+                        setIsGeneratingLevel1Question(false);
                       }
-                    }
+                    }, 1000); // 1 second delay to show loading screen
                   }}
                 />
               </div>
@@ -787,20 +808,27 @@ function UnifiedSessionPageContent() {
             <div className="flex-1 space-y-6">
 
             {/* Level-specific question rendering - embedded logic */}
+
             {/* Level 1 loading state */}
-            {isSubmitting && !currentQuestion && selectedQuestionType && currentAtom?.currentLevel === 1 && (
+            {(() => {
+              console.log('🔍 Loading screen check:', {
+                isGeneratingLevel1Question,
+                currentQuestion: !!currentQuestion,
+                level: currentQuestion?.level,
+                shouldShow: isGeneratingLevel1Question
+              });
+              return isGeneratingLevel1Question;
+            })() && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-                <div className="w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse" style={{backgroundColor: 'var(--primary-light)'}}>
-                  <Brain className="w-5 h-5 text-primary" />
+                <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                  <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
                 </div>
-                <h3 className="text-base font-semibold text-gray-900 mb-2">Generating Question...</h3>
-                <p className="text-gray-600 text-sm">
-                  Creating your {questionTypeOptions.find(q => q.id === selectedQuestionType)?.name.toLowerCase()} question
-                </p>
+                <p className="text-gray-700 font-medium">Generating recognition question...</p>
+                <p className="text-sm text-gray-500 mt-2">Preparing your knowledge check</p>
               </div>
             )}
             
-            {currentQuestion && currentQuestion.level === 1 && (
+            {currentQuestion && currentQuestion.level === 1 && !isGeneratingLevel1Question && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 {/* Question Text Display */}
                 <div className="text-center mb-6">

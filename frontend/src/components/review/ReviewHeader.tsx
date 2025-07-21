@@ -32,13 +32,13 @@ export default function ReviewHeader({
     if (hasExistingSession) {
       return {
         icon: <Play className="w-3.5 h-3.5" />, // Use Play icon for consistency
-        text: 'Continue'
+        text: 'Continue Review Session'
       };
     }
 
     return {
       icon: <Play className="w-3.5 h-3.5" />,
-      text: 'Start'
+      text: 'Start Review Session'
     };
   };
 

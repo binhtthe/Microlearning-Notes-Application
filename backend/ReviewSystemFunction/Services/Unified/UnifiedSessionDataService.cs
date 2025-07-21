@@ -366,37 +366,37 @@ namespace ReviewSystemFunction.Services.Unified
                         Level2Status = item.ContainsKey("Level2Status") ? item["Level2Status"].S : "locked",
                         Level3Status = item.ContainsKey("Level3Status") ? item["Level3Status"].S : "locked",
                         
-                        // Legacy fields - will be calculated from UnifiedAttempts table after atom creation
-                        Level1AttemptCount = 0, // Will be calculated from UnifiedAttempts
-                        Level1CorrectCount = 0, // Will be calculated from UnifiedAttempts
-                        LastLevel1QuestionType = null, // Will be calculated from UnifiedAttempts
-                        LastLevel1Date = null, // Will be calculated from UnifiedAttempts
-                        BestLevel1Score = 0, // Will be calculated from UnifiedAttempts
+                        // Statistics fields - will be calculated from UnifiedAttempts table
+                        Level1AttemptCount = 0,
+                        Level1CorrectCount = 0,
+                        LastLevel1QuestionType = null,
+                        LastLevel1Date = null,
+                        BestLevel1Score = 0,
 
-                        LastLevel2QuestionType = null, // Will be calculated from UnifiedAttempts
-                        LastLevel2Date = null, // Will be calculated from UnifiedAttempts
-                        BestLevel2Score = 0, // Will be calculated from UnifiedAttempts
-                        Level3Unlocked = false, // Will be calculated from UnifiedAttempts
+                        LastLevel2QuestionType = null,
+                        LastLevel2Date = null,
+                        BestLevel2Score = 0,
+                        Level3Unlocked = false,
 
-                        LastLevel3QuestionType = null, // Will be calculated from UnifiedAttempts
-                        LastLevel3Date = null, // Will be calculated from UnifiedAttempts
-                        LastLevel3Score = 0, // Will be calculated from UnifiedAttempts
-                        Level3Mastered = false, // Will be calculated from UnifiedAttempts
+                        LastLevel3QuestionType = null,
+                        LastLevel3Date = null,
+                        LastLevel3Score = 0,
+                        Level3Mastered = false,
 
-                        // Mastery tracking - will be calculated from UnifiedAttempts table
-                        Level1Mastery = 0.0, // Will be calculated from UnifiedAttempts
-                        Level2Mastery = 0.0, // Will be calculated from UnifiedAttempts
-                        Level3Mastery = 0.0, // Will be calculated from UnifiedAttempts
-                        HasAchievedFullMastery = false // Will be calculated from UnifiedAttempts
+                        // Mastery tracking
+                        Level1Mastery = 0.0,
+                        Level2Mastery = 0.0,
+                        Level3Mastery = 0.0,
+                        HasAchievedFullMastery = false
                     };
 
                     atoms.Add(atom);
                 }
 
-                // Calculate legacy field values from UnifiedAttempts table for each atom
+                // Calculate current statistics from UnifiedAttempts table for each atom
                 foreach (var atom in atoms)
                 {
-                    await PopulateLegacyFieldsFromUnifiedAttemptsAsync(atom, userId, context);
+                    await CalculateAtomStatisticsFromAttemptsAsync(atom, userId, context);
                 }
 
                 // Sort by difficulty and importance scores (priority calculation moved to dedicated service)
@@ -423,10 +423,10 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Populate legacy fields from UnifiedAttempts table for priority calculation compatibility
+        /// Calculate current statistics from UnifiedAttempts table for priority calculation
         /// Calculates Level1AttemptCount, Level2Mastery, Level3Mastery, etc. from attempt history
         /// </summary>
-        private async Task PopulateLegacyFieldsFromUnifiedAttemptsAsync(UnifiedAtomForReview atom, string userId, ILambdaContext context)
+        private async Task CalculateAtomStatisticsFromAttemptsAsync(UnifiedAtomForReview atom, string userId, ILambdaContext context)
         {
             try
             {
@@ -488,11 +488,11 @@ namespace ReviewSystemFunction.Services.Unified
                 // Calculate overall mastery
                 atom.HasAchievedFullMastery = atom.Level1Mastery >= 0.8 && atom.Level2Mastery >= 0.8 && atom.Level3Mastery >= 0.5;
 
-                context.Logger.LogInformation($"[UnifiedSessionData] Populated legacy fields for atom {atom.AtomId}: L1={atom.Level1AttemptCount} attempts, L2={atom.Level2Mastery:F2} mastery, L3={atom.Level3Mastery:F2} mastery");
+                context.Logger.LogInformation($"[UnifiedSessionData] Calculated statistics for atom {atom.AtomId}: L1={atom.Level1AttemptCount} attempts, L2={atom.Level2Mastery:F2} mastery, L3={atom.Level3Mastery:F2} mastery");
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedSessionData] Error populating legacy fields for atom {atom.AtomId}: {ex.Message}");
+                context.Logger.LogError($"[UnifiedSessionData] Error calculating statistics for atom {atom.AtomId}: {ex.Message}");
                 // Leave default values on error
             }
         }
@@ -511,12 +511,11 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Daily review tracking removed - now handled by UnifiedAttempts table
-                // No need to update Atom table fields since review data is stored in UnifiedAttempts
-                context.Logger.LogInformation($"[UnifiedSessionData] Atom progression tracking moved to UnifiedAttempts table");
+                // Review data is stored in UnifiedAttempts table
+                context.Logger.LogInformation($"[UnifiedSessionData] Atom progression tracking handled by UnifiedAttempts table");
 
-                // For now, we'll skip the database update since all review data is in UnifiedAttempts
-                // In the future, this method could update other atom metadata if needed
+                // Skip database update since all review data is in UnifiedAttempts
+                // This method could update other atom metadata if needed in the future
                 return;
             }
             catch (Exception ex)
