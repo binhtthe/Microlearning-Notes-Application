@@ -15,6 +15,7 @@ export interface UnifiedSessionState {
   isSubmitting: boolean;
   isLoading: boolean; // For question generation loading states
   isSwappingQuestion: boolean;
+  isPausing: boolean; // For pause operation loading states
   questionSwapCount: number; // Track swaps in frontend only
   feedback: UnifiedEvaluationResult | null;
   sessionMetrics: UnifiedSessionMetrics | null;
@@ -332,6 +333,7 @@ export function useUnifiedSession(sessionId?: string) {
     isSubmitting: false,
     isLoading: false,
     isSwappingQuestion: false,
+    isPausing: false,
     questionSwapCount: 0,
     feedback: null,
     sessionMetrics: null,
@@ -1391,7 +1393,7 @@ export function useUnifiedSession(sessionId?: string) {
     pauseSession: async () => {
       if (!state.sessionId || !state.currentAtom) return;
 
-      setState(prev => ({ ...prev, isSubmitting: true }));
+      setState(prev => ({ ...prev, isPausing: true }));
 
       try {
         // Check if this is a successful Level 3 completion
@@ -1581,7 +1583,7 @@ export function useUnifiedSession(sessionId?: string) {
         setState(prev => ({
           ...prev,
           status: 'paused' as const,
-          isSubmitting: false,
+          isPausing: false,
           feedback: null
         }));
       } catch (error) {
@@ -1589,7 +1591,7 @@ export function useUnifiedSession(sessionId?: string) {
         setState(prev => ({
           ...prev,
           error: error instanceof Error ? error.message : 'Failed to pause session',
-          isSubmitting: false
+          isPausing: false
         }));
       }
     },

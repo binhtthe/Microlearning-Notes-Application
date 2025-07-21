@@ -38,6 +38,7 @@ function UnifiedSessionPageContent() {
     isSubmitting,
     isLoading,
     isSwappingQuestion,
+    isPausing,
     questionSwapCount,
     feedback,
     sessionMetrics,
@@ -577,7 +578,7 @@ function UnifiedSessionPageContent() {
                 {/* Pause Session Button */}
                 <button
                   onClick={pauseSession}
-                  disabled={isSkipping}
+                  disabled={isSkipping || isPausing}
                   className="p-2 rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Pause Session"
                 >
@@ -755,7 +756,7 @@ function UnifiedSessionPageContent() {
                   resetCurrentAction();
                   pauseSession();
                 }}
-                disabled={isSubmitting}
+                disabled={isPausing}
                 className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
               >
                 <Pause className="w-4 h-4" />
@@ -969,7 +970,7 @@ function UnifiedSessionPageContent() {
                         resetCurrentAction();
                         pauseSession();
                       }}
-                      disabled={isSubmitting}
+                      disabled={isPausing}
                       className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
                     >
                       <Pause className="w-4 h-4" />
@@ -1045,6 +1046,7 @@ function UnifiedSessionPageContent() {
             feedback: feedback,
             showFeedback: hasAnswered && !!feedback,
             isSubmitting: isSubmitting,
+            isPausing: isPausing,
             isSwappingQuestion: isSwappingQuestion,
             questionSwapCount: questionSwapCount,
             ragContextLoading: false, // TODO: Add RAG context loading state

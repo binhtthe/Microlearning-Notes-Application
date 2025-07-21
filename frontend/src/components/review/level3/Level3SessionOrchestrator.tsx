@@ -15,6 +15,7 @@ interface Level3SessionState {
   feedback: UnifiedEvaluationResult | null;
   showFeedback: boolean;
   isSubmitting: boolean;
+  isPausing: boolean;
   ragContextLoading: boolean;
   isSwappingQuestion?: boolean;
   questionSwapCount?: number;
@@ -167,6 +168,7 @@ export function Level3SessionOrchestrator({
               onPauseSession={onPauseSession}
               onResetCurrentAction={onResetCurrentAction}
               isSubmitting={state.isSubmitting}
+              isPausing={state.isPausing}
             />
 
             {/* Show completion choices after feedback */}
