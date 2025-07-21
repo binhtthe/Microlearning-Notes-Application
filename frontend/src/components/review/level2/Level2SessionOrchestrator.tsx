@@ -64,10 +64,11 @@ export function Level2SessionOrchestrator({
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
-            <RefreshCw className="w-8 h-8 text-blue-600 animate-spin" />
+          <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+            <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
           </div>
-          <p className="text-gray-600 font-medium">Loading Level 2 session...</p>
+          <p className="text-gray-700 font-medium">Loading understanding session...</p>
+          <p className="text-sm text-gray-500 mt-2">Preparing comprehension challenges</p>
         </div>
       </div>
     );
@@ -173,8 +174,11 @@ export function Level2SessionOrchestrator({
               // Loading question
               <div className="flex items-center justify-center min-h-[400px]">
                 <div className="text-center">
-                  <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-4" />
-                  <p className="text-gray-600">Loading question...</p>
+                  <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                    <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
+                  </div>
+                  <p className="text-gray-700 font-medium">Generating understanding question...</p>
+                  <p className="text-sm text-gray-500 mt-2">Preparing your comprehension test</p>
                 </div>
               </div>
             ) : state.showFeedback && state.feedback ? (
