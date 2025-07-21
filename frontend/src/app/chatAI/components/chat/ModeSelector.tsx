@@ -1,7 +1,7 @@
 // components/chat/ModeSelector.tsx - HORIZONTAL TABS STYLE
 
 import React from "react";
-import { Search, Globe, ChevronDown } from "lucide-react";
+import { Search, Globe} from "lucide-react";
 
 export type ChatMode = "ask" | "research";
 
@@ -55,7 +55,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({
           >
             <Icon size={16} />
             <span>{mode.title}</span>
-            {isSelected && <ChevronDown size={14} />}
+            {/* {isSelected && <ChevronDown size={14} />} */}
           </button>
         );
       })}

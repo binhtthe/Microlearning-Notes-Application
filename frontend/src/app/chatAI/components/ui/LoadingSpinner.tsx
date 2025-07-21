@@ -1,7 +1,7 @@
 // components/ui/LoadingSpinner.tsx - REDESIGNED VERSION
 
 import React from "react";
-import { Bot, Brain, Sparkles } from "lucide-react";
+import { Bot, Brain} from "lucide-react";
 
 interface LoadingSpinnerProps {
   message?: string;
@@ -56,7 +56,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
               </div>
             </div>
 
-            {/* Memory context indicator */}
+            {/* Memory context indicator
             {!waitingForApproval && (
               <div className="mt-3 pt-3 border-t border-slate-100">
                 <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -65,7 +65,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
                   <div className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-pulse"></div>
                 </div>
               </div>
-            )}
+            )} */}
           </div>
         </div>
       </div>

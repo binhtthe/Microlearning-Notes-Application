@@ -1,4 +1,4 @@
-// components/ChatWidget/ChatPopup.tsx - UPDATED WITH FIXED TYPES
+// components/ChatWidget/ChatPopup.tsx - UPDATED: Hide sidebar by default + Resize functionality
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -7,7 +7,7 @@ import {
   MessageSquare,
   Brain,
   X,
-  GripVertical,
+  MoreVertical, // 3 dots menu for sidebar toggle
   Sparkles,
   Plus,
 } from "lucide-react";
@@ -30,12 +30,22 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
 }) => {
   const { userId } = useAuth();
   const [input, setInput] = useState("");
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false); // Keep default false
 
-  // Popup dragging states
+  // Popup position và size states
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
+  const [popupSize, setPopupSize] = useState({ width: 520, height: 700 }); // Default smaller width
+  
+  // Dragging states
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  
+  // Resizing states
+  const [isResizing, setIsResizing] = useState(false);
+  const [resizeDirection, setResizeDirection] = useState<string>('');
+  const [resizeStart, setResizeStart] = useState({ 
+    x: 0, y: 0, width: 0, height: 0, posX: 0, posY: 0 
+  });
   const popupRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -45,8 +55,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     isLoading,
     waitingForApproval,
     memoryContext,
-    // userStats,
-    // isDeleting,
     chatMode,
     setChatMode,
     startNewChat,
@@ -69,10 +77,23 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     }
   }, [isOpen, userId, currentChatId, startNewChat, loadChatSessions]);
 
-  // Load saved popup position
+  // Reset sidebar when popup closes and adjust size
+  useEffect(() => {
+    if (!isOpen) {
+      setShowSidebar(false);
+    } else {
+      // Adjust size when sidebar toggles
+      const newWidth = showSidebar ? 900 : 520;
+      setPopupSize(prev => ({ ...prev, width: newWidth }));
+    }
+  }, [isOpen, showSidebar]);
+
+  // Load saved popup position and size
   useEffect(() => {
     if (isOpen) {
       const savedPosition = localStorage.getItem("chatPopupPosition");
+      const savedSize = localStorage.getItem("chatPopupSize");
+      
       if (savedPosition) {
         try {
           setPopupPosition(JSON.parse(savedPosition));
@@ -80,48 +101,116 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           setPopupPosition({ x: 0, y: 0 });
         }
       }
+      
+      if (savedSize) {
+        try {
+          const size = JSON.parse(savedSize);
+          // Ensure minimum size based on sidebar state
+          const minWidth = showSidebar ? 800 : 400;
+          setPopupSize({
+            width: Math.max(size.width, minWidth),
+            height: Math.max(size.height, 500)
+          });
+        } catch {
+          setPopupSize({ width: showSidebar ? 900 : 520, height: 700 });
+        }
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, showSidebar]);
 
-  // Save popup position
+  // Save popup position and size
   useEffect(() => {
     if (isOpen && (popupPosition.x !== 0 || popupPosition.y !== 0)) {
       localStorage.setItem("chatPopupPosition", JSON.stringify(popupPosition));
     }
   }, [popupPosition, isOpen]);
 
-  // Memoize mouse event handlers
+  useEffect(() => {
+    if (isOpen) {
+      localStorage.setItem("chatPopupSize", JSON.stringify(popupSize));
+    }
+  }, [popupSize, isOpen]);
+
+  // Handle mouse move for both dragging and resizing
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
-      if (!isDragging) return;
+      if (isDragging) {
+        const newX = e.clientX - dragStart.x;
+        const newY = e.clientY - dragStart.y;
 
-      const newX = e.clientX - dragStart.x;
-      const newY = e.clientY - dragStart.y;
+        // Boundary constraints for dragging
+        const padding = 10;
+        const maxX = window.innerWidth - popupSize.width - padding;
+        const maxY = window.innerHeight - popupSize.height - padding;
+        const minX = padding;
+        const minY = padding;
 
-      // Boundary constraints
-      const popupWidth = 900;
-      const popupHeight = 700;
-      const padding = 10;
+        const constrainedX = Math.min(Math.max(newX, minX), maxX);
+        const constrainedY = Math.min(Math.max(newY, minY), maxY);
 
-      const maxX = window.innerWidth - popupWidth - padding;
-      const maxY = window.innerHeight - popupHeight - padding;
-      const minX = padding;
-      const minY = padding;
+        setPopupPosition({ x: constrainedX, y: constrainedY });
+      } else if (isResizing) {
+        const deltaX = e.clientX - resizeStart.x;
+        const deltaY = e.clientY - resizeStart.y;
 
-      const constrainedX = Math.min(Math.max(newX, minX), maxX);
-      const constrainedY = Math.min(Math.max(newY, minY), maxY);
+        let newWidth = resizeStart.width;
+        let newHeight = resizeStart.height;
+        let newX = resizeStart.posX;
+        let newY = resizeStart.posY;
 
-      setPopupPosition({ x: constrainedX, y: constrainedY });
+        // Determine minimum width based on sidebar state
+        const minWidth = showSidebar ? 800 : 400;
+        const minHeight = 500;
+
+        // Apply resize based on direction
+        if (resizeDirection.includes('e')) { // East (right)
+          newWidth = Math.max(minWidth, resizeStart.width + deltaX);
+        }
+        if (resizeDirection.includes('w')) { // West (left)
+          const widthChange = resizeStart.width - deltaX;
+          if (widthChange >= minWidth) {
+            newWidth = widthChange;
+            newX = resizeStart.posX + deltaX;
+          }
+        }
+        if (resizeDirection.includes('s')) { // South (bottom)
+          newHeight = Math.max(minHeight, resizeStart.height + deltaY);
+        }
+        if (resizeDirection.includes('n')) { // North (top)
+          const heightChange = resizeStart.height - deltaY;
+          if (heightChange >= minHeight) {
+            newHeight = heightChange;
+            newY = resizeStart.posY + deltaY;
+          }
+        }
+
+        // Constrain to viewport
+        const maxWidth = window.innerWidth - newX - 10;
+        const maxHeight = window.innerHeight - newY - 10;
+        
+        newWidth = Math.min(newWidth, maxWidth);
+        newHeight = Math.min(newHeight, maxHeight);
+
+        setPopupSize({ width: newWidth, height: newHeight });
+        setPopupPosition({ x: newX, y: newY });
+      }
     },
-    [isDragging, dragStart]
+    [isDragging, isResizing, dragStart, resizeStart, resizeDirection, popupSize, showSidebar]
   );
 
   const handleMouseUp = useCallback(() => {
     setIsDragging(false);
+    setIsResizing(false);
+    setResizeDirection('');
+    document.body.style.cursor = '';
   }, []);
 
   // Handle popup drag
   const handleMouseDown = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).classList.contains('resize-handle')) {
+      return; // Don't start dragging if clicking on resize handle
+    }
+    
     setIsDragging(true);
     const rect = popupRef.current?.getBoundingClientRect();
     if (rect) {
@@ -133,9 +222,51 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     e.preventDefault();
   };
 
-  // Add global mouse events for dragging
+  // Handle resize start
+  const handleResizeStart = (direction: string) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsResizing(true);
+    setResizeDirection(direction);
+    
+    const rect = popupRef.current?.getBoundingClientRect();
+    if (rect) {
+      setResizeStart({
+        x: e.clientX,
+        y: e.clientY,
+        width: popupSize.width,
+        height: popupSize.height,
+        posX: popupPosition.x,
+        posY: popupPosition.y
+      });
+    }
+
+    // Set appropriate cursor
+    document.body.style.cursor = getCursorForDirection(direction);
+  };
+
+  // Get cursor style for resize direction
+  const getCursorForDirection = (direction: string) => {
+    switch (direction) {
+      case 'n':
+      case 's':
+        return 'ns-resize';
+      case 'e':
+      case 'w':
+        return 'ew-resize';
+      case 'ne':
+      case 'sw':
+        return 'nesw-resize';
+      case 'nw':
+      case 'se':
+        return 'nw-resize';
+      default:
+        return 'default';
+    }
+  };
+
+  // Add global mouse events for dragging and resizing
   useEffect(() => {
-    if (isDragging) {
+    if (isDragging || isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
       document.body.style.userSelect = "none";
@@ -146,7 +277,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         document.body.style.userSelect = "";
       };
     }
-  }, [isDragging, handleMouseMove, handleMouseUp]);
+  }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
 
   // Handle send message
   const onSend = async () => {
@@ -183,8 +314,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     // Default position relative to button
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const popupWidth = 900;
-    const popupHeight = 700;
+    // const popupWidth = showSidebar ? 900 : 520; // Dynamic width
+    // const popupHeight = 700;
 
     let bottom = 90;
     let right = 16;
@@ -193,13 +324,13 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
       const buttonX = viewportWidth - 16 + buttonPosition.x;
       const buttonY = viewportHeight - 16 + buttonPosition.y;
 
-      if (buttonX < popupWidth + 20) {
+      if (buttonX < popupSize.width + 20) {
         right = 20;
       } else {
         right = viewportWidth - buttonX + 20;
       }
 
-      if (buttonY < popupHeight + 20) {
+      if (buttonY < popupSize.height + 20) {
         bottom = 20;
       } else {
         bottom = buttonY + 20;
@@ -234,10 +365,12 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   return (
     <div
       ref={popupRef}
-      className={`fixed w-[900px] h-[700px] bg-white border border-slate-200 rounded-2xl shadow-2xl z-40 flex overflow-hidden ${
-        isDragging ? "shadow-2xl" : ""
+      className={`fixed bg-white border border-slate-200 rounded-2xl shadow-2xl z-40 flex overflow-hidden transition-all duration-300 ${
+        isDragging || isResizing ? "shadow-2xl" : ""
       }`}
       style={{
+        width: `${popupSize.width}px`,
+        height: `${popupSize.height}px`,
         ...(finalPosition.left !== undefined
           ? { left: `${finalPosition.left}px`, top: `${finalPosition.top}px` }
           : {
@@ -247,13 +380,59 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         cursor: isDragging ? "grabbing" : "default",
         background: "linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)",
         padding: "3px",
+        minWidth: showSidebar ? "800px" : "400px",
+        minHeight: "500px",
       }}
     >
+      {/* Resize Handles */}
+      {/* Corner handles */}
+      <div
+        className="resize-handle absolute -top-1 -left-1 w-3 h-3 cursor-nw-resize z-50"
+        onMouseDown={handleResizeStart('nw')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -top-1 -right-1 w-3 h-3 cursor-ne-resize z-50"
+        onMouseDown={handleResizeStart('ne')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -bottom-1 -left-1 w-3 h-3 cursor-sw-resize z-50"
+        onMouseDown={handleResizeStart('sw')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -bottom-1 -right-1 w-3 h-3 cursor-se-resize z-50"
+        onMouseDown={handleResizeStart('se')}
+        style={{ background: 'transparent' }}
+      />
+      
+      {/* Edge handles */}
+      <div
+        className="resize-handle absolute -top-1 left-3 right-3 h-2 cursor-n-resize z-50"
+        onMouseDown={handleResizeStart('n')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -bottom-1 left-3 right-3 h-2 cursor-s-resize z-50"
+        onMouseDown={handleResizeStart('s')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -left-1 top-3 bottom-3 w-2 cursor-w-resize z-50"
+        onMouseDown={handleResizeStart('w')}
+        style={{ background: 'transparent' }}
+      />
+      <div
+        className="resize-handle absolute -right-1 top-3 bottom-3 w-2 cursor-e-resize z-50"
+        onMouseDown={handleResizeStart('e')}
+        style={{ background: 'transparent' }}
+      />
       {/* Main Container */}
       <div className="flex w-full h-full bg-white rounded-xl overflow-hidden shadow-xl">
-        {/* Sidebar */}
+        {/* Sidebar - Only show when showSidebar is true */}
         {showSidebar && (
-          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col">
+          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in">
             {/* Sidebar Header */}
             <div className="p-4 border-b border-slate-200">
               <div className="flex items-center gap-3 mb-4">
@@ -304,9 +483,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
                         <div className="text-sm font-medium text-slate-800 truncate mb-1">
                           {session.userMessage || "New conversation"}
                         </div>
-                        {/* <div className="text-xs text-slate-500">
-                          {new Date(session.createdAt).toLocaleDateString('en-US')}
-                        </div> */}
                       </div>
 
                       <button
@@ -347,12 +523,14 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
             onMouseDown={handleMouseDown}
           >
             <div className="flex items-center gap-3">
+              {/* 3 Dots Menu Button */}
               <button
                 onClick={() => setShowSidebar(!showSidebar)}
                 className="p-2 hover:bg-slate-200 rounded-lg transition-colors"
                 onMouseDown={(e) => e.stopPropagation()}
+                title="Toggle chat history"
               >
-                <GripVertical size={18} className="text-slate-600" />
+                <MoreVertical size={18} className="text-slate-600" />
               </button>
 
               <div className="flex items-center gap-2">
@@ -411,6 +589,23 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Custom Animation Styles */}
+      <style jsx>{`
+        @keyframes slide-in {
+          from {
+            transform: translateX(-100%);
+            opacity: 0;
+          }
+          to {
+            transform: translateX(0);
+            opacity: 1;
+          }
+        }
+        .animate-slide-in {
+          animation: slide-in 0.3s ease-out forwards;
+        }
+      `}</style>
     </div>
   );
 };
