@@ -44,37 +44,34 @@ export const useChatWidget = () => {
 
   // Load saved state from localStorage
   useEffect(() => {
-    const loadSavedState = () => {
-      try {
-        // Load position
-        const savedPosition = localStorage.getItem('chatWidgetPosition')
-        if (savedPosition) {
-          const position = JSON.parse(savedPosition)
-          setState(prev => ({ ...prev, position }))
-          setPreferences(prev => ({ ...prev, position }))
-        }
-
-        // Load preferences
-        const savedPreferences = localStorage.getItem('chatWidgetPreferences')
-        if (savedPreferences) {
-          const prefs = JSON.parse(savedPreferences)
-          setPreferences(prev => ({ ...prev, ...prefs }))
-        }
-
-        // Load last interaction time
-        const lastInteraction = localStorage.getItem('chatWidgetLastInteraction')
-        if (lastInteraction) {
-          setState(prev => ({ 
-            ...prev, 
-            lastInteraction: parseInt(lastInteraction, 10) 
-          }))
-        }
-      } catch (error) {
-        console.warn('Error loading chat widget state:', error)
+    // useEffect only runs on the client side, so localStorage is always available here
+    try {
+      // Load position
+      const savedPosition = localStorage.getItem('chatWidgetPosition')
+      if (savedPosition) {
+        const position = JSON.parse(savedPosition)
+        setState(prev => ({ ...prev, position }))
+        setPreferences(prev => ({ ...prev, position }))
       }
-    }
 
-    loadSavedState()
+      // Load preferences
+      const savedPreferences = localStorage.getItem('chatWidgetPreferences')
+      if (savedPreferences) {
+        const prefs = JSON.parse(savedPreferences)
+        setPreferences(prev => ({ ...prev, ...prefs }))
+      }
+
+      // Load last interaction time
+      const lastInteraction = localStorage.getItem('chatWidgetLastInteraction')
+      if (lastInteraction) {
+        setState(prev => ({
+          ...prev,
+          lastInteraction: parseInt(lastInteraction, 10)
+        }))
+      }
+    } catch (error) {
+      console.warn('Error loading chat widget state:', error)
+    }
   }, [])
 
   // Debounced save to localStorage
@@ -202,21 +199,22 @@ export const useChatWidget = () => {
 
   // Keyboard shortcuts
   useEffect(() => {
+    // useEffect only runs on the client side, so document is always available here
     const handleKeyboard = (e: KeyboardEvent) => {
       // Escape to close
       if (e.key === 'Escape' && state.isOpen) {
         close()
       }
-      
+
       // Ctrl/Cmd + K to toggle (when not typing in inputs)
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         const activeElement = document.activeElement
         const isTyping = activeElement && (
-          activeElement.tagName === 'INPUT' || 
+          activeElement.tagName === 'INPUT' ||
           activeElement.tagName === 'TEXTAREA' ||
           activeElement.getAttribute('contenteditable') === 'true'
         )
-        
+
         if (!isTyping) {
           e.preventDefault()
           toggleOpen()

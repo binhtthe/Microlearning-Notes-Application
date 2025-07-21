@@ -309,7 +309,6 @@ namespace ReviewSystemFunction.Services.Unified
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
                 var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
                 var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
-                var estimatedTimeMinutes = GetIntProperty(pythonResult, "estimatedTimeMinutes") ?? 15;
 
                 // Build the main question text - use primaryQuestion or fallback to scenario
                 var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion) ? primaryQuestion : scenario;
@@ -337,7 +336,6 @@ namespace ReviewSystemFunction.Services.Unified
                         ["rag_context_quality"] = ragContext?.QualityScore ?? 0.0,
                         ["rag_source_note"] = ragContext?.SourceNoteId ?? "",
                         ["rag_context_length"] = ragContext?.CombinedContext?.Length ?? 0,
-                        ["estimated_time_minutes"] = estimatedTimeMinutes,
                         ["difficultyLevel"] = difficultyLevel, // Store difficulty level for evaluation
                         ["selectedDifficulty"] = difficultyLevel, // Alternative key for compatibility
                         ["pythonLambdaResponse"] = pythonResult
@@ -349,7 +347,6 @@ namespace ReviewSystemFunction.Services.Unified
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Question ID: {questionData.QuestionId}");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Primary question: {primaryQuestion?.Substring(0, Math.Min(100, primaryQuestion?.Length ?? 0))}...");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Hints provided: {hints.Count}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Estimated time: {estimatedTimeMinutes} minutes");
 
                 return questionData;
             }
@@ -2319,16 +2316,7 @@ Focus on finding content that would help create better educational questions abo
                 return "A detailed explanation with practical application examples and clear reasoning";
         }
 
-        private int CalculateEstimatedTime(ContentAnalysisResult contentAnalysis)
-        {
-            var baseTime = 10; // Base 10 minutes
 
-            if (contentAnalysis.ComplexityScore > 0.7) baseTime += 5;
-            if (contentAnalysis.RequiresMultiStepThinking) baseTime += 5;
-            if (contentAnalysis.KeyConcepts.Count > 3) baseTime += 3;
-
-            return Math.Min(25, baseTime); // Cap at 25 minutes
-        }
 
         private List<string> GenerateAdaptiveHints(ContentAnalysisResult contentAnalysis)
         {

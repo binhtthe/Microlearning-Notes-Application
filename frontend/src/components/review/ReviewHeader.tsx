@@ -3,7 +3,6 @@ import { Play, HelpCircle } from 'lucide-react'
 interface ReviewHeaderProps {
   totalAtoms: number
   learnedToday: number
-  estimatedTime: number
   onStartReview: () => void
   startingSession: boolean
   hasExistingSession?: boolean
@@ -14,7 +13,6 @@ interface ReviewHeaderProps {
 export default function ReviewHeader({
   totalAtoms,
   learnedToday,
-  estimatedTime,
   onStartReview,
   startingSession,
   hasExistingSession = false,

@@ -10,12 +10,7 @@ import {
   TrendingUp,
   Clock,
   Lightbulb,
-  Brain,
-  Search,
   MessageSquare,
-  Users,
-  BarChart3,
-  AlertTriangle,
   Pause
 } from 'lucide-react';
 

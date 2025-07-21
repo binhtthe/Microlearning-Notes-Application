@@ -13,7 +13,6 @@ namespace Common.Responses
         public string SessionType { get; set; } = "unified_mixed_levels";
         public List<string> AtomsToReview { get; set; } = new List<string>();
         public int TotalAtoms { get; set; }
-        public int EstimatedTimeMinutes { get; set; }
         public string Message { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
@@ -34,7 +33,6 @@ namespace Common.Responses
         public string SessionId { get; set; }
         public List<ReviewAtomForSession> AtomsToReview { get; set; } = new List<ReviewAtomForSession>();
         public int TotalAtoms { get; set; }
-        public int EstimatedTimeMinutes { get; set; }
         public SessionSettings SessionSettings { get; set; }
         public string Message { get; set; }
     }

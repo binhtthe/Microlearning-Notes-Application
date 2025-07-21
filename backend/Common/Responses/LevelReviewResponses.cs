@@ -12,7 +12,6 @@ public class StartLevelReviewSessionResponse
     public string SessionId { get; set; }
     public List<AtomForLevelReview> AtomsToReview { get; set; } = new();
     public int TotalAtoms { get; set; }
-    public int EstimatedTimeMinutes { get; set; }
     public string CurrentAtomId { get; set; }
     public int CurrentLevel { get; set; }
     public LevelQuestionData CurrentQuestion { get; set; }

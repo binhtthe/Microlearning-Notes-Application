@@ -7,8 +7,6 @@ namespace Common.Responses
         public List<ReviewAtom> DueAtoms { get; set; } = new List<ReviewAtom>();
         public int TotalCount { get; set; }
         public bool ReviewLimitReached { get; set; }
-        public int EstimatedReviewTimeMinutes { get; set; }
-
 
         // Level breakdown for frontend display
         public int Level1Count { get; set; }

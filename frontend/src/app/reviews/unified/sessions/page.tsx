@@ -6,7 +6,6 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { Brain, ArrowLeft, CheckCircle, XCircle, ArrowRight, Pause, SkipForward, Flag, RefreshCw } from 'lucide-react';
 import { useUnifiedSession } from '@/hooks/useUnifiedSession';
 import { QuestionTypeSidebar, QuestionContentRenderer } from '@/components/review/level1';
-import { questionTypeOptions } from '@/utils/unifiedReviewUtils';
 import { Level2SessionOrchestrator } from '@/components/review/level2';
 import { Level3SessionOrchestrator } from '@/components/review/level3';
 import CompletionChoice from '@/components/review/CompletionChoice';

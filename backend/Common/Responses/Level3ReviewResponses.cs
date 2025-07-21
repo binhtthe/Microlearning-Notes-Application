@@ -12,7 +12,6 @@ namespace Common.Responses
         public string SessionId { get; set; }
         public List<AtomForLevel3Review> AtomsToReview { get; set; } = new();
         public int TotalAtoms { get; set; }
-        public int EstimatedTimeMinutes { get; set; }
         public string CurrentAtomId { get; set; }
         public Level3QuestionData CurrentQuestion { get; set; }
         public string Message { get; set; }

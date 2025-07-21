@@ -53,6 +53,7 @@ function CheckoutContent() {
     if (initializedRef.current) return;
     initializedRef.current = true;
 
+    // This useEffect only runs on the client side, so getUserFromToken is safe here
     const currentUser = getUserFromToken();
     if (!currentUser) {
       router.push("/login");
@@ -142,6 +143,7 @@ function CheckoutContent() {
     };
   }, []);
 
+  // Show loading state while initializing
   if (!user || !selectedPlan) {
     return (
       <div className="flex min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
