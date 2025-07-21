@@ -169,12 +169,7 @@ export default function Sidebar({
                   </span>
                 </div>
               )}
-              <UserDropdownPopup
-                userName={userName ? String(userName) : "John Doe"}
-                userEmail={userEmail ? String(userEmail) : ''}
-                userId={userId ? String(userId) : ''}
-                onSettingsClick={() => setShowSettings(true)}
-              />
+              {/* Không render UserDropdownPopup khi sidebar bị thu gọn */}
             </div>
           ) : (
             <div className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
