@@ -44,420 +44,6 @@ def research_agent(user_input: str, user_id: str):
             }
         ]
         
-        if has_more:
-            smart_suggestions.insert(1, {
-                "text": "📖 Show full modified content",
-                "action": "show_more_content",
-                "icon": "📖"
-            })
-        
-        smart_suggestions.extend([
-            {
-                "text": "🔄 Modify it further",
-                "action": "modify_again",
-                "icon": "🔄"
-            },
-            {
-                "text": "↶ Back to original content",
-                "action": "revert_original",
-                "icon": "↶"
-            }
-        ])
-        
-        return {
-            "requires_approval": True,
-            "approval_request": {
-                **approval_data,  # Keep original context
-                "type": "conversational_modification_confirmation",
-                "message": f"Tôi đã chỉnh sửa nội dung theo yêu cầu '{user_input}'. Bạn có hài lòng với phiên bản này không?",
-                "research_preview": preview_content,
-                "full_research_content": modified_content,
-                "content_expanded": False,
-                "smart_suggestions": smart_suggestions,
-                "requires_user_input": True,
-                "query": query,
-                "user_id": user_id,
-                "original_content": research_content,
-                "user_request": user_input
-            }
-        }
-        
-    except Exception as e:
-        return {
-            "research_result": f"Đã cố gắng chỉnh sửa theo yêu cầu '{user_input}' nhưng gặp lỗi: {str(e)}. Bạn có thể thử cách khác không?",
-            "action_taken": "modification_error"
-        }
-
-
-def handle_content_question(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
-    """
-    ✅ NEW: Handle questions about the research content
-    """
-    try:
-        print(f"❓ Handling content question: {user_input}")
-        
-        question_prompt = f"""
-User is asking: "{user_input}"
-
-About this research content on "{query}":
-{research_content[:3000]}
-
-Please answer the user's question based on the research content. Be conversational and helpful.
-If the question requires additional information not in the content, provide what you can and suggest next steps.
-"""
-        
-        response = client.chat.completions.create(
-            model="gpt-4o",
-            messages=[
-                {"role": "system", "content": "You are a helpful AI assistant. Answer the user's question about the research content conversationally and informatively."},
-                {"role": "user", "content": question_prompt}
-            ]
-        )
-        
-        answer = response.choices[0].message.content
-        
-        # For questions, provide direct answer but keep approval context alive
-        return {
-            "requires_approval": True,
-            "approval_request": {
-                **approval_data,  # Keep original context
-                "type": "question_answered_continuation",
-                "message": f"Đây là câu trả lời cho câu hỏi '{user_input}':\n\n{answer}\n\nBạn có muốn làm gì tiếp với nội dung research không?",
-                "research_preview": answer,
-                "full_research_content": research_content,  # Keep original content
-                "content_expanded": False,
-                "smart_suggestions": [
-                    {
-                        "text": "✅ Create note with both content and Q&A",
-                        "action": "create_note_and_extract",
-                        "icon": "💾"
-                    },
-                    {
-                        "text": "❓ Ask another question",
-                        "action": "ask_more_questions",
-                        "icon": "❓"
-                    },
-                    {
-                        "text": "🔄 Modify the original content",
-                        "action": "modify_content",
-                        "icon": "📝"
-                    },
-                    {
-                        "text": "📖 Show original research content",
-                        "action": "show_original",
-                        "icon": "📖"
-                    }
-                ],
-                "requires_user_input": True,
-                "query": query,
-                "user_id": user_id,
-                "user_question": user_input,
-                "qa_history": approval_data.get("qa_history", []) + [{"question": user_input, "answer": answer}]
-            }
-        }
-        
-    except Exception as e:
-        return {
-            "research_result": f"Bạn hỏi: '{user_input}'. Tôi hiểu câu hỏi nhưng gặp lỗi khi trả lời: {str(e)}. Bạn có thể hỏi cách khác không?",
-            "action_taken": "question_error"
-        }
-
-
-def handle_follow_up_question(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
-    """
-    ✅ NEW: Handle follow-up research questions
-    """
-    try:
-        print(f"🔍 Handling follow-up research: {user_input}")
-        
-        # Generate new research query based on user input and original content
-        follow_up_query = f"{query} - {user_input}"
-        
-        # Do additional research
-        additional_research = external_knowledge(follow_up_query)
-        
-        # Combine with original content
-        combined_content = f"""**Original Research:**
-{research_content[:1500]}
-
-**Additional Research Based on Your Request "{user_input}":**
-{additional_research}"""
-        
-        preview_content, has_more = create_smart_preview(combined_content, max_length=1000)
-        
-        return {
-            "requires_approval": True,
-            "approval_request": {
-                **approval_data,  # Keep original context
-                "type": "follow_up_research_confirmation",
-                "message": f"Tôi đã tìm hiểu thêm về '{user_input}' và kết hợp với research ban đầu. Bạn có hài lòng với thông tin mở rộng này không?",
-                "research_preview": preview_content,
-                "full_research_content": combined_content,
-                "content_expanded": False,
-                "smart_suggestions": [
-                    {
-                        "text": "✅ Perfect! Create comprehensive note",
-                        "action": "create_note_and_extract",
-                        "icon": "💾"
-                    },
-                    {
-                        "text": "🔍 Research even more details",
-                        "action": "research_again",
-                        "icon": "🔍"
-                    },
-                    {
-                        "text": "📖 Show just the new research",
-                        "action": "show_new_only",
-                        "icon": "📖"
-                    },
-                    {
-                        "text": "↶ Back to original research",
-                        "action": "show_original",
-                        "icon": "↶"
-                    }
-                ],
-                "requires_user_input": True,
-                "query": follow_up_query,
-                "user_id": user_id,
-                "original_query": query,
-                "follow_up_request": user_input
-            }
-        }
-        
-    except Exception as e:
-        return {
-            "research_result": f"Bạn muốn tìm hiểu thêm về '{user_input}'. Tôi hiểu nhưng gặp lỗi: {str(e)}. Bạn có thể thử lại không?",
-            "action_taken": "follow_up_error"
-        }
-
-
-def handle_general_conversation(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
-    """
-    ✅ NEW: Handle general conversational input
-    """
-    try:
-        print(f"💬 Handling general conversation: {user_input}")
-        
-        conversation_prompt = f"""
-User said: "{user_input}"
-
-Context: We were discussing research content about "{query}".
-
-Research content available:
-{research_content[:2000]}
-
-Please respond to the user conversationally while keeping the research context in mind. 
-Be helpful and natural, and suggest relevant next steps if appropriate.
-"""
-        
-        response = client.chat.completions.create(
-            model="gpt-4o",
-            messages=[
-                {"role": "system", "content": "You are a friendly AI assistant having a natural conversation. Be helpful, conversational, and contextually aware."},
-                {"role": "user", "content": conversation_prompt}
-            ]
-        )
-        
-        conversational_response = response.choices[0].message.content
-        
-        return {
-            "requires_approval": True,
-            "approval_request": {
-                **approval_data,  # Keep original context
-                "type": "conversational_response_continuation",
-                "message": f"{conversational_response}\n\nBạn có muốn làm gì với nội dung research không?",
-                "research_preview": research_content[:800] + "..." if len(research_content) > 800 else research_content,
-                "full_research_content": research_content,
-                "content_expanded": False,
-                "smart_suggestions": [
-                    {
-                        "text": "✅ Create note from research",
-                        "action": "create_note_and_extract",
-                        "icon": "💾"
-                    },
-                    {
-                        "text": "💬 Continue conversation",
-                        "action": "continue_chat",
-                        "icon": "💬"
-                    },
-                    {
-                        "text": "🔄 Modify content",
-                        "action": "modify_content",
-                        "icon": "📝"
-                    },
-                    {
-                        "text": "🔍 Research something else",
-                        "action": "research_again",
-                        "icon": "🔍"
-                    }
-                ],
-                "requires_user_input": True,
-                "query": query,
-                "user_id": user_id,
-                "conversation_history": approval_data.get("conversation_history", []) + [{"user": user_input, "assistant": conversational_response}]
-            }
-        }
-        
-    except Exception as e:
-        return {
-            "research_result": f"Bạn nói: '{user_input}'. Tôi hiểu và muốn trò chuyện nhưng gặp lỗi: {str(e)}. Bạn có thể nói lại không?",
-            "action_taken": "conversation_error"
-        }
-
-
-# ✅ EXISTING FUNCTIONS (unchanged)
-def create_note_and_extract_atoms(content: str, title: str, user_id: str) -> dict:
-    """
-    Create note via API with proper error handling (unchanged from previous version)
-    """
-    try:
-        print(f"📝 Creating note: {title[:50]}... (Content: {len(content)} chars)")
-        
-        note_id = str(uuid.uuid4())
-        
-        note_payload = {
-            "userId": user_id,
-            "title": title[:100] if len(title) > 100 else title,
-            "content": content,
-            "format": "plain",
-            "tags": ["AI-generated", "research"],
-            "sourceType": "article",
-            "sourceUrl": "https://ai-research.generated"
-        }
-        
-        print(f"🔄 Creating note via API...")
-        note_response = requests.post(
-            "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/notes",
-            json=note_payload,
-            timeout=150
-        )
-        
-        print(f"📊 Note API response status: {note_response.status_code}")
-        
-        if note_response.status_code not in [200, 201]:
-            return {
-                "research_result": f"❌ Failed to create note: HTTP {note_response.status_code}",
-                "action_taken": "note_creation_failed"
-            }
-        
-        try:
-            note_data = note_response.json()
-            if not note_data.get("success", False):
-                return {
-                    "research_result": f"❌ Failed to create note: {note_data.get('message', 'Unknown error')}",
-                    "action_taken": "note_creation_failed"
-                }
-        except Exception as e:
-            return {
-                "research_result": f"❌ Failed to parse note response: {str(e)}",
-                "action_taken": "note_creation_failed"
-            }
-        
-        created_note_id = note_data.get("data", {}).get("noteId", note_id)
-        print(f"✅ Note created successfully: {created_note_id}")
-        
-        # Extract atoms
-        atoms_content = content[:3000] if len(content) > 3000 else content
-        
-        extract_payload = {
-            "userId": user_id,
-            "content": atoms_content,
-            "chunkSize": 300,
-            "chunkOverlap": 50
-        }
-        
-        print(f"🔄 Extracting atoms via API (Content: {len(atoms_content)} chars)...")
-        extract_response = requests.post(
-            "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract", 
-            json=extract_payload,
-            timeout=150
-        )
-        
-        print(f"📊 Extract API response status: {extract_response.status_code}")
-        
-        if extract_response.status_code not in [200, 201]:
-            return {
-                "research_result": f"✅ Note created successfully!\n❌ But failed to extract atoms: HTTP {extract_response.status_code}\n\nNote ID: {created_note_id}",
-                "note_id": created_note_id,
-                "action_taken": "note_created_atoms_failed"
-            }
-        
-        try:
-            extract_data = extract_response.json()
-            atoms_count = len(extract_data.get("extractedAtoms", []))
-            extracted_atoms = extract_data.get("extractedAtoms", [])
-            
-            if extracted_atoms:
-                print(f"🔄 Saving {len(extracted_atoms)} atoms to database...")
-                
-                save_payload = {
-                    "userId": user_id,
-                    "atoms": extracted_atoms
-                }
-                
-                save_response = requests.post(
-                    "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/save-extracted",
-                    json=save_payload,
-                    timeout=150
-                )
-                
-                if save_response.status_code in [200, 201]:
-                    print(f"✅ {len(extracted_atoms)} atoms saved successfully!")
-                else:
-                    print(f"⚠️ Failed to save atoms: HTTP {save_response.status_code}")
-            
-        except Exception as e:
-            return {
-                "research_result": f"✅ Note created successfully!\n❌ But failed to parse atoms response: {str(e)}\n\nNote ID: {created_note_id}",
-                "note_id": created_note_id,
-                "action_taken": "note_created_atoms_failed"
-            }
-        
-        print(f"✅ Atoms extracted successfully: {atoms_count} atoms")
-        
-        return {
-            "research_result": f"""✅ **Research Complete!**
-
-📝 **Note Created Successfully**
-- Title: {title}
-- Content Length: {len(content)} characters
-
-🧩 **Atoms Extracted Successfully** 
-- {atoms_count} knowledge atoms extracted
-- Atoms saved to database successfully
-
-""",
-            "note_id": created_note_id,
-            "atoms_count": atoms_count,
-            "action_taken": "complete_success"
-        }
-        
-    except requests.exceptions.Timeout:
-        return {
-            "research_result": "❌ API request timeout. Please try again.",
-            "action_taken": "timeout_error"
-        }
-    except Exception as e:
-        print(f"❌ Error in create_note_and_extract_atoms: {str(e)}")
-        return {
-            "research_result": f"❌ Error during note creation and atom extraction: {str(e)}",
-            "action_taken": "general_error"
-        }
-
-
-def process_custom_modification_request(user_request: str, original_content: str, query: str, user_id: str) -> dict:
-    """
-    ✅ DEPRECATED: This function is replaced by process_conversational_request()
-    Kept for backward compatibility but should not be called
-    """
-    print(f"⚠️ WARNING: process_custom_modification_request called - this should use process_conversational_request instead")
-    
-    # Fallback to natural conversation processing
-    return process_conversational_request(user_request, original_content, query, user_id, {})
-                "icon": "💾"
-            }
-        ]
-        
         # ✅ ADD SHOW MORE BUTTON if content is long
         if has_more:
             smart_suggestions.insert(1, {
@@ -1129,3 +715,417 @@ Modify the content based on what the user asked for, keeping it well-structured 
             {
                 "text": "✅ Perfect! Create note and extract atoms",
                 "action": "create_note_and_extract",
+                "icon": "💾"
+            }
+        ]
+        
+        if has_more:
+            smart_suggestions.insert(1, {
+                "text": "📖 Show full modified content",
+                "action": "show_more_content",
+                "icon": "📖"
+            })
+        
+        smart_suggestions.extend([
+            {
+                "text": "🔄 Modify it further",
+                "action": "modify_again",
+                "icon": "🔄"
+            },
+            {
+                "text": "↶ Back to original content",
+                "action": "revert_original",
+                "icon": "↶"
+            }
+        ])
+        
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,  # Keep original context
+                "type": "conversational_modification_confirmation",
+                "message": f"Tôi đã chỉnh sửa nội dung theo yêu cầu '{user_input}'. Bạn có hài lòng với phiên bản này không?",
+                "research_preview": preview_content,
+                "full_research_content": modified_content,
+                "content_expanded": False,
+                "smart_suggestions": smart_suggestions,
+                "requires_user_input": True,
+                "query": query,
+                "user_id": user_id,
+                "original_content": research_content,
+                "user_request": user_input
+            }
+        }
+        
+    except Exception as e:
+        return {
+            "research_result": f"Đã cố gắng chỉnh sửa theo yêu cầu '{user_input}' nhưng gặp lỗi: {str(e)}. Bạn có thể thử cách khác không?",
+            "action_taken": "modification_error"
+        }
+
+
+def handle_content_question(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle questions about the research content
+    """
+    try:
+        print(f"❓ Handling content question: {user_input}")
+        
+        question_prompt = f"""
+User is asking: "{user_input}"
+
+About this research content on "{query}":
+{research_content[:3000]}
+
+Please answer the user's question based on the research content. Be conversational and helpful.
+If the question requires additional information not in the content, provide what you can and suggest next steps.
+"""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=[
+                {"role": "system", "content": "You are a helpful AI assistant. Answer the user's question about the research content conversationally and informatively."},
+                {"role": "user", "content": question_prompt}
+            ]
+        )
+        
+        answer = response.choices[0].message.content
+        
+        # For questions, provide direct answer but keep approval context alive
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,  # Keep original context
+                "type": "question_answered_continuation",
+                "message": f"Đây là câu trả lời cho câu hỏi '{user_input}':\n\n{answer}\n\nBạn có muốn làm gì tiếp với nội dung research không?",
+                "research_preview": answer,
+                "full_research_content": research_content,  # Keep original content
+                "content_expanded": False,
+                "smart_suggestions": [
+                    {
+                        "text": "✅ Create note with both content and Q&A",
+                        "action": "create_note_and_extract",
+                        "icon": "💾"
+                    },
+                    {
+                        "text": "❓ Ask another question",
+                        "action": "ask_more_questions",
+                        "icon": "❓"
+                    },
+                    {
+                        "text": "🔄 Modify the original content",
+                        "action": "modify_content",
+                        "icon": "📝"
+                    },
+                    {
+                        "text": "📖 Show original research content",
+                        "action": "show_original",
+                        "icon": "📖"
+                    }
+                ],
+                "requires_user_input": True,
+                "query": query,
+                "user_id": user_id,
+                "user_question": user_input,
+                "qa_history": approval_data.get("qa_history", []) + [{"question": user_input, "answer": answer}]
+            }
+        }
+        
+    except Exception as e:
+        return {
+            "research_result": f"Bạn hỏi: '{user_input}'. Tôi hiểu câu hỏi nhưng gặp lỗi khi trả lời: {str(e)}. Bạn có thể hỏi cách khác không?",
+            "action_taken": "question_error"
+        }
+
+
+def handle_follow_up_question(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle follow-up research questions
+    """
+    try:
+        print(f"🔍 Handling follow-up research: {user_input}")
+        
+        # Generate new research query based on user input and original content
+        follow_up_query = f"{query} - {user_input}"
+        
+        # Do additional research
+        additional_research = external_knowledge(follow_up_query)
+        
+        # Combine with original content
+        combined_content = f"""**Original Research:**
+{research_content[:1500]}
+
+**Additional Research Based on Your Request "{user_input}":**
+{additional_research}"""
+        
+        preview_content, has_more = create_smart_preview(combined_content, max_length=1000)
+        
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,  # Keep original context
+                "type": "follow_up_research_confirmation",
+                "message": f"Tôi đã tìm hiểu thêm về '{user_input}' và kết hợp với research ban đầu. Bạn có hài lòng với thông tin mở rộng này không?",
+                "research_preview": preview_content,
+                "full_research_content": combined_content,
+                "content_expanded": False,
+                "smart_suggestions": [
+                    {
+                        "text": "✅ Perfect! Create comprehensive note",
+                        "action": "create_note_and_extract",
+                        "icon": "💾"
+                    },
+                    {
+                        "text": "🔍 Research even more details",
+                        "action": "research_again",
+                        "icon": "🔍"
+                    },
+                    {
+                        "text": "📖 Show just the new research",
+                        "action": "show_new_only",
+                        "icon": "📖"
+                    },
+                    {
+                        "text": "↶ Back to original research",
+                        "action": "show_original",
+                        "icon": "↶"
+                    }
+                ],
+                "requires_user_input": True,
+                "query": follow_up_query,
+                "user_id": user_id,
+                "original_query": query,
+                "follow_up_request": user_input
+            }
+        }
+        
+    except Exception as e:
+        return {
+            "research_result": f"Bạn muốn tìm hiểu thêm về '{user_input}'. Tôi hiểu nhưng gặp lỗi: {str(e)}. Bạn có thể thử lại không?",
+            "action_taken": "follow_up_error"
+        }
+
+
+def handle_general_conversation(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle general conversational input
+    """
+    try:
+        print(f"💬 Handling general conversation: {user_input}")
+        
+        conversation_prompt = f"""
+User said: "{user_input}"
+
+Context: We were discussing research content about "{query}".
+
+Research content available:
+{research_content[:2000]}
+
+Please respond to the user conversationally while keeping the research context in mind. 
+Be helpful and natural, and suggest relevant next steps if appropriate.
+"""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=[
+                {"role": "system", "content": "You are a friendly AI assistant having a natural conversation. Be helpful, conversational, and contextually aware."},
+                {"role": "user", "content": conversation_prompt}
+            ]
+        )
+        
+        conversational_response = response.choices[0].message.content
+        
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,  # Keep original context
+                "type": "conversational_response_continuation",
+                "message": f"{conversational_response}\n\nBạn có muốn làm gì với nội dung research không?",
+                "research_preview": research_content[:800] + "..." if len(research_content) > 800 else research_content,
+                "full_research_content": research_content,
+                "content_expanded": False,
+                "smart_suggestions": [
+                    {
+                        "text": "✅ Create note from research",
+                        "action": "create_note_and_extract",
+                        "icon": "💾"
+                    },
+                    {
+                        "text": "💬 Continue conversation",
+                        "action": "continue_chat",
+                        "icon": "💬"
+                    },
+                    {
+                        "text": "🔄 Modify content",
+                        "action": "modify_content",
+                        "icon": "📝"
+                    },
+                    {
+                        "text": "🔍 Research something else",
+                        "action": "research_again",
+                        "icon": "🔍"
+                    }
+                ],
+                "requires_user_input": True,
+                "query": query,
+                "user_id": user_id,
+                "conversation_history": approval_data.get("conversation_history", []) + [{"user": user_input, "assistant": conversational_response}]
+            }
+        }
+        
+    except Exception as e:
+        return {
+            "research_result": f"Bạn nói: '{user_input}'. Tôi hiểu và muốn trò chuyện nhưng gặp lỗi: {str(e)}. Bạn có thể nói lại không?",
+            "action_taken": "conversation_error"
+        }
+
+
+# ✅ EXISTING FUNCTIONS (unchanged)
+def create_note_and_extract_atoms(content: str, title: str, user_id: str) -> dict:
+    """
+    Create note via API with proper error handling (unchanged from previous version)
+    """
+    try:
+        print(f"📝 Creating note: {title[:50]}... (Content: {len(content)} chars)")
+        
+        note_id = str(uuid.uuid4())
+        
+        note_payload = {
+            "userId": user_id,
+            "title": title[:100] if len(title) > 100 else title,
+            "content": content,
+            "format": "plain",
+            "tags": ["AI-generated", "research"],
+            "sourceType": "article",
+            "sourceUrl": "https://ai-research.generated"
+        }
+        
+        print(f"🔄 Creating note via API...")
+        note_response = requests.post(
+            "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/notes",
+            json=note_payload,
+            timeout=150
+        )
+        
+        print(f"📊 Note API response status: {note_response.status_code}")
+        
+        if note_response.status_code not in [200, 201]:
+            return {
+                "research_result": f"❌ Failed to create note: HTTP {note_response.status_code}",
+                "action_taken": "note_creation_failed"
+            }
+        
+        try:
+            note_data = note_response.json()
+            if not note_data.get("success", False):
+                return {
+                    "research_result": f"❌ Failed to create note: {note_data.get('message', 'Unknown error')}",
+                    "action_taken": "note_creation_failed"
+                }
+        except Exception as e:
+            return {
+                "research_result": f"❌ Failed to parse note response: {str(e)}",
+                "action_taken": "note_creation_failed"
+            }
+        
+        created_note_id = note_data.get("data", {}).get("noteId", note_id)
+        print(f"✅ Note created successfully: {created_note_id}")
+        
+        # Extract atoms
+        atoms_content = content[:3000] if len(content) > 3000 else content
+        
+        extract_payload = {
+            "userId": user_id,
+            "content": atoms_content,
+            "chunkSize": 300,
+            "chunkOverlap": 50
+        }
+        
+        print(f"🔄 Extracting atoms via API (Content: {len(atoms_content)} chars)...")
+        extract_response = requests.post(
+            "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract", 
+            json=extract_payload,
+            timeout=150
+        )
+        
+        print(f"📊 Extract API response status: {extract_response.status_code}")
+        
+        if extract_response.status_code not in [200, 201]:
+            return {
+                "research_result": f"✅ Note created successfully!\n❌ But failed to extract atoms: HTTP {extract_response.status_code}\n\nNote ID: {created_note_id}",
+                "note_id": created_note_id,
+                "action_taken": "note_created_atoms_failed"
+            }
+        
+        try:
+            extract_data = extract_response.json()
+            atoms_count = len(extract_data.get("extractedAtoms", []))
+            extracted_atoms = extract_data.get("extractedAtoms", [])
+            
+            if extracted_atoms:
+                print(f"🔄 Saving {len(extracted_atoms)} atoms to database...")
+                
+                save_payload = {
+                    "userId": user_id,
+                    "atoms": extracted_atoms
+                }
+                
+                save_response = requests.post(
+                    "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/save-extracted",
+                    json=save_payload,
+                    timeout=150
+                )
+                
+                if save_response.status_code in [200, 201]:
+                    print(f"✅ {len(extracted_atoms)} atoms saved successfully!")
+                else:
+                    print(f"⚠️ Failed to save atoms: HTTP {save_response.status_code}")
+            
+        except Exception as e:
+            return {
+                "research_result": f"✅ Note created successfully!\n❌ But failed to parse atoms response: {str(e)}\n\nNote ID: {created_note_id}",
+                "note_id": created_note_id,
+                "action_taken": "note_created_atoms_failed"
+            }
+        
+        print(f"✅ Atoms extracted successfully: {atoms_count} atoms")
+        
+        return {
+            "research_result": f"""✅ **Research Complete!**
+
+📝 **Note Created Successfully**
+- Title: {title}
+- Content Length: {len(content)} characters
+
+🧩 **Atoms Extracted Successfully** 
+- {atoms_count} knowledge atoms extracted
+- Atoms saved to database successfully
+
+""",
+            "note_id": created_note_id,
+            "atoms_count": atoms_count,
+            "action_taken": "complete_success"
+        }
+        
+    except requests.exceptions.Timeout:
+        return {
+            "research_result": "❌ API request timeout. Please try again.",
+            "action_taken": "timeout_error"
+        }
+    except Exception as e:
+        print(f"❌ Error in create_note_and_extract_atoms: {str(e)}")
+        return {
+            "research_result": f"❌ Error during note creation and atom extraction: {str(e)}",
+            "action_taken": "general_error"
+        }
+
+
+def process_custom_modification_request(user_request: str, original_content: str, query: str, user_id: str) -> dict:
+    """
+    ✅ DEPRECATED: This function is replaced by process_conversational_request()
+    Kept for backward compatibility but should not be called
+    """
+    print(f"⚠️ WARNING: process_custom_modification_request called - this should use process_conversational_request instead")
+    
+    # Fallback to natural conversation processing
+    return process_conversational_request(user_request, original_content, query, user_id, {})
