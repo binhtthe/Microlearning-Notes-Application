@@ -85,26 +85,28 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         {/* Memory Status Bar */}
         {memoryContext &&
           (memoryContext.personalized_suggestions.length > 0 ||
-            memoryContext.user_insights.length > 0) && (
-            <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-              <div className="flex items-center justify-between">
-                {/* <div className="flex items-center gap-2 text-sm text-blue-700">
-                  <Sparkles size={16} />
-                  <span className="font-medium">Memory Active:</span>
-                  <span>
-                    {memoryContext.personalized_suggestions.length} suggestions,{" "}
-                    {memoryContext.user_insights.length} insights
-                  </span>
-                </div> */}
-                {/* <button
-                  onClick={() => setShowMemoryPanel(!showMemoryPanel)}
-                  className="text-blue-700 hover:text-blue-700 text-sm"
-                >
-                  {showMemoryPanel ? "Hide" : "Show"}
-                </button> */}
-              </div>
-            </div>
-          )}
+            memoryContext.user_insights.length > 0) 
+            //
+            // <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+            //   <div className="flex items-center justify-between">
+            //     {/* <div className="flex items-center gap-2 text-sm text-blue-700">
+            //       <Sparkles size={16} />
+            //       <span className="font-medium">Memory Active:</span>
+            //       <span>
+            //         {memoryContext.personalized_suggestions.length} suggestions,{" "}
+            //         {memoryContext.user_insights.length} insights
+            //       </span>
+            //     </div> */}
+            //     {/* <button
+            //       onClick={() => setShowMemoryPanel(!showMemoryPanel)}
+            //       className="text-blue-700 hover:text-blue-700 text-sm"
+            //     >
+            //       {showMemoryPanel ? "Hide" : "Show"}
+            //     </button> */}
+            //   </div>
+            // </div>
+         // )
+          }
 
         {/* Input Area */}
         <div className="flex w-full border-2 border-[var(--primary)] rounded-lg overflow-hidden bg-white shadow-sm">
@@ -114,7 +116,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={getPlaceholderText(chatMode, waitingForApproval)}
-            className="flex-1 px-4 py-3 text-gray-900 focus:outline-none placeholder-gray-500 text-sm"
+            className="flex-1 px-4 py-3 text-gray-900 focus:outline-none placeholder-gray-500 text-sm caret-gray-900"
             disabled={isLoading || !currentChatId}
           />
           <button

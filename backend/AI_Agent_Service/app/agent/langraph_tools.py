@@ -54,7 +54,7 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
             note_info = f"**{i}. {title}**\n"
             note_info += f"   📅 Created: {created_at[:10] if created_at != 'Unknown date' else created_at}\n"
             note_info += f"   📝 Preview: {content_preview}\n"
-            note_info += f"   🆔 ID: {note_id[:8]}...\n"
+            
             
             response_parts.append(note_info)
             
