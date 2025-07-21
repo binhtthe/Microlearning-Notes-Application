@@ -160,6 +160,7 @@ export default function NoteCard({
           title={note.title}
           content={note.preview} // hoặc note.content nếu đầy đủ
           onClose={() => setShowMindmapModal(false)}
+          readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
         />
       )}
     </div>

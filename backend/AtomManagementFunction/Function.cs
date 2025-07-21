@@ -36,7 +36,7 @@ public class Function
     private readonly EmptyTrashHandler _emptyTrashHandler;
     private readonly PermanentlyDeleteAtomHandler _permanentlyDeleteAtomHandler;
     private readonly ExportAtomHandler _exportAtomHandler;
-
+    private readonly UpdateAtomPositionHandler _updateAtomPositionHandler;
     /// <summary>
     /// Constructor that initializes the dependency chain:
     /// DynamoDBClient -> Repository -> Service -> Handlers
@@ -85,6 +85,7 @@ public class Function
         _emptyTrashHandler = new EmptyTrashHandler(_atomService);
         _permanentlyDeleteAtomHandler = new PermanentlyDeleteAtomHandler(_atomService);
         _exportAtomHandler = new ExportAtomHandler(atomRepository);
+        _updateAtomPositionHandler = new UpdateAtomPositionHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -153,6 +154,11 @@ public class Function
             {
                 context.Logger.LogInformation($"Routing to UpdateParentAtomHandler for path: {path}");
                 response = await _updateParentAtomHandler.HandleAsync(request, context);
+            }
+            else if (method == "PATCH" && path.StartsWith("/atoms/") && path.EndsWith("/position"))
+            {
+                context.Logger.LogInformation($"Routing to UpdateAtomPositionHandler for path: {path}");
+                response = await _updateAtomPositionHandler.HandleAsync(request, context);
             }
             else if (method == "POST" && path == "/atoms/extract")
             {

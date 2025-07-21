@@ -22,7 +22,8 @@ public class AtomResponses
         public string Content { get; set; }
         public string? ParentAtomId { get; set; }
         public List<string> ChildAtomIds { get; set; } = new List<string>();
-        public string Icon { get; set; }
+        public float? PositionX { get; set; }
+        public float? PositionY { get; set; }
         public string Description { get; set; }
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }
@@ -148,5 +149,10 @@ public class AtomResponses
         public string FileBase64 { get; set; }
         public string ContentType { get; set; }
         public string Url { get; set; } // For Google Docs export
+    }
+
+    public class UpdateAtomPositionResponse
+    {
+        public string Message { get; set; }
     }
 }

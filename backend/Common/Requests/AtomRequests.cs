@@ -191,4 +191,10 @@ public class AtomRequests
         public string Format { get; set; } // "docx", "pdf", "gdocs"
         public string AccessToken { get; set; } // For Google Docs export
     }
+
+    public class UpdateAtomPositionRequest
+    {
+        public float? PositionX { get; set; }
+        public float? PositionY { get; set; }
+    }
 }

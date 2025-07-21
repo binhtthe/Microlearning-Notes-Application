@@ -182,41 +182,83 @@ public class AtomRepository : IAtomRepository
         return response.Items.Select(MapFromDynamoDb).ToList();
     }
 
+    public async Task<bool> UpdatePositionFieldsAsync(string atomId, float? x, float? y, DateTime updatedAt)
+    {
+        var request = new Amazon.DynamoDBv2.Model.UpdateItemRequest
+        {
+            TableName = _tableName,
+            Key = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+            {
+                ["AtomId"] = new Amazon.DynamoDBv2.Model.AttributeValue { S = atomId }
+            },
+            UpdateExpression = "SET PositionX = :x, PositionY = :y, UpdatedAt = :updatedAt",
+            ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>
+            {
+                [":x"] = x.HasValue ? new Amazon.DynamoDBv2.Model.AttributeValue { N = x.Value.ToString() } : new Amazon.DynamoDBv2.Model.AttributeValue { NULL = true },
+                [":y"] = y.HasValue ? new Amazon.DynamoDBv2.Model.AttributeValue { N = y.Value.ToString() } : new Amazon.DynamoDBv2.Model.AttributeValue { NULL = true },
+                [":updatedAt"] = new Amazon.DynamoDBv2.Model.AttributeValue { S = updatedAt.ToString("o") }
+            }
+        };
+        var response = await _dynamoDb.UpdateItemAsync(request);
+        return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+    }
+
     private static Atom MapFromDynamoDb(Dictionary<string, AttributeValue> item)
     {
-        return new Atom
+        Console.WriteLine("[DEBUG] MapFromDynamoDb - Keys: " + string.Join(", ", item.Keys));
+        foreach (var key in item.Keys)
         {
-            AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
-            UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
-            NoteId = item.GetValueOrDefault("NoteId")?.S,
-            Title = item.GetValueOrDefault("Title")?.S ?? string.Empty,
-            Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
-            Type = item.GetValueOrDefault("Type")?.S ?? "concept",
-            ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
-            DifficultyScore = ParseDecimal(item.GetValueOrDefault("DifficultyScore")),
-            Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
-            CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
-            UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
-            IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
-            ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
-            ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
-            Description = item.GetValueOrDefault("Description")?.S,
+            var val = item[key];
+            var s = val.S ?? "null";
+            var n = val.N ?? "null";
+            var b = val.BOOL.HasValue ? val.BOOL.Value.ToString() : "null";
+            var ss = val.SS != null ? string.Join(",", val.SS) : "null";
+            Console.WriteLine($"[DEBUG] Key: {key}, S: {val.S}, N: {val.N}, BOOL: {val.BOOL}, SS: {(val.SS != null ? string.Join(",", val.SS) : "null")}");
+        }
+        try
+        {
+            return new Atom
+            {
+                AtomId = item.GetValueOrDefault("AtomId")?.S ?? string.Empty,
+                UserId = item.GetValueOrDefault("UserId")?.S ?? string.Empty,
+                NoteId = item.GetValueOrDefault("NoteId")?.S,
+                Title = item.GetValueOrDefault("Title")?.S ?? string.Empty,
+                Content = item.GetValueOrDefault("Content")?.S ?? string.Empty,
+                Type = item.GetValueOrDefault("Type")?.S ?? "concept",
+                ImportanceScore = ParseDecimal(item.GetValueOrDefault("ImportanceScore")),
+                DifficultyScore = ParseDecimal(item.GetValueOrDefault("DifficultyScore")),
+                Tags = item.GetValueOrDefault("Tags")?.SS?.ToHashSet() ?? new HashSet<string>(),
+                CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
+                UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
+                IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
+                ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
+                ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
+                Description = item.GetValueOrDefault("Description")?.S,
+                PositionX = ParseNullableFloat(item.GetValueOrDefault("PositionX")),
+                PositionY = ParseNullableFloat(item.GetValueOrDefault("PositionY")),
+                // Daily review tracking removed - now calculated from UnifiedAttempts table
+                // - LastReviewedToday (calculated from attempt timestamps)
 
-            // Daily review tracking removed - now calculated from UnifiedAttempts table
-            // - LastReviewedToday (calculated from attempt timestamps)
-
-            // Priority-based fields (calculated dynamically from UnifiedAttempts)
-            // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
-            // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
+                // Priority-based fields (calculated dynamically from UnifiedAttempts)
+                // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
+                // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
 
 
-            IsDeleted = item.ContainsKey("IsDeleted")
-                ? (item["IsDeleted"].BOOL.HasValue
-                    ? item["IsDeleted"].BOOL.Value
-                    : (item["IsDeleted"].S != null && (item["IsDeleted"].S == "true" || item["IsDeleted"].S == "True")))
-                : false,
-            DeletedAt = ParseDateTime(item.GetValueOrDefault("DeletedAt"))
-        };
+                IsDeleted = item.ContainsKey("IsDeleted")
+                    ? (item["IsDeleted"].BOOL.HasValue
+                        ? item["IsDeleted"].BOOL.Value
+                        : (item["IsDeleted"].S != null && (item["IsDeleted"].S == "true" || item["IsDeleted"].S == "True")))
+                    : false,
+                DeletedAt = ParseDateTime(item.GetValueOrDefault("DeletedAt"))
+            };
+        }
+        catch (Exception ex)
+        {
+            // Log lỗi và toàn bộ item để debug
+            Console.WriteLine("[ERROR] Exception in MapFromDynamoDb: " + ex.Message);
+            Console.WriteLine("[ERROR] Raw item: " + System.Text.Json.JsonSerializer.Serialize(item));
+            throw;
+        }
     }
 
     private static Dictionary<string, AttributeValue> MapToDynamoDb(Atom atom)
@@ -256,17 +298,20 @@ public class AtomRepository : IAtomRepository
             item["DifficultyScore"] = new AttributeValue { N = atom.DifficultyScore.Value.ToString() };
         }
 
+        if (atom.PositionX.HasValue)
+        {
+            item["PositionX"] = new AttributeValue { N = atom.PositionX.Value.ToString() };
+        }
 
-
-
+        if (atom.PositionY.HasValue)
+        {
+            item["PositionY"] = new AttributeValue { N = atom.PositionY.Value.ToString() };
+        }
 
         if (atom.Tags != null && atom.Tags.Any())
         {
             item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
         }
-
-
-
         return item;
     }
 
@@ -330,5 +375,12 @@ public class AtomRepository : IAtomRepository
         return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
             ? result
             : null;
+    }
+
+    private static float? ParseNullableFloat(AttributeValue attributeValue)
+    {
+        if (attributeValue?.N == null)
+            return null;
+        return float.TryParse(attributeValue.N, out var result) ? result : null;
     }
 }

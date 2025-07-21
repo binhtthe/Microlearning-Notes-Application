@@ -9,15 +9,16 @@ import React, {
   memo,
 } from "react";
 import { Graph, Node, Edge } from "@antv/x6";
-import { Selection } from "@antv/x6-plugin-selection";
+import { Transform } from "@antv/x6-plugin-transform";
+
 // import { toast } from "react-toastify";
-// import axiosInstance from "@/API/axiosInstance";
+import axiosInstance from "@/API/axiosInstance";
 import type { Atom } from "@/types/atom";
 import { Export } from "@antv/x6-plugin-export";
 import { Edit3, Plus, Trash2, Share, ArrowBigRight, CornerDownRight, X } from 'lucide-react';
 import ChangeParentDialog from './ChangeParentDialog';
 import { createPortal } from 'react-dom';
-
+import { debounce } from "lodash";
 
 interface MindmapCanvasProps {
   atoms: Atom[];
@@ -41,10 +42,9 @@ function MindmapCanvas({
   onNodeUpdated,
   autoZoomToFit = true,
 }: //   onNodeUpdated,
-MindmapCanvasProps) {
+  MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
-  const exportPluginRef = useRef<Export | null>(null);
   const savedPositionsRef = useRef<Record<string, { x: number; y: number }>>(
     {}
   );
@@ -122,9 +122,10 @@ MindmapCanvasProps) {
       const x = centerX + radius * Math.cos(angleMid);
       const y = centerY + radius * Math.sin(angleMid);
 
+      // Ưu tiên vị trí đã lưu (savedPositionsRef), sau đó đến atom.positionX/positionY, cuối cùng mới dùng layout tự động
       const saved = savedPositionsRef.current[node.atomId];
-      const finalX = saved?.x ?? x;
-      const finalY = saved?.y ?? y;
+      const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
+      const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
       const fill = levelColors[level % levelColors.length];
 
       const approxCharWidth = 7.5;
@@ -147,7 +148,7 @@ MindmapCanvasProps) {
             strokeWidth: 2,
             rx: 12,
             ry: 12,
-            filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))', // subtle blurred border
+            filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
           },
           label: {
             text: node.title,
@@ -160,6 +161,7 @@ MindmapCanvasProps) {
             textAnchor: "middle",
           },
         },
+        interactable: true,
       });
 
       const children = node.children ?? [];
@@ -295,9 +297,11 @@ MindmapCanvasProps) {
     }, 300); // 👈 Wait a bit for graph to re-render after zoomToFit
   };
 
+  // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
     if (!containerRef.current || atoms.length === 0) return;
 
+    // Xóa graph cũ nếu có
     if (graphRef.current) {
       graphRef.current.dispose();
       graphRef.current = null;
@@ -313,144 +317,66 @@ MindmapCanvasProps) {
       interacting: { nodeMovable: !readOnly },
     });
 
+    // ✅ Thêm plugin Transform để bật drag
+    graph.use(new Transform());
+    // ✅ Thêm plugin Export để dùng graph.toSVG
+    graph.use(new Export());
+
     graphRef.current = graph;
-    const exportPlugin = new Export();
-    exportPluginRef.current = exportPlugin;
 
-    graph.use(new Selection({ enabled: true }));
-    graph.use(exportPlugin);
-    onGraphReady?.(graph);
+    // ✅ Lưu vị trí ban đầu từ API
+    atoms.forEach((atom) => {
+      if (atom.positionX !== undefined && atom.positionY !== undefined) {
+        savedPositionsRef.current[atom.atomId] = {
+          x: atom.positionX,
+          y: atom.positionY,
+        };
+      }
+    });
+    
+    graph.on('node:moved', ({ node }) => {
+      console.log('✅ node:moved', node.id, node.getPosition());
+    });
+    graph.on("node:mousedown", ({ node }) => {
+      console.log("🟡 node.mousedown", node.id);
+    });
+    graph.on("node:mouseup", ({ node }) => {
+      console.log("🟢 node.mouseup", node.id);
+    });
+    
+    // Debounce PATCH vị trí node khi thả chuột
+    const patchPosition = debounce(async (node: Node) => {
+      const { x, y } = node.getPosition();
+      const atomId = node.getData()?.atomId;
+      if (!atomId) return;
+      console.log(`[PATCH] Saving position of ${atomId} at (${x}, ${y})`);
+      try {
+        await axiosInstance.patch(`/atoms/${atomId}/position`, {
+          positionX: x,
+          positionY: y,
+        });
+      } catch (error) {
+        console.error("PATCH position failed", error);
+      }
+    }, 100);
 
-    graph.on("node:position:changed", (args: { node: Node }) => {
-      const pos = args.node.getPosition();
-      savedPositionsRef.current[args.node.id] = pos;
+    // Đăng ký sự kiện mouseup để lưu vị trí node
+    graph.on("node:mouseup", ({ node }) => {
+      patchPosition(node);
     });
 
+    // ✅ Render layout
     const root = buildTree();
     if (!root) return;
 
     const { nodes, edges } = runLayout(root);
     graph.fromJSON({ nodes, edges });
 
-    // Auto zoom to fit when mindmap is loaded
     if (autoZoomToFit) {
       setTimeout(() => {
         graph.zoomToFit({ padding: 50 });
       }, 100);
     }
-
-    // graph.on("node:mouseenter", ({ node }) => {
-    //   const content = node.getData<Atom>().content;
-    //   const tooltip = document.createElement("div");
-    //   tooltip.innerText = content;
-    //   tooltip.id = "node-tooltip";
-    //   tooltip.style.position = "fixed";
-    //   tooltip.style.background = "#333";
-    //   tooltip.style.color = "#fff";
-    //   tooltip.style.padding = "6px 10px";
-    //   tooltip.style.borderRadius = "6px";
-    //   tooltip.style.pointerEvents = "none";
-    //   tooltip.style.fontSize = "12px";
-    //   tooltip.style.zIndex = "10000";
-    //   document.body.appendChild(tooltip);
-
-    //   const updatePosition = (e: MouseEvent) => {
-    //     tooltip.style.left = `${e.clientX + 10}px`;
-    //     tooltip.style.top = `${e.clientY + 10}px`;
-    //   };
-    //   document.addEventListener("mousemove", updatePosition);
-    //   node.setData({ tooltipListener: updatePosition });
-    // });
-
-    // graph.on("node:mouseleave", ({ node }) => {
-    //   document.getElementById("node-tooltip")?.remove();
-    //   const update = node.getData().tooltipListener;
-    //   if (update) document.removeEventListener("mousemove", update);
-    // });
-
-    graph.on("node:click", ({ node }) => {
-      const data = node.getData<Atom>();
-      setSelectedNodeId(data.atomId);
-
-      graph.getNodes().forEach((n) => {
-        const stroke = n.id === data.atomId ? "#FF8800" : "#999999";
-        n.setAttrs({ body: { stroke } });
-      });
-
-      graph.centerCell(node);
-      graph.zoomTo(1.2);
-      onNodeClick?.(data);
-    });
-
-    // graph.on("node:mouseup", ({ node, e }) => {
-    //   const draggedAtom = node.getData<Atom>();
-
-    //   // Lấy tọa độ chuột
-    //   const { clientX, clientY } = e;
-
-    //   const containerRect = containerRef.current!.getBoundingClientRect();
-    //   const mouseX = clientX - containerRect.left;
-    //   const mouseY = clientY - containerRect.top;
-
-    //   // Tìm node khác mà chuột đang nằm trong vùng bounding box
-    //   const targetNode = graph.getNodes().find((n) => {
-    //     if (n.id === node.id) return false; // loại chính nó
-    //     const { x, y } = n.getPosition();
-    //     const { width, height } = n.size();
-    //     return (
-    //       mouseX >= x &&
-    //       mouseX <= x + width &&
-    //       mouseY >= y &&
-    //       mouseY <= y + height
-    //     );
-    //   });
-
-    //   if (targetNode) {
-    //     const targetAtom = targetNode.getData<Atom>();
-
-    //     const descendantMap: Record<string, Set<string>> = {};
-    //     const buildDescendants = (id: string): Set<string> => {
-    //       const result = new Set<string>();
-    //       atoms
-    //         .filter((a) => a.parentAtomId === id)
-    //         .forEach((child) => {
-    //           result.add(child.atomId);
-    //           buildDescendants(child.atomId).forEach((x) => result.add(x));
-    //         });
-    //       return result;
-    //     };
-    //     atoms.forEach(
-    //       (a) => (descendantMap[a.atomId] = buildDescendants(a.atomId))
-    //     );
-
-    //     // Ngăn kéo node vào chính nó hoặc con nó
-    //     if (
-    //       targetAtom.atomId === draggedAtom.atomId ||
-    //       descendantMap[draggedAtom.atomId]?.has(targetAtom.atomId)
-    //     ) {
-    //       toast.error("❌ Cannot set child node as parent.");
-    //       return;
-    //     }
-
-    //     const confirmChange = window.confirm(
-    //       `Do you want to move node "${draggedAtom.title}" under node "${targetAtom.title}" ?`
-    //     );
-
-    //     if (confirmChange) {
-    //       axiosInstance
-    //         .patch(`/atoms/${draggedAtom.atomId}/parent`, {
-    //           parentAtomId: targetAtom.atomId,
-    //         })
-    //         .then(() => {
-    //           toast.success("✅ Parent changed");
-    //           onNodeUpdated?.(); // ✅ Gọi lại để reload
-    //         })
-    //         .catch(() => {
-    //           toast.error("❌ Cannot change parent");
-    //         });
-    //     }
-    //   }
-    // });
 
     if (!readOnly) {
       graph.on("node:contextmenu", ({ e, node }) => {
@@ -463,18 +389,25 @@ MindmapCanvasProps) {
         });
       });
     }
-  }, [
-    atoms,
-    theme,
-    onGraphReady,
-    onNodeClick,
-    onNodeEdit,
-    buildTree,
-    runLayout,
-    readOnly,
-    autoZoomToFit,
-    // contextMenu.visible REMOVED
-  ]);
+
+    graph.on("node:click", ({ node }) => {
+      const data = node.getData<Atom>();
+      setSelectedNodeId(data.atomId);
+      graph.getNodes().forEach((n) => {
+        const stroke = n.id === data.atomId ? "#FF8800" : "#999999";
+        n.setAttrs({ body: { stroke } });
+      });
+      graph.zoomTo(1.2);
+      setTimeout(() => {
+        graph.centerCell(node);
+      }, 0);
+      onNodeClick?.(data);
+    });
+
+    // Gửi graph cho parent nếu cần
+    onGraphReady?.(graph);
+  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick]);
+
 
   // Remove context menu on click outside or Escape
   const handleClick = (e?: MouseEvent) => {
@@ -507,74 +440,76 @@ MindmapCanvasProps) {
         style={{ width: "100%", height: "100%" }}
       />
       {/* Context Menu (React Portal) */}
-      {contextMenu.visible && contextMenu.node && createPortal(
-        <div
-          id="context-menu"
-          className="fixed z-[2001] min-w-[200px] bg-white border border-black rounded-xl shadow-md py-2"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          tabIndex={-1}
-          role="menu"
-        >
-          <button
-            className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
-            onClick={() => {
-              onNodeClick?.(contextMenu.node!);
-              onNodeEdit?.(contextMenu.node!, 'edit');
-              setContextMenu((m) => ({ ...m, visible: false }));
-            }}
-            role="menuitem"
+      {contextMenu.visible && contextMenu.node && (() => {
+        console.log("Render context menu", contextMenu); return createPortal(
+          <div
+            id="context-menu"
+            className="fixed z-[99999] min-w-[200px] bg-white border border-black rounded-xl shadow-md py-2"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            tabIndex={-1}
+            role="menu"
           >
-            <Edit3 size={20} /> Edit node
-          </button>
-          <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-          <button
-            className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
-            onClick={() => {
-              const raw = contextMenu.node!;
-              const atomId = raw?.atomId;
-              const childNode: Atom = {
-                atomId: "",
-                title: "",
-                content: "",
-                parentAtomId: atomId,
-                noteId: raw.noteId,
-                childAtomIds: [],
-              };
-              onNodeClick?.(childNode);
-              onNodeEdit?.(childNode, 'create');
-              setContextMenu((m) => ({ ...m, visible: false }));
-            }}
-            role="menuitem"
-          >
-            <Plus size={20} /> Add child node
-          </button>
-          <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-          <button
-            className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
-            onClick={() => {
-              setChangeParentAtom(contextMenu.node!);
-              setShowChangeParent(true);
-              setContextMenu((m) => ({ ...m, visible: false }));
-            }}
-            role="menuitem"
-          >
-            <CornerDownRight size={20} /> Change parent node
-          </button>
-          <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-          <button
-            className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
-            onClick={() => {
-              setDeleteTargetAtom(contextMenu.node!);
-              setShowDeleteConfirm(true);
-              setContextMenu((m) => ({ ...m, visible: false }));
-            }}
-            role="menuitem"
-          >
-            <Trash2 size={20} /> Delete node
-          </button>
-        </div>,
-        document.body
-      )}
+            <button
+              className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
+              onClick={() => {
+                onNodeClick?.(contextMenu.node!);
+                onNodeEdit?.(contextMenu.node!, 'edit');
+                setContextMenu((m) => ({ ...m, visible: false }));
+              }}
+              role="menuitem"
+            >
+              <Edit3 size={20} /> Edit node
+            </button>
+            <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
+            <button
+              className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
+              onClick={() => {
+                const raw = contextMenu.node!;
+                const atomId = raw?.atomId;
+                const childNode: Atom = {
+                  atomId: "",
+                  title: "",
+                  content: "",
+                  parentAtomId: atomId,
+                  noteId: raw.noteId,
+                  childAtomIds: [],
+                };
+                onNodeClick?.(childNode);
+                onNodeEdit?.(childNode, 'create');
+                setContextMenu((m) => ({ ...m, visible: false }));
+              }}
+              role="menuitem"
+            >
+              <Plus size={20} /> Add child node
+            </button>
+            <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
+            <button
+              className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
+              onClick={() => {
+                setChangeParentAtom(contextMenu.node!);
+                setShowChangeParent(true);
+                setContextMenu((m) => ({ ...m, visible: false }));
+              }}
+              role="menuitem"
+            >
+              <CornerDownRight size={20} /> Change parent node
+            </button>
+            <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
+            <button
+              className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
+              onClick={() => {
+                setDeleteTargetAtom(contextMenu.node!);
+                setShowDeleteConfirm(true);
+                setContextMenu((m) => ({ ...m, visible: false }));
+              }}
+              role="menuitem"
+            >
+              <Trash2 size={20} /> Delete node
+            </button>
+          </div>,
+          document.body
+        );
+      })()}
       {/* Export Controls */}
       {!readOnly && !showDeleteConfirm && (
         <div className="absolute top-16 right-4 z-50 bg-white border border-black rounded-xl shadow-md px-6 py-4 space-y-3 text-sm flex flex-col min-w-[220px]">
@@ -583,11 +518,10 @@ MindmapCanvasProps) {
             <label className="text-[var(--foreground)] font-medium">Export format:</label>
             <select
               value={exportFormat}
-              onChange={(e) => setExportFormat(e.target.value as "png" | "svg")}
+              onChange={(e) => setExportFormat(e.target.value as "png")}
               className="text-[var(--foreground)] border px-2 py-1 rounded-lg bg-transparent"
             >
               <option value="png">PNG</option>
-              <option value="svg">SVG</option>
             </select>
           </div>
           <div className="flex gap-2 items-center">

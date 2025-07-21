@@ -283,6 +283,7 @@ export default function NoteDetailPage() {
             title={noteData.title}
             content={noteData.content}
             onClose={() => setShowMindmapModal(false)}
+            readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
           />
         )}
       </main>

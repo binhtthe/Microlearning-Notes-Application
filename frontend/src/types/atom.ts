@@ -103,6 +103,8 @@ export interface Atom {
   childAtomIds: string[];
   title: string;
   content: string;
+  positionX?: number;
+  positionY?: number;
 }
 
 export interface UpdateAtomRequest {

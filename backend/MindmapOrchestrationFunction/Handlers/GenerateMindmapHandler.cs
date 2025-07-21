@@ -124,6 +124,50 @@ namespace MindmapOrchestrationFunction.Handlers
                     }
 
                     ReplaceClusterTitles(root);
+
+                    void AssignRadialLayoutPositions(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY)
+                    {
+                        if (node == null || node.AtomIds == null || node.AtomIds.Count == 0)
+                            return;
+
+                        double baseRadius = 250; // 👈 tăng radius giữa các level
+                        double radius = level * baseRadius;
+                        int count = node.AtomIds.Count;
+
+                        double startAngle = 0;
+                        double totalAngle = 360.0;
+                        double angleStep = count > 1 ? totalAngle / count : 360.0; // nếu chỉ có 1 node, tránh chia 0
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            string atomId = node.AtomIds[i];
+                            if (!atomMap.TryGetValue(atomId, out var atom)) continue;
+
+                            double angleDeg = startAngle + i * angleStep;
+                            double angleRad = angleDeg * Math.PI / 180;
+
+                            double nodeX = centerX + radius * Math.Cos(angleRad);
+                            double nodeY = centerY + radius * Math.Sin(angleRad);
+
+                            atom.PositionX = (int)Math.Round(nodeX);
+                            atom.PositionY = (int)Math.Round(nodeY);
+                        }
+
+                        // Recursive call for children nodes
+                        if (node.Children != null && node.Children.Count > 0)
+                        {
+                            foreach (var child in node.Children)
+                            {
+                                // 📌 Sử dụng lại center để các tầng tỏa tròn quanh cùng 1 gốc
+                                AssignRadialLayoutPositions(child, level + 1, centerX, centerY);
+                            }
+                        }
+                    }
+
+
+                    AssignRadialLayoutPositions(root, 0, 0, 0);
+                    _logger.LogInformation("✅ Assigned radial positions to atoms.");
+
                     var createdAtomIds = new HashSet<string>();
                     await _mindmapService.SaveAtomsFromMindmapAsync(root, payload.NoteId, payload.UserId, atomMap, createdAtomIds);
                     await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);

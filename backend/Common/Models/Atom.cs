@@ -46,4 +46,6 @@ public class Atom
 
     public bool IsDeleted { get; set; } = false;
     public DateTime? DeletedAt { get; set; }
+    public float? PositionX { get; set; }
+    public float? PositionY { get; set; }
 }

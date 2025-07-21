@@ -164,6 +164,8 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ParentAtomId = atom.ParentAtomId,
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
+                PositionX = atom.PositionX,
+                PositionY = atom.PositionY,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
@@ -228,6 +230,8 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ParentAtomId = atom.ParentAtomId,
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
+                PositionX = atom.PositionX,
+                PositionY = atom.PositionY,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
@@ -263,6 +267,8 @@ namespace AtomManagementFunction.Services
                 Type = atom.Type,
                 ParentAtomId = atom.ParentAtomId,
                 ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
+                PositionX = atom.PositionX,
+                PositionY = atom.PositionY,
                 ImportanceScore = atom.ImportanceScore,
                 DifficultyScore = atom.DifficultyScore,
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
@@ -654,7 +660,23 @@ namespace AtomManagementFunction.Services
             };
         }
 
+        public async Task<bool> UpdateAtomPositionAsync(string atomId, float? x, float? y)
+        {
+            Console.WriteLine($"[DEBUG] Called UpdateAtomPositionAsync with atomId={atomId}, x={x}, y={y}");
+            var atom = await _atomRepository.GetByIdAsync(atomId);
+            if (atom == null || string.IsNullOrEmpty(atom.AtomId))
+            {
+                Console.WriteLine($"[ERROR] atom is null or missing AtomId: atom={atom}, atomId={atom?.AtomId}");
+                return false;
+            }
+            //atom.PositionX = x;
+            //atom.PositionY = y;
+            //atom.UpdatedAt = DateTime.UtcNow;
 
+            Console.WriteLine($"[DEBUG] UpdatePositionFieldsAsync: atomId={atomId}, x={x}, y={y}");
+            await _atomRepository.UpdatePositionFieldsAsync(atomId, x, y, DateTime.UtcNow);
+            return true;
+        }
 
         public async Task<BatchArchiveAtomsResponse> BatchArchiveAtomsAsync(List<string> atomIds, bool archive)
         {

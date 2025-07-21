@@ -12,4 +12,5 @@ public interface IAtomRepository
     Task<Atom> CreateAsync(Atom atom);
     Task<Atom> UpdateAsync(Atom atom);
     Task<bool> DeleteAsync(string atomId);
+    Task<bool> UpdatePositionFieldsAsync(string atomId, float? x, float? y, DateTime updatedAt);
 }
