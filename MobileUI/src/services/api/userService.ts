@@ -32,7 +32,7 @@ export interface UserPreferenceResponse {
   reviewDifficulty: string;
   dailyReviewGoal: number;
   notificationSettings: string;
-  learningStyle: string;
+  learningStyles: string[];
   reviewMode: string;
   autoExtractAtoms: boolean;
   updatedAt: string;
@@ -66,7 +66,7 @@ export interface UserPreferenceUpdateRequest {
   reviewDifficulty?: string;
   dailyReviewGoal?: number;
   notificationSettings?: string;
-  learningStyle?: string;
+  learningStyles?: string[];
   reviewMode?: string;
   autoExtractAtoms?: boolean;
 }
@@ -104,7 +104,7 @@ export interface UserPreference {
   reviewDifficulty: string;
   dailyReviewGoal: number;
   notificationSettings: string;
-  learningStyle: string;
+  learningStyles: string[];
   reviewMode: string;
   autoExtractAtoms: boolean;
   updatedAt: string;
@@ -322,7 +322,7 @@ export class UserService {
       reviewDifficulty: backendPreference.reviewDifficulty,
       dailyReviewGoal: backendPreference.dailyReviewGoal,
       notificationSettings: backendPreference.notificationSettings,
-      learningStyle: backendPreference.learningStyle,
+      learningStyles: backendPreference.learningStyles,
       reviewMode: backendPreference.reviewMode,
       autoExtractAtoms: backendPreference.autoExtractAtoms,
       updatedAt: backendPreference.updatedAt,
@@ -388,6 +388,44 @@ export class UserService {
     }
 
     return { status: 'Active', color: '#10B981', message: `Active until ${expiry.toLocaleDateString()}` };
+  }
+
+  /**
+   * Delete user account
+   * @param userId - The user ID to delete
+   * @returns Promise with deletion status
+   */
+  async deleteAccount(userId: string): Promise<ApiResponse<boolean>> {
+    try {
+      const endpoint = `/users/${encodeURIComponent(userId)}`;
+      console.log('📡 Deleting user account:', endpoint);
+      
+      const response = await api.delete<ApiResponse<boolean>>(endpoint);
+      
+      console.log('📥 Delete account response:', response);
+      
+      if (response.error) {
+        console.error('❌ API Error:', response.error.message);
+        return {
+          success: false,
+          message: response.error.message || 'Failed to delete account'
+        };
+      }
+      
+      if (!response.data) {
+        console.error('❌ No data received from API');
+        return { success: false, message: 'No data received from server' };
+      }
+      
+      console.log('✅ Account deleted successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Network error deleting account:', error);
+      return {
+        success: false,
+        message: 'Network error occurred while deleting account'
+      };
+    }
   }
 }
 

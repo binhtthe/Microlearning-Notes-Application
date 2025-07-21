@@ -208,18 +208,7 @@ export default function EditNoteScreen() {
 
   // Handle back navigation
   const handleBack = () => {
-    if (contentChanged) {
-      Alert.alert(
-        'Discard Changes',
-        'Are you sure you want to discard your changes?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-        ]
-      );
-    } else {
-      router.back();
-    }
+    router.back();
   };
 
   // Render loading state

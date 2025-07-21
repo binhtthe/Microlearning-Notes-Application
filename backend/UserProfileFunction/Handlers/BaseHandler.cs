@@ -38,6 +38,11 @@ namespace UserProfileFunction.Handlers
             return CreateResponse(HttpStatusCode.Created, data);
         }
 
+        protected APIGatewayHttpApiV2ProxyResponse InternalServerError(string message)
+        {
+            return CreateResponse(HttpStatusCode.InternalServerError, new { Message = message });
+        }
+
         protected T DeserializeBody<T>(string body)
         {
             try

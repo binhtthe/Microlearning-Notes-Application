@@ -124,4 +124,14 @@ export const authService = {
    */
   googleLogin: (idToken: string) => 
     api.post<GoogleLoginResponse>('/auth/google-login', { credential: idToken }),
+
+  /**
+   * Change the user's password
+   * 
+   * @param oldPassword - Current password
+   * @param newPassword - New password
+   * @returns Promise with password change response
+   */
+  changePassword: (oldPassword: string, newPassword: string) => 
+    api.put<{ message: string }>('/auth/password-change', { oldPassword, newPassword }),
 };
