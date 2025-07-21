@@ -173,7 +173,7 @@ export default function Sidebar({
               )}
             </div>
           ) : (
-            <button className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
+            <div className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
               {avatar && !avatarLoadError ? (
                 <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" onError={handleAvatarError} unoptimized={true} />
               ) : (
@@ -190,7 +190,7 @@ export default function Sidebar({
                 userId={userId}
                 onSettingsClick={() => setShowSettings(true)}
               />
-            </button>
+            </div>
           )}
         </div>
 
