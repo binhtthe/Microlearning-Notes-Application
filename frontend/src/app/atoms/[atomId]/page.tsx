@@ -44,23 +44,17 @@ export default function AtomDetailPage() {
   const convertReviewAtomToDetail = (reviewAtom: ReviewAtom): AtomDetail => {
     const masteryLevel = 50 // Legacy easeFactor field removed - using default mastery level
     
-    // Ensure difficulty and importance are in 1-5 range
+    // Keep original decimal values for difficulty and importance
     let difficulty = reviewAtom.difficultyScore || 0.5
     let importance = reviewAtom.importanceScore || 0.5
     
-    // If values are already in 1-5 range, use them directly
-    if (difficulty >= 1 && difficulty <= 5) {
-      difficulty = Math.round(difficulty)
-    } else {
-      // If values are in 0-1 range, scale to 1-5
-      difficulty = Math.max(1, Math.min(5, Math.round(difficulty * 5)))
+    // If values are not in 1-5 range, scale them
+    if (difficulty < 1 || difficulty > 5) {
+      difficulty = Math.max(1, Math.min(5, difficulty * 5))
     }
     
-    if (importance >= 1 && importance <= 5) {
-      importance = Math.round(importance)
-    } else {
-      // If values are in 0-1 range, scale to 1-5
-      importance = Math.max(1, Math.min(5, Math.round(importance * 5)))
+    if (importance < 1 || importance > 5) {
+      importance = Math.max(1, Math.min(5, importance * 5))
     }
     
     const content = reviewAtom.content || 'No content available'
@@ -208,23 +202,22 @@ export default function AtomDetailPage() {
           console.log('🏷️ Tags from direct fetch:', directAtom.tags)
           
           // Convert UIAtom to AtomDetail
-          // Ensure difficulty and importance are in 1-5 range
           let difficulty = directAtom.difficulty || 3
           let importance = directAtom.importance || 3
           
-          // Validate and normalize difficulty
-          if (difficulty >= 1 && difficulty <= 5) {
-            difficulty = Math.round(difficulty)
-          } else {
-            difficulty = Math.max(1, Math.min(5, Math.round(difficulty * 5)))
+          console.log('📊 Original values:', { difficulty, importance })
+          
+          // Scale difficulty if not in 1-5 range
+          if (difficulty < 1 || difficulty > 5) {
+            difficulty = Math.max(1, Math.min(5, difficulty * 5))
           }
           
-          // Validate and normalize importance
-          if (importance >= 1 && importance <= 5) {
-            importance = Math.round(importance)
-          } else {
-            importance = Math.max(1, Math.min(5, Math.round(importance * 5)))
+          // Scale importance if not in 1-5 range
+          if (importance < 1 || importance > 5) {
+            importance = Math.max(1, Math.min(5, importance * 5))
           }
+          
+          console.log('📊 Scaled values:', { difficulty, importance })
           
           const atomDetail: AtomDetail = {
             id: directAtom.id,
@@ -574,14 +567,16 @@ export default function AtomDetailPage() {
                                 <div
                                   key={i}
                                   className={`w-3 h-3 rounded-full transition-all duration-200 ${
-                                    i < atom.difficulty
+                                    i + 1 <= atom.difficulty
                                       ? 'bg-orange-500 scale-110 shadow-sm'
+                                      : i < atom.difficulty
+                                      ? 'bg-gradient-to-r from-orange-500 to-gray-200 dark:to-gray-600'
                                       : 'bg-gray-200 dark:bg-gray-600'
                                   }`}
                                 />
                               ))}
                             </div>
-                            <span className="text-xs font-bold text-orange-500">{atom.difficulty}/5</span>
+                            <span className="text-xs font-bold text-orange-500">{atom.difficulty.toFixed(1)}/5</span>
                           </div>
                         </div>
                       </div>
@@ -600,14 +595,16 @@ export default function AtomDetailPage() {
                                 <Star
                                   key={i}
                                   className={`w-3 h-3 transition-all duration-200 ${
-                                    i < atom.importance
+                                    i + 1 <= atom.importance
                                       ? 'text-yellow-500 fill-yellow-500 scale-110'
+                                      : i < atom.importance
+                                      ? 'text-yellow-500 fill-yellow-500 opacity-50'
                                       : 'text-gray-300 dark:text-gray-600'
                                   }`}
                                 />
                               ))}
                             </div>
-                            <span className="text-xs font-bold text-yellow-500">{atom.importance}/5</span>
+                            <span className="text-xs font-bold text-yellow-500">{atom.importance.toFixed(1)}/5</span>
                           </div>
                         </div>
                       </div>

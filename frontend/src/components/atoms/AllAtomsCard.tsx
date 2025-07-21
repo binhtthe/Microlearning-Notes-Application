@@ -38,6 +38,7 @@ interface AllAtomsCardProps {
 // Difficulty indicator component with single brain icon divided into 5 parts
 function DifficultyIndicator({ level }: { level: number }) {
   const fillPercentage = (level / 5) * 100;
+  const displayLevel = Number(level.toFixed(1));
 
   return (
     <div className="flex items-center space-x-1">
@@ -62,7 +63,7 @@ function DifficultyIndicator({ level }: { level: number }) {
         </div>
       </div>
       <span className="text-xs text-[var(--foreground-secondary)]">
-        {level}/5
+        {displayLevel}/5
       </span>
     </div>
   )
@@ -71,6 +72,7 @@ function DifficultyIndicator({ level }: { level: number }) {
 // Importance indicator component with single star icon divided into 5 parts
 function ImportanceIndicator({ level }: { level: number }) {
   const fillPercentage = (level / 5) * 100;
+  const displayLevel = Number(level.toFixed(1));
 
   return (
     <div className="flex items-center space-x-1">
@@ -95,7 +97,7 @@ function ImportanceIndicator({ level }: { level: number }) {
         </div>
       </div>
       <span className="text-xs text-[var(--foreground-secondary)]">
-        {level}/5
+        {displayLevel}/5
       </span>
     </div>
   )
