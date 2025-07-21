@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useState, useEffect } from 'react'
 import {
   Clock,
   Loader2,
@@ -103,6 +104,118 @@ export default function TodayReviewSection({
   reviewMetadata
 }: TodayReviewSectionProps) {
   const router = useRouter()
+  const [startingSession, setStartingSession] = useState(false)
+  const [hasExistingSession, setHasExistingSession] = useState(false)
+
+  // Check for existing sessions to determine button state (READ-ONLY operation)
+  useEffect(() => {
+    const checkExistingSession = async () => {
+      try {
+        const { getCurrentUserId } = await import('@/utils/auth');
+        const { reviewService } = await import('@/services/unifiedReviewService');
+        
+        const userId = getCurrentUserId();
+        if (!userId) {
+          console.log('⚠️ No user ID available, skipping session check');
+          return;
+        }
+
+        console.log('🔍 Checking for existing session (backend-based)...');
+
+        // This is a READ-ONLY check that queries the backend directly
+        const sessionCheck = await reviewService.checkForExistingSession(userId);
+
+        console.log('🔍 Session check result (READ-ONLY):', {
+          hasSession: sessionCheck.hasSession,
+          sessionId: sessionCheck.sessionData?.sessionId
+        });
+
+        setHasExistingSession(sessionCheck.hasSession);
+      } catch (error) {
+        console.error('❌ Error checking for existing session:', error);
+        // Default to no existing session on error
+        setHasExistingSession(false);
+      }
+    };
+
+    // Only check if we have atoms to review
+    if (!isLoadingReviews && !reviewError && todayReviewAtoms.length > 0) {
+      checkExistingSession();
+    }
+  }, [isLoadingReviews, reviewError, todayReviewAtoms.length]);
+
+  // Handle starting a unified review session with Today's priority-based atoms
+  const handleStartReview = async () => {
+    setStartingSession(true);
+    try {
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const { reviewService } = await import('@/services/unifiedReviewService');
+      
+      const userId = getCurrentUserId();
+      if (!userId) {
+        throw new Error('User not authenticated');
+      }
+
+      console.log('🚀 Starting Today\'s priority-based review session...');
+      
+      // First, check if we have an existing session to resume
+      console.log('🔍 Checking for existing session to resume...');
+      const existingSessionCheck = await reviewService.checkForExistingSession(userId);
+      
+      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
+        console.log('✅ Found existing session to resume:', existingSessionCheck.sessionData.sessionId);
+        
+        // Resume the existing session directly
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionCheck.sessionData.sessionId}`;
+        console.log('🔗 Resuming existing session:', unifiedSessionUrl);
+        router.push(unifiedSessionUrl);
+        
+        console.log('✅ Existing session resumed successfully');
+        return;
+      }
+
+      // No existing session found, create a new one
+      console.log('📝 No existing session found, creating new session...');
+      console.log('📊 Available atoms for session:', todayReviewAtoms.length);
+
+      // Check if we have atoms available for review
+      if (todayReviewAtoms.length === 0) {
+        throw new Error('No atoms available for Today\'s review');
+      }
+
+      console.log('🎯 Creating new unified session with Today\'s priority-ordered atoms');
+
+      // Get or reuse today's unified session (15 atoms for daily session)
+      const sessionResponse = await reviewService.getTodaysSession(userId, 15);
+
+      console.log('✅ Today\'s priority-based session created:', sessionResponse.sessionId);
+      console.log('📊 Session contains atoms:', sessionResponse.atoms.length);
+
+      // Validate session has atoms
+      if (sessionResponse.atoms.length === 0) {
+        throw new Error('No atoms found in the Today\'s review session');
+      }
+
+      console.log('🎯 First priority atom for review:', {
+        atomId: sessionResponse.atoms[0].atomId,
+        title: sessionResponse.atoms[0].title,
+        currentReviewLevel: sessionResponse.atoms[0].currentReviewLevel
+      });
+
+      // Route to the unified session interface (matches backend API structure)
+      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+
+      console.log('🔗 Routing to Today\'s priority-based session interface:', unifiedSessionUrl);
+      router.push(unifiedSessionUrl);
+
+      console.log('✅ Today\'s priority-based session navigation initiated');
+    } catch (error) {
+      console.error('❌ Error starting Today\'s priority-based review session:', error);
+      // Could show an error notification here if needed
+    } finally {
+      setStartingSession(false);
+    }
+  };
 
   return (
     <div className="lg:col-span-2">
@@ -291,13 +404,27 @@ export default function TodayReviewSection({
           {/* Action Button - Only show if there are atoms to review */}
           {!isLoadingReviews && !reviewError && todayReviewAtoms.length > 0 && (
             <div className="mt-8 border-t border-gray-100">
-              <Link href="/reviews/unified/atomDueReview">
-                <button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group">
-                  <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                  <span>Start Daily Review Session ({Math.min(15, todayReviewAtoms.length)} atoms)</span>
-                  <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
-                </button>
-              </Link>
+              <button
+                onClick={handleStartReview}
+                disabled={startingSession}
+                className={`w-full ${hasExistingSession 
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700' 
+                  : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700'
+                } disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-3 group`}
+              >
+                {startingSession ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>{hasExistingSession ? 'Resuming...' : 'Starting Session...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                    <span>{hasExistingSession ? 'Continue Daily Review Session' : 'Start Daily Review Session'} ({Math.min(15, todayReviewAtoms.length)} atoms)</span>
+                    <div className="w-2 h-2 bg-white rounded-full opacity-75 group-hover:opacity-100 transition-opacity"></div>
+                  </>
+                )}
+              </button>
             </div>
           )}
         </div>

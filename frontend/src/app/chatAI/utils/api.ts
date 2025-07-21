@@ -4,7 +4,7 @@
 import axios from "axios";
 import { ChatSession, LangGraphResponse, RequestPayload } from "../types/chat.types";
 const API_BASE_URL = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
-const AGENT_BASE_URL = "http://localhost:8000";
+//const AGENT_BASE_URL = "http://localhost:8000";
 
 export const chatAPI = {
   // Load chat sessions
@@ -60,7 +60,7 @@ export const chatAPI = {
   sendQuery: async (payload: RequestPayload): Promise<LangGraphResponse> => {
     try {
       const response = await axios.post<LangGraphResponse>(
-        `${AGENT_BASE_URL}/agent/query`,
+        `${API_BASE_URL}/agent/query`,
         payload,
         {
           timeout: 60000,

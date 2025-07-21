@@ -1,15 +1,9 @@
-# Level 1 Question Generation Dependencies - OpenAI Based
-# Updated to match working KnowledgeExtractionFunction versions
+# Level 1 Question Generation Dependencies - Python 3.13 Compatible
+# Updated to match AI_Agent_Service working versions
 
-# Required for OpenAI API integration (exact version that works)
-# openai==1.11.0
-
-# Required for AWS services
-# boto3==1.34.0
-
-# Required for HTTP requests
-# requests>=2.25.1
-openai==1.11.0
-boto3==1.34.0
-requests>=2.25.1
-pydantic>=2.0
+# Core dependencies compatible with Python 3.13
+openai==1.54.0
+boto3==1.35.36
+requests==2.32.3
+pydantic==2.9.2
+httpx==0.27.2

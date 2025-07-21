@@ -9,26 +9,22 @@ export const useAuth = () => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const initAuth = () => {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        alert("Please login first.");
-        setIsLoading(false);
-        return;
-      }
-      
-      try {
-        const decoded: JwtPayload = jwtDecode(token);
-        setUserId(decoded.sub);
-      } catch (error) {
-        console.error("Token decode error:", error);
-        alert("Invalid token. Please login again.");
-      } finally {
-        setIsLoading(false);
-      }
-    };
+    // useEffect only runs on the client side, so localStorage is always available here
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
 
-    initAuth();
+    try {
+      const decoded: JwtPayload = jwtDecode(token);
+      setUserId(decoded.sub);
+    } catch (error) {
+      console.error("Token decode error:", error);
+      alert("Invalid token. Please login again.");
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   return { 

@@ -7,7 +7,7 @@ import GoogleProviderWrapper from "../components/GoogleProviderWrapper"
 import { LanguageProvider } from '../contexts/LanguageContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import ChatWidget from '@/components/ChatWidget'  // 👈 Import đã có
+import ClientChatWidget from '@/components/ClientChatWidget'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,9 +36,9 @@ export default function RootLayout({
           <LanguageProvider>
             {children}
             <ToastContainer />
-            
+
             {/* 👈 Thêm ChatWidget ở đây */}
-            <ChatWidget />
+            <ClientChatWidget />
           </LanguageProvider>
         </GoogleProviderWrapper>
       </body>

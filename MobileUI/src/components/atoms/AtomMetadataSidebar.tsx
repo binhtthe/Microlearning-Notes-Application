@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -48,6 +48,7 @@ export function AtomMetadataSidebar({
   const [isLoadingNotes, setIsLoadingNotes] = useState(true);
   const [openSourceNote, setOpenSourceNote] = useState(false);
   const [sourceNoteValue, setSourceNoteValue] = useState<string>(sourceNoteId || NO_SOURCE_NOTE);
+  
   
   // Theme colors
   const textColor = useThemeColor({}, 'text');
@@ -103,6 +104,15 @@ export function AtomMetadataSidebar({
     fetchNotes();
   }, [user]);
 
+  // Sync sourceNoteValue with sourceNoteId prop
+  useEffect(() => {
+    const newValue = sourceNoteId || NO_SOURCE_NOTE;
+    if (sourceNoteValue !== newValue) {
+      setSourceNoteValue(newValue);
+    }
+  }, [sourceNoteId]);
+
+
   const handleAddTag = () => {
     if (newTag.trim() && !tags.includes(newTag.trim())) {
       onTagsChange([...tags, newTag.trim()]);
@@ -123,7 +133,12 @@ export function AtomMetadataSidebar({
   // Handle source note change
   const handleSourceNoteChange = (value: string) => {
     setSourceNoteValue(value);
-    onSourceNoteChange(value === NO_SOURCE_NOTE ? null : value);
+    const newValue = value === NO_SOURCE_NOTE ? null : value;
+    const currentValue = sourceNoteId;
+    // Only call onChange if value actually changed
+    if (newValue !== currentValue) {
+      onSourceNoteChange(newValue);
+    }
   };
 
   return (
@@ -203,7 +218,12 @@ export function AtomMetadataSidebar({
             maximumValue={5.0}
             step={0.1}
             value={importance}
-            onValueChange={onImportanceChange}
+            onSlidingComplete={(value) => {
+              // Only call onChange if value actually changed
+              if (Math.abs(value - importance) > 0.05) {
+                onImportanceChange(value);
+              }
+            }}
             minimumTrackTintColor="#eab308"
             maximumTrackTintColor="#e5e7eb"
             thumbTintColor="#eab308"
@@ -227,7 +247,12 @@ export function AtomMetadataSidebar({
             maximumValue={5.0}
             step={0.1}
             value={difficulty}
-            onValueChange={onDifficultyChange}
+            onSlidingComplete={(value) => {
+              // Only call onChange if value actually changed
+              if (Math.abs(value - difficulty) > 0.05) {
+                onDifficultyChange(value);
+              }
+            }}
             minimumTrackTintColor="#9333ea"
             maximumTrackTintColor="#e5e7eb"
             thumbTintColor="#9333ea"
@@ -251,7 +276,12 @@ export function AtomMetadataSidebar({
             setValue={setSourceNoteValue}
             onChangeValue={(value) => {
               if (value) {
-                onSourceNoteChange(value === NO_SOURCE_NOTE ? null : value);
+                const newValue = value === NO_SOURCE_NOTE ? null : value;
+                const currentValue = sourceNoteId;
+                // Only call onChange if value actually changed
+                if (newValue !== currentValue) {
+                  onSourceNoteChange(newValue);
+                }
               }
             }}
             loading={isLoadingNotes}

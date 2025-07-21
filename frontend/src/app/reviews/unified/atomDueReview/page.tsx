@@ -432,11 +432,11 @@ function TodaysAtomReviewPageContent() {
         <ReviewHeader
           totalAtoms={totalAtoms}
           learnedToday={learnedToday}
-          estimatedTime={reviewMetadata?.estimatedReviewTimeMinutes || reviewAtoms.reduce((total, atom) => total + parseInt(atom.details.estimatedStudyTime), 0)}
           onStartReview={handleStartReview}
           startingSession={startingSession}
           hasExistingSession={hasExistingSession}
           isExistingSessionPaused={isExistingSessionPaused}
+          onGuideClick={() => router.push('/reviews/unified/review-intro')}
         />
 
         {/* Progress Bar */}

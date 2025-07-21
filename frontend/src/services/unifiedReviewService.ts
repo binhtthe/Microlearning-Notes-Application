@@ -18,7 +18,6 @@ export interface UnifiedSessionData {
     difficultyScore?: number;
     importanceScore?: number;
   }>;
-  estimatedTimeMinutes: number;
 }
 
 export interface AtomWithLevels {
@@ -155,7 +154,6 @@ export interface UnifiedQuestionData {
   expectedOutput?: string;
   evaluationCriteria?: EvaluationCriterion[];
   difficultyLevel?: string;
-  estimatedTimeMinutes?: number;
   sampleAnswerOutline?: string;
 
   // Enhanced Level 3 fields (from ultra-intelligent system)
@@ -200,6 +198,11 @@ export interface UnifiedEvaluationResult {
   strengths?: string[];
   areasForImprovement?: string[];
   nextSteps?: string[];
+  // Enhanced Level 3 feedback fields from Lambda function
+  correctAspects?: string[];
+  incorrectAspects?: string[];
+  missingAspects?: string[];
+  improvements?: string[];
   // Level 3 detailed scoring from Python Lambda
   conceptualUnderstanding?: number;
   appliedThinking?: number;
@@ -346,8 +349,7 @@ class UnifiedReviewService {
               hasSession: true,
               sessionData: {
                 sessionId: result.data.sessionId,
-                atoms: result.data.currentAtom ? [result.data.currentAtom] : [],
-                estimatedTimeMinutes: result.data.estimatedTimeMinutes || 0
+                atoms: result.data.currentAtom ? [result.data.currentAtom] : []
               },
               isPaused
             };
@@ -572,8 +574,7 @@ class UnifiedReviewService {
 
             return {
               sessionId: sessionData.data.sessionId,
-              atoms,
-              estimatedTimeMinutes: sessionData.data.currentQuestion?.estimatedTimeMinutes || 15
+              atoms
             };
           } else {
             console.log('📝 Session is completed and cannot be resumed:', {
@@ -667,8 +668,7 @@ class UnifiedReviewService {
 
       const sessionData = {
         sessionId: sessionResponse.sessionId,
-        atoms,
-        estimatedTimeMinutes: sessionResponse.currentQuestion?.estimatedTimeMinutes || 15
+        atoms
       };
 
       // Cache the session for today to avoid creating multiple sessions
@@ -701,8 +701,7 @@ class UnifiedReviewService {
             noteTitle: 'Unknown',
             difficultyScore: 0.5,
             importanceScore: 0.5
-          })),
-          estimatedTimeMinutes: Math.max(fallbackAtoms.length * 2, 5)
+          }))
         };
       } catch (fallbackError) {
         console.error('❌ Fallback also failed:', fallbackError);
@@ -945,7 +944,6 @@ class UnifiedReviewService {
       console.log('✅ Successfully fetched due reviews metadata:', {
         totalCount: responseData.totalCount,
         dueAtomsCount: responseData.dueAtoms?.length || 0,
-        estimatedTime: responseData.estimatedReviewTimeMinutes,
         limitReached: responseData.reviewLimitReached,
         level1Count: responseData.level1Count,
         level2Count: responseData.level2Count,
@@ -1006,7 +1004,6 @@ class UnifiedReviewService {
         console.log('📊 Today\'s atoms metadata:', {
           totalCount: result.data.totalCount,
           dueAtomsCount: result.data.dueAtoms?.length || 0,
-          estimatedTime: result.data.estimatedReviewTimeMinutes,
           level1Count: result.data.level1Count,
           level2Count: result.data.level2Count,
           level3Count: result.data.level3Count
@@ -1041,7 +1038,7 @@ class UnifiedReviewService {
   /**
    * Start a new review session (now uses unified progression system)
    */
-  async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: ExtractedAtom[]; estimatedTimeMinutes: number }> {
+  async startReviewSession(userId?: string, maxAtoms: number = 20): Promise<{ sessionId: string; atomsToReview: ExtractedAtom[] }> {
     try {
       const currentUserId = userId || getCurrentUserId();
 
@@ -1076,8 +1073,7 @@ class UnifiedReviewService {
 
       return {
         sessionId: unifiedSessionData.sessionId,
-        atomsToReview,
-        estimatedTimeMinutes: unifiedSessionData.estimatedTimeMinutes
+        atomsToReview
       };
     } catch (error) {
       console.error('❌ Error starting unified review session:', error);

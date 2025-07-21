@@ -96,24 +96,70 @@ public class UserRepository : IUserRepository
         return user;
     }
     // ? METHOD M?I cho payment integration
+    // ?? THAY TH? METHOD UpdateUserSubscriptionAsync() C? B?NG VERSION NÀY
     public async Task<User> UpdateUserSubscriptionAsync(string userId, string subscriptionTier, string role, int billingCycle)
     {
-        var user = await GetByIdAsync(userId);
-        if (user == null)
-        {
-            throw new InvalidOperationException($"User not found: {userId}");
-        }
+        Console.WriteLine($"?? Updating subscription for user {userId}");
+        Console.WriteLine($"   New role: {role}");
+        Console.WriteLine($"   New tier: {subscriptionTier}");
+        Console.WriteLine($"   Billing cycle: {billingCycle}");
 
-        // C?p nh?t subscription info
-        user.SubscriptionTier = subscriptionTier;
-        user.Role = role;
-
-        // Tính toán ngày h?t h?n
-        user.SubscriptionExpiry = billingCycle == 1
+        // Tính toán ngày h?t h?n - ?ÚNG CÁCH
+        DateTime newExpiry = billingCycle == 1
             ? DateTime.UtcNow.AddMonths(1)
             : DateTime.UtcNow.AddYears(1);
 
-        return await UpdateAsync(user);
+        Console.WriteLine($"   New expiry: {newExpiry}");
+
+        // ? CH? UPDATE CÁC FIELDS SUBSCRIPTION - KHÔNG ??NG VÀO IsVerified
+        var updateExpression = "SET #subscriptionTier = :subscriptionTier, #subscriptionExpiry = :subscriptionExpiry, #role = :role";
+
+        var expressionAttributeNames = new Dictionary<string, string>
+        {
+            ["#subscriptionTier"] = "SubscriptionTier",
+            ["#subscriptionExpiry"] = "SubscriptionExpiry",
+            ["#role"] = "role"
+        };
+
+        var expressionAttributeValues = new Dictionary<string, AttributeValue>
+        {
+            [":subscriptionTier"] = new AttributeValue { S = subscriptionTier },
+            [":subscriptionExpiry"] = new AttributeValue { S = newExpiry.ToString("o") },
+            [":role"] = new AttributeValue { S = role }
+        };
+
+        var request = new UpdateItemRequest
+        {
+            TableName = _tableName,
+            Key = new Dictionary<string, AttributeValue>
+            {
+                ["UserId"] = new AttributeValue { S = userId }
+            },
+            UpdateExpression = updateExpression,
+            ExpressionAttributeNames = expressionAttributeNames,
+            ExpressionAttributeValues = expressionAttributeValues,
+            ReturnValues = ReturnValue.ALL_NEW
+        };
+
+        try
+        {
+            var response = await _dynamoDb.UpdateItemAsync(request);
+            var updatedUser = MapFromDynamoDb(response.Attributes);
+
+            Console.WriteLine($"? Subscription updated successfully:");
+            Console.WriteLine($"   UserId: {updatedUser.UserId}");
+            Console.WriteLine($"   Role: {updatedUser.Role}");
+            Console.WriteLine($"   Tier: {updatedUser.SubscriptionTier}");
+            Console.WriteLine($"   IsVerified: {updatedUser.IsVerified}"); // Should remain unchanged
+            Console.WriteLine($"   Expiry: {updatedUser.SubscriptionExpiry}");
+
+            return updatedUser;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"? Error updating subscription: {ex.Message}");
+            throw;
+        }
     }
 
 
@@ -132,6 +178,7 @@ public class UserRepository : IUserRepository
         if (user.LastLogin == default) user.LastLogin = existingUser.LastLogin;
         if (user.SubscriptionExpiry == default) user.SubscriptionExpiry = existingUser.SubscriptionExpiry;
         if (string.IsNullOrEmpty(user.SubscriptionTier)) user.SubscriptionTier = existingUser.SubscriptionTier;
+        user.IsVerified = existingUser.IsVerified;
 
         var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
                               "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +

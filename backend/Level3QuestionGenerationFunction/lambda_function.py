@@ -1,3 +1,4 @@
+# Updated: 2025-07-20 - Fixed Python 3.13 compatibility
 import json
 import os
 import urllib.request
@@ -356,7 +357,6 @@ Think creatively. Surprise me with your question."""
                 "primaryQuestion": question_data.get("main_question", ""),
                 "scenario": question_data.get("scenario", ""),
                 "hints": [question_data.get("what_good_answer_shows", "")[:200] + "..." if len(question_data.get("what_good_answer_shows", "")) > 200 else question_data.get("what_good_answer_shows", "")],
-                "estimatedTimeMinutes": extract_time_estimate(question_data.get("time_needed", "18")),
                 "difficultyLevel": difficulty_level,
                 "metadata": {
                     "source": "enhanced_ai_generation",
@@ -374,8 +374,4 @@ Think creatively. Surprise me with your question."""
         logger.error(f"OpenAI API error: {status_code} - {response_data}")
         raise Exception(f"OpenAI API error: {status_code}")
 
-def extract_time_estimate(time_string):
-    """Extract time estimate from AI response"""
-    import re
-    numbers = re.findall(r'\d+', str(time_string))
-    return int(numbers[0]) if numbers else 18
+

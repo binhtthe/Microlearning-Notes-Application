@@ -60,7 +60,6 @@ namespace ReviewSystemFunction.Handlers.Unified
                         DueAtoms = new List<ReviewAtom>(),
                         TotalCount = 0,
                         ReviewLimitReached = false,
-                        EstimatedReviewTimeMinutes = 0,
                         Level1Count = 0,
                         Level2Count = 0,
                         Level3Count = 0,
@@ -86,8 +85,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     NoteId = atom.NoteId ?? string.Empty,
                     ReviewLevel = atom.CurrentLevel,
-                    // Legacy fields removed - now calculated from UnifiedAttempts table:
-                    // CurrentInterval, EaseFactor, ReviewCount, LastReviewDate
+
                 }).ToList();
 
                 // Calculate level counts
@@ -101,7 +99,6 @@ namespace ReviewSystemFunction.Handlers.Unified
                     DueAtoms = reviewAtoms,
                     TotalCount = reviewAtoms.Count,
                     ReviewLimitReached = false,
-                    EstimatedReviewTimeMinutes = Math.Max(reviewAtoms.Count * 2, 5),
                     Level1Count = level1Count,
                     Level2Count = level2Count,
                     Level3Count = level3Count,

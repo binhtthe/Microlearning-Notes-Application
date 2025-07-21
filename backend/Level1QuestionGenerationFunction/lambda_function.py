@@ -14,7 +14,7 @@ Features:
 - Language detection and appropriate question generation
 - Self-contained implementation without external modules
 
-Updated: 2025-07-17 - Added comprehensive Vietnamese language support
+Updated: 2025-07-20 - Fixed Python 3.13 runtime configuration and dependency versions
 """
 
 import json

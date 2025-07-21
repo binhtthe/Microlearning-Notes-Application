@@ -100,9 +100,6 @@ function validateLevel2Response(answer: string): Level2ValidationResult {
     errors.push(`Response must be at least ${LEVEL2_CONSTANTS.MIN_WORDS} words (currently ${wordCount})`);
   }
 
-  if (characterCount > LEVEL2_CONSTANTS.MAX_CHARACTERS) {
-    errors.push(`Response must be less than ${LEVEL2_CONSTANTS.MAX_CHARACTERS} characters (currently ${characterCount})`);
-  }
 
   // Warnings - only show if we have some content
   if (wordCount > 0 && wordCount < LEVEL2_CONSTANTS.RECOMMENDED_WORDS) {
@@ -174,12 +171,6 @@ export function Level2QuestionDisplay({
     }
   };
 
-  const getCharacterCountColor = () => {
-    const ratio = validation.characterCount / LEVEL2_CONSTANTS.MAX_CHARACTERS;
-    if (ratio > 0.9) return 'text-red-600';
-    if (ratio > 0.8) return 'text-orange-600';
-    return 'text-gray-600';
-  };
 
   const getWordCountColor = () => {
     if (LEVEL2_CONSTANTS.MIN_WORDS > 0 && validation.wordCount < LEVEL2_CONSTANTS.MIN_WORDS) return 'text-red-600';
@@ -416,8 +407,8 @@ export function Level2QuestionDisplay({
                     <div className="text-gray-500 text-xs">
                       {LEVEL2_CONSTANTS.RECOMMENDED_WORDS > 0 ? `${LEVEL2_CONSTANTS.RECOMMENDED_WORDS}+ recommended` : ''}
                     </div>
-                    <span className={`${getCharacterCountColor()} text-xs`}>
-                      {validation.characterCount} / {LEVEL2_CONSTANTS.MAX_CHARACTERS}
+                    <span className={`text-gray-600 text-xs`}>
+                      {validation.characterCount} characters
                     </span>
                   </div>
                 </div>
@@ -436,12 +427,11 @@ export function Level2QuestionDisplay({
                         ? 'bg-white text-gray-900 border-blue-400 ring-2 ring-blue-100 shadow-sm'
                         : 'bg-gray-50 text-gray-900 border-gray-300 hover:border-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white'
                     }`}
-                    maxLength={LEVEL2_CONSTANTS.MAX_CHARACTERS}
                   />
 
                   {/* Character count indicator */}
                   <div className="absolute bottom-3 right-3 text-xs text-gray-400 bg-white px-2 py-1 rounded shadow-sm">
-                    {validation.characterCount}/{LEVEL2_CONSTANTS.MAX_CHARACTERS}
+                    {validation.characterCount} characters
                   </div>
                 </div>
 

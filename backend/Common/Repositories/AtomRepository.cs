@@ -209,12 +209,7 @@ public class AtomRepository : IAtomRepository
             // Priority-based review fields removed - calculated dynamically from UnifiedAttempts table
             // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
 
-            // Legacy fields removed - now calculated from UnifiedAttempts:
-            // - Level1Status, Level2Status, Level3Status
-            // - Level1CorrectCount, Level1AttemptCount
-            // - Level (current level)
-            // - MasteryStatus
-            // - LevelContent
+
             IsDeleted = item.ContainsKey("IsDeleted")
                 ? (item["IsDeleted"].BOOL.HasValue
                     ? item["IsDeleted"].BOOL.Value
@@ -263,25 +258,14 @@ public class AtomRepository : IAtomRepository
 
 
 
-        // Legacy LastReviewDate field removed - now calculated from UnifiedAttempts table
+
 
         if (atom.Tags != null && atom.Tags.Any())
         {
             item["Tags"] = new AttributeValue { SS = atom.Tags.ToList() };
         }
 
-        // Legacy level-specific fields removed - now calculated from UnifiedAttempts table
-        // Removed: Level1Status, Level2Status, Level3Status, Level1CorrectCount, Level1AttemptCount, MasteryStatus
 
-        // Daily review tracking removed - now calculated from UnifiedAttempts table
-        // - LastReviewedToday (calculated from attempt timestamps)
-
-        // Priority-based fields removed - calculated dynamically from UnifiedAttempts table
-        // - Level1AttemptsUsed, Level2Mastery, Level3Mastery, Priority
-
-        // Legacy fields removed - now calculated from UnifiedAttempts table:
-        // - Level (current level)
-        // - LevelContent (stored in UnifiedSessionQuestions)
 
         return item;
     }

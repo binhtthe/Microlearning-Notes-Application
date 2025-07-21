@@ -1,23 +1,35 @@
 ﻿using System;
+using System.ComponentModel.DataAnnotations;
 
 namespace Common.Requests
 {
     public class CreatePaymentRequest
     {
+        [Required]
         public string UserId { get; set; }
+
+        [Required]
+        [Range(0.01, double.MaxValue, ErrorMessage = "Amount must be greater than 0")]
         public decimal Amount { get; set; }
-        public string SubscriptionType { get; set; } // "Premium" or "Teams"
+
+        [Required]
+        [RegularExpression("^(premium)$", ErrorMessage = "Only 'premium' subscription type is allowed")]
+        public string SubscriptionType { get; set; } = "premium"; // Only Premium available
+
+        [Required]
+        [Range(1, 12, ErrorMessage = "BillingCycle must be 1 (monthly) or 12 (yearly)")]
         public int BillingCycle { get; set; } // 1 = monthly, 12 = yearly
     }
 
-    // ✅ THÊM MỚI CHO STRIPE
     public class ConfirmPaymentRequest
     {
+        [Required]
         public string PaymentIntentId { get; set; }
+
         public string TransactionId { get; set; }
     }
 
-    // Giữ lại cho backward compatibility (nếu cần)
+    // Backward compatibility - can be removed if not used
     public class VnPayPaymentRequest
     {
         public string TxnRef { get; set; }

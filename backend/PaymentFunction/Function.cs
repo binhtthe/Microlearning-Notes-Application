@@ -35,10 +35,10 @@ namespace PaymentFunction
 
             APIGatewayHttpApiV2ProxyResponse response;
 
-            // Payment routing - C?P NH?T CHO STRIPE
+            // Payment routing - Updated for Stripe and Premium-only
             if (path == "/payment/create" && method == "POST")
                 response = await _paymentHandler.CreatePaymentAsync(request, context);
-            else if (path == "/payment/confirm" && method == "POST") // ? THÊM M?I
+            else if (path == "/payment/confirm" && method == "POST")
                 response = await _paymentHandler.ConfirmPaymentAsync(request, context);
             else if (path.StartsWith("/payment/status/") && method == "GET")
                 response = await _paymentHandler.GetPaymentStatusAsync(request, context);

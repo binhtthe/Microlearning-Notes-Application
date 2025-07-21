@@ -202,25 +202,23 @@ export function SimplifiedLevel3Display({
             <textarea
               value={userAnswer}
               onChange={(e) => onAnswerChange(e.target.value)}
-              disabled={isSubmitting || hasAnswered}
-              placeholder="Provide a comprehensive response addressing the challenge. Structure your answer with clear reasoning, consider practical constraints, and demonstrate how you would apply the concepts in real-world scenarios..."
-              className={`w-full h-48 p-3 border-2 rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
-                isSubmitting || hasAnswered
+              disabled={hasAnswered}
+              placeholder="Provide a clear and structured response with practical examples..."
+              className={`w-full h-64 p-4 border-2 rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
+                hasAnswered
                   ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
                   : userAnswer.length > 0
                   ? 'bg-white text-gray-900 border-blue-400 ring-2 ring-blue-100 shadow-sm'
                   : 'bg-gray-50 text-gray-900 border-gray-300 hover:border-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white'
               }`}
-              maxLength={2000}
             />
             <div className="absolute bottom-2 right-2 text-xs text-gray-400 bg-white px-2 py-1 rounded shadow-sm">
-              {validation.characterCount}/2000
+              {validation.characterCount} characters
             </div>
           </div>
 
           {/* Validation Messages */}
-
-          {validation.warnings.length > 0 && validation.errors.length === 0 && (
+          {validation.warnings.length > 0 && validation.errors.length === 0 && !hasAnswered && (
             <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
               <div className="flex items-center space-x-2 mb-2">
                 <Lightbulb className="w-3 h-3 text-amber-600" />
@@ -237,7 +235,7 @@ export function SimplifiedLevel3Display({
             </div>
           )}
 
-          {validation.isValid && userAnswer.length > 0 && (
+          {validation.isValid && userAnswer.length > 0 && !hasAnswered && (
             <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
               <div className="flex items-center space-x-2">
                 <CheckCircle className="w-3 h-3 text-green-600" />
@@ -252,9 +250,11 @@ export function SimplifiedLevel3Display({
           <div className="flex justify-end mt-4">
             <button
               onClick={handleSubmit}
-              disabled={isSubmitting || hasAnswered}
-              className={`px-6 py-3 rounded-lg font-semibold transition-all duration-300 flex items-center space-x-2 text-sm shadow-lg ${
-                isSubmitting || hasAnswered
+              disabled={isSubmitting || hasAnswered || !validation.isValid}
+              className={`px-8 py-4 rounded-xl font-semibold transition-all duration-300 flex items-center space-x-3 text-sm ${
+                isSubmitting
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border border-blue-500 opacity-90'
+                  : hasAnswered || !validation.isValid
                   ? 'bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300'
                   : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 hover:shadow-xl transform hover:scale-105 border border-blue-500'
               }`}
@@ -262,7 +262,7 @@ export function SimplifiedLevel3Display({
               {isSubmitting ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Evaluating...</span>
+                  <span>Evaluating Response...</span>
                 </>
               ) : hasAnswered ? (
                 <>

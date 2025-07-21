@@ -11,20 +11,26 @@ export default function LogoutPage() {
   useEffect(() => {
     const doLogout = async () => {
       try {
-        const token = localStorage.getItem('token');
+        // Kiểm tra xem có phải môi trường client không
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
         
-        await axios.post(`${API_URL}/auth/logout`, {}, {
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token && { Authorization: `Bearer ${token}` }),
-          },
-        });
+        if (token) {
+          await axios.post(`${API_URL}/auth/logout`, {}, {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          });
+        }
       } catch (error) {
         console.error('Logout error:', error);
       } finally {
-        localStorage.removeItem('token');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('userRole');
+        // Chỉ thao tác với localStorage khi ở client-side
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token');
+          localStorage.removeItem('refreshToken');
+          localStorage.removeItem('userRole');
+        }
         router.push("/login");
       }
     };

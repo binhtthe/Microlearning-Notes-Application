@@ -12,7 +12,6 @@ public class StartLevelReviewSessionResponse
     public string SessionId { get; set; }
     public List<AtomForLevelReview> AtomsToReview { get; set; } = new();
     public int TotalAtoms { get; set; }
-    public int EstimatedTimeMinutes { get; set; }
     public string CurrentAtomId { get; set; }
     public int CurrentLevel { get; set; }
     public LevelQuestionData CurrentQuestion { get; set; }
@@ -31,9 +30,7 @@ public class AtomForLevelReview
     public string Content { get; set; }
     public string Type { get; set; }
     public List<string> Tags { get; set; } = new();
-    // Legacy fields removed - now calculated from UnifiedAttempts table:
-    // - MasteryStatus, Level1Status, Level2Status, Level3Status
-    // - CurrentLevel, AttemptCount, LastReviewDate
+
     public int MaxLevel { get; set; } = 3;
     public int MaxAttempts { get; set; } = 3;
     // NextReviewDate removed - using priority-based system

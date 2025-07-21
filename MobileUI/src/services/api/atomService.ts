@@ -99,6 +99,26 @@ export interface SoftDeleteAtomRequest {
   userId: string;
 }
 
+export interface CreateAtomRequest {
+  userId: string;
+  title: string;
+  content: string;
+  type: string;
+  importanceScore: number;
+  difficultyScore: number;
+  tags: string[];
+  noteId?: string;
+}
+
+export interface UpdateAtomRequest {
+  title: string;
+  content: string;
+  tags: string[];
+  importanceScore: number;
+  difficultyScore: number;
+  noteId?: string;
+}
+
 export interface RestoreAtomRequest {
   atomId: string;
   userId: string;
@@ -400,8 +420,9 @@ export const atomService = {
         content: response.data.content,
         type: response.data.type,
         tags: response.data.tags,
-        importanceScore: response.data.importanceScore,
-        difficultyScore: response.data.difficultyScore,
+        // Backend returns lowercase field names
+        importanceScore: response.data.importanceScore || 3.0,
+        difficultyScore: response.data.difficultyScore || 3.0,
         noteId: response.data.noteId,
         noteTitle: response.data.noteId ? (response.data.noteTitle || 'No Source Note') : 'No Source Note',
         isArchived: response.data.isArchived,
@@ -427,6 +448,105 @@ export const atomService = {
   },
 
   /**
+   * Create a new atom
+   */
+  createAtom: async (request: CreateAtomRequest): Promise<{ id: string } | null> => {
+    try {
+      console.log('[API] Creating new atom:', {
+        title: request.title,
+        userId: request.userId,
+        noteId: request.noteId
+      });
+
+      const response = await api.post<Atom>(`${ATOMS_ENDPOINT}`, request);
+
+      if (response.error) {
+        console.error('[API] Error creating atom:', response.error.message);
+        return null;
+      }
+
+      if (!response.data) {
+        console.error('[API] API returned no data');
+        return null;
+      }
+
+      return { id: response.data.atomId };
+    } catch (error) {
+      console.error('[API] Exception in createAtom:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Update an existing atom
+   */
+  updateAtom: async (atomId: string, request: UpdateAtomRequest): Promise<boolean> => {
+    try {
+      console.log('[API] Updating atom:', atomId, {
+        title: request.title,
+        noteId: request.noteId
+      });
+
+      // Format request to match backend expectations
+      const backendRequest = {
+        title: request.title,
+        content: request.content,
+        tags: request.tags, // Backend expects List<string>, which maps to string[]
+        importanceScore: request.importanceScore,
+        difficultyScore: request.difficultyScore,
+        noteId: request.noteId
+      };
+
+      const response = await api.put<Atom>(`${ATOMS_ENDPOINT}/${atomId}`, backendRequest);
+
+      if (response.error) {
+        console.error('[API] Error updating atom:', response.error.message);
+        return false;
+      }
+
+      return response.data != null;
+    } catch (error) {
+      console.error('[API] Exception in updateAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Search atoms
+   */
+  searchAtoms: async (query: string, options: {
+    page: number;
+    pageSize: number;
+    includeArchived: boolean;
+  }): Promise<{ success: boolean; atoms?: UIAtom[]; error?: string }> => {
+    try {
+      console.log('[API] Searching atoms:', query, options);
+
+      const response = await api.post<{ atoms: Atom[]; totalCount: number }>(`${ATOMS_ENDPOINT}/search`, {
+        query,
+        ...options
+      });
+
+      if (response.error) {
+        console.error('[API] Error searching atoms:', response.error.message);
+        return { success: false, error: response.error.message };
+      }
+
+      if (!response.data) {
+        return { success: false, error: 'No data returned' };
+      }
+
+      const uiAtoms = atomService.transformAtomsForUI(response.data.atoms);
+      return { success: true, atoms: uiAtoms };
+    } catch (error) {
+      console.error('[API] Exception in searchAtoms:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  },
+
+
+
+  /**
    * Transform API atoms to UI format
    */
   transformAtomsForUI: (apiAtoms: Atom[]): UIAtom[] => {
@@ -436,8 +556,9 @@ export const atomService = {
       content: atom.content,
       tags: atom.tags,
       type: atom.type,
-      importanceScore: atom.importanceScore,
-      difficultyScore: atom.difficultyScore,
+      // Backend returns lowercase field names
+      importanceScore: atom.importanceScore || 3.0,
+      difficultyScore: atom.difficultyScore || 3.0,
       noteId: atom.noteId,
       noteTitle: atom.noteId ? (atom.noteTitle || 'No Source Note') : 'No Source Note',
       isArchived: atom.isArchived || false,
@@ -447,4 +568,4 @@ export const atomService = {
       updatedAt: atom.updatedAt
     }));
   }
-}; 
+};

@@ -192,26 +192,34 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedEval] Level 3 evaluation complete - Score: {finalScore}, Level: {evaluationLevel}");
 
-                // Create the unified evaluation result
+                // Create the unified evaluation result with enhanced fields
                 var evaluationResult = new UnifiedEvaluationResult
                 {
-                    IsCorrect = finalScore >= 70,
+                    IsCorrect = finalScore >= 50, // Updated threshold to match Lambda function
                     Score = finalScore,
                     Level = 3,
                     EvaluationLevel = evaluationLevel,
                     Feedback = feedback,
                     DetailedFeedback = detailedFeedback,
 
-                    Strengths = aiEvaluation.Strengths ?? new List<string>(),
+                    // Enhanced Level 3 feedback fields from Lambda function
+                    CorrectAspects = aiEvaluation.CorrectAspects ?? new List<string>(),
+                    IncorrectAspects = aiEvaluation.IncorrectAspects ?? new List<string>(),
+                    MissingAspects = aiEvaluation.MissingAspects ?? new List<string>(),
+
+                    // Legacy fields for backward compatibility
+                    Strengths = aiEvaluation.CorrectAspects ?? aiEvaluation.Strengths ?? new List<string>(),
                     AreasForImprovement = aiEvaluation.Improvements ?? new List<string>(),
                     NextSteps = aiEvaluation.NextSteps ?? new List<string>(),
-                    NextAction = finalScore >= 70 ? "complete_atom" : "fail_atom",
-                    ShouldRetry = finalScore < 70,
-                    ShouldProgress = finalScore >= 70,
-                    HasAchievedMastery = finalScore >= 85,
+
+                    // Action and progression logic
+                    NextAction = aiEvaluation.NextAction ?? (finalScore >= 50 ? "continue" : "retry"),
+                    ShouldRetry = finalScore < 50,
+                    ShouldProgress = finalScore >= 50,
+                    HasAchievedMastery = finalScore >= 80, // Updated mastery threshold
                     ConfidenceScore = aiEvaluation.ConfidenceScore,
-                    ReviewIntervalDays = CalculateReviewInterval(finalScore),
-                    ReviewIntervalDescription = $"{CalculateReviewInterval(finalScore)} days",
+                    ReviewIntervalDays = aiEvaluation.ReviewIntervalDays > 0 ? aiEvaluation.ReviewIntervalDays : CalculateReviewInterval(finalScore),
+                    ReviewIntervalDescription = $"{(aiEvaluation.ReviewIntervalDays > 0 ? aiEvaluation.ReviewIntervalDays : CalculateReviewInterval(finalScore))} days",
 
                     // Level 3 detailed scoring from Python Lambda
                     ConceptualUnderstanding = aiEvaluation.ConceptualUnderstanding,
@@ -219,10 +227,7 @@ namespace ReviewSystemFunction.Services.Unified
                     DepthAndQuality = aiEvaluation.DepthAndQuality,
                     Communication = aiEvaluation.Communication,
 
-                    // Actual Level 3 feedback fields from Python function
-                    CorrectAspects = aiEvaluation.CorrectAspects ?? new List<string>(),
-                    IncorrectAspects = aiEvaluation.IncorrectAspects ?? new List<string>(),
-                    MissingAspects = aiEvaluation.MissingAspects ?? new List<string>(),
+                    // Additional Level 3 feedback fields from Python function
                     KnowledgeGaps = aiEvaluation.KnowledgeGaps ?? new List<string>(),
                     TeacherComment = aiEvaluation.TeacherComment ?? "",
                     StudyRecommendations = aiEvaluation.StudyRecommendations ?? new List<string>(),
@@ -780,6 +785,91 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Extract difficulty level from question metadata
+        /// </summary>
+        private string ExtractDifficultyLevel(UnifiedQuestionData question)
+        {
+            // Check metadata for difficulty level
+            if (question.Metadata?.ContainsKey("difficultyLevel") == true)
+            {
+                return question.Metadata["difficultyLevel"]?.ToString() ?? "intermediate";
+            }
+
+            // Check if difficulty is embedded in question properties
+            if (question.Metadata?.ContainsKey("selectedDifficulty") == true)
+            {
+                var difficulty = question.Metadata["selectedDifficulty"]?.ToString();
+                return MapDifficultyToLevel(difficulty);
+            }
+
+            return "intermediate"; // Default
+        }
+
+        /// <summary>
+        /// Map frontend difficulty values to backend levels
+        /// </summary>
+        private string MapDifficultyToLevel(string difficulty)
+        {
+            return difficulty?.ToLower() switch
+            {
+                "easy" => "beginner",
+                "medium" => "intermediate",
+                "hard" => "advanced",
+                _ => "intermediate"
+            };
+        }
+
+        /// <summary>
+        /// Extract expected answer from question data
+        /// </summary>
+        private string ExtractExpectedAnswer(UnifiedQuestionData question)
+        {
+            // Check for expected answer in sample answers
+            if (question.SampleAnswers?.Any() == true)
+            {
+                return question.SampleAnswers.First().AnswerText ?? "";
+            }
+
+            // Check metadata for expected answer
+            if (question.Metadata?.ContainsKey("expectedAnswer") == true)
+            {
+                return question.Metadata["expectedAnswer"]?.ToString() ?? "";
+            }
+
+            return "";
+        }
+
+        /// <summary>
+        /// Extract key concepts from question data
+        /// </summary>
+        private List<string> ExtractKeyConcepts(UnifiedQuestionData question)
+        {
+            var concepts = new List<string>();
+
+            // Extract from evaluation criteria
+            if (question.EvaluationCriteria?.Any() == true)
+            {
+                concepts.AddRange(question.EvaluationCriteria.Select(c => c.Name));
+            }
+
+            // Extract from metadata
+            if (question.Metadata?.ContainsKey("keyConcepts") == true)
+            {
+                var metaConcepts = question.Metadata["keyConcepts"];
+                if (metaConcepts is List<string> conceptList)
+                {
+                    concepts.AddRange(conceptList);
+                }
+                else if (metaConcepts is string conceptString)
+                {
+                    concepts.AddRange(conceptString.Split(',').Select(c => c.Trim()));
+                }
+            }
+
+            return concepts.Distinct().ToList();
+        }
+
+        /// <summary>
         /// Enhanced Level 3 evaluation API call with sophisticated analysis
         /// </summary>
         private async Task<AIEvaluationResponse> CallLevel3EvaluationApiAsync(
@@ -799,6 +889,11 @@ namespace ReviewSystemFunction.Services.Unified
                 // Simple validation - no evaluation criteria needed
                 context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 3 question: {question.QuestionId}");
 
+                // Extract difficulty level from question metadata or use default
+                var difficultyLevel = ExtractDifficultyLevel(question);
+                var expectedAnswer = ExtractExpectedAnswer(question);
+                var keyConcepts = ExtractKeyConcepts(question);
+
                 var requestData = new
                 {
                     userResponse = userResponse,
@@ -810,7 +905,9 @@ namespace ReviewSystemFunction.Services.Unified
                         primaryQuestion = question.Question ?? "",
                         task = question.Question ?? "",
                         hints = question.Hints ?? new List<string>(),
-                        difficultyLevel = "intermediate" // Default difficulty level
+                        difficultyLevel = difficultyLevel,
+                        expectedAnswer = expectedAnswer,
+                        keyConcepts = keyConcepts
                     }
                 };
 
@@ -1847,31 +1944,21 @@ Respond in JSON format:
                     response.DetailedFeedback = detailedFeedbackElement.GetString() ?? "";
                 }
 
-                // Parse Level 3 specific arrays
-                if (apiResult.TryGetProperty("strengths", out var strengthsElement) && strengthsElement.ValueKind == JsonValueKind.Array)
+                // Parse enhanced Level 3 feedback arrays
+                response.CorrectAspects = ExtractStringList(apiResult, "correctAspects");
+                response.IncorrectAspects = ExtractStringList(apiResult, "incorrectAspects");
+                response.MissingAspects = ExtractStringList(apiResult, "missingAspects");
+                response.Improvements = ExtractStringList(apiResult, "improvements");
+
+                // Fallback to legacy fields if enhanced fields are not available
+                if (response.CorrectAspects?.Count == 0)
                 {
-                    response.Strengths = new List<string>();
-                    foreach (var strength in strengthsElement.EnumerateArray())
-                    {
-                        var strengthText = strength.GetString();
-                        if (!string.IsNullOrEmpty(strengthText))
-                        {
-                            response.Strengths.Add(strengthText);
-                        }
-                    }
+                    response.CorrectAspects = ExtractStringList(apiResult, "strengths");
                 }
 
-                if (apiResult.TryGetProperty("improvements", out var improvementsElement) && improvementsElement.ValueKind == JsonValueKind.Array)
+                if (response.MissingAspects?.Count == 0)
                 {
-                    response.Improvements = new List<string>();
-                    foreach (var improvement in improvementsElement.EnumerateArray())
-                    {
-                        var improvementText = improvement.GetString();
-                        if (!string.IsNullOrEmpty(improvementText))
-                        {
-                            response.Improvements.Add(improvementText);
-                        }
-                    }
+                    response.MissingAspects = ExtractStringList(apiResult, "areasForImprovement");
                 }
 
                 if (apiResult.TryGetProperty("confidenceScore", out var confidenceElement) &&
@@ -1955,6 +2042,25 @@ Respond in JSON format:
                     resourcesElement.ValueKind == JsonValueKind.Array)
                 {
                     response.ResourceSuggestions = ExtractStringList(apiResult, "resourceSuggestions");
+                }
+
+                // Parse next action
+                if (apiResult.TryGetProperty("nextAction", out var nextActionElement1))
+                {
+                    response.NextAction = nextActionElement1.GetString() ?? "continue";
+                }
+
+                // Parse review interval
+                if (apiResult.TryGetProperty("reviewIntervalDays", out var reviewElement) &&
+                    reviewElement.TryGetInt32(out var reviewDays))
+                {
+                    response.ReviewIntervalDays = reviewDays;
+                }
+                else
+                {
+                    // Default review interval based on score
+                    response.ReviewIntervalDays = response.OverallScore >= 80 ? 7 :
+                                                 response.OverallScore >= 60 ? 3 : 1;
                 }
 
                 if (apiResult.TryGetProperty("professionalRelevance", out var profRelevanceElement))
@@ -2063,9 +2169,9 @@ Respond in JSON format:
                 }
 
                 // Parse nextAction from Level 3 response
-                if (apiResult.TryGetProperty("nextAction", out var nextActionElement))
+                if (apiResult.TryGetProperty("nextAction", out var nextActionElement2))
                 {
-                    response.NextAction = nextActionElement.GetString() ?? "continue";
+                    response.NextAction = nextActionElement2.GetString() ?? "continue";
                 }
                 else
                 {

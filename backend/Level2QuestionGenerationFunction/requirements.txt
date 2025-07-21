@@ -1,2 +1,3 @@
-# No external dependencies required for basic Level 2 question generation
-# All functionality uses Python standard library
+# Python 3.13 compatible dependencies
+# Minimal dependencies - mostly uses Python standard library
+boto3==1.35.36
