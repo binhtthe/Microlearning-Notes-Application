@@ -804,12 +804,13 @@ const ScoreIndicator = ({
   emptyColor = currentColors.muted + '40'
 }: { 
   score: number, 
-  icon: 'bug' | 'star', // Changed from 'shield' to 'bug'
+  icon: 'bug' | 'star',
   filledColor: string,
   emptyColor?: string
 }) => {
   const iconSize = 16;
   const fillPercentage = (score / 5) * 100;
+  const displayScore = Number(score.toFixed(1));
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -856,9 +857,9 @@ const ScoreIndicator = ({
         </View>
       </View>
       
-      {/* Simple score text */}
+      {/* Score text with one decimal place */}
       <Text style={[styles.scoreText, { color: currentColors.muted + '99' }]}>
-        {score}/5
+        {displayScore}/5
       </Text>
     </View>
   );

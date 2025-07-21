@@ -7,11 +7,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
-  Animated
+  Animated,
+  ScrollView
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import { Button, Input } from '@/src/components/shared/ui';
@@ -50,6 +52,15 @@ export default function RegisterScreen() {
   
   // Animation for emoji heartbeat effect
   const heartbeatAnimation = new Animated.Value(1);
+  
+  // Password requirements state
+  const [requirements, setRequirements] = useState({
+    length: false,
+    lowercase: false,
+    uppercase: false,
+    number: false,
+    special: false
+  });
   
   // Simple debounce function
   const debounce = (func: Function, delay: number) => {
@@ -340,22 +351,38 @@ export default function RegisterScreen() {
     router.back();
   };
   
+  // Check password requirements
+  const checkPasswordRequirements = (password: string) => {
+    setRequirements({
+      length: password.length >= 8 && password.length <= 128,
+      lowercase: /[a-z]/.test(password),
+      uppercase: /[A-Z]/.test(password),
+      number: /\d/.test(password),
+      special: /[!@#$%^&*()_+\-=\[\]{};':"\\\|,.<>\/?]/.test(password)
+    });
+  };
+
+  // Update password handler to check requirements
+  const handlePasswordChange = (text: string) => {
+    setPassword(text);
+    checkPasswordRequirements(text);
+  };
+  
+  const insets = useSafeAreaInsets();
+  
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: currentColors.background }]}
+      style={[styles.container, { backgroundColor: currentColors.background, paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
       <StatusBar style="auto" />
       
-      <View style={styles.content}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={navigateToLogin}
-        >
-          <Ionicons name="arrow-back" size={24} color={currentColors.foreground} />
-        </TouchableOpacity>
-        
+      <ScrollView 
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.header}>
           <View style={styles.logoContainer}>
             <Animated.Text 
@@ -426,47 +453,102 @@ export default function RegisterScreen() {
           
           <Input
             label="Password"
-            placeholder="Create a password"
+            placeholder="Enter your password"
             value={password}
-            onChangeText={(value) => handleInputChange('password', value)}
-            onBlur={() => handleBlur('password', password)}
+            onChangeText={handlePasswordChange}
             isPassword
             error={errors.password}
-            leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
+            leftIcon={<Ionicons name="key-outline" size={20} color={currentColors.primary} />}
           />
           
           <Input
             label="Confirm Password"
             placeholder="Confirm your password"
             value={confirmPassword}
-            onChangeText={(value) => handleInputChange('confirmPassword', value)}
-            onBlur={() => handleBlur('confirmPassword', confirmPassword)}
+            onChangeText={setConfirmPassword}
             isPassword
             error={errors.confirmPassword}
-            leftIcon={<Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />}
+            leftIcon={<Ionicons name="checkmark-circle-outline" size={20} color={currentColors.primary} />}
           />
-          
-          <View style={styles.passwordRequirements}>
-            <Text style={[styles.passwordHint, { color: currentColors.muted }]}>Password requirements:</Text>
-            <Text style={[styles.requirementItem, { color: password.length >= 8 ? '#10B981' : currentColors.muted }]}>
-              ✓ At least 8 characters
-            </Text>
-            <Text style={[styles.requirementItem, { color: /(?=.*[a-z])/.test(password) ? '#10B981' : currentColors.muted }]}>
-              ✓ One lowercase letter
-            </Text>
-            <Text style={[styles.requirementItem, { color: /(?=.*[A-Z])/.test(password) ? '#10B981' : currentColors.muted }]}>
-              ✓ One uppercase letter
-            </Text>
-            <Text style={[styles.requirementItem, { color: /(?=.*\d)/.test(password) ? '#10B981' : currentColors.muted }]}>
-              ✓ One number
-            </Text>
-            <Text style={[styles.requirementItem, { color: /(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>?])/.test(password) ? '#10B981' : currentColors.muted }]}>
-              ✓ One special character
-            </Text>
+
+          {/* Password Requirements */}
+          <View style={styles.requirementsContainer}>
+            <Text style={styles.requirementsTitle}>Password Requirements:</Text>
+            <View style={styles.requirementsList}>
+              <View style={styles.requirementItem}>
+                <Ionicons 
+                  name={requirements.length ? "checkmark-circle" : "close-circle"} 
+                  size={16} 
+                  color={requirements.length ? currentColors.success : currentColors.error} 
+                />
+                <Text style={[
+                  styles.requirementText,
+                  { color: requirements.length ? currentColors.success : currentColors.error }
+                ]}>
+                  At least 8 characters
+                </Text>
+              </View>
+
+              <View style={styles.requirementItem}>
+                <Ionicons 
+                  name={requirements.lowercase ? "checkmark-circle" : "close-circle"} 
+                  size={16} 
+                  color={requirements.lowercase ? currentColors.success : currentColors.error} 
+                />
+                <Text style={[
+                  styles.requirementText,
+                  { color: requirements.lowercase ? currentColors.success : currentColors.error }
+                ]}>
+                  One lowercase letter
+                </Text>
+              </View>
+
+              <View style={styles.requirementItem}>
+                <Ionicons 
+                  name={requirements.uppercase ? "checkmark-circle" : "close-circle"} 
+                  size={16} 
+                  color={requirements.uppercase ? currentColors.success : currentColors.error} 
+                />
+                <Text style={[
+                  styles.requirementText,
+                  { color: requirements.uppercase ? currentColors.success : currentColors.error }
+                ]}>
+                  One uppercase letter
+                </Text>
+              </View>
+
+              <View style={styles.requirementItem}>
+                <Ionicons 
+                  name={requirements.number ? "checkmark-circle" : "close-circle"} 
+                  size={16} 
+                  color={requirements.number ? currentColors.success : currentColors.error} 
+                />
+                <Text style={[
+                  styles.requirementText,
+                  { color: requirements.number ? currentColors.success : currentColors.error }
+                ]}>
+                  One number
+                </Text>
+              </View>
+
+              <View style={styles.requirementItem}>
+                <Ionicons 
+                  name={requirements.special ? "checkmark-circle" : "close-circle"} 
+                  size={16} 
+                  color={requirements.special ? currentColors.success : currentColors.error} 
+                />
+                <Text style={[
+                  styles.requirementText,
+                  { color: requirements.special ? currentColors.success : currentColors.error }
+                ]}>
+                  One special character
+                </Text>
+              </View>
+            </View>
           </View>
           
           <Button
-            title="Sign Up"
+            title="Create Account"
             onPress={handleRegister}
             isLoading={isLoading}
             disabled={isLoading || Object.keys(errors).length > 0}
@@ -497,7 +579,7 @@ export default function RegisterScreen() {
             </Text>
           </View>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -509,11 +591,14 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     padding: 20,
-    paddingTop: Platform.OS === 'ios' ? 50 : 35,
+    paddingTop: Platform.OS === 'ios' ? 30 : 20,
+  },
+  contentContainer: {
+    flexGrow: 1,
   },
   backButton: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 35,
+    top: Platform.OS === 'ios' ? 30 : 20,
     left: 20,
     zIndex: 10,
     width: 40,
@@ -523,41 +608,42 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
+    marginBottom: 16,
   },
   logoContainer: {
     alignItems: 'center',
-    marginBottom: 16,
-    marginTop: 8,
+    marginBottom: 8,
+    marginTop: 0,
   },
   logoEmoji: {
-    fontSize: 56,
-    marginBottom: 12,
-    color: '#E879F9', // Bright pink-purple
+    fontSize: 48,
+    marginBottom: 8,
+    color: '#E879F9',
     textShadowColor: 'rgba(236, 72, 153, 0.4)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 12,
   },
   appName: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: 'bold',
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '600',
     marginBottom: 2,
     textAlign: 'center',
-    lineHeight: 30,
+    lineHeight: 28,
   },
   subtitle: {
     fontSize: 14,
-    marginBottom: 8,
+    marginBottom: 4,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 18,
   },
   formContainer: {
     width: '100%',
-    paddingVertical: 8,
-    marginTop: 16,
+    paddingVertical: 4,
+    marginTop: 8,
   },
   passwordRequirements: {
     backgroundColor: '#f8f9fa',
@@ -572,10 +658,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   requirementItem: {
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 1,
-  },
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 4,
+  } as const,
   registerButton: {
     marginTop: 12,
   },
@@ -606,4 +693,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 16,
   },
+  requirementsContainer: {
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  } as const,
+  requirementsTitle: {
+    fontSize: 14,
+    color: currentColors.muted,
+    marginBottom: 12,
+  } as const,
+  requirementsList: {
+    width: '100%',
+    gap: 3,
+  } as const,
+  requirementText: {
+    fontSize: 14,
+    flex: 1,
+  } as const,
 });

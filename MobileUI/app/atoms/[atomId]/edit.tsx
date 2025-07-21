@@ -154,18 +154,7 @@ export default function EditAtomScreen() {
 
   // Handle back navigation
   const handleBack = () => {
-    if (contentChanged) {
-      Alert.alert(
-        'Unsaved Changes',
-        'You have unsaved changes. Are you sure you want to go back?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-        ]
-      );
-    } else {
-      router.back();
-    }
+    router.back();
   };
 
   // Show loading state

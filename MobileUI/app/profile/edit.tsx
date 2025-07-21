@@ -1,19 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { Input } from '@/src/components/shared/ui';
+import { Input, Button } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
-import { userService, UserProfile, UserPreference, UserUpdateRequest, UserPreferenceUpdateRequest } from '@/src/services/api/userService';
+import { userService } from '@/src/services/api/userService';
+import type { UserProfile, UserPreference, UserUpdateRequest } from '@/src/services/api/userService';
 
-export default function ProfileEditScreen() {
+export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const { userId } = useLocalSearchParams<{ userId: string }>();
-  const { getToken, user } = useAuth();
+  const { getToken, user, logout } = useAuth();
   
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
@@ -25,14 +26,12 @@ export default function ProfileEditScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
-  const [timezone, setTimezone] = useState('');
-  const [language, setLanguage] = useState('');
-  const [dailyReviewGoal, setDailyReviewGoal] = useState('10');
-  const [reviewDifficulty, setReviewDifficulty] = useState('medium');
-  const [learningStyle, setLearningStyle] = useState('visual');
-  const [reviewMode, setReviewMode] = useState('spaced');
-  const [autoExtractAtoms, setAutoExtractAtoms] = useState(true);
+  const [timezone, setTimezone] = useState('UTC');
+  const [language, setLanguage] = useState('en-US');
 
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [isCancelModalVisible, setIsCancelModalVisible] = useState(false);
 
   // Fetch user data
   useEffect(() => {
@@ -68,20 +67,6 @@ export default function ProfileEditScreen() {
           setLanguage(profile.language || 'en-US');
         } else {
           setError(profileResponse.message || 'Failed to load user profile');
-        }
-
-        // Fetch user preferences
-        const preferencesResponse = await userService.getUserPreferences(targetUserId);
-        if (preferencesResponse.success && preferencesResponse.data) {
-          const preferences = userService.convertToUserPreference(preferencesResponse.data);
-          setUserPreferences(preferences);
-          
-          // Populate form fields
-          setDailyReviewGoal(preferences.dailyReviewGoal.toString());
-          setReviewDifficulty(preferences.reviewDifficulty);
-          setLearningStyle(preferences.learningStyle);
-          setReviewMode(preferences.reviewMode);
-          setAutoExtractAtoms(preferences.autoExtractAtoms);
         }
 
       } catch (error) {
@@ -123,32 +108,6 @@ export default function ProfileEditScreen() {
 
       console.log('✅ Profile updated successfully');
 
-      // Update preferences if they exist, but don't fail if preferences don't exist
-      if (userPreferences) {
-        const preferencesUpdates: UserPreferenceUpdateRequest = {
-          dailyReviewGoal: parseInt(dailyReviewGoal) || 10,
-          reviewDifficulty,
-          learningStyle,
-          reviewMode,
-          autoExtractAtoms,
-        };
-
-        console.log('📡 Updating preferences for user:', userProfile.userId);
-        console.log('📡 Preferences updates:', preferencesUpdates);
-
-        const preferencesResponse = await userService.updateUserPreferences(userProfile.userId, preferencesUpdates);
-        console.log('📥 Preferences update response:', preferencesResponse);
-        
-        if (!preferencesResponse.success) {
-          console.warn('⚠️ Failed to update preferences (this is optional):', preferencesResponse.message);
-          // Don't throw error for preferences failure since they might not exist yet
-        } else {
-          console.log('✅ Preferences updated successfully');
-        }
-      } else {
-        console.log('ℹ️ No user preferences to update (they might not exist yet)');
-      }
-
       Alert.alert(
         'Success',
         'Your profile has been updated successfully.',
@@ -168,13 +127,204 @@ export default function ProfileEditScreen() {
   };
 
   const handleCancel = () => {
-    Alert.alert(
-      'Discard Changes',
-      'Are you sure you want to discard your changes?',
-      [
-        { text: 'Keep Editing', style: 'cancel' },
-        { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-      ]
+    setIsCancelModalVisible(true);
+  };
+
+  // Add handleConfirmCancel function
+  const handleConfirmCancel = () => {
+    setIsCancelModalVisible(false);
+    router.back();
+  };
+
+  // Custom Delete Confirmation Modal
+  const DeleteConfirmationModal = ({ visible, onCancel, onConfirm, isDeleting }: {
+    visible: boolean;
+    onCancel: () => void;
+    onConfirm: () => void;
+    isDeleting: boolean;
+  }) => {
+    return (
+      <Modal
+        visible={visible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={onCancel}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContainer, { backgroundColor: currentColors.card }]}>
+            {/* Warning Icon */}
+            <View style={styles.modalIconContainer}>
+              <View style={[styles.iconCircle, { backgroundColor: `${currentColors.error}15` }]}>
+                <Ionicons name="warning" size={32} color={currentColors.error} />
+              </View>
+            </View>
+
+            {/* Title */}
+            <ThemedText style={styles.modalTitle}>Delete Account</ThemedText>
+
+            {/* Description */}
+            <ThemedText style={styles.modalDescription}>
+              Are you sure you want to delete your account? This action cannot be undone and will delete:
+            </ThemedText>
+
+            {/* List of what will be deleted */}
+            <View style={styles.deletionList}>
+              <View style={styles.deletionItem}>
+                <View style={styles.deletionIcon}>
+                  <Ionicons name="document-text" size={18} color={currentColors.error} />
+                </View>
+                <ThemedText style={styles.deletionText}>All your notes</ThemedText>
+              </View>
+              <View style={styles.deletionItem}>
+                <View style={styles.deletionIcon}>
+                  <Ionicons name="book" size={18} color={currentColors.error} />
+                </View>
+                <ThemedText style={styles.deletionText}>All your atoms</ThemedText>
+              </View>
+              <View style={styles.deletionItem}>
+                <View style={styles.deletionIcon}>
+                  <Ionicons name="settings" size={18} color={currentColors.error} />
+                </View>
+                <ThemedText style={styles.deletionText}>All your preferences</ThemedText>
+              </View>
+            </View>
+
+            {/* Warning message */}
+            <View style={styles.warningContainer}>
+              <Ionicons name="alert-circle" size={20} color={currentColors.warning} />
+              <ThemedText style={styles.warningText}>
+                This action is permanent and cannot be reversed
+              </ThemedText>
+            </View>
+
+            {/* Buttons */}
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.deleteModalCancelButton]} 
+                onPress={onCancel}
+                disabled={isDeleting}
+              >
+                <ThemedText style={styles.deleteModalCancelText}>Cancel</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.confirmDeleteButton, isDeleting && styles.disabledButton]} 
+                onPress={onConfirm}
+                disabled={isDeleting}
+              >
+                {isDeleting ? (
+                  <ActivityIndicator size="small" color={currentColors.card} />
+                ) : (
+                  <>
+                    <Ionicons name="trash" size={20} color={currentColors.card} style={styles.buttonIcon} />
+                    <ThemedText style={styles.confirmDeleteText}>Delete</ThemedText>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
+
+  // Update handleDeleteAccount function
+  const handleDeleteAccount = () => {
+    setIsDeleteModalVisible(true);
+  };
+
+  // Add handleConfirmDelete function
+  const handleConfirmDelete = async () => {
+    try {
+      setIsDeleting(true);
+      
+      if (!user?.userid) {
+        Alert.alert('Error', 'User ID not found. Please try logging in again.');
+        return;
+      }
+
+      const response = await userService.deleteAccount(user.userid);
+      
+      if (response.success) {
+        setIsDeleteModalVisible(false);
+        Alert.alert(
+          'Account Deleted',
+          'Your account has been successfully deleted.',
+          [
+            {
+              text: 'OK',
+              onPress: async () => {
+                await logout();
+                router.replace('/(auth)/login');
+              }
+            }
+          ]
+        );
+      } else {
+        Alert.alert(
+          'Error',
+          response.message || 'Failed to delete account. Please try again.'
+        );
+      }
+    } catch (error) {
+      console.error('Error deleting account:', error);
+      Alert.alert(
+        'Error',
+        'An unexpected error occurred while deleting your account. Please try again later.'
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Custom Cancel Confirmation Modal
+  const CancelConfirmationModal = ({ visible, onCancel, onConfirm }: {
+    visible: boolean;
+    onCancel: () => void;
+    onConfirm: () => void;
+  }) => {
+    return (
+      <Modal
+        visible={visible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={onCancel}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContainer, { backgroundColor: currentColors.card }]}>
+            {/* Warning Icon */}
+            <View style={styles.modalIconContainer}>
+              <View style={[styles.iconCircle, { backgroundColor: `${currentColors.warning}15` }]}>
+                <Ionicons name="alert-circle" size={32} color={currentColors.warning} />
+              </View>
+            </View>
+
+            {/* Title */}
+            <ThemedText style={styles.modalTitle}>Discard Changes</ThemedText>
+
+            {/* Description */}
+            <ThemedText style={styles.modalDescription}>
+              Are you sure you want to discard your changes? Any unsaved changes will be lost.
+            </ThemedText>
+
+            {/* Buttons */}
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.keepEditingButton]} 
+                onPress={onCancel}
+              >
+                <ThemedText style={styles.keepEditingText}>Keep Editing</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.discardButton]} 
+                onPress={onConfirm}
+              >
+                <Ionicons name="close-circle" size={20} color={currentColors.card} style={styles.buttonIcon} />
+                <ThemedText style={styles.discardButtonText}>Discard</ThemedText>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     );
   };
 
@@ -204,13 +354,13 @@ export default function ProfileEditScreen() {
   return (
     <View style={[styles.container, { backgroundColor: currentColors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: currentColors.card }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity style={styles.cancelButton} onPress={handleCancel}>
-          <ThemedText style={[styles.cancelText, { color: currentColors.error }]}>Cancel</ThemedText>
+          <ThemedText style={styles.cancelText}>Cancel</ThemedText>
         </TouchableOpacity>
-        <ThemedText style={[styles.headerTitle, { color: currentColors.foreground }]}>Edit Profile</ThemedText>
+        <ThemedText style={styles.headerTitle}>Edit Profile</ThemedText>
         <TouchableOpacity 
-          style={[styles.saveButton, { backgroundColor: currentColors.primary }]} 
+          style={[styles.saveButton]} 
           onPress={handleSave}
           disabled={isSaving}
         >
@@ -234,7 +384,7 @@ export default function ProfileEditScreen() {
           </ThemedText>
           
           <View style={styles.avatarSection}>
-            {userProfile.avatar ? (
+            {userProfile?.avatar ? (
               <Image 
                 source={{ uri: userProfile.avatar }} 
                 style={styles.avatar}
@@ -242,7 +392,7 @@ export default function ProfileEditScreen() {
             ) : (
               <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
                 <ThemedText style={styles.avatarText}>
-                  {userProfile.firstName?.charAt(0)?.toUpperCase() || 'U'}
+                  {userProfile?.firstName?.charAt(0)?.toUpperCase() || 'U'}
                 </ThemedText>
               </View>
             )}
@@ -316,140 +466,62 @@ export default function ProfileEditScreen() {
           </View>
         </View>
 
-        {/* Study Preferences */}
-        <View style={[styles.section, { backgroundColor: currentColors.card }]}>
-          <ThemedText style={[styles.sectionTitle, { color: currentColors.foreground }]}>
-            Study Preferences
-          </ThemedText>
-          
-          <View style={styles.formGroup}>
-            <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Daily Review Goal</ThemedText>
-            <Input
-              value={dailyReviewGoal}
-              onChangeText={setDailyReviewGoal}
-              placeholder="10"
-              keyboardType="numeric"
-              style={styles.input}
-            />
-          </View>
-
-          <View style={styles.formGroup}>
-            <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Review Difficulty</ThemedText>
-            <View style={styles.optionGroup}>
-              {['easy', 'medium', 'hard'].map((option) => (
-                <TouchableOpacity
-                  key={option}
-                  style={[
-                    styles.optionButton,
-                    { 
-                      backgroundColor: reviewDifficulty === option 
-                        ? currentColors.primary + '20' 
-                        : currentColors.muted + '10',
-                      borderColor: reviewDifficulty === option 
-                        ? currentColors.primary 
-                        : 'transparent'
-                    }
-                  ]}
-                  onPress={() => setReviewDifficulty(option)}
-                >
-                  <ThemedText style={[
-                    styles.optionText,
-                    { color: reviewDifficulty === option ? currentColors.primary : currentColors.muted }
-                  ]}>
-                    {option.charAt(0).toUpperCase() + option.slice(1)}
-                  </ThemedText>
-                </TouchableOpacity>
-              ))}
+        {/* Change Password Button */}
+        <TouchableOpacity 
+          style={styles.actionButton}
+          onPress={() => router.push('/(auth)/change-password')}
+        >
+          <View style={styles.buttonContent}>
+            <View style={[styles.iconContainer, { backgroundColor: currentColors.primary + '15' }]}>
+              <Ionicons name="key-outline" size={20} color={currentColors.primary} />
+            </View>
+            <View style={styles.buttonTextContainer}>
+              <ThemedText style={[styles.buttonTitle, { color: currentColors.foreground }]}>Change Password</ThemedText>
+              <ThemedText style={[styles.buttonSubtitle, { color: currentColors.muted }]}>Update your account security</ThemedText>
             </View>
           </View>
+        </TouchableOpacity>
 
-          <View style={styles.formGroup}>
-            <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Learning Style</ThemedText>
-            <View style={styles.optionGroup}>
-              {['visual', 'auditory', 'kinesthetic', 'reading'].map((option) => (
-                <TouchableOpacity
-                  key={option}
-                  style={[
-                    styles.optionButton,
-                    { 
-                      backgroundColor: learningStyle === option 
-                        ? currentColors.primary + '20' 
-                        : currentColors.muted + '10',
-                      borderColor: learningStyle === option 
-                        ? currentColors.primary 
-                        : 'transparent'
-                    }
-                  ]}
-                  onPress={() => setLearningStyle(option)}
-                >
-                  <ThemedText style={[
-                    styles.optionText,
-                    { color: learningStyle === option ? currentColors.primary : currentColors.muted }
-                  ]}>
-                    {option.charAt(0).toUpperCase() + option.slice(1)}
-                  </ThemedText>
-                </TouchableOpacity>
-              ))}
+        {/* Delete Account Button */}
+        <TouchableOpacity 
+          style={styles.deleteButton}
+          onPress={handleDeleteAccount}
+          disabled={isDeleting}
+        >
+          <View style={styles.buttonContent}>
+            <View style={[styles.iconContainer, { backgroundColor: currentColors.error + '15' }]}>
+              {isDeleting ? (
+                <ActivityIndicator size="small" color={currentColors.error} />
+              ) : (
+                <Ionicons name="trash-outline" size={20} color={currentColors.error} />
+              )}
             </View>
-          </View>
-
-          <View style={styles.formGroup}>
-            <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Review Mode</ThemedText>
-            <View style={styles.optionGroup}>
-              {['spaced', 'cram', 'mixed'].map((option) => (
-                <TouchableOpacity
-                  key={option}
-                  style={[
-                    styles.optionButton,
-                    { 
-                      backgroundColor: reviewMode === option 
-                        ? currentColors.primary + '20' 
-                        : currentColors.muted + '10',
-                      borderColor: reviewMode === option 
-                        ? currentColors.primary 
-                        : 'transparent'
-                    }
-                  ]}
-                  onPress={() => setReviewMode(option)}
-                >
-                  <ThemedText style={[
-                    styles.optionText,
-                    { color: reviewMode === option ? currentColors.primary : currentColors.muted }
-                  ]}>
-                    {option.charAt(0).toUpperCase() + option.slice(1)}
-                  </ThemedText>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.toggleGroup}>
-            <View style={styles.toggleContent}>
-              <ThemedText style={[styles.toggleLabel, { color: currentColors.foreground }]}>
-                Auto-extract Atoms
+            <View style={styles.buttonTextContainer}>
+              <ThemedText style={[styles.buttonTitle, { color: currentColors.foreground }]}>
+                {isDeleting ? 'Deleting Account...' : 'Delete Account'}
               </ThemedText>
-              <ThemedText style={[styles.toggleDescription, { color: currentColors.muted }]}>
-                Automatically extract key concepts from your notes
+              <ThemedText style={[styles.buttonSubtitle, { color: currentColors.muted }]}>
+                {isDeleting ? 'This may take a moment' : 'Permanently remove your account'}
               </ThemedText>
             </View>
-            <TouchableOpacity 
-              style={[
-                styles.toggleSwitch,
-                { backgroundColor: autoExtractAtoms ? currentColors.primary : currentColors.muted + '30' }
-              ]}
-              onPress={() => setAutoExtractAtoms(!autoExtractAtoms)}
-            >
-              <View style={[
-                styles.toggleKnob,
-                { 
-                  backgroundColor: 'white',
-                  transform: [{ translateX: autoExtractAtoms ? 20 : 2 }]
-                }
-              ]} />
-            </TouchableOpacity>
           </View>
-        </View>
+        </TouchableOpacity>
       </ScrollView>
+
+      {/* Cancel Confirmation Modal */}
+      <CancelConfirmationModal
+        visible={isCancelModalVisible}
+        onCancel={() => setIsCancelModalVisible(false)}
+        onConfirm={handleConfirmCancel}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <DeleteConfirmationModal
+        visible={isDeleteModalVisible}
+        onCancel={() => setIsDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+        isDeleting={isDeleting}
+      />
     </View>
   );
 }
@@ -457,6 +529,7 @@ export default function ProfileEditScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: currentColors.background,
   },
   centerContent: {
     justifyContent: 'center',
@@ -491,61 +564,54 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 60 : 20,
     paddingBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: currentColors.text,
+    textAlign: 'center',
+    flex: 1,
   },
   cancelButton: {
     padding: 8,
   },
   cancelText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 17,
+    color: currentColors.muted,
   },
   saveButton: {
-    paddingHorizontal: 16,
     paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: currentColors.primary,
     borderRadius: 8,
-    minWidth: 60,
-    alignItems: 'center',
   },
   saveText: {
-    color: 'white',
-    fontSize: 16,
+    fontSize: 17,
+    color: currentColors.card,
     fontWeight: '600',
   },
-
+  
   // Content
   scrollContainer: {
     flex: 1,
   },
   contentContainer: {
-    paddingBottom: 32,
+    padding: 12,
+    gap: 8,
   },
-
-  // Sections
   section: {
-    marginBottom: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    padding: 12,
+    backgroundColor: currentColors.card,
+    borderRadius: 12,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+    color: currentColors.text,
   },
 
   // Avatar Section
@@ -582,12 +648,12 @@ const styles = StyleSheet.create({
 
   // Form Elements
   formGroup: {
-    marginBottom: 16,
+    marginBottom: 8,
   },
   formRow: {
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 16,
+    marginBottom: 8,
   },
   halfWidth: {
     flex: 1,
@@ -604,52 +670,203 @@ const styles = StyleSheet.create({
     minHeight: 80,
     textAlignVertical: 'top',
   },
-
-  // Option Groups
-  optionGroup: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  buttonSection: {
+    marginTop: 0,
   },
-  optionButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  optionText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  // Toggle Switch
-  toggleGroup: {
+  actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: currentColors.card,
+    borderRadius: 12,
+    marginBottom: 6,
   },
-  toggleContent: {
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flex: 1,
   },
-  toggleLabel: {
+  iconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  buttonTextContainer: {
+    flex: 1,
+  },
+  buttonTitle: {
     fontSize: 16,
     fontWeight: '600',
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  toggleDescription: {
+  buttonSubtitle: {
     fontSize: 14,
+    opacity: 0.8,
   },
-  toggleSwitch: {
-    width: 44,
-    height: 24,
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: currentColors.card,
     borderRadius: 12,
-    justifyContent: 'center',
-    paddingHorizontal: 2,
+    marginTop: 4,
   },
-  toggleKnob: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+  label: {
+    fontSize: 16,
+  },
+  value: {
+    fontSize: 16,
+    color: currentColors.primary,
+  },
+
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContainer: {
+    width: '90%',
+    maxWidth: 400,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+      },
+      android: {
+        elevation: 5,
+      },
+    }),
+  },
+  modalIconContainer: {
+    marginBottom: 16,
+  },
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalDescription: {
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 24,
+    opacity: 0.8,
+    lineHeight: 22,
+  },
+  deletionList: {
+    width: '100%',
+    marginBottom: 20,
+  },
+  deletionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: currentColors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: `${currentColors.error}30`,
+  },
+  deletionText: {
+    marginLeft: 12,
+    fontSize: 16,
+    color: currentColors.text,
+    opacity: 0.8,
+  },
+  deletionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: `${currentColors.error}10`,
+  },
+  warningContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: `${currentColors.warning}15`,
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 24,
+  },
+  warningText: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: currentColors.warning,
+    flex: 1,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 12,
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  // Cancel modal specific styles
+  keepEditingButton: {
+    backgroundColor: `${currentColors.muted}15`,
+  },
+  keepEditingText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.text,
+  },
+  discardButton: {
+    backgroundColor: currentColors.warning,
+  },
+  discardButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.card,
+  },
+  // Delete modal specific styles
+  deleteModalCancelButton: {
+    backgroundColor: currentColors.border,
+  },
+  deleteModalCancelText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.text,
+  },
+  confirmDeleteButton: {
+    backgroundColor: currentColors.error,
+  },
+  confirmDeleteText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.card,
+  },
+  buttonIcon: {
+    marginRight: 8,
+  },
+  disabledButton: {
+    backgroundColor: currentColors.border,
   },
 });

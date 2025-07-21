@@ -241,16 +241,19 @@ export default function ProfileScreen() {
             <ThemedText type="subtitle">{userProfile.fullName}</ThemedText>
             <ThemedText style={styles.email}>{userProfile.email}</ThemedText>
             <View style={styles.subscriptionContainer}>
-              <View style={[styles.subscriptionBadge, { backgroundColor: subscriptionStatus.color + '20' }]}>
-                <ThemedText style={[styles.subscriptionText, { color: subscriptionStatus.color }]}>
-                  {subscriptionStatus.status}
+              <View style={[styles.subscriptionBadge, { backgroundColor: currentColors.primary + '20' }]}>
+                <ThemedText style={[styles.subscriptionText, { color: currentColors.primary }]}>
+                  {user?.role ? (user.role.charAt(0).toUpperCase() + user.role.slice(1)) : 'User'}
                 </ThemedText>
               </View>
             </View>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.editProfileButton} onPress={handleEditProfile}>
-          <ThemedText style={styles.editProfileText}>Edit Profile</ThemedText>
+        <TouchableOpacity 
+          style={styles.editProfileButton} 
+          onPress={handleEditProfile}
+        >
+          <Ionicons name="create-outline" size={20} color={currentColors.primary} />
         </TouchableOpacity>
       </ThemedView>
       
@@ -268,7 +271,7 @@ export default function ProfileScreen() {
             <Ionicons 
               name={showDetailedStats ? 'chevron-up' : 'chevron-down'} 
               size={16} 
-              color={currentColors.primary} 
+              color={'#0a7ea4'} 
             />
           </TouchableOpacity>
         </View>
@@ -563,14 +566,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   editProfileButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
     backgroundColor: 'rgba(10, 126, 164, 0.1)',
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: 20,
+    padding: 8,
+  },
+  editProfileContent: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   editProfileText: {
     color: '#0a7ea4',
     fontWeight: '600',
+    marginLeft: 8,
   },
   statsCard: {
     borderRadius: 12,

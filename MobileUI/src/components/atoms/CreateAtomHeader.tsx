@@ -38,7 +38,7 @@ export function CreateAtomHeader({
   const borderColor = useThemeColor({}, 'border');
 
   const handleBack = () => {
-    if (hasContent) {
+    if (hasContent && !isEditMode) {
       Alert.alert(
         'Discard Changes',
         'Are you sure you want to discard your changes?',

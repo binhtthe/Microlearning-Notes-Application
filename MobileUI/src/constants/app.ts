@@ -115,6 +115,7 @@ export const SUCCESS_MESSAGES = {
   LOGOUT_SUCCESS: 'Successfully logged out!',
   REGISTER_SUCCESS: 'Account created successfully!',
   PASSWORD_RESET_SUCCESS: 'Password reset email sent!',
+  PASSWORD_CHANGED: 'Password changed successfully!',
   
   // Content success
   NOTE_CREATED: 'Note created successfully!',

@@ -39,8 +39,12 @@ export const atomService = {
         title: data.Title || data.title || this.generateTitleFromContent(data.Content || data.content || ''),
         content: data.Content || data.content || '',
         tags: data.Tags || data.tags || [],
-        importance: data.ImportanceScore || data.importanceScore || data.importance || 3,
-        difficulty: data.DifficultyScore || data.difficultyScore || data.difficulty || 3,
+        importance: typeof data.ImportanceScore === 'number' ? data.ImportanceScore : 
+                   typeof data.importanceScore === 'number' ? data.importanceScore :
+                   typeof data.importance === 'number' ? data.importance : 3,
+        difficulty: typeof data.DifficultyScore === 'number' ? data.DifficultyScore :
+                   typeof data.difficultyScore === 'number' ? data.difficultyScore :
+                   typeof data.difficulty === 'number' ? data.difficulty : 3,
         // Additional metadata
         noteId: data.NoteId || data.noteId,
         createdAt: data.CreatedAt || data.createdAt,
@@ -114,8 +118,8 @@ export const atomService = {
       title: atom.title || this.generateTitleFromContent(atom.content),
       content: atom.content,
       tags: atom.tags || [],
-      importance: atom.importanceScore || 3.0, // Already in 1.0-5.0 scale
-      difficulty: atom.difficultyScore || 3.0, // Already in 1.0-5.0 scale
+      importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3.0, // Already in 1.0-5.0 scale
+      difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3.0, // Already in 1.0-5.0 scale
     }));
   },
 
@@ -319,8 +323,8 @@ export const atomService = {
         title: atom.title || this.generateTitleFromContent(atom.content || ''),
         content: atom.content || '',
         tags: atom.tags || [],
-        importance: atom.importanceScore || 3,
-        difficulty: atom.difficultyScore || 3,
+        importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
+        difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
         // Additional metadata
         noteId: atom.noteId,
         noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
@@ -610,8 +614,8 @@ export const atomService = {
         title: atom.title || this.generateTitleFromContent(atom.content || ''),
         content: atom.content || '',
         tags: atom.tags || [],
-        importance: atom.importanceScore || 3,
-        difficulty: atom.difficultyScore || 3,
+        importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
+        difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
         noteId: atom.noteId,
         noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
         atomType: atom.type || 'concept',

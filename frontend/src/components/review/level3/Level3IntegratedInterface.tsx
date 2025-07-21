@@ -102,7 +102,10 @@ export function Level3IntegratedInterface({
 }: Level3IntegratedInterfaceProps) {
   
   // Use difficulty from question if selectedDifficulty is not set but we have a question (resume scenario)
-  const effectiveDifficulty = selectedDifficulty || (currentQuestion?.difficultyLevel as 'easy' | 'medium' | 'hard' | null);
+  // Priority: selectedDifficulty > question.difficultyLevel > null
+  const effectiveDifficulty = selectedDifficulty || (currentQuestion?.difficultyLevel as 'easy' | 'medium' | 'hard' | null) || null;
+
+
   
   // Debug logging for pause/resume issue
   React.useEffect(() => {
@@ -179,27 +182,28 @@ export function Level3IntegratedInterface({
                   <div key={option.value} className="flex flex-col items-center">
                     <button
                       onClick={() => {
-                        if (!currentQuestion || selectedDifficulty) {
+                        // Allow selection if: no question exists OR swap limit not reached
+                        if (!currentQuestion || (questionSwapCount || 0) < 3) {
                           onDifficultySelect(option.value);
                         }
                       }}
                       disabled={isDisabled}
-                      className={`w-8 h-8 rounded-full border-2 flex items-center justify-center font-bold text-xs mb-2 transition-all duration-300 ${
-                        isSelected 
-                          ? `bg-gradient-to-r ${option.gradient} border-white text-white shadow-lg` 
-                          : isDisabled 
-                            ? 'bg-gray-200 border-gray-300 text-gray-400 cursor-not-allowed' 
-                            : 'bg-gray-100 border-gray-300 text-gray-500 hover:bg-gray-200'
+                      className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs mb-2 transition-all duration-300 ${
+                        isSelected
+                          ? `bg-gradient-to-r ${option.gradient} border-white text-white shadow-lg font-bold`
+                          : isDisabled
+                            ? 'bg-gray-200 border-gray-300 text-gray-400 cursor-not-allowed font-medium'
+                            : 'bg-gray-100 border-gray-300 text-gray-500 hover:bg-gray-200 font-medium'
                       }`}
                     >
                       {index + 1}
                     </button>
-                    <span className={`text-xs font-medium ${
-                      isSelected 
-                        ? option.textColor 
-                        : isDisabled 
-                          ? 'text-gray-400' 
-                          : 'text-gray-600'
+                    <span className={`text-xs ${
+                      isSelected
+                        ? `${option.textColor} font-bold`
+                        : isDisabled
+                          ? 'text-gray-400 font-medium'
+                          : 'text-gray-600 font-medium'
                     }`}>
                       {option.label}
                     </span>
@@ -322,12 +326,12 @@ export function Level3IntegratedInterface({
                 >
                   {/* Step Number */}
                   <div className="flex justify-center mb-2">
-                    <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center font-bold text-sm transition-all duration-300 ${
-                      isSelected 
-                        ? `bg-gradient-to-r ${option.gradient} border-white text-white shadow-lg`
-                        : isDisabled 
-                          ? 'bg-gray-200 border-gray-300 text-gray-400' 
-                          : `bg-gradient-to-r ${option.gradient} border-white text-white shadow-lg`
+                    <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-sm transition-all duration-300 ${
+                      isSelected
+                        ? `bg-gradient-to-r ${option.gradient} border-white text-white shadow-lg font-bold`
+                        : isDisabled
+                          ? 'bg-gray-200 border-gray-300 text-gray-400 font-medium'
+                          : 'bg-gray-100 border-gray-300 text-gray-600 font-medium hover:bg-gray-200'
                     }`}>
                       {index + 1}
                     </div>
@@ -337,8 +341,8 @@ export function Level3IntegratedInterface({
                   <div className="flex justify-center">
                     <button
                       onClick={() => {
-                        // Only allow difficulty selection if we don't have a question from resume
-                        if (!currentQuestion || selectedDifficulty) {
+                        // Allow selection if: no question exists OR swap limit not reached
+                        if (!currentQuestion || (questionSwapCount || 0) < 3) {
                           onDifficultySelect(option.value);
                         }
                       }}

@@ -11,5 +11,11 @@ namespace UserProfileFunction.Services
         Task<User> CreateAsync(User user);
         Task<User> UpdateAsync(User user, string userId);
         Task<bool> DeleteAsync(string userId);
+
+        // Cascade deletion methods
+        Task<bool> DeleteUserPreferencesAsync(string userId);
+        Task<bool> DeleteUserNotesAsync(string userId);
+        Task<bool> DeleteUserAtomsAsync(string userId);
+        Task<bool> DeleteUserContentAsync(string userId); // Deletes both notes and atoms
     }
 }

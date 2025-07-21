@@ -23,6 +23,7 @@ interface Level3FeedbackDisplayProps {
   onPauseSession?: () => void;
   onResetCurrentAction?: () => void;
   isSubmitting?: boolean;
+  isPausing?: boolean;
 }
 
 // Application level specific constants
@@ -33,15 +34,16 @@ const LEVEL3_CONSTANTS = {
   MASTERY_SCORE: 80
 };
 
-export function Level3FeedbackDisplay({ 
-  feedback, 
-  onNext, 
+export function Level3FeedbackDisplay({
+  feedback,
+  onNext,
   isLoading = false,
   showActionButtons = false,
   onContinueToNextAtom,
   onPauseSession,
   onResetCurrentAction,
-  isSubmitting = false
+  isSubmitting = false,
+  isPausing = false
 }: Level3FeedbackDisplayProps) {
   
   const getScoreColor = () => {
@@ -585,7 +587,7 @@ export function Level3FeedbackDisplay({
                 onResetCurrentAction?.();
                 onPauseSession?.();
               }}
-              disabled={isSubmitting}
+              disabled={isPausing}
               className="px-6 py-3 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 text-base font-bold shadow-lg"
             >
               <Pause className="w-4 h-4" />

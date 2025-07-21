@@ -39,10 +39,16 @@ public class Function
         var userRepository = new UserRepository(_dynamoDbClient);
         var userProfileRepository = new UserProfileRepository(_dynamoDbClient);
         var userPreferenceRepository = new UserPreferenceRepository(_dynamoDbClient);
-       
+        var noteRepository = new NoteRepository(_dynamoDbClient);
+        var atomRepository = new AtomRepository(_dynamoDbClient);
 
-        // Initialize services
-        var userService = new UserService(userRepository, userProfileRepository);
+        // Initialize services with cascade deletion support
+        var userService = new UserService(
+            userRepository,
+            userProfileRepository,
+            userPreferenceRepository,
+            noteRepository,
+            atomRepository);
         var userProfileService = new UserProfileService(userProfileRepository);
         var userPreferenceService = new UserPreferenceService(userPreferenceRepository);
 
@@ -63,9 +69,9 @@ public class Function
     }
 
     // Constructor for testing with dependency injection
-    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository, IUserPreferenceRepository userPreferenceRepository)
+    public Function(IUserRepository userRepository, IUserProfileRepository userProfileRepository, IUserPreferenceRepository userPreferenceRepository, INoteRepository noteRepository = null, IAtomRepository atomRepository = null)
     {
-        var userService = new UserService(userRepository, userProfileRepository);
+        var userService = new UserService(userRepository, userProfileRepository, userPreferenceRepository, noteRepository, atomRepository);
         var userProfileService = new UserProfileService(userProfileRepository);
         var userPreferenceService = new UserPreferenceService(userPreferenceRepository);
 
