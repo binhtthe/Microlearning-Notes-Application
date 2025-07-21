@@ -3,6 +3,7 @@ import { UserProfile, UpdateUserProfileRequest } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
 import { Camera, BookOpen } from 'lucide-react';
+import { useUserContext } from '@/contexts/UserContext';
 
 interface UserProfileEditProps {
   userId: string;
@@ -32,6 +33,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   const [imagePreview, setImagePreview] = useState<string | null>(initialProfile.avatar || null);
   const [imageError, setImageError] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const { setAvatar } = useUserContext();
 
   useEffect(() => {
     setImagePreview(initialProfile.avatar || null);
@@ -45,17 +47,24 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
     }));
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        setImagePreview(base64String);
-        setImageError(false);
-        setFormData((prev) => ({ ...prev, avatar: base64String }));
-      };
-      reader.readAsDataURL(file);
+      setLoading(true);
+      try {
+        // Upload file lên server, nhận về URL
+        const response = await userProfileService.uploadUserAvatar(userId, file);
+        if (response.success && response.data?.url) {
+          const newAvatarUrl = response.data.url;
+          setImagePreview(newAvatarUrl);
+          setImageError(false);
+          setFormData((prev) => ({ ...prev, avatar: newAvatarUrl }));
+        }
+      } catch {
+        setImageError(true);
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
@@ -67,19 +76,15 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    // setError(null);
-
     try {
       const dataToSend = { ...formData, avatar: imagePreview || '' };
       const response = await userProfileService.updateUserProfile(userId, dataToSend);
       if (response.success && response.data) {
+        setAvatar(response.data.avatar || null); // Đảm bảo đúng kiểu string | null
         onUpdate(response.data);
-      } else {
-        // setError(response.message || 'Failed to update profile');
       }
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      // setError('An error occurred while updating the profile');
+    } catch {
+      // handle error
     } finally {
       setLoading(false);
     }
