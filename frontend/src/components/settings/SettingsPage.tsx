@@ -12,6 +12,7 @@ import { getCurrentUserId } from '@/utils/auth';
 import Image from 'next/image';
 import { userProfileService } from '@/services/userProfileService';
 import { UserProfile } from '@/types/user';
+import { useUserContext } from '@/contexts/UserContext';
 
 type MenuItem = 'preference' | 'changepass' | 'language' | 'profile';
 
@@ -37,10 +38,10 @@ const SettingsPage: React.FC = () => {
   const [userInfo, setUserInfo] = useState<DecodedToken | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [avatar, setAvatar] = useState<string | null>(null);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileData, setProfileData] = useState<UserProfile | null>(null);
+  const { avatar } = useUserContext();
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -51,14 +52,6 @@ const SettingsPage: React.FC = () => {
         // Lấy userId đúng chuẩn
         const id = getCurrentUserId();
         setUserId(id);
-        // Lấy avatar nếu có userId
-        if (id) {
-          userProfileService.getUserProfile(id).then(res => {
-            if (res.success && res.data && res.data.avatar) {
-              setAvatar(res.data.avatar);
-            }
-          });
-        }
       } catch (error) {
         console.error('Failed to decode token:', error);
       }

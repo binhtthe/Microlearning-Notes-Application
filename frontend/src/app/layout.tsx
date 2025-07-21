@@ -8,6 +8,7 @@ import { LanguageProvider } from '../contexts/LanguageContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ClientChatWidget from '@/components/ClientChatWidget'
+import { UserProvider } from '@/contexts/UserContext';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,11 +35,13 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <GoogleProviderWrapper>
           <LanguageProvider>
-            {children}
-            <ToastContainer />
-
-            {/* 👈 Thêm ChatWidget ở đây */}
-            <ClientChatWidget />
+            <UserProvider>
+              {children}
+              <ToastContainer />
+  
+              {/* 👈 Thêm ChatWidget ở đây */}
+              <ClientChatWidget />
+            </UserProvider>
           </LanguageProvider>
         </GoogleProviderWrapper>
       </body>

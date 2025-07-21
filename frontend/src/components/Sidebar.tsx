@@ -10,6 +10,7 @@ import Image from "next/image";
 import { userProfileService } from "@/services/userProfileService";
 // Thêm import ở đầu file
 import UserDropdownPopup from "./ui/UserDropdownPopup";
+import { useUserContext } from '@/contexts/UserContext';
 
 import {
   Plus,
@@ -49,7 +50,7 @@ export default function Sidebar({
   const [showSettings, setShowSettings] = useState(false);
   const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
-  const [avatar, setAvatar] = useState<string | null>(null);
+  const { avatar, setAvatar } = useUserContext();
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [userId, setUserId] = useState("");
 
@@ -96,23 +97,21 @@ export default function Sidebar({
         const fullName = `${firstName} ${lastName}`.trim();
         setUserEmail(email);
         setUserName(fullName);
+        setUserId(decoded.sub || decoded.userId || "");
         // Lấy avatar nếu có userId
-        const uid = decoded.sub || decoded.userId || "";
-        if (uid) {
-          userProfileService.getUserProfile(uid).then((res) => {
+        if (decoded.sub || decoded.userId) {
+          userProfileService.getUserProfile(String((decoded.sub || decoded.userId) ?? '')).then((res) => {
             if (res.success && res.data && res.data.avatar) {
               setAvatar(res.data.avatar);
             }
           });
         }
-        // Set userId for UserDropdownPopup
-        setUserId(decoded.sub || decoded.userId || "");
       }
     } catch (error) {
       console.error("Failed to decode token:", error);
     }
     setAvatarLoadError(false); // Reset error on mount
-  }, []);
+  }, [setAvatar]);
 
   // Google login
   useEffect(() => {
@@ -171,6 +170,12 @@ export default function Sidebar({
                   </span>
                 </div>
               )}
+              <UserDropdownPopup
+                userName={userName ? String(userName) : "John Doe"}
+                userEmail={userEmail ? String(userEmail) : ''}
+                userId={userId ? String(userId) : ''}
+                onSettingsClick={() => setShowSettings(true)}
+              />
             </div>
           ) : (
             <div className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
@@ -183,11 +188,10 @@ export default function Sidebar({
                   </span>
                 </div>
               )}
-
               <UserDropdownPopup
-                userName={userName || "John Doe"}
-                userEmail={userEmail}
-                userId={userId}
+                userName={userName ? String(userName) : "John Doe"}
+                userEmail={userEmail ? String(userEmail) : ''}
+                userId={userId ? String(userId) : ''}
                 onSettingsClick={() => setShowSettings(true)}
               />
             </div>
