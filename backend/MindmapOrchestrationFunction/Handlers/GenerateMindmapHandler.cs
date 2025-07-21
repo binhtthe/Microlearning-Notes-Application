@@ -125,47 +125,47 @@ namespace MindmapOrchestrationFunction.Handlers
 
                     ReplaceClusterTitles(root);
 
-                    void AssignRadialLayoutPositions(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY)
+                    // Hàm mới: bố trí node tỏa tròn, không đè lên nhau bằng chia sector góc
+                    void AssignRadialLayoutPositions(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY, double startAngle, double sweepAngle)
                     {
                         if (node == null || node.AtomIds == null || node.AtomIds.Count == 0)
                             return;
 
-                        double baseRadius = 250; // 👈 tăng radius giữa các level
-                        double radius = level * baseRadius;
+                        double baseRadius = 250;
+                        double radius = (level + 1) * baseRadius; // level=0 là root, đặt ở tâm
                         int count = node.AtomIds.Count;
+                        if (count == 0) return;
 
-                        double startAngle = 0;
-                        double totalAngle = 360.0;
-                        double angleStep = count > 1 ? totalAngle / count : 360.0; // nếu chỉ có 1 node, tránh chia 0
+                        double angleStep = count > 1 ? sweepAngle / count : 0;
+                        double angle = startAngle;
 
                         for (int i = 0; i < count; i++)
                         {
                             string atomId = node.AtomIds[i];
                             if (!atomMap.TryGetValue(atomId, out var atom)) continue;
 
-                            double angleDeg = startAngle + i * angleStep;
-                            double angleRad = angleDeg * Math.PI / 180;
-
+                            double angleRad = angle * Math.PI / 180;
                             double nodeX = centerX + radius * Math.Cos(angleRad);
                             double nodeY = centerY + radius * Math.Sin(angleRad);
 
                             atom.PositionX = (int)Math.Round(nodeX);
                             atom.PositionY = (int)Math.Round(nodeY);
-                        }
 
-                        // Recursive call for children nodes
-                        if (node.Children != null && node.Children.Count > 0)
-                        {
-                            foreach (var child in node.Children)
+                            // Đệ quy cho node con tương ứng (nếu có)
+                            if (node.Children != null && i < node.Children.Count)
                             {
-                                // 📌 Sử dụng lại center để các tầng tỏa tròn quanh cùng 1 gốc
-                                AssignRadialLayoutPositions(child, level + 1, centerX, centerY);
+                                // Mỗi node con nhận 1 sector riêng biệt
+                                double childStartAngle = angle;
+                                double childSweepAngle = angleStep;
+                                AssignRadialLayoutPositions(node.Children[i], level + 1, nodeX, nodeY, childStartAngle - childSweepAngle/2, childSweepAngle);
                             }
+
+                            angle += angleStep;
                         }
                     }
 
-
-                    AssignRadialLayoutPositions(root, 0, 0, 0);
+                    // Gọi hàm với root ở tâm (0,0), full 360 độ
+                    AssignRadialLayoutPositions(root, 0, 0, 0, 0, 360.0);
                     _logger.LogInformation("✅ Assigned radial positions to atoms.");
 
                     var createdAtomIds = new HashSet<string>();
