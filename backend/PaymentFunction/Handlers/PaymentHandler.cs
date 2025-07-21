@@ -19,7 +19,7 @@ namespace PaymentFunction.Handlers
     public class PaymentHandler
     {
         private readonly IPaymentRepository _paymentRepository;
-        private readonly StripeService _stripeService; // Thay thế VNPayService
+        private readonly StripeService _stripeService;
         private readonly UserService _userService;
         private readonly IUserRepository _userRepository;
 
@@ -30,9 +30,9 @@ namespace PaymentFunction.Handlers
             _userRepository = new UserRepository(dynamoDbClient);
             _userService = new UserService(_userRepository);
 
-            // Stripe configuration với test keys của bạn
+            // Stripe configuration
             var secretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY") ?? "sk_test_51Rkht6EEYxmGNZD1b1isKZRtRgowyDG3vSXkyyYk7VyCcYYz92MzgUwaQ7xHyOOEcDspjxCpOUfXLKQliTEXpvme00RGxyalKV";
-            var webhookSecret = Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET") ?? "whsec_test_secret"; // Bạn sẽ có sau khi setup webhook
+            var webhookSecret = Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET") ?? "whsec_test_secret";
 
             _stripeService = new StripeService(secretKey, webhookSecret);
         }
@@ -54,6 +54,13 @@ namespace PaymentFunction.Handlers
                 {
                     context.Logger.LogError("Invalid payment request");
                     return CreateErrorResponse(HttpStatusCode.BadRequest, "Invalid payment request");
+                }
+
+                // Validate subscription type - only allow "premium"
+                if (!string.Equals(createPaymentRequest.SubscriptionType, "premium", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Logger.LogError($"Invalid subscription type: {createPaymentRequest.SubscriptionType}");
+                    return CreateErrorResponse(HttpStatusCode.BadRequest, "Only Premium subscription is available");
                 }
 
                 context.Logger.LogInformation($"Creating payment for user: {createPaymentRequest.UserId}, amount: {createPaymentRequest.Amount}");

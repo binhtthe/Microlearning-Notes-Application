@@ -4,6 +4,5 @@
     {
         public const string Free = "free";
         public const string Premium = "premium";
-        public const string Teams = "teams";
     }
 }

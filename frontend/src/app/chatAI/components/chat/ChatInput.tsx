@@ -1,7 +1,7 @@
 // components/chat/ChatInput.tsx - MODE SELECTOR BELOW INPUT
 
 import React from "react";
-import { Send, Clock, Sparkles } from "lucide-react";
+import { Send, Clock} from "lucide-react";
 import { MemoryContext } from "../../types/chat.types";
 import ModeSelector, { ChatMode } from "./ModeSelector";
 
@@ -15,7 +15,7 @@ interface ChatInputProps {
   memoryContext: MemoryContext | null;
   showMemoryPanel: boolean;
   setShowMemoryPanel: (show: boolean) => void;
-  
+
   // Mode props
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
@@ -25,8 +25,8 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
   if (waitingForApproval) {
     return "Type custom response or use buttons above...";
   }
-  
-  if (mode === 'ask') {
+
+  if (mode === "ask") {
     return "Ask or find anyhing about your notes";
   } else {
     return "Research any topic or find information";
@@ -35,9 +35,9 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
 
 // const getModeExamples = (mode: ChatMode) => {
 //   if (mode === 'ask') {
-//     return [  
-//       "Show me my notes", 
-      
+//     return [
+//       "Show me my notes",
+
 //     ];
 //   } else {
 //     return [
@@ -54,10 +54,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   waitingForApproval,
   currentChatId,
   memoryContext,
-  showMemoryPanel,
-  setShowMemoryPanel,
+  // showMemoryPanel,
+  // setShowMemoryPanel,
   chatMode,
-  setChatMode
+  setChatMode,
 }) => {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -88,20 +88,20 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             memoryContext.user_insights.length > 0) && (
             <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm text-purple-700">
+                {/* <div className="flex items-center gap-2 text-sm text-blue-700">
                   <Sparkles size={16} />
                   <span className="font-medium">Memory Active:</span>
                   <span>
                     {memoryContext.personalized_suggestions.length} suggestions,{" "}
                     {memoryContext.user_insights.length} insights
                   </span>
-                </div>
-                <button
+                </div> */}
+                {/* <button
                   onClick={() => setShowMemoryPanel(!showMemoryPanel)}
-                  className="text-purple-600 hover:text-purple-800 text-sm"
+                  className="text-blue-700 hover:text-blue-700 text-sm"
                 >
                   {showMemoryPanel ? "Hide" : "Show"}
-                </button>
+                </button> */}
               </div>
             </div>
           )}
@@ -120,14 +120,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           <button
             onClick={onSend}
             disabled={isLoading || !input.trim() || !currentChatId}
-            className={`px-6 flex items-center gap-2 font-medium transition-colors ${
-              chatMode === 'ask' 
-                ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300' 
-                : 'bg-green-600 hover:bg-green-700 disabled:bg-gray-300'
-            } disabled:cursor-not-allowed text-white`}
+            className="px-6 flex items-center gap-2 font-medium transition-colors bg-gray-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white"
           >
             <Send size={16} />
-            {isLoading ? "Sending..." : chatMode === 'ask' ? "Ask" : "Research"}
+            {isLoading ? "Sending..." : chatMode === "ask" ? "Ask" : "Research"}
           </button>
         </div>
 
@@ -135,11 +131,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         {!waitingForApproval && (
           <div className="mt-3 flex items-center justify-between">
             {/* Mode Selector on the left */}
-            <ModeSelector
-              selectedMode={chatMode}
-              onModeChange={setChatMode}
-            />
-            
+            <ModeSelector selectedMode={chatMode} onModeChange={setChatMode} />
+
             {/* Mode Examples on the right */}
             {/* <div className="flex items-center gap-2">
               <span className="text-xs text-gray-500">

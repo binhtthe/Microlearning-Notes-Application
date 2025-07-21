@@ -3,7 +3,7 @@
 import React from "react";
 import { Bot, User, Brain, Sparkles } from "lucide-react";
 import { ChatMessage } from "../../types/chat.types";
-import { formatTime } from "../../utils/helpers";
+//import { formatTime } from "../../utils/helpers";
 
 interface MessageBubbleProps {
   message: ChatMessage;
