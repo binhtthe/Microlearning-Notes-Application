@@ -13,6 +13,7 @@ export interface UnifiedSessionState {
   userAnswer: string;
   hasAnswered: boolean;
   isSubmitting: boolean;
+  isLoading: boolean; // For question generation loading states
   isSwappingQuestion: boolean;
   questionSwapCount: number; // Track swaps in frontend only
   feedback: UnifiedEvaluationResult | null;
@@ -48,6 +49,8 @@ export interface UnifiedAtomProgress {
   level2Attempts: UnifiedAttempt[];
   level3Attempts: UnifiedAttempt[];
   currentQuestion: UnifiedQuestionData | null;
+  // Level 3 specific fields
+  questionSwapCount: number; // Track difficulty swaps for Level 3
   level1Passed: boolean;
   level2Passed: boolean;
   level3Passed: boolean;
@@ -327,6 +330,7 @@ export function useUnifiedSession(sessionId?: string) {
     userAnswer: '',
     hasAnswered: false,
     isSubmitting: false,
+    isLoading: false,
     isSwappingQuestion: false,
     questionSwapCount: 0,
     feedback: null,
@@ -378,7 +382,23 @@ export function useUnifiedSession(sessionId?: string) {
       // Determine Level 3 state restoration
       const isLevel3 = sessionResponse.currentAtom?.currentLevel === 3;
       const hasLevel3Question = isLevel3 && currentQuestion;
-      const level3DifficultyFromQuestion = hasLevel3Question ? currentQuestion.difficultyLevel : null;
+
+      // Extract difficulty level from question metadata with multiple fallback strategies
+      let level3DifficultyFromQuestion = null;
+      if (hasLevel3Question) {
+        // Try multiple sources for difficulty level
+        const metadata = currentQuestion.metadata as any;
+        level3DifficultyFromQuestion =
+          metadata?.difficultyLevel ||
+          metadata?.selectedDifficulty ||
+          // Try to extract from pythonLambdaResponse metadata
+          metadata?.pythonLambdaResponse?.difficultyLevel ||
+          // Try to extract from nested metadata
+          (typeof metadata?.pythonLambdaResponse === 'object' &&
+           metadata?.pythonLambdaResponse?.metadata?.difficultyLevel) ||
+          // Default fallback
+          null;
+      }
 
       // Log session restoration details for debugging
       console.log('🔄 Session initialization:', {
@@ -390,7 +410,8 @@ export function useUnifiedSession(sessionId?: string) {
         isWaitingForQuestionTypeSelection,
         isLevel3,
         hasLevel3Question,
-        level3DifficultyFromQuestion
+        level3DifficultyFromQuestion,
+        questionMetadata: currentQuestion?.metadata // Debug metadata extraction
       });
 
       setState(prev => ({
@@ -404,8 +425,13 @@ export function useUnifiedSession(sessionId?: string) {
         isWaitingForQuestionTypeSelection,
         currentAction: sessionResponse.nextAction,
         // Restore Level 3 state properly
-        selectedDifficulty: level3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
-        showDifficultySelection: isLevel3 && !hasLevel3Question // Only show difficulty selection if Level 3 and no question
+        // If we have a Level 3 question but no difficulty info, default to 'medium' for better UX
+        selectedDifficulty: (level3DifficultyFromQuestion ||
+                           (hasLevel3Question ? 'medium' : null)) as 'easy' | 'medium' | 'hard' | null,
+        showDifficultySelection: isLevel3 && !hasLevel3Question, // Only show difficulty selection if Level 3 and no question
+
+        // Restore question swap count from backend session data
+        questionSwapCount: sessionResponse.currentAtom?.questionSwapCount || 0
       }));
 
     } catch (error) {
@@ -760,7 +786,8 @@ export function useUnifiedSession(sessionId?: string) {
 
     setState(prev => ({
       ...prev,
-      isSubmitting: true,
+      isLoading: true,
+      isSubmitting: false,
       feedback: null,
       hasAnswered: false,
       userAnswer: '',
@@ -789,6 +816,7 @@ export function useUnifiedSession(sessionId?: string) {
       setState(prev => ({
         ...prev,
         currentQuestion: newQuestion,
+        isLoading: false,
         isSubmitting: false,
         // Don't reset questionSwapCount here - it should only reset when moving to a new atom
         responseStartTime: Date.now(),
@@ -800,6 +828,7 @@ export function useUnifiedSession(sessionId?: string) {
       console.error('Failed to generate Level 3 question:', error);
       setState(prev => ({
         ...prev,
+        isLoading: false,
         isSubmitting: false,
         error: 'Failed to generate Level 3 question'
       }));
@@ -819,10 +848,10 @@ export function useUnifiedSession(sessionId?: string) {
   const selectDifficulty = useCallback((difficulty: 'easy' | 'medium' | 'hard') => {
     setState(prev => {
       // Check if this is a difficulty change after already having a question
-      const isDifficultyChange = prev.selectedDifficulty !== null && 
-                                prev.selectedDifficulty !== difficulty && 
+      const isDifficultyChange = prev.selectedDifficulty !== null &&
+                                prev.selectedDifficulty !== difficulty &&
                                 prev.currentQuestion !== null;
-      
+
       // If it's a difficulty change, check if we've reached the swap limit
       if (isDifficultyChange && prev.questionSwapCount >= 3) {
         // Don't allow more swaps, show error
@@ -831,10 +860,10 @@ export function useUnifiedSession(sessionId?: string) {
           error: 'Maximum question swaps (3) reached for this atom.'
         };
       }
-      
+
       // If it's a difficulty change, increment the swap count
       const newSwapCount = isDifficultyChange ? prev.questionSwapCount + 1 : prev.questionSwapCount;
-      
+
       return {
         ...prev,
         selectedDifficulty: difficulty,
@@ -846,10 +875,10 @@ export function useUnifiedSession(sessionId?: string) {
 
     // Only generate question if we haven't reached the swap limit
     const currentState = state;
-    const isDifficultyChange = currentState.selectedDifficulty !== null && 
-                              currentState.selectedDifficulty !== difficulty && 
+    const isDifficultyChange = currentState.selectedDifficulty !== null &&
+                              currentState.selectedDifficulty !== difficulty &&
                               currentState.currentQuestion !== null;
-    
+
     if (isDifficultyChange && currentState.questionSwapCount >= 3) {
       // Don't generate new question if swap limit reached
       return;
@@ -1139,7 +1168,9 @@ export function useUnifiedSession(sessionId?: string) {
         sessionId: state.sessionId,
         currentAtomId: state.currentAtom?.atomId,
         currentLevel: state.currentAtom?.currentLevel,
-        pendingProgression: !!state.pendingProgression
+        currentAction: state.currentAction,
+        pendingProgression: !!state.pendingProgression,
+        isLevel3FeedbackState: state.currentAction === 'show_level3_feedback'
       });
 
       if (!state.sessionId || !state.currentAtom) {
@@ -1232,10 +1263,12 @@ export function useUnifiedSession(sessionId?: string) {
         
         // Check if session is complete
         if (sessionState.isSessionComplete) {
+          console.log('🎉 Session completed after Level 3 completion');
           setState(prev => ({
             ...prev,
             status: 'completed',
-            isSubmitting: false
+            isSubmitting: false,
+            currentAction: null // Clear any pending actions
           }));
           return;
         }
@@ -1243,23 +1276,41 @@ export function useUnifiedSession(sessionId?: string) {
         // Check if we actually got progression (moved to different atom)
         const gotProgression = sessionState.currentAtom.atomId !== state.currentAtom.atomId ||
                               sessionState.currentAtom.currentLevel !== state.currentAtom.currentLevel;
-        
+
+        // Special case: Level 3 completion creates a hybrid state where the backend has already
+        // moved to the next atom during completion, so we need to handle this differently
+        const isLevel3FeedbackState = state.currentAction === 'show_level3_feedback';
+
         console.log('🔍 Continue progression check:', {
           originalAtomId: state.currentAtom.atomId,
           newAtomId: sessionState.currentAtom.atomId,
           originalLevel: state.currentAtom.currentLevel,
           newLevel: sessionState.currentAtom.currentLevel,
           gotProgression: gotProgression,
-          nextAction: sessionState.nextAction
+          nextAction: sessionState.nextAction,
+          isLevel3FeedbackState: isLevel3FeedbackState,
+          currentAction: state.currentAction
         });
         
-        if (gotProgression) {
-          // Normal progression detected - move to next atom
+        if (gotProgression || isLevel3FeedbackState) {
+          // Progression detected OR Level 3 feedback state (where backend already moved to next atom)
           // Proper Level 3 state restoration for continue to next atom
           const nextIsLevel3 = sessionState.currentAtom?.currentLevel === 3;
           const nextIsLevel1 = sessionState.currentAtom?.currentLevel === 1;
           const nextHasLevel3Question = nextIsLevel3 && sessionState.currentQuestion;
-          const nextLevel3DifficultyFromQuestion = nextHasLevel3Question ? sessionState.currentQuestion.difficultyLevel : null;
+
+          // Extract difficulty level from question metadata with multiple fallback strategies
+          let nextLevel3DifficultyFromQuestion = null;
+          if (nextHasLevel3Question) {
+            const metadata = sessionState.currentQuestion.metadata as any;
+            nextLevel3DifficultyFromQuestion =
+              metadata?.difficultyLevel ||
+              metadata?.selectedDifficulty ||
+              metadata?.pythonLambdaResponse?.difficultyLevel ||
+              (typeof metadata?.pythonLambdaResponse === 'object' &&
+               metadata?.pythonLambdaResponse?.metadata?.difficultyLevel) ||
+              null;
+          }
 
           setState(prev => ({
             ...prev,
@@ -1274,23 +1325,25 @@ export function useUnifiedSession(sessionId?: string) {
             selectedAnswer: '',
             showFlashcardBack: false,
             responseStartTime: Date.now(),
-            currentAction: sessionState.nextAction,
+            currentAction: isLevel3FeedbackState ? null : sessionState.nextAction, // Clear Level 3 feedback action
             // For Level 1, always show question type selection
             isWaitingForQuestionTypeSelection: nextIsLevel1 || sessionState.nextAction === 'select_question_type',
             // Proper Level 3 state restoration
             showDifficultySelection: sessionState.nextAction === 'select_difficulty' || (nextIsLevel3 && !nextHasLevel3Question),
-            selectedDifficulty: nextLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
+            selectedDifficulty: (nextLevel3DifficultyFromQuestion ||
+                               (nextHasLevel3Question ? 'medium' : null)) as 'easy' | 'medium' | 'hard' | null,
             pendingProgression: null,
-            questionSwapCount: 0
+            questionSwapCount: 0 // Reset for new atom (this is correct)
           }));
 
           console.log('✅ Successfully continued to next atom', {
             atomLevel: sessionState.currentAtom?.currentLevel,
             willShowQuestionTypeSelection: nextIsLevel1,
-            hasQuestion: !!sessionState.currentQuestion
+            hasQuestion: !!sessionState.currentQuestion,
+            wasLevel3FeedbackState: isLevel3FeedbackState,
+            progressionType: gotProgression ? 'normal' : 'level3-feedback-clear'
           });
-          
-          console.log('✅ Successfully continued to next atom');
+
         } else {
           // No progression detected - current atom hasn't progressed yet
           // This can happen when user failed but backend hasn't moved to next atom yet
@@ -1318,7 +1371,8 @@ export function useUnifiedSession(sessionId?: string) {
             // For Level 3, only show difficulty selection if no question exists
             showDifficultySelection: currentIsLevel3 && !currentHasLevel3Question,
             selectedDifficulty: currentLevel3DifficultyFromQuestion as 'easy' | 'medium' | 'hard' | null,
-            questionSwapCount: 0
+            // Preserve swap count when staying on same atom (no progression)
+            questionSwapCount: prev.questionSwapCount
           }));
           
           console.log('✅ Reset current atom state to allow continuation');

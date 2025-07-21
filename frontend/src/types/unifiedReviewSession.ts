@@ -128,7 +128,13 @@ export interface UnifiedSessionState {
   userId: string;
 
   // Current atom and question
-  currentAtom: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null; // Will be typed based on unified atom interface
+  currentAtom: {
+    title?: string;
+    atomId?: string;
+    content?: string;
+    currentLevel?: number;
+    questionSwapCount?: number; // Level 3 difficulty swap count
+  } | null; // Will be typed based on unified atom interface
   currentQuestion: ReviewQuestion | null;
 
   // Level 1 specific state
@@ -183,7 +189,13 @@ export interface GenerateLevel1QuestionRequest {
 export interface UnifiedSessionResponse {
   sessionId: string;
   status: string;
-  currentAtom?: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null;
+  currentAtom?: {
+    title?: string;
+    atomId?: string;
+    content?: string;
+    currentLevel?: number;
+    questionSwapCount?: number; // Level 3 difficulty swap count
+  } | null;
   currentQuestion?: ReviewQuestion;
   metrics?: unknown;
   isSessionComplete: boolean;

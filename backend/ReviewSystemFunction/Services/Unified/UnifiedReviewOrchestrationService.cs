@@ -604,6 +604,39 @@ namespace ReviewSystemFunction.Services.Unified
                     // Continue to generate new question
                 }
 
+                // Step 4.5: Handle Level 3 difficulty swap count tracking
+                if (level == 3 && currentAtom.CurrentQuestion != null)
+                {
+                    // Check if this is a difficulty change (swap)
+                    var currentDifficulty = currentAtom.CurrentQuestion.Metadata?.ContainsKey("difficultyLevel") == true
+                        ? currentAtom.CurrentQuestion.Metadata["difficultyLevel"]?.ToString()
+                        : currentAtom.CurrentQuestion.Metadata?.ContainsKey("selectedDifficulty") == true
+                            ? currentAtom.CurrentQuestion.Metadata["selectedDifficulty"]?.ToString()
+                            : "medium";
+
+                    var newDifficulty = difficulty ?? "medium";
+
+                    if (!string.Equals(currentDifficulty, newDifficulty, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // This is a difficulty swap - increment the swap count
+                        currentAtom.QuestionSwapCount++;
+                        context.Logger.LogInformation($"[UnifiedReview] Level 3 difficulty swap detected: {currentDifficulty} → {newDifficulty}. Swap count: {currentAtom.QuestionSwapCount}");
+
+                        // Check if swap limit exceeded (3 swaps max)
+                        if (currentAtom.QuestionSwapCount > 3)
+                        {
+                            context.Logger.LogWarning($"[UnifiedReview] Level 3 swap limit exceeded for atom {atomId}. Count: {currentAtom.QuestionSwapCount}");
+                            return new UnifiedSessionResponse
+                            {
+                                Status = "error",
+                                IsSessionComplete = false,
+                                NextAction = "swap_limit_exceeded",
+                                Messages = new List<string> { "Maximum question swaps (3) reached for this atom." }
+                            };
+                        }
+                    }
+                }
+
                 // Step 5: Call appropriate Python Lambda function based on level
                 PythonLambdaQuestionResponse pythonResponse;
                 string actualQuestionType = questionType;

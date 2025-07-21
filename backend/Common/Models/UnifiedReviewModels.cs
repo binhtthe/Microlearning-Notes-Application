@@ -51,6 +51,9 @@ namespace Common.Models
         
         // Current question data (stored for evaluation)
         public UnifiedQuestionData CurrentQuestion { get; set; }
+
+        // Level 3 specific fields
+        public int QuestionSwapCount { get; set; } = 0; // Track difficulty swaps for Level 3
         
         // Final results for this atom in this session
         public bool Level1Passed { get; set; } = false;

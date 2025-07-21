@@ -123,6 +123,8 @@ export interface UnifiedAtomProgress {
   level2Attempts: UnifiedAttempt[];
   level3Attempts: UnifiedAttempt[];
   currentQuestion: UnifiedQuestionData | null;
+  // Level 3 specific fields
+  questionSwapCount: number; // Track difficulty swaps for Level 3
   level1Passed: boolean;
   level2Passed: boolean;
   level3Passed: boolean;

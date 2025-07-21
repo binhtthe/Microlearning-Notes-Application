@@ -36,6 +36,7 @@ function UnifiedSessionPageContent() {
     userAnswer,
     hasAnswered,
     isSubmitting,
+    isLoading,
     isSwappingQuestion,
     questionSwapCount,
     feedback,
@@ -1035,7 +1036,7 @@ function UnifiedSessionPageContent() {
         <div className={hasAnswered && feedback && feedback.level === 3 ? "fixed top-20 left-0 right-0 bottom-0 z-50 bg-white overflow-y-auto" : ""}>
           <Level3SessionOrchestrator
           state={{
-            isLoading: isSubmitting && !showDifficultySelection, // Don't show loading when showing difficulty selection
+            isLoading: isLoading, // Use the correct isLoading state from useUnifiedSession
             error: error || null,
             currentAtom: currentAtom,
             currentQuestion: currentQuestion,
