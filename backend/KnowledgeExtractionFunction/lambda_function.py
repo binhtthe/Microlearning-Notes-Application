@@ -954,6 +954,17 @@ def lambda_handler(event, context):
             print(f"⚡ LIGHTNING FAST MODE: {content_length} chars")
             print(f"🎯 Target: < 2 seconds (single API call)")
 
+            # Initialize extraction_params for lightning-fast mode
+            extraction_params = {
+                'chunk_size': content_length,  # Single chunk
+                'chunk_overlap': 0,
+                'max_concurrent': 1,  # Single API call
+                'max_atoms_per_chunk': 4,
+                'target_total_atoms': min(6, max(3, content_length // 100)),  # 3-6 atoms for short content
+                'content_complexity': 'short',
+                'performance_tier': 'lightning'
+            }
+
             start_time = time.time()
             all_atoms = lightning_fast_extract_sync(content, api_key, max_atoms=4)
             processing_time = time.time() - start_time
@@ -1079,42 +1090,37 @@ def lambda_handler(event, context):
 
         total_time = time.time() - start_time
 
-        # Calculate optimized performance metrics
+        # Calculate optimized performance metrics with proper variable handling
+        # Ensure chunks variable exists for all processing paths
+        if 'chunks' not in locals():
+            chunks = [content]  # Single chunk for lightning-fast mode
+
         chunks_per_second = len(chunks) / total_time if total_time > 0 else 0
         atoms_per_second = len(formatted_atoms) / total_time if total_time > 0 else 0
 
-        # Get max_concurrent from extraction_params or calculate based on content length
-        if content_length < 800:
-            max_concurrent = 1  # Single API call for short content
-        elif 'extraction_params' in locals():
-            max_concurrent = extraction_params.get('max_concurrent', 8)
-        else:
-            max_concurrent = 8  # Default fallback
+        # Get variables from extraction_params (now guaranteed to exist)
+        max_concurrent = extraction_params.get('max_concurrent', 1)
+        performance_tier = extraction_params.get('performance_tier', 'lightning')
+        complexity = extraction_params.get('content_complexity', 'short')
 
         concurrency_efficiency = max_concurrent / len(chunks) if chunks else 0
-        performance_tier = extraction_params.get('performance_tier', 'lightning') if 'extraction_params' in locals() else 'lightning'
 
         # Ultra-aggressive performance tier analysis
         if performance_tier in ['ultra_extreme', 'ultra_optimized']:
             target_time = 15.0  # 15s for extreme content (ultra-aggressive target)
             performance_rating = "🏆 ULTRA-FAST" if total_time <= target_time else "⚡ FAST"
-            complexity = "ultra_extreme" if performance_tier == 'ultra_extreme' else "ultra_optimized"
         elif performance_tier == 'optimized_extreme':
             target_time = 18.0  # 18s for extreme content
             performance_rating = "🚀 EXCELLENT" if total_time <= target_time else "✅ GOOD"
-            complexity = "extreme"
         elif performance_tier == 'optimized':
             target_time = 12.0  # 12s for very long content
             performance_rating = "🚀 EXCELLENT" if total_time <= target_time else "✅ GOOD"
-            complexity = "very_long"
         elif performance_tier == 'lightning':
             target_time = 2.0   # 2s for short/medium content
             performance_rating = "⚡ LIGHTNING" if total_time <= target_time else "🚀 FAST"
-            complexity = "short" if content_length < 800 else "medium"
         else:
             target_time = 8.0   # 8s for standard content
             performance_rating = "🚀 EXCELLENT" if total_time <= target_time else "✅ STANDARD"
-            complexity = "standard"
 
         # Calculate realistic speed improvement
         baseline_time = len(content) / 500  # More realistic baseline: 1s per 500 chars
