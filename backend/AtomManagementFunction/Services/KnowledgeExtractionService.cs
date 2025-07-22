@@ -30,16 +30,37 @@ public class KnowledgeExtractionService : IKnowledgeExtractionService
     {
         try
         {
-            // Enhanced logging with dynamic concurrency info
-            var dynamicConcurrency = CalculateDynamicConcurrency(text.Length);
+            // Extreme performance logging
+            var extremeConcurrency = CalculateExtremeConcurrency(text.Length);
+            var optimalChunkSize = CalculateOptimalChunkSize(text.Length);
             var estimatedProcessingTime = CalculateEstimatedProcessingTime(text.Length);
-            var timeoutSeconds = Math.Max(45, estimatedProcessingTime + 20); // Reduced minimum and buffer
+            var timeoutSeconds = Math.Max(30, estimatedProcessingTime + 15); // Aggressive timeout
 
-            Console.WriteLine($"🚀 DYNAMIC MASSIVE PARALLEL PROCESSING");
-            Console.WriteLine($"📝 Content: {text.Length} chars, User: {userId}");
-            Console.WriteLine($"⚡ Dynamic concurrency: {dynamicConcurrency} simultaneous requests");
-            Console.WriteLine($"📦 Parameters: chunkSize={chunkSize}, overlap={chunkOverlap}, density={enableDensityControl}");
-            Console.WriteLine($"⏱️ Estimated time: {estimatedProcessingTime}s, Timeout: {timeoutSeconds}s");
+            // Determine performance tier
+            string performanceTier;
+            string targetTime;
+            if (text.Length > 30000)
+            {
+                performanceTier = "EXTREME ULTRA";
+                targetTime = "< 3s";
+            }
+            else if (text.Length > 8000)
+            {
+                performanceTier = "EXTREME";
+                targetTime = "< 4s";
+            }
+            else
+            {
+                performanceTier = "ENHANCED";
+                targetTime = "< 6s";
+            }
+
+            Console.WriteLine($"🚀 EXTREME STREAMING PARALLEL PROCESSING");
+            Console.WriteLine($"📝 Content: {text.Length:N0} chars ({performanceTier} tier), User: {userId}");
+            Console.WriteLine($"⚡ Extreme concurrency: {extremeConcurrency} simultaneous requests");
+            Console.WriteLine($"📦 Ultra-micro chunks: size={optimalChunkSize}, overlap={chunkOverlap}");
+            Console.WriteLine($"🎯 Performance target: {targetTime} (estimated: {estimatedProcessingTime}s)");
+            Console.WriteLine($"⏱️ Aggressive timeout: {timeoutSeconds}s");
 
             var requestPayload = new
             {
@@ -119,27 +140,60 @@ public class KnowledgeExtractionService : IKnowledgeExtractionService
 
     private int CalculateEstimatedProcessingTime(int contentLength)
     {
-        // DYNAMIC MASSIVE PARALLEL: Intelligent time estimation based on dynamic concurrency
-        var estimatedChunks = Math.Ceiling((double)contentLength / 400); // Micro-chunks
-        var dynamicConcurrency = CalculateDynamicConcurrency(contentLength);
-        var parallelBatches = Math.Ceiling(estimatedChunks / dynamicConcurrency);
-        var timePerBatch = 2.5; // Ultra-fast 2.5s per batch with GPT-4o-mini and optimizations
+        // EXTREME PERFORMANCE: Ultra-aggressive time estimation for sub-3-second processing
+        var chunkSize = CalculateOptimalChunkSize(contentLength);
+        var estimatedChunks = Math.Ceiling((double)contentLength / chunkSize);
+        var extremeConcurrency = CalculateExtremeConcurrency(contentLength);
+        var parallelBatches = Math.Ceiling(estimatedChunks / extremeConcurrency);
+
+        // Performance tier-based timing
+        double timePerBatch;
+        if (contentLength > 30000)
+        {
+            timePerBatch = 1.8; // Extreme ultra: 1.8s per batch
+        }
+        else if (contentLength > 8000)
+        {
+            timePerBatch = 2.0; // Extreme: 2.0s per batch
+        }
+        else
+        {
+            timePerBatch = 2.2; // Enhanced: 2.2s per batch
+        }
 
         var estimatedTime = (int)(parallelBatches * timePerBatch);
 
-        // Apply complexity-based adjustments
-        if (contentLength > 8000) estimatedTime += 5; // Very long content buffer
-        else if (contentLength > 4000) estimatedTime += 3; // Long content buffer
-        else if (contentLength < 1000) estimatedTime = Math.Max(10, estimatedTime); // Minimum for short content
+        // Extreme performance targets
+        if (contentLength > 30000)
+        {
+            estimatedTime = Math.Max(3, Math.Min(15, estimatedTime)); // 3-15s for extreme content
+        }
+        else if (contentLength > 8000)
+        {
+            estimatedTime = Math.Max(4, Math.Min(20, estimatedTime)); // 4-20s for very long content
+        }
+        else
+        {
+            estimatedTime = Math.Max(5, Math.Min(30, estimatedTime)); // 5-30s for standard content
+        }
 
-        return Math.Max(10, Math.Min(90, estimatedTime)); // 10s minimum, 90s maximum
+        return estimatedTime;
     }
 
-    private int CalculateDynamicConcurrency(int contentLength)
+    private int CalculateOptimalChunkSize(int contentLength)
     {
-        // Mirror the Python dynamic concurrency calculation
+        // Ultra-micro chunking for extreme performance
+        if (contentLength > 30000) return 200; // Ultra-micro chunks for extreme content
+        if (contentLength > 8000) return 250;  // Micro chunks for very long content
+        if (contentLength > 4000) return 300;  // Small chunks for long content
+        return 350; // Standard chunks for shorter content
+    }
+
+    private int CalculateExtremeConcurrency(int contentLength)
+    {
+        // Mirror the Python extreme concurrency calculation
         const int MIN_CONCURRENT = 6;
-        const int MAX_CONCURRENT = 25;
+        const int MAX_CONCURRENT = 50; // Increased from 25 to 50
 
         if (contentLength < 1000)
         {
@@ -154,12 +208,17 @@ public class KnowledgeExtractionService : IKnowledgeExtractionService
         else if (contentLength < 8000)
         {
             var scaleFactor = (double)(contentLength - 4000) / 4000;
-            return Math.Max(18, Math.Min(20, (int)(18 + (2 * scaleFactor))));
+            return Math.Max(18, Math.Min(25, (int)(18 + (7 * scaleFactor))));
+        }
+        else if (contentLength < 30000)
+        {
+            var scaleFactor = (double)(contentLength - 8000) / 22000;
+            return Math.Max(25, Math.Min(35, (int)(25 + (10 * scaleFactor))));
         }
         else
         {
-            var scaleFactor = Math.Min(1.0, (double)(contentLength - 8000) / 12000);
-            return Math.Max(20, Math.Min(MAX_CONCURRENT, (int)(20 + (5 * scaleFactor))));
+            var scaleFactor = Math.Min(1.0, (double)(contentLength - 30000) / 30000);
+            return Math.Max(35, Math.Min(MAX_CONCURRENT, (int)(35 + (15 * scaleFactor))));
         }
     }
 
