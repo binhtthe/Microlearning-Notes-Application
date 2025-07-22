@@ -21,7 +21,7 @@ export const Button: React.FC<ButtonProps> = ({
   const variants = {
     primary: 'bg-purple-600 hover:bg-purple-700 text-white focus:ring-purple-500 shadow-sm hover:shadow-md',
     secondary: 'bg-gray-600 hover:bg-gray-700 text-white focus:ring-gray-500 shadow-sm hover:shadow-md',
-    outline: 'border border-purple-500 bg-purple-600 text-white hover:bg-purple-700 hover:border-purple-600 hover:text-white focus:ring-purple-500 hover:shadow-md transition-all duration-200',
+    outline: 'border border-purple-500 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white  hover:text-white focus:ring-purple-500 hover:shadow-md transition-all duration-200',
     danger: 'bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 shadow-sm hover:shadow-md'
   };
 

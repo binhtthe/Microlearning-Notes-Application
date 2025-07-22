@@ -347,7 +347,7 @@ export default function PaymentHistoryPage() {
                     </Button>
                     <Button
                       onClick={() => router.push("/payment")}
-                      variant="primary"
+                      variant="outline"
                       className="text-sm px-4 py-2 bg-purple-600 hover:bg-purple-700"
                     >
                         Upgrade Plans
@@ -408,7 +408,7 @@ export default function PaymentHistoryPage() {
                       }
                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
                         filter === key
-                          ? "bg-purple-600 text-white shadow-md"
+                          ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md"
                           : "bg-gray-100 text-gray-700 hover:bg-gray-200 hover:shadow-sm"
                       }`}
                     >

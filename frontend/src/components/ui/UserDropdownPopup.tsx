@@ -45,7 +45,7 @@ const UserDropdownPopup = ({
   return (
     <div className="relative flex-1" ref={dropdownRef}>
       {/* Trigger Button */}
-      <button
+      <div
         onClick={toggleDropdown}
         className="w-full text-left min-w-0 cursor-pointer flex items-center justify-between"
       >
@@ -57,7 +57,7 @@ const UserDropdownPopup = ({
             isOpen ? "rotate-180" : ""
           }`}
         />
-      </button>
+      </div>
 
       {/* Dropdown Menu */}
       {isOpen && (
