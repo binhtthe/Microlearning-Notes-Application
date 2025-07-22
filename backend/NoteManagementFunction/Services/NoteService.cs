@@ -696,5 +696,11 @@ namespace NoteManagementFunction.Services
             return await _commentRepository.GetThreadByParentIdAsync(parentCommentId);
         }
 
+        public async Task<bool> ReopenCommentAsync(string commentId, string userEmail)
+        {
+            // Có thể kiểm tra quyền userEmail nếu muốn
+            return await _commentRepository.ReopenCommentAsync(commentId);
+        }
+
     }
 }

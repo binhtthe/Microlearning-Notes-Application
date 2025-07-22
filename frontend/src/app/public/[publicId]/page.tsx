@@ -6,12 +6,12 @@ import axiosInstance from "@/API/axiosInstance";
 import parse, { HTMLReactParserOptions, Text } from 'html-react-parser';
 import {
   MessageCircle,
-  Paperclip,
   Send,
   MoreHorizontal,
   Trash2,
   Link2,
   Pencil, // Add Pencil icon
+  Undo2, // Add Undo2 icon
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import MindmapModal from "@/components/notes/MindmapModal";
@@ -131,10 +131,12 @@ function groupCommentsByParent(comments: Comment[]) {
 
 // Helper to inject selection spans into React tree
 function injectSelectionSpans(html: string, selectionComments: Comment[], hoveredSelectionAtomId: string | null, hoveredCommentAtomId: string | null) {
-  if (!selectionComments.length) return parse(html);
+  // Bỏ highlight nếu comment selection đã resolved
+  const activeSelectionComments = selectionComments.filter(c => !c.isResolved);
+  if (!activeSelectionComments.length) return parse(html);
 
   // Sort comments by selection length (longest first)
-  const sortedComments = [...selectionComments].sort((a, b) => {
+  const sortedComments = [...activeSelectionComments].sort((a, b) => {
     const aText = a.atomId?.slice('selection:'.length) || '';
     const bText = b.atomId?.slice('selection:'.length) || '';
     return bText.length - aText.length;
@@ -237,9 +239,7 @@ function renderReplies(
               className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
               onClick={() => setMenuOpen(menuOpen === reply.commentId ? null : reply.commentId)}
             >
-              <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-              </svg>
+              <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
             </button>
           )}
 
@@ -300,7 +300,7 @@ function renderReplies(
               </button>
             </div>
           ) : (
-            <div className="text-sm border-l-4 border-yellow-400 pl-3">{reply.content}</div>
+            <div className="text-sm">{reply.content}</div>
           )}
 
           {/* Reply bar logic for nested replies */}
@@ -319,10 +319,6 @@ function renderReplies(
                     onChange={e => setReplyText(e.target.value)}
                     onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(reply.commentId))}
                   />
-                  <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
-                    <Paperclip className="w-5 h-5" />
-                    <input type="file" className="hidden" />
-                  </label>
                   <button
                     className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                     onClick={() => replyText && handleSendReply(reply.commentId)}
@@ -333,7 +329,7 @@ function renderReplies(
                 </div>
               ) : (
                 <button
-                  className="text-xs text-gray-500 hover:text-[var(--primary)] mt-1"
+                  className="text-xs text-blue-600 hover:text-blue-800 mt-1 transition opacity-100"
                   onClick={() => setActiveReply(reply.commentId)}
                 >
                   Reply
@@ -487,9 +483,9 @@ export default function PublicNotePage() {
 
       let dateKey: string;
       if (date.toDateString() === today.toDateString()) {
-        dateKey = 'Hôm nay';
+        dateKey = 'Today';
       } else if (date.toDateString() === yesterday.toDateString()) {
-        dateKey = 'Hôm qua';
+        dateKey = 'Yesterday';
       } else {
         dateKey = date.toLocaleDateString('vi-VN', {
           day: 'numeric',
@@ -625,13 +621,6 @@ export default function PublicNotePage() {
     }
   };
 
-  // Handler for file input
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setCommentFile(e.target.files[0]);
-    }
-  };
-
   // Handler for sending comment (to be implemented)
   const handleSendComment = async () => {
     if (!isAuthenticated) {
@@ -759,6 +748,22 @@ export default function PublicNotePage() {
       fetchComments();
     } catch {
       setCommentError("Failed to resolve comment");
+    }
+  };
+
+  // Thêm handler gọi API re-open comment
+  const handleReopenComment = async (commentId: string) => {
+    if (!isAuthenticated) {
+      toast.error("Please login to perform this action");
+      return;
+    }
+    try {
+      await axiosInstance.patch(`/notes/public/comments/${commentId}/reopen`, {}, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      fetchComments();
+    } catch {
+      setCommentError("Failed to re-open comment");
     }
   };
 
@@ -897,6 +902,7 @@ export default function PublicNotePage() {
   const commentsByParent = useMemo(() => groupCommentsByParent(comments), [comments]);
 
   // Determine if there are any comments - memoized
+  const hasAnyComment = comments.length > 0;
 
   if (loading) return <div className="text-center py-10">Đang tải...</div>;
 
@@ -927,7 +933,7 @@ export default function PublicNotePage() {
           <span>
             {typeof window !== 'undefined' ? (
               <a
-                href={`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+                href={`/login?redirect=${encodeURIComponent(window.location.href)}`}
                 className="underline text-blue-700 hover:text-blue-900 ml-1"
               >
                 Login
@@ -972,15 +978,15 @@ export default function PublicNotePage() {
             {/* Remove the old sidebar button from here */}
           </div>
 
-          {/* 2-column layout: left = all note content, right = all comments */}
+          {/* Layout: Nếu không có comment thì chỉ hiển thị Note Content và Mindmap Viewer, chia 8/12 và 4/12 */}
           <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 w-full">
-            {/* Note Content (all blocks) - remove outer border, increase content border */}
-            <div className="w-full lg:w-7/12">
+            {/* Note Content */}
+            <div className={hasAnyComment ? "w-full lg:w-7/12" : "w-full lg:w-8/12"}>
               <div className="bg-[var(--card)]">
                 <h1 className="text-4xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent mb-6">
                   {note.title}
                 </h1>
-                <div className="bg-[var(--card)] border-2 border-[var(--border)] rounded-xl shadow-md p-8 mt-4">
+                <div className="bg-[var(--card)] border-2 border-[var(--border)] rounded-xl shadow-md p-4 mt-4">
                   <div
                     ref={contentRef}
                     className="prose dark:prose-invert max-w-none relative"
@@ -1050,10 +1056,6 @@ export default function PublicNotePage() {
                                       onKeyPress={e => handleKeyPress(e, () => blockCommentText.trim() && handleSendBlockComment(blockId))}
                                       autoFocus
                                     />
-                                    <label className="cursor-pointer text-gray-400 hover:text-gray-600 transition">
-                                      <Paperclip className="w-4 h-4" />
-                                      <input type="file" className="hidden" />
-                                    </label>
                                     <div className="w-px h-4 bg-gray-300"></div>
                                     <button
                                       className={`w-6 h-6 rounded-full transition ${blockCommentText.trim()
@@ -1080,20 +1082,14 @@ export default function PublicNotePage() {
                                 <>
                                   {/* Chat bubble icon */}
                                   <button
-                                    className="w-6 h-6 bg-gray-200 rounded flex items-center justify-center mb-1 hover:bg-gray-300 transition"
+                                    className="absolute -top-6 left-1/4 z-20 w-8 h-8 bg-gray-200 rounded flex items-center justify-center mb-1 hover:bg-gray-300 transition"
                                     onClick={() => handleBlockComment(blockId)}
-                                    title="Add comment to this block"
+                                    title="Comment"
                                   >
-                                    <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                                     </svg>
                                   </button>
-                                  {/* Comment button */}
-                                  <div
-                                    className="bg-black text-white px-3 py-1.5 rounded text-sm transition"
-                                  >
-                                    Comment
-                                  </div>
                                 </>
                               )}
                             </div>
@@ -1120,10 +1116,6 @@ export default function PublicNotePage() {
                             onKeyPress={e => handleKeyPress(e, () => selectionCommentText.trim() && handleSendSelectionComment(selectedText))}
                             autoFocus
                           />
-                          <label className="cursor-pointer text-gray-400 hover:text-gray-600 transition">
-                            <Paperclip className="w-4 h-4" />
-                            <input type="file" className="hidden" />
-                          </label>
                           <div className="w-px h-4 bg-gray-300"></div>
                           <button
                             className={`w-6 h-6 rounded-full transition ${selectionCommentText.trim()
@@ -1171,15 +1163,14 @@ export default function PublicNotePage() {
                       setFile={setCommentFile}
                       onClose={() => setShowCommentModal(false)}
                       onSend={handleSendComment}
-                      handleFileChange={handleFileChange}
                     />
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Comments Column: only show when sidebar is closed */}
-            {!showSidebar && (
+            {/* Comments Column: chỉ render nếu có comment và sidebar đang đóng */}
+            {hasAnyComment && !showSidebar && (
               <div className="w-full lg:w-3/12 flex flex-col space-y-10">
                 {splitHtmlIntoBlocks(note.content).map((block) => {
                   const blockId = block.id;
@@ -1199,22 +1190,42 @@ export default function PublicNotePage() {
                         >
                           {/* Mark as resolved button */}
                           {isAuthenticated && (
-                            <button
-                              className="absolute top-2 right-10 p-1 rounded-full hover:bg-green-100 transition z-20"
-                              title="Mark as resolved"
-                              onClick={() => handleResolveComment(comment.commentId)}
-                            >
-                              <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
-                            </button>
-                          )}
-                          {/* 3-dot menu */}
-                          {isAuthenticated && (
-                            <button
-                              className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
-                              onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                            >
-                              <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                            </button>
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="font-semibold text-sm">{comment.authorName}</span>
+                              <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
+                              {comment.isResolved && (
+                                <>
+                                  <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
+                                  {isAuthenticated && (
+                                    <button
+                                      className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
+                                      title="Re-open comment"
+                                      onClick={() => handleReopenComment(comment.commentId)}
+                                    >
+                                      <Undo2 className="w-4 h-4 text-blue-600" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                              {/* Group Mark as resolved + 3-dot menu sát phải */}
+                              {isAuthenticated && (
+                                <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                                  <button
+                                    className="p-1 rounded-full hover:bg-green-100 transition z-20"
+                                    title="Mark as resolved"
+                                    onClick={() => handleResolveComment(comment.commentId)}
+                                  >
+                                    <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
+                                  </button>
+                                  <button
+                                    className="p-1 rounded-full hover:bg-gray-100 transition z-20"
+                                    onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                                  >
+                                    <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           )}
                           {isAuthenticated && menuOpen === comment.commentId && (
                             <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
@@ -1244,10 +1255,10 @@ export default function PublicNotePage() {
                               </button>
                             </div>
                           )}
-                          <div className="flex items-center gap-2 mb-1">
+                          {/* <div className="flex items-center gap-2 mb-1">
                             <span className="font-semibold text-sm">{comment.authorName}</span>
                             <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                          </div>
+                          </div> */}
                           {/* Inline edit UI */}
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
@@ -1275,7 +1286,7 @@ export default function PublicNotePage() {
                               </button>
                             </div>
                           ) : (
-                            <div className="text-sm text-black leading-relaxed border-l-4 border-yellow-400 pl-3">
+                            <div className="text-sm">
                               {comment.content}
                             </div>
                           )}
@@ -1295,10 +1306,6 @@ export default function PublicNotePage() {
                                     onChange={e => setReplyText(e.target.value)}
                                     onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
-                                  <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
-                                    <Paperclip className="w-5 h-5" />
-                                    <input type="file" className="hidden" />
-                                  </label>
                                   <button
                                     className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                                     onClick={() => replyText && handleSendReply(comment.commentId)}
@@ -1354,22 +1361,42 @@ export default function PublicNotePage() {
                         >
                           {/* Mark as resolved button */}
                           {isAuthenticated && (
-                            <button
-                              className="absolute top-2 right-10 p-1 rounded-full hover:bg-green-100 transition z-20"
-                              title="Mark as resolved"
-                              onClick={() => handleResolveComment(comment.commentId)}
-                            >
-                              <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
-                            </button>
-                          )}
-                          {/* 3-dot menu */}
-                          {isAuthenticated && (
-                            <button
-                              className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
-                              onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                            >
-                              <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                            </button>
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="font-semibold text-sm">{comment.authorName}</span>
+                              <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
+                              {comment.isResolved && (
+                                <>
+                                  <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
+                                  {isAuthenticated && (
+                                    <button
+                                      className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
+                                      title="Re-open comment"
+                                      onClick={() => handleReopenComment(comment.commentId)}
+                                    >
+                                      <Undo2 className="w-4 h-4 text-blue-600" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                              {/* Group Mark as resolved + 3-dot menu sát phải */}
+                              {isAuthenticated && (
+                                <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                                  <button
+                                    className="p-1 rounded-full hover:bg-green-100 transition z-20"
+                                    title="Mark as resolved"
+                                    onClick={() => handleResolveComment(comment.commentId)}
+                                  >
+                                    <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
+                                  </button>
+                                  <button
+                                    className="p-1 rounded-full hover:bg-gray-100 transition z-20"
+                                    onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                                  >
+                                    <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           )}
                           {isAuthenticated && menuOpen === comment.commentId && (
                             <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
@@ -1382,14 +1409,6 @@ export default function PublicNotePage() {
                                 <Pencil className="w-4 h-4" /> Edit comment
                               </button>
                               <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleCopyLink(comment.commentId)}
-                              >
-                                <Link2 className="w-4 h-4" /> Copy link to this comment
-                              </button>
-                              <button
                                 className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200 text-red-600"
                                 onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
                                 onMouseLeave={() => setHoveredMenuCommentId(null)}
@@ -1399,10 +1418,10 @@ export default function PublicNotePage() {
                               </button>
                             </div>
                           )}
-                          <div className="flex items-center gap-2 mb-1">
+                          {/* <div className="flex items-center gap-2 mb-1">
                             <span className="font-semibold text-sm">{comment.authorName}</span>
                             <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                          </div>
+                          </div> */}
                           {/* Inline edit UI */}
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
@@ -1448,10 +1467,6 @@ export default function PublicNotePage() {
                                     onChange={e => setReplyText(e.target.value)}
                                     onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
-                                  <label className={`cursor-pointer flex items-center gap-1 ${replyText ? 'text-[var(--primary)]' : 'text-gray-400'} hover:text-[var(--primary)]`}>
-                                    <Paperclip className="w-5 h-5" />
-                                    <input type="file" className="hidden" />
-                                  </label>
                                   <button
                                     className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                                     onClick={() => replyText && handleSendReply(comment.commentId)}
@@ -1462,7 +1477,7 @@ export default function PublicNotePage() {
                                 </div>
                               ) : (
                                 <button
-                                  className="text-xs text-gray-500 hover:text-[var(--primary)] mt-1"
+                                  className="text-xs text-blue-600 hover:text-blue-800 mt-1 transition opacity-100"
                                   onClick={() => setActiveReply(comment.commentId)}
                                 >
                                   Reply
@@ -1628,7 +1643,7 @@ export default function PublicNotePage() {
                                   setShowFilterDropdown(false);
                                 }}
                               >
-                                <span>Open</span>
+                                <span>Unresolved</span>
                                 {statusFilter === 'open' && (
                                   <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                                     <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
@@ -1694,8 +1709,74 @@ export default function PublicNotePage() {
                               {comment.isResolved && (
                                 <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full">Resolved</span>
                               )}
+                              <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                                {comment.isResolved && isAuthenticated && (
+                                  <button
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100"
+                                    title="Re-open comment"
+                                    onClick={() => handleReopenComment(comment.commentId)}
+                                  >
+                                    <Undo2 className="w-4 h-4 text-blue-600" />
+                                  </button>
+                                )}
+                                {isAuthenticated && (
+                                  <div className="relative">
+                                    <button
+                                      className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
+                                      onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                                    >
+                                      <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
+                                    </button>
+                                    {/* Dropdown menu for main comment */}
+                                    {menuOpen === comment.commentId && (
+                                      <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
+                                        <button
+                                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                                          onClick={() => handleEditComment(comment)}
+                                        >
+                                          <Pencil className="w-4 h-4" /> Edit comment
+                                        </button>
+                                        <button
+                                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
+                                          onClick={() => handleDeleteComment(comment.commentId)}
+                                        >
+                                          <Trash2 className="w-4 h-4" /> Delete comment
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                            <div className="text-sm text-black truncate max-w-[180px]">{comment.content}</div>
+                            {/* Inline edit UI cho sidebar */}
+                            {editingCommentId === comment.commentId ? (
+                              <div className="flex items-center gap-2 mt-1">
+                                <input
+                                  className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                  value={editText}
+                                  onChange={e => setEditText(e.target.value)}
+                                  autoFocus
+                                />
+                                <button
+                                  className={`w-6 h-6 rounded-full transition ${editText.trim()
+                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                    }`}
+                                  onClick={() => editText.trim() && handleConfirmEdit(comment.commentId)}
+                                  disabled={!editText.trim()}
+                                >
+                                  ✓
+                                </button>
+                                <button
+                                  className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
+                                  onClick={handleCancelEdit}
+                                >
+                                  X
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="text-sm text-black truncate max-w-[180px]">{comment.content}</div>
+                            )}
                             {/* Replies: show as indented blocks below the main comment */}
                             {commentsByParent[comment.commentId] && commentsByParent[comment.commentId].length > 0 && (
                               <div className="ml-8 mt-1 space-y-2">
@@ -1712,39 +1793,7 @@ export default function PublicNotePage() {
                             )}
                           </div>
                           {/* 3-dot menu for main comment only on hover */}
-                          {isAuthenticated && (
-                            <div className="relative">
-                              <button
-                                className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
-                                onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                              >
-                                <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                              </button>
-                              {/* Dropdown menu for main comment */}
-                              {menuOpen === comment.commentId && (
-                                <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
-                                  <button
-                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                                    onClick={() => handleEditComment(comment)}
-                                  >
-                                    <Pencil className="w-4 h-4" /> Edit comment
-                                  </button>
-                                  <button
-                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                                    onClick={() => handleCopyLink(comment.commentId)}
-                                  >
-                                    <Link2 className="w-4 h-4" /> Copy link to comment
-                                  </button>
-                                  <button
-                                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
-                                    onClick={() => handleDeleteComment(comment.commentId)}
-                                  >
-                                    <Trash2 className="w-4 h-4" /> Delete comment
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
+
                         </div>
                       </div>
                     ))}
@@ -1760,7 +1809,7 @@ export default function PublicNotePage() {
 }
 
 // CommentModal component
-function CommentModal({ context, text, setText, file, onClose, onSend, handleFileChange }: {
+function CommentModal({ context, text, setText, file, onClose, onSend,  }: {
   context: { type: "selection" | "block" | "edit"; value: string };
   text: string;
   setText: (t: string) => void;
@@ -1768,7 +1817,6 @@ function CommentModal({ context, text, setText, file, onClose, onSend, handleFil
   setFile: (f: File | null) => void;
   onClose: () => void;
   onSend: () => void;
-  handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
@@ -1797,10 +1845,6 @@ function CommentModal({ context, text, setText, file, onClose, onSend, handleFil
           }}
         />
         <div className="flex items-center gap-2">
-          <label className="cursor-pointer flex items-center gap-1 text-gray-500 hover:text-[var(--primary)]">
-            <Paperclip className="w-5 h-5" />
-            <input type="file" className="hidden" onChange={handleFileChange} />
-          </label>
           {file && <span className="text-xs text-gray-600 dark:text-gray-300">{file.name}</span>}
           <button
             className="ml-auto px-4 py-2 bg-[var(--primary)] text-white rounded-lg flex items-center gap-1 shadow hover:scale-105 transition"

@@ -197,6 +197,10 @@ namespace NoteManagementFunction
                     "PATCH" when path.StartsWith("/notes/public/comments/") && path.EndsWith("/resolve") =>
                         await new CommentHandler(_noteService).ResolveComment(request.PathParameters["commentId"], request),
 
+                    // Re-open comment
+                    "PATCH" when path.StartsWith("/notes/public/comments/") && path.EndsWith("/reopen") =>
+                        await new CommentHandler(_noteService).ReopenComment(request.PathParameters["commentId"], request),
+
                     // Update comment
                     "PATCH" when path.StartsWith("/notes/public/comments/") =>
                         await new CommentHandler(_noteService).UpdateComment(request.PathParameters["commentId"], request),

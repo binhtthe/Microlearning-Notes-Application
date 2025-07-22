@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { API_URL } from '@/API/URIB';
 import Link from 'next/link';
-import { FilePlus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FilePlus, Search } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
 import Notification from '@/components/common/Notification';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
@@ -86,12 +86,12 @@ export default function NotesListPage() {
         console.warn('Could not extract userId from token, using token as userId');
         userId = token;
       }
- 
+
       if (!userId) {
         console.warn('No userId found in token');
         return;
       }
- 
+
       const res = await axios.post(`${API_URL}/notes/by-user`, {
         userId: userId,
         includeArchived: false
@@ -100,15 +100,15 @@ export default function NotesListPage() {
           Authorization: `Bearer ${token}`
         }
       });
- 
+
       // The backend returns data directly as an array, not nested in a Notes property
       const notes = res.data?.data || [];
- 
+
       if (!Array.isArray(notes)) {
         console.error('Unexpected response format:', res.data);
         return;
       }
- 
+
       const mapped = notes.map((note: ApiNote) => ({
         id: note.noteId,
         title: note.title,
@@ -119,11 +119,11 @@ export default function NotesListPage() {
         atomCount: note.atomCount !== undefined ? note.atomCount : undefined,
         wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
       }));
- 
+
       const sorted = mapped.sort((a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
- 
+
       setNotes(sorted);
       setFilteredNotes(sorted);
     } catch (error) {
@@ -226,13 +226,13 @@ export default function NotesListPage() {
   const handleTagFilter = (tag: string) => {
     setSelectedTag(tag);
     setCurrentPage(1);
-    
+
     if (tag === 'All') {
       setFilteredNotes(notes);
       return;
     }
-    
-    const filtered = notes.filter(note => 
+
+    const filtered = notes.filter(note =>
       note.tags && note.tags.includes(tag)
     );
     setFilteredNotes(filtered);
@@ -242,15 +242,15 @@ export default function NotesListPage() {
   const handleSearch = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
     setSearchTerm(term);
-   
+
     // Clear existing timeout
     if (searchTimeout) {
       clearTimeout(searchTimeout);
     }
-   
+
     // Reset to page 1 when searching
     setCurrentPage(1);
-   
+
     if (!term) {
       // If search term is empty, fetch all notes immediately
       fetchNotes();
@@ -361,7 +361,7 @@ export default function NotesListPage() {
   const getPageNumbers = () => {
     const pages = [];
     const maxVisiblePages = 3;
-    
+
     if (totalPages <= maxVisiblePages) {
       // Show all pages if total is 3 or less
       for (let i = 1; i <= totalPages; i++) {
@@ -380,7 +380,7 @@ export default function NotesListPage() {
         pages.push(currentPage - 1, currentPage, currentPage + 1);
       }
     }
-    
+
     return pages;
   };
 
@@ -402,163 +402,160 @@ export default function NotesListPage() {
 
 
   return (
-  <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
-    {/* Sidebar */}
-    <Sidebar
-      sidebarCollapsed={sidebarCollapsed}
-      setSidebarCollapsed={setSidebarCollapsed}
-    />
+    <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
+      {/* Sidebar */}
+      <Sidebar
+        sidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+      />
 
-    {/* Main content */}
-    <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
-      <div className="flex-1 overflow-hidden p-6">
-        <div className="max-w-7xl mx-auto h-full flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-6">
-            <h1 className="text-3xl font-bold">View Notes</h1>
-            <Link href="/notes/create">
-              <button className="flex items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors space-x-2">
-                <FilePlus className="w-4 h-4" />
-                <span>New Note</span>
-              </button>
-            </Link>
-          </div>
-          {/* Search + Tags */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex w-full gap-4">
-              <div className="relative" style={{ flex: 8 }}>
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={handleSearch}
-                  placeholder="Search notes..."
-                  className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
-                />
-                <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
-              </div>
-              <div className="flex items-center gap-2 justify-end" style={{ flex: 2 }}>
-                <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
-                <select
-                  id="tag-filter"
-                  className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-                  value={selectedTag}
-                  onChange={e => handleTagFilter(e.target.value)}
-                >
-                  <option value="All">All</option>
-                  {allTags.map(tag => (
-                    <option key={tag} value={tag}>{tag}</option>
-                  ))}
-                </select>
+      {/* Main content */}
+      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
+        <div className="flex-1 overflow-hidden p-6">
+          <div className="max-w-7xl mx-auto h-full flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between mb-6">
+              <h1 className="text-3xl font-bold">View Notes</h1>
+              <Link href="/notes/create">
+                <button className="flex items-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors space-x-2">
+                  <FilePlus className="w-4 h-4" />
+                  <span>New Note</span>
+                </button>
+              </Link>
+            </div>
+            {/* Search + Tags */}
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex w-full gap-4">
+                <div className="relative" style={{ flex: 8 }}>
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={handleSearch}
+                    placeholder="Search notes..."
+                    className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
+                  />
+                  <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
+                </div>
+                <div className="flex items-center gap-2 justify-end" style={{ flex: 2 }}>
+                  <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
+                  <select
+                    id="tag-filter"
+                    className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
+                    value={selectedTag}
+                    onChange={e => handleTagFilter(e.target.value)}
+                  >
+                    <option value="All">All</option>
+                    {allTags.map(tag => (
+                      <option key={tag} value={tag}>{tag}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
-          </div>
-          {/* Notes list + Pagination */}
-          <div className="flex-1 flex flex-col min-h-0">
-            {loading ? (
-              <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
-            ) : currentNotes.length === 0 ? (
-              <div className="text-center py-20 text-[var(--muted)]">No notes found.</div>
-            ) : (
-              <div className="flex-1 min-h-0">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 h-full overflow-y-auto" style={{maxHeight: '100%'}}>
-                  {currentNotes.map((note) => (
-                    <NoteCard
-                      key={note.id}
-                      note={note}
-                      onDelete={confirmDeleteNote}
-                      onArchiveToggle={handleArchiveToggle}
-                    />
-                  ))}
+            {/* Notes list + Pagination */}
+            <div className="flex-1 flex flex-col min-h-0">
+              {loading ? (
+                <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
+              ) : currentNotes.length === 0 ? (
+                <div className="text-center py-20 text-[var(--muted)]">No notes found.</div>
+              ) : (
+                <div className="flex-1 min-h-0">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 h-full overflow-y-auto" style={{ maxHeight: '100%' }}>
+                    {currentNotes.map((note) => (
+                      <NoteCard
+                        key={note.id}
+                        note={note}
+                        onDelete={confirmDeleteNote}
+                        onArchiveToggle={handleArchiveToggle}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between mt-2.5">
-                {/* Pagination Info */}
-                <div className="text-sm text-[var(--foreground-secondary)]">
-                  Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
-                </div>
-                
-                {/* Pagination Controls */}
-                <div className="flex items-center space-x-2">
-                  {/* Previous Button */}
-                  <button
-                    onClick={handlePreviousPage}
-                    disabled={currentPage === 1}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                      currentPage === 1
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                    }`}
-                  >
-                    &lt;
-                  </button>
-                  
-                  {/* Page Numbers */}
-                  {getPageNumbers().map((pageNum) => (
+              )}
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-2.5">
+                  {/* Pagination Info */}
+                  <div className="text-sm text-[var(--foreground-secondary)]">
+                    Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
+                  </div>
+
+                  {/* Pagination Controls */}
+                  <div className="flex items-center space-x-2">
+                    {/* Previous Button */}
                     <button
-                      key={pageNum}
-                      onClick={() => handlePageChange(pageNum)}
-                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                        currentPage === pageNum
-                          ? 'bg-[var(--primary)] text-white'
-                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-                      }`}
+                      onClick={handlePreviousPage}
+                      disabled={currentPage === 1}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === 1
+                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                        }`}
                     >
-                      {pageNum}
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                  ))}
-                  
-                  {/* Next Button */}
-                  <button
-                    onClick={handleNextPage}
-                    disabled={currentPage === totalPages}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
-                      currentPage === totalPages
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                    }`}
-                  >
-                    &gt;
-                  </button>
+
+                    {/* Page Numbers */}
+                    {getPageNumbers().map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === pageNum
+                            ? 'bg-[var(--primary)] text-white'
+                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                          }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+
+                    {/* Next Button */}
+                    <button
+                      onClick={handleNextPage}
+                      disabled={currentPage === totalPages}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === totalPages
+                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                        }`}
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {/* Modals */}
+            {selectedNoteIdToArchive && (
+              <ArchiveNoteModal
+                noteId={selectedNoteIdToArchive}
+                onCancel={() => setSelectedNoteIdToArchive(null)}
+                onConfirm={handleArchiveConfirm}
+                setNotification={setNotification}
+              />
+            )}
+            {/* Modal chọn atom mới */}
+            {showDeleteNoteWithAtomsModal && pendingDeleteNoteIdForAtoms && (
+              <DeleteNoteWithAtomsModal
+                noteId={pendingDeleteNoteIdForAtoms}
+                onCancel={() => { setShowDeleteNoteWithAtomsModal(false); setPendingDeleteNoteIdForAtoms(null); }}
+                onConfirm={handleDeleteNoteWithAtoms}
+              />
+            )}
+
+            {/* Notification */}
+            {notification && (
+              <Notification
+                title={notification.title}
+                message={notification.message}
+                type={notification.type}
+                onClose={() => setNotification(null)}
+              />
             )}
           </div>
-
-          {/* Modals */}
-          {selectedNoteIdToArchive && (
-            <ArchiveNoteModal
-              noteId={selectedNoteIdToArchive}
-              onCancel={() => setSelectedNoteIdToArchive(null)}
-              onConfirm={handleArchiveConfirm}
-              setNotification={setNotification}
-            />
-          )}
-          {/* Modal chọn atom mới */}
-          {showDeleteNoteWithAtomsModal && pendingDeleteNoteIdForAtoms && (
-            <DeleteNoteWithAtomsModal
-              noteId={pendingDeleteNoteIdForAtoms}
-              onCancel={() => { setShowDeleteNoteWithAtomsModal(false); setPendingDeleteNoteIdForAtoms(null); }}
-              onConfirm={handleDeleteNoteWithAtoms}
-            />
-          )}
-
-          {/* Notification */}
-          {notification && (
-            <Notification
-              title={notification.title}
-              message={notification.message}
-              type={notification.type}
-              onClose={() => setNotification(null)}
-            />
-          )}
         </div>
-      </div>
-    </main>
-  </div>
-);
+      </main>
+    </div>
+  );
 }
 
 
