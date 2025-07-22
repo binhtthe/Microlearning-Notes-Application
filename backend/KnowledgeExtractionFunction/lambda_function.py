@@ -1076,22 +1076,35 @@ def lambda_handler(event, context):
         # Calculate optimized performance metrics
         chunks_per_second = len(chunks) / total_time if total_time > 0 else 0
         atoms_per_second = len(formatted_atoms) / total_time if total_time > 0 else 0
+
+        # Get max_concurrent from extraction_params or calculate based on content length
+        if content_length < 800:
+            max_concurrent = 1  # Single API call for short content
+        elif 'extraction_params' in locals():
+            max_concurrent = extraction_params.get('max_concurrent', 8)
+        else:
+            max_concurrent = 8  # Default fallback
+
         concurrency_efficiency = max_concurrent / len(chunks) if chunks else 0
-        performance_tier = extraction_params.get('performance_tier', 'standard')
+        performance_tier = extraction_params.get('performance_tier', 'lightning') if 'extraction_params' in locals() else 'lightning'
 
         # Ultra-aggressive performance tier analysis
         if performance_tier == 'optimized_extreme':
             target_time = 15.0  # 15s for extreme content (30k+ chars)
             performance_rating = "EXCELLENT" if total_time <= target_time else "ACCEPTABLE"
+            complexity = "extreme"
         elif performance_tier == 'optimized':
             target_time = 10.0  # 10s for very long content (8k-30k chars)
             performance_rating = "EXCELLENT" if total_time <= target_time else "GOOD"
+            complexity = "very_long"
         elif performance_tier == 'lightning':
             target_time = 2.0   # 2s for short/medium content
             performance_rating = "LIGHTNING" if total_time <= target_time else "FAST"
+            complexity = "short" if content_length < 800 else "medium"
         else:
             target_time = 6.0   # 6s for standard content
             performance_rating = "EXCELLENT" if total_time <= target_time else "STANDARD"
+            complexity = "standard"
 
         # Calculate realistic speed improvement
         baseline_time = len(content) / 500  # More realistic baseline: 1s per 500 chars
@@ -1117,11 +1130,11 @@ def lambda_handler(event, context):
                 'MaxAtomsPerChunk': extraction_params['max_atoms_per_chunk']
             },
             'Performance': {
-                'ProcessingMode': 'OptimizedParallelWithCircuitBreaker',
+                'ProcessingMode': 'LightningFastOptimized',
                 'PerformanceTier': performance_tier,
                 'PerformanceRating': performance_rating,
                 'ContentComplexity': complexity,
-                'ParallelProcessingEnabled': True,
+                'ParallelProcessingEnabled': content_length >= 800,
                 'ProcessingTimeSeconds': round(total_time, 2),
                 'TargetTimeSeconds': target_time,
                 'PerformanceTarget': f"< {target_time}s",
@@ -1132,24 +1145,24 @@ def lambda_handler(event, context):
                 'ChunksPerSecond': round(chunks_per_second, 1),
                 'AtomsPerSecond': round(atoms_per_second, 1),
                 'SpeedImprovement': f"{speed_improvement:.1f}x",
-                'OptimizedFeatures': {
-                    'SafeConcurrency': max_concurrent <= 20,
-                    'OptimizedChunking': chunk_size >= 400,
-                    'AdaptiveRateLimiting': True,
-                    'CircuitBreakerEnabled': True,
-                    'ExponentialBackoff': True,
-                    'IntelligentFailureHandling': True
+                'LightningFeatures': {
+                    'SmartProcessingStrategy': True,
+                    'ContentAwareOptimization': True,
+                    'UltraAggressiveChunking': True,
+                    'LightningFastSync': content_length < 800,
+                    'CircuitBreakerEnabled': content_length >= 800,
+                    'AdaptiveRateLimiting': True
                 },
-                'ScalingDecision': {
+                'ProcessingStrategy': {
                     'ContentLength': len(content),
                     'ComplexityLevel': complexity,
                     'PerformanceTier': performance_tier,
-                    'SafeConcurrency': max_concurrent,
-                    'OptimizedChunkSize': chunk_size,
-                    'BalancedOverlap': chunk_overlap
+                    'OptimalConcurrency': max_concurrent,
+                    'ProcessingMode': 'Single API Call' if content_length < 800 else 'Parallel Processing',
+                    'ChunkCount': len(chunks)
                 }
             },
-            'Message': f'Optimized parallel processing: {len(formatted_atoms)} atoms in {total_time:.1f}s ({performance_rating})'
+            'Message': f'Lightning-fast processing: {len(formatted_atoms)} atoms in {total_time:.1f}s ({performance_rating})'
         }
         
         print("Success! Returning response")
