@@ -172,7 +172,7 @@ namespace MindmapOrchestrationFunction.Handlers
                     await _mindmapService.SaveAtomsFromMindmapAsync(root, payload.NoteId, payload.UserId, atomMap, createdAtomIds);
                     await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
 
-                    _logger.LogInformation("Saved mindmap and atoms!!!");
+                    _logger.LogInformation("✅ Saved mindmap and atoms.");
                     return;
                 }
 

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import type { Atom } from "@/types/atom";
-import { toast } from "react-toastify";
 import axiosInstance from "@/API/axiosInstance";
 import { Button } from "../ui/Button";
 import { CornerDownRight, X } from 'lucide-react';
@@ -97,11 +96,11 @@ export default function ChangeParentDialog({
       await axiosInstance.patch(`/atoms/${currentAtom.atomId}/parent`, {
         parentAtomId: selectedParentId,
       });
-      toast.success("✅ Đã cập nhật node cha mới");
+      console.log("✅ Đã cập nhật node cha mới");
       if (onSuccess) onSuccess();
       onClose();
     } catch {
-      toast.error("❌ Không thể cập nhật node cha");
+      console.error("❌ Không thể cập nhật node cha");
     } finally {
       setIsLoading(false);
     }

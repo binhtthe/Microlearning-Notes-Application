@@ -15,10 +15,11 @@ import { Transform } from "@antv/x6-plugin-transform";
 import axiosInstance from "@/API/axiosInstance";
 import type { Atom } from "@/types/atom";
 import { Export } from "@antv/x6-plugin-export";
-import { Edit3, Plus, Trash2, Share, ArrowBigRight, CornerDownRight, X } from 'lucide-react';
+import { Edit3, Plus, Trash2, Share, CornerDownRight, X } from 'lucide-react';
 import ChangeParentDialog from './ChangeParentDialog';
 import { createPortal } from 'react-dom';
 import { debounce } from "lodash";
+import Notification from '@/components/common/Notification';
 
 interface MindmapCanvasProps {
   atoms: Atom[];
@@ -30,6 +31,8 @@ interface MindmapCanvasProps {
   onGraphReady?: (graph: Graph) => void;
   onNodeUpdated?: () => void;
   readOnly?: boolean;
+  onNodePositionUpdate?: (atomId: string, x: number, y: number) => void;
+  title?: string; // note title
 }
 
 function MindmapCanvas({
@@ -41,15 +44,15 @@ function MindmapCanvas({
   readOnly = false,
   onNodeUpdated,
   autoZoomToFit = true,
-}: //   onNodeUpdated,
-  MindmapCanvasProps) {
+  onNodePositionUpdate,
+  title,
+}: MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
   const savedPositionsRef = useRef<Record<string, { x: number; y: number }>>(
     {}
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [exportFormat, setExportFormat] = useState<"png" | "svg">("png");
   const [exportCrop, setExportCrop] = useState(true);
   const [showChangeParent, setShowChangeParent] = useState(false);
   const [changeParentAtom, setChangeParentAtom] = useState<Atom | null>(null);
@@ -61,6 +64,14 @@ function MindmapCanvas({
   }>({ visible: false, x: 0, y: 0, node: null });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteTargetAtom, setDeleteTargetAtom] = useState<Atom | null>(null);
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
+
+  // Lưu trạng thái graph trước khi dispose để khôi phục sau khi change parent
+  const prevNodeCountRef = useRef<number>(atoms.length);
+  const prevAtomsRef = useRef<Atom[]>(atoms);
+  const prevParentIdsRef = useRef<Record<string, string | null>>({});
+  const prevZoomRef = useRef<number | null>(null);
+  const prevSelectedIdRef = useRef<string | null>(null);
 
   const levelColors = useMemo(
     () => [
@@ -122,25 +133,51 @@ function MindmapCanvas({
       const x = centerX + radius * Math.cos(angleMid);
       const y = centerY + radius * Math.sin(angleMid);
 
-      // Ưu tiên vị trí đã lưu (savedPositionsRef), sau đó đến atom.positionX/positionY, cuối cùng mới dùng layout tự động
       const saved = savedPositionsRef.current[node.atomId];
       const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
       const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
       const fill = levelColors[level % levelColors.length];
 
-      const approxCharWidth = 7.5;
-      const padding = 32;
-      const rawWidth = node.title.length * approxCharWidth + padding;
-      const finalWidth = Math.min(Math.max(rawWidth, 80), 360);
+      // Cấu hình layout node
+      const minWidth = 100;
+      const maxWidth = 240;
+      const paddingX = 16;
+      const paddingY = 20;
+
+      // Ước lượng chiều rộng ban đầu
+      const approxWidth = node.title.length * 7.5 + paddingX;
+      const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
+
+      // Tính số ký tự trên mỗi dòng để wrap
+      const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
+      const wrapText = (text: string, maxChars: number): string => {
+        const words = text.split(' ');
+        const lines: string[] = [];
+        let currentLine = '';
+        for (const word of words) {
+          if ((currentLine + ' ' + word).trim().length <= maxChars) {
+            currentLine += (currentLine ? ' ' : '') + word;
+          } else {
+            lines.push(currentLine);
+            currentLine = word;
+          }
+        }
+        if (currentLine) lines.push(currentLine);
+        return lines.join('\n');
+      };
+
+      const wrappedText = wrapText(node.title, charsPerLine);
+      const lineCount = wrappedText.split('\n').length;
+      const finalHeight = paddingY + lineCount * 18;
 
       nodes.push({
         id: node.atomId,
         x: finalX,
         y: finalY,
         shape: "rect",
-        label: node.title,
+        label: wrappedText,
         data: node,
-        size: { width: finalWidth, height: 50 },
+        size: { width: finalWidth, height: finalHeight },
         attrs: {
           body: {
             fill,
@@ -151,7 +188,7 @@ function MindmapCanvas({
             filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
           },
           label: {
-            text: node.title,
+            text: wrappedText,
             fontSize: 13,
             fontWeight: "bold",
             fill: "#000",
@@ -159,6 +196,7 @@ function MindmapCanvas({
             refX: "50%",
             refY: "50%",
             textAnchor: "middle",
+            lineHeight: 18,
           },
         },
         interactable: true,
@@ -205,6 +243,7 @@ function MindmapCanvas({
     [levelColors, selectedNodeId]
   );
 
+
   const runLayout = useCallback(
     (root: Atom & { children?: Atom[] }) => {
       const nodes: Node.Metadata[] = [];
@@ -215,97 +254,86 @@ function MindmapCanvas({
     [radialLayoutRecursive]
   );
 
+  // Helper để tạo tên file an toàn
+  const safeTitle = (t: string) => (t || '').replace(/[^a-zA-Z0-9-_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
+  const getExportFileName = () => {
+    // Ưu tiên title prop, nếu không lấy root node title
+    let exportTitle = title;
+    if (!exportTitle && atoms.length > 0) {
+      const root = atoms.find(a => !a.parentAtomId);
+      exportTitle = root?.title || 'mindmap';
+    }
+    return `${safeTitle(exportTitle || 'mindmap')}-mindmap.png`;
+  };
+
   const handleExportImage = () => {
     const graph = graphRef.current;
     if (!graph) {
-      alert("❌ Graph not found.");
+      setNotification({ title: 'Error', message: 'Mindmap not found.', type: 'error' });
+      setTimeout(() => setNotification(null), 2000);
       return;
     }
 
-    // ✅ Ensure all nodes are displayed before exporting SVG
-    graph.zoomToFit({ padding: 100 });
-
-    // ✅ Start SVG export
-    setTimeout(() => {
-      const bbox = graph.getContentBBox();
-      const padding = 100;
-
-      //   const x = bbox.x - padding;
-      //   const y = bbox.y - padding;
-      const width = bbox.width + padding * 6;
-      const height = bbox.height + padding * 6;
-      const centerOffsetX = (width - bbox.width) / 2;
-      const centerOffsetY = (height - bbox.height) / 2;
-
-      const extraX = -200;
-      const extraY = -250;
-
-      const translateX = -bbox.x + centerOffsetX + extraX;
-      const translateY = -bbox.y + centerOffsetY + extraY;
-      graph.toSVG((innerSvg: string) => {
-        const svgWrapper = `
-        <svg xmlns="http://www.w3.org/2000/svg"
-             width="${width}"
-             height="${height}"
-             viewBox="0 0 ${width} ${height}">
-          <g transform="translate(${translateX}, ${translateY})">
-            ${innerSvg}
-          </g>
-        </svg>
-      `.trim();
-
-        const blob = new Blob([svgWrapper], {
-          type: "image/svg+xml;charset=utf-8",
-        });
-        const url = URL.createObjectURL(blob);
-
-        const img = new Image();
-        img.onload = () => {
-          const scale = 3;
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width * scale;
-          canvas.height = img.height * scale;
-
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            alert("❌ Cannot create canvas.");
-            return;
-          }
-
-          ctx.fillStyle = theme === "dark" ? "#0e0e11" : "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.scale(scale, scale);
-          ctx.drawImage(img, 0, 0);
-
-          canvas.toBlob((blob) => {
-            if (!blob) {
-              alert("❌ Cannot convert to PNG.");
-              return;
-            }
-
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = "mindmap.png";
-            link.click();
-            URL.revokeObjectURL(url);
-          }, "image/png");
-        };
-
-        img.onerror = () => alert("❌ Cannot load SVG to render.");
-        img.src = url;
-      });
-    }, 300); // 👈 Wait a bit for graph to re-render after zoomToFit
+    try {
+      graph.exportPNG(getExportFileName().replace('.png', ''));
+    } catch (err) {
+      setNotification({ title: 'Error', message: 'Export failed.', type: 'error' });
+      setTimeout(() => setNotification(null), 2000);
+      console.error(err);
+    }
   };
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
     if (!containerRef.current || atoms.length === 0) return;
 
-    // Xóa graph cũ nếu có
-    if (graphRef.current) {
+    // Xác định có phải change parent không
+    let parentChanged = false;
+    atoms.forEach(atom => {
+      if (prevParentIdsRef.current[atom.atomId] !== atom.parentAtomId) {
+        parentChanged = true;
+      }
+    });
+    // Lưu lại parentId hiện tại
+    atoms.forEach(atom => {
+      prevParentIdsRef.current[atom.atomId] = atom.parentAtomId;
+    });
+
+    // Nếu số lượng node thay đổi (CRUD node) hoặc change parent, dispose và tạo lại graph
+    const prevNodeCount = prevNodeCountRef.current;
+    if (graphRef.current && (atoms.length !== prevNodeCount || parentChanged)) {
+      // Lưu trạng thái zoom, selection
+      prevZoomRef.current = graphRef.current.zoom();
+      prevSelectedIdRef.current = selectedNodeId;
       graphRef.current.dispose();
       graphRef.current = null;
     }
+    prevNodeCountRef.current = atoms.length;
+
+    // Nếu graph đã tồn tại và chỉ update vị trí node hoặc label, không tạo lại graph
+    if (graphRef.current && atoms.length === prevNodeCount && !parentChanged) {
+      const prevAtoms = prevAtomsRef.current;
+      atoms.forEach(atom => {
+        const prev = prevAtoms.find(a => a.atomId === atom.atomId);
+        // Update vị trí node nếu thay đổi
+        if (prev && (prev.positionX !== atom.positionX || prev.positionY !== atom.positionY)) {
+          const node = graphRef.current?.getCellById(atom.atomId) as Node;
+          if (node && atom.positionX !== undefined && atom.positionY !== undefined) {
+            node.setPosition(atom.positionX, atom.positionY);
+          }
+        }
+        // Update label node nếu thay đổi
+        if (prev && prev.title !== atom.title) {
+          const node = graphRef.current?.getCellById(atom.atomId) as Node;
+          if (node) {
+            node.attr('label/text', atom.title);
+          }
+        }
+      });
+      prevAtomsRef.current = atoms;
+      return;
+    }
+    prevAtomsRef.current = atoms;
 
     const graph = new Graph({
       container: containerRef.current,
@@ -333,7 +361,7 @@ function MindmapCanvas({
         };
       }
     });
-    
+
     graph.on('node:moved', ({ node }) => {
       console.log('✅ node:moved', node.id, node.getPosition());
     });
@@ -343,7 +371,7 @@ function MindmapCanvas({
     graph.on("node:mouseup", ({ node }) => {
       console.log("🟢 node.mouseup", node.id);
     });
-    
+
     // Debounce PATCH vị trí node khi thả chuột
     const patchPosition = debounce(async (node: Node) => {
       const { x, y } = node.getPosition();
@@ -355,10 +383,16 @@ function MindmapCanvas({
           positionX: x,
           positionY: y,
         });
+        // 1. Update trực tiếp node trên graph (đã có)
+        node.setPosition(x, y);
+        // 2. Gọi onNodePositionUpdate để parent cập nhật state atoms (optimistic update)
+        // if (typeof onNodePositionUpdate === 'function') {
+        onNodePositionUpdate?.(atomId, x, y);
+        // }
       } catch (error) {
         console.error("PATCH position failed", error);
       }
-    }, 100);
+    }, 150);
 
     // Đăng ký sự kiện mouseup để lưu vị trí node
     graph.on("node:mouseup", ({ node }) => {
@@ -370,7 +404,8 @@ function MindmapCanvas({
     if (!root) return;
 
     const { nodes, edges } = runLayout(root);
-    graph.fromJSON({ nodes, edges });
+    // graph.fromJSON({ nodes, edges });
+    graphRef.current.fromJSON({ nodes, edges });
 
     if (autoZoomToFit) {
       setTimeout(() => {
@@ -398,15 +433,23 @@ function MindmapCanvas({
         n.setAttrs({ body: { stroke } });
       });
       graph.zoomTo(1.2);
-      setTimeout(() => {
-        graph.centerCell(node);
-      }, 0);
+      setTimeout(() => graph.centerCell(node), 0);
       onNodeClick?.(data);
     });
 
     // Gửi graph cho parent nếu cần
     onGraphReady?.(graph);
-  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick]);
+
+    // Khôi phục trạng thái zoom, center, selection nếu có
+    if (prevZoomRef.current) graph.zoomTo(prevZoomRef.current);
+    if (prevSelectedIdRef.current) {
+      const node = graph.getCellById(prevSelectedIdRef.current) as Node;
+      if (node) {
+        setSelectedNodeId(prevSelectedIdRef.current);
+        node.setAttrs({ body: { stroke: "#FF8800" } });
+      }
+    }
+  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate]);
 
 
   // Remove context menu on click outside or Escape
@@ -515,14 +558,7 @@ function MindmapCanvas({
         <div className="absolute top-16 right-4 z-50 bg-white border border-black rounded-xl shadow-md px-6 py-4 space-y-3 text-sm flex flex-col min-w-[220px]">
           <div className="flex gap-2 items-center">
             <Share size={18} className="text-[var(--primary)]" />
-            <label className="text-[var(--foreground)] font-medium">Export format:</label>
-            <select
-              value={exportFormat}
-              onChange={(e) => setExportFormat(e.target.value as "png")}
-              className="text-[var(--foreground)] border px-2 py-1 rounded-lg bg-transparent"
-            >
-              <option value="png">PNG</option>
-            </select>
+            <label className="text-[var(--foreground)] font-medium">Export format: <b>PNG</b></label>
           </div>
           <div className="flex gap-2 items-center">
             <input
@@ -539,8 +575,9 @@ function MindmapCanvas({
           <button
             onClick={handleExportImage}
             className="bg-[#FFA500] text-white px-4 py-2 rounded-lg hover:bg-[#FF8800] active:scale-95 transition-all w-full flex items-center justify-center gap-2 font-semibold shadow-md"
+            type="button"
           >
-            <ArrowBigRight size={18} /> Export
+            Export
           </button>
         </div>
       )}
@@ -608,6 +645,14 @@ function MindmapCanvas({
             </div>
           </div>
         </div>
+      )}
+      {notification && (
+        <Notification
+          title={notification.title}
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
       )}
     </>
   );

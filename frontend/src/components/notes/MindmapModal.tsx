@@ -10,6 +10,7 @@ import MindmapCanvas from "../mindmap/MindmapCanvas";
 import NodeEditPanel from "./NodeEditPanel";
 import Lottie, { LottieComponentProps } from "lottie-react";
 import type { Graph } from "@antv/x6";
+import Notification from '@/components/common/Notification';
 // import MindmapToolbar from "../mindmap/MindmapToolbar";
 // import { useMindmapStore } from "@/hooks/useMindmapStore";
 
@@ -46,6 +47,7 @@ export default function MindmapModal({
   const graphRef = useRef<Graph | null>(null);
   const isFetchingRef = useRef(false);
   const [animationData, setAnimationData] = useState<LottieData | null>(null);
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
   // const theme = useMindmapStore((state) => state.theme);
   // const orientation = useMindmapStore((state) => state.orientation);
   // const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
@@ -162,12 +164,10 @@ export default function MindmapModal({
         content: description,
         userId,
         noteId,
-      });
-      toast.success("Đã cập nhật node");
+      }); 
       await fetchAtoms();
     } catch (error) {
       console.error("❌ Lỗi khi cập nhật node:", error);
-      toast.error("Không cập nhật được node");
     } finally {
       setEditMode(null);
       setIsProcessing(false);
@@ -200,7 +200,7 @@ export default function MindmapModal({
       );
       console.log(" Root check:", existingRoot);
       if (existingRoot) {
-        toast.error("Mindmap chỉ được phép có 1 node gốc.");
+        console.error("Mindmap chỉ được phép có 1 node gốc.");
         return;
       }
     }
@@ -218,7 +218,6 @@ export default function MindmapModal({
       console.log("📤 Payload gửi createAtom:", payload);
 
       await createAtom(payload);
-      toast.success("Tạo node con thành công.");
 
       const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
       const updatedAtoms: Atom[] = res.data.data.atoms;
@@ -226,7 +225,8 @@ export default function MindmapModal({
       setSelectedNode(null);
       setEditMode(null);
     } catch {
-      toast.error("Lỗi khi tạo node.");
+      setNotification({ title: 'Error', message: 'Failed to create node', type: 'error' });
+      setTimeout(() => setNotification(null), 2000);
     } finally {
       setIsProcessing(false);
     }
@@ -237,16 +237,26 @@ export default function MindmapModal({
     setIsProcessing(true);
     try {
       await deleteAtom(selectedNode.atomId);
-      toast.success("Node đã xoá");
       await fetchAtoms();
       setSelectedNode(null);
-    } catch (error) {
-      console.error("❌ Lỗi khi xoá node:", error);
-      toast.error("Xoá thất bại");
+    } catch {
+      setNotification({ title: 'Error', message: 'Failed to delete node', type: 'error' });
+      setTimeout(() => setNotification(null), 2000);
     } finally {
       setEditMode(null);
       setIsProcessing(false);
     }
+  };
+
+  // Optimistic update vị trí node trong FE khi kéo node
+  const handleNodePositionUpdate = (atomId: string, x: number, y: number) => {
+    setAtoms(prevAtoms =>
+      prevAtoms.map(atom =>
+        atom.atomId === atomId
+          ? { ...atom, positionX: x, positionY: y }
+          : atom
+      )
+    );
   };
 
   return (
@@ -283,8 +293,11 @@ export default function MindmapModal({
           </div>
         ) : atoms.length === 0 ? (
           <div className="text-center text-gray-500 pt-20">
-            ❌ No mindmap data.
-          </div>
+            ❌ You have not created any mindmap with this note.
+            <br />
+            Please create a mindmap and come back later.
+          </div> 
+          
         ) : (
           <MindmapCanvas
             atoms={atoms}
@@ -303,6 +316,16 @@ export default function MindmapModal({
               graphRef.current = graph;
             }}
             onNodeUpdated={fetchAtoms}
+            onNodePositionUpdate={handleNodePositionUpdate}
+          />
+        )}
+
+        {notification && (
+          <Notification
+            title={notification.title}
+            message={notification.message}
+            type={notification.type}
+            onClose={() => setNotification(null)}
           />
         )}
 

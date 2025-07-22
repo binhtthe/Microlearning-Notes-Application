@@ -68,6 +68,8 @@ export default function NoteDetailPage() {
   const [showMindmapModal, setShowMindmapModal] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
+  // Sidebar state for slide effect
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true); // Sidebar toggle state
 
   useEffect(() => {
@@ -124,10 +126,18 @@ export default function NoteDetailPage() {
     <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       {/* Sidebar (App Navigation) */}
       <div
-        className={`hidden lg:block transition-all duration-300 w-64 border-r border-[var(--border)] bg-[var(--card)]`}
+        className={`hidden lg:block transition-all duration-300 ${sidebarCollapsed ? 'w-8' : 'w-24'} border-r border-[var(--border)] bg-[var(--card)]`}
       >
-        <Sidebar />
+        <Sidebar sidebarCollapsed={sidebarCollapsed} setSidebarCollapsed={setSidebarCollapsed} />
       </div>
+      {/* Sidebar Toggle Button for left sidebar */}
+      <button
+        className="fixed top-4 left-4 z-30 bg-[var(--card)] border border-[var(--border)] rounded-full p-2 shadow-md lg:hidden"
+        onClick={() => setSidebarCollapsed((prev) => !prev)}
+        aria-label="Toggle sidebar"
+      >
+        {sidebarCollapsed ? "→" : "←"}
+      </button>
       {/* Sidebar Toggle Button for right sidebar */}
       <button
         className="fixed top-4 right-4 z-30 bg-[var(--card)] border border-[var(--border)] rounded-full p-2 shadow-md lg:hidden"
@@ -138,20 +148,32 @@ export default function NoteDetailPage() {
       </button>
       {/* Main Content Grid */}
       <main
-        className={`flex-1 p-4 sm:p-6 lg:p-8 transition-all duration-300`}
+        className={`flex-1 bg-[var(--background-secondary)] transition-all duration-500 ${sidebarCollapsed ? 'ml-12' : 'ml-36'} pl-2 pr-4 sm:pr-6 lg:pr-8`}
       >
-        <Link
-          href="/notes/by-user"
-          className="flex items-center text-sm text-[var(--primary)] hover:underline mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-1" /> Back to All Notes
-        </Link>
-        <div className="max-w-7xl mx-auto">
+        <header className="w-full bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10 px-2 sm:px-4 lg:px-6 py-1 pb-8">
+          <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center space-x-1">
+                <Link
+                  href="/notes/by-user"
+                  className="flex items-center text-sm text-[var(--primary)] hover:underline"
+                >
+                  <ArrowLeft className="w-4 h-4 mr-1 text-[var(--primary)]" />
+                </Link>
+                <div>
+                  <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Note Details</h1>
+                </div>
+                </div>
+
+            </div>
+          </header>
+        <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-12 gap-6">
             {/* Note Content (main card) */}
-            <div className={`col-span-12 ${sidebarOpen ? "lg:col-span-8" : "lg:col-span-12"} space-y-6 transition-all duration-300`}>
+            <div className={`col-span-12 ${
+              sidebarCollapsed ? "lg:col-span-9" : (sidebarOpen ? "lg:col-span-9" : "lg:col-span-12")
+            } space-y-6 transition-all duration-300`}>
               {/* Title */}
-              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6">
+              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent">
                   {noteData.title}
                 </h1>
@@ -166,7 +188,7 @@ export default function NoteDetailPage() {
             </div>
             {/* Sidebar Elements (right sidebar) */}
             {sidebarOpen && (
-              <div className="col-span-12 lg:col-span-4 space-y-6 transition-all duration-300">
+              <div className={`col-span-12 ${sidebarCollapsed ? "lg:col-span-3" : "lg:col-span-3"} space-y-6 transition-all duration-300`}>
                 {/* Overview */}
                 <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
                   <CardHeader>
@@ -229,7 +251,7 @@ export default function NoteDetailPage() {
                   <CardContent className="space-y-3">
                     <Link href={`/notes/${noteId}/edit`} className="block">
                       <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
-                        <div className="p-0.5 bg-white/20 rounded group-hover:bg-white/30 transition-colors">
+                        <div className="p-0.5 rounded group-hover:bg-white/30 transition-colors">
                           <Pencil className="w-4 h-4" />
                         </div>
                         <span className="text-sm">Edit Note</span>
@@ -240,7 +262,7 @@ export default function NoteDetailPage() {
                       variant="outline"
                       className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
                     >
-                      <div className="p-0.5 bg-[var(--primary)]/10 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
+                      <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
                         🧠
                       </div>
                       <span className="text-sm">View Mindmap</span>
