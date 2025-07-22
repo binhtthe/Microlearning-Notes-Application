@@ -18,7 +18,11 @@ namespace NoteManagementFunction.Services
         private readonly IAtomRepository _atomRepository;
         private readonly INoteCommentRepository _commentRepository;
 
-        public NoteService(INoteRepository noteRepository, LuceneSearchService luceneSearchService, IAtomRepository atomRepository, INoteCommentRepository commentRepository)
+        public NoteService(
+            INoteRepository noteRepository,
+            LuceneSearchService luceneSearchService,
+            IAtomRepository atomRepository,
+            INoteCommentRepository commentRepository)
         {
             _noteRepository = noteRepository;
             _luceneSearchService = luceneSearchService;
@@ -461,29 +465,14 @@ namespace NoteManagementFunction.Services
             // Nếu truyền atomIds, chỉ soft-delete các atom này
             if (atomIds != null && atomIds.Count > 0)
             {
-                foreach (var atomId in atomIds)
-                {
-                    var atom = await _atomRepository.GetByIdAsync(atomId);
-                    if (atom != null && atom.NoteId == noteId && !atom.IsDeleted)
-                    {
-                        atom.IsDeleted = true;
-                        atom.DeletedAt = DateTime.UtcNow;
-                        atom.UpdatedAt = DateTime.UtcNow;
-                        await _atomRepository.UpdateAsync(atom);
-                    }
-                }
+                await BatchSoftDeleteAtomsAsync(atomIds, userId);
             }
-            // Nếu không truyền atomIds nhưng deleteAtoms = true, soft-delete toàn bộ atom của note (giữ logic cũ)
+            // Nếu không truyền atomIds nhưng deleteAtoms = true, soft-delete toàn bộ atom của note
             else if (deleteAtoms)
             {
                 var atoms = await _atomRepository.GetByNoteIdAsync(noteId);
-                foreach (var atom in atoms)
-                {
-                    atom.IsDeleted = true;
-                    atom.DeletedAt = DateTime.UtcNow;
-                    atom.UpdatedAt = DateTime.UtcNow;
-                    await _atomRepository.UpdateAsync(atom);
-                }
+                var atomIdsToDelete = atoms.Select(a => a.AtomId).ToList();
+                await BatchSoftDeleteAtomsAsync(atomIdsToDelete, userId);
             }
 
             return updatedNote != null;
@@ -694,6 +683,108 @@ namespace NoteManagementFunction.Services
         public async Task<List<NoteComment>> GetThreadByParentIdAsync(string parentCommentId)
         {
             return await _commentRepository.GetThreadByParentIdAsync(parentCommentId);
+        }
+
+        // Batch soft delete - move note and selected atoms to trash
+        public async Task<(bool Success, int StatusCode, string Message)> BatchSoftDeleteAsync(string noteId, string userId, List<string> selectedAtomIds)
+        {
+            try
+            {
+                // 1. Verify note exists and belongs to user
+                var note = await _noteRepository.GetByIdAsync(noteId, userId);
+                if (note == null)
+                {
+                    return (false, 404, "Note not found");
+                }
+
+                if (note.UserId != userId)
+                {
+                    return (false, 403, "Unauthorized to delete this note");
+                }
+
+                if (note.IsDeleted)
+                {
+                    return (false, 400, "Note is already in trash");
+                }
+
+                // 2. Soft delete the note
+                note.IsDeleted = true;
+                note.DeletedAt = DateTime.UtcNow;
+                var updatedNote = await _noteRepository.UpdateAsync(note);
+                
+                if (updatedNote == null)
+                {
+                    return (false, 500, "Failed to move note to trash");
+                }
+
+                // Remove from search index
+                await _luceneSearchService.DeleteNoteFromIndexAsync(noteId);
+
+                // 3. Soft delete selected atoms
+                if (selectedAtomIds != null && selectedAtomIds.Count > 0)
+                {
+                    foreach (var atomId in selectedAtomIds)
+                    {
+                        var atom = await _atomRepository.GetByIdAsync(atomId);
+                        if (atom != null && atom.NoteId == noteId && !atom.IsDeleted)
+                        {
+                            atom.IsDeleted = true;
+                            atom.DeletedAt = DateTime.UtcNow;
+                            atom.UpdatedAt = DateTime.UtcNow;
+                            await _atomRepository.UpdateAsync(atom);
+                        }
+                    }
+                }
+
+                return (true, 200, $"Note and {selectedAtomIds?.Count ?? 0} atoms moved to trash successfully");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in BatchSoftDeleteAsync: {ex.Message}");
+                return (false, 500, "Internal server error while moving items to trash");
+            }
+        }
+
+        // Helper method to batch soft delete atoms (replaces AtomService dependency)
+        private async Task<bool> BatchSoftDeleteAtomsAsync(List<string> atomIds, string userId)
+        {
+            var errors = new List<string>();
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        errors.Add($"Atom not found: {atomId}");
+                        continue;
+                    }
+
+                    if (atom.UserId != userId)
+                    {
+                        errors.Add($"Unauthorized to delete atom: {atomId}");
+                        continue;
+                    }
+
+                    // Soft delete the atom
+                    atom.IsDeleted = true;
+                    atom.DeletedAt = DateTime.UtcNow;
+                    atom.UpdatedAt = DateTime.UtcNow;
+
+                    var updatedAtom = await _atomRepository.UpdateAsync(atom);
+                    if (updatedAtom == null)
+                    {
+                        errors.Add($"Failed to soft delete atom: {atomId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"Error processing atom {atomId}: {ex.Message}");
+                }
+            }
+
+            return errors.Count == 0;
         }
 
         public async Task<bool> ReopenCommentAsync(string commentId, string userEmail)

@@ -218,7 +218,7 @@ export async function apiRequest<T>(
     
     try {
       data = responseText ? JSON.parse(responseText) : null;
-      console.log('✅ Parsed JSON data:', data ? Object.keys(data) : 'null');
+      console.log('✅ Parsed JSON data:', data);
     } catch (e) {
       console.error('❌ Failed to parse JSON:', e);
       console.log('Raw response was:', responseText);

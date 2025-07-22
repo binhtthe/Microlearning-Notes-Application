@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import { ThemedView, ThemedText } from '@/src/components/shared/common';
@@ -27,14 +28,19 @@ import { useAuth } from '@/src/context/AuthContext';
 
 // Services
 import { TrashNoteResponse } from '@/src/services/api/notesService';
+import { currentColors } from '@/src/constants';
 
 export default function TrashScreen() {
-  const { user } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
+  console.log('TrashScreen user:', user, 'isAuthenticated:', isAuthenticated, 'isLoading:', isLoading);
+  const insets = useSafeAreaInsets();
   
   // Tab state
-  const [activeTab, setActiveTab] = useState<'atoms' | 'notes'>('atoms');
+  const [activeTab, setActiveTab] = useState<'atoms' | 'notes'>('notes');
   
   // Atoms state
+  const userId = user?.userid || '';
+  console.log('TrashScreen userId:', userId);
   const {
     trashAtoms,
     isLoading: atomsLoading,
@@ -42,7 +48,7 @@ export default function TrashScreen() {
     restoreAtom,
     permanentlyDeleteAtom,
     emptyTrash,
-  } = useTrashAtoms(user?.id);
+  } = useTrashAtoms(userId);
 
   // Notes state
   const {
@@ -52,7 +58,7 @@ export default function TrashScreen() {
     restoreNote: restoreNoteFromHook,
     permanentlyDeleteNote: permanentlyDeleteNoteFromHook,
     emptyTrash: emptyNotesTrash,
-  } = useTrashNotes(user?.id);
+  } = useTrashNotes(userId);
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(new Set());
 
   // Common state
@@ -156,7 +162,7 @@ export default function TrashScreen() {
         ]
       );
     } else {
-      if (selectedNotes.size === 0 || !user?.id) return;
+      if (selectedNotes.size === 0 || !userId) return;
 
       Alert.alert(
         'Restore Notes',
@@ -223,7 +229,7 @@ export default function TrashScreen() {
         ]
       );
     } else {
-      if (selectedNotes.size === 0 || !user?.id) return;
+      if (selectedNotes.size === 0 || !userId) return;
 
       Alert.alert(
         'Permanent Delete',
@@ -349,71 +355,34 @@ export default function TrashScreen() {
     </View>
   );
 
+  if (!userId || isLoading) {
+    return (
+      <ThemedView style={[styles.container, { backgroundColor }]}>  
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+          <Text style={{ fontSize: 16, opacity: 0.7 }}>Loading user...</Text>
+        </View>
+      </ThemedView>
+    );
+  }
   return (
     <ThemedView style={[styles.container, { backgroundColor }]}>
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: borderColor }]}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBack}
-          >
-            <Ionicons name="arrow-back" size={24} color={textColor} />
-          </TouchableOpacity>
-          <ThemedText style={[styles.headerTitle, { color: textColor }]}>
-            Trash ({activeTab === 'atoms' ? trashAtoms.length : trashNotes.length})
-          </ThemedText>
-        </View>
-
-        <View style={styles.headerRight}>
-          {((activeTab === 'atoms' && trashAtoms.length > 0) || (activeTab === 'notes' && trashNotes.length > 0)) && (
-            <>
-              <TouchableOpacity
-                style={styles.headerButton}
-                onPress={toggleSelectMode}
-              >
-                <ThemedText style={[styles.headerButtonText, { color: primaryColor }]}>
-                  {isSelectMode ? 'Cancel' : 'Select'}
-                </ThemedText>
-              </TouchableOpacity>
-
-              {!isSelectMode && (
-                <TouchableOpacity
-                  style={styles.headerButton}
-                  onPress={handleEmptyTrash}
-                >
-                  <ThemedText style={[styles.headerButtonText, { color: dangerColor }]}>
-                    Empty
-                  </ThemedText>
-                </TouchableOpacity>
-              )}
-            </>
-          )}
-        </View>
+      {/* Header - Custom giống trang chi tiết atom */}
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity 
+          style={styles.backButton}
+          onPress={handleBack}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="chevron-back" size={24} color={currentColors.text} />
+        </TouchableOpacity>
+        <ThemedText style={styles.headerTitle}>
+          Trash
+        </ThemedText>
+        <View style={styles.headerRight} />
       </View>
 
       {/* Tab Switcher */}
-      <View style={[styles.tabContainer, { backgroundColor, borderBottomColor: borderColor }]}>
-        <TouchableOpacity
-          style={[
-            styles.tabButton,
-            activeTab === 'atoms' && { backgroundColor: primaryColor + '20' }
-          ]}
-          onPress={() => setActiveTab('atoms')}
-        >
-          <Ionicons 
-            name="cube-outline" 
-            size={20} 
-            color={activeTab === 'atoms' ? primaryColor : mutedColor} 
-          />
-          <ThemedText style={[
-            styles.tabButtonText,
-            { color: activeTab === 'atoms' ? primaryColor : mutedColor }
-          ]}>
-            Atoms ({trashAtoms.length})
-          </ThemedText>
-        </TouchableOpacity>
-        
+      <View style={[styles.tabContainer, { backgroundColor, borderBottomColor: borderColor }]}> 
         <TouchableOpacity
           style={[
             styles.tabButton,
@@ -431,6 +400,25 @@ export default function TrashScreen() {
             { color: activeTab === 'notes' ? primaryColor : mutedColor }
           ]}>
             Notes ({trashNotes.length})
+          </ThemedText>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.tabButton,
+            activeTab === 'atoms' && { backgroundColor: primaryColor + '20' }
+          ]}
+          onPress={() => setActiveTab('atoms')}
+        >
+          <Ionicons 
+            name="book-outline" 
+            size={20} 
+            color={activeTab === 'atoms' ? primaryColor : mutedColor} 
+          />
+          <ThemedText style={[
+            styles.tabButtonText,
+            { color: activeTab === 'atoms' ? primaryColor : mutedColor }
+          ]}>
+            Atoms ({trashAtoms.length})
           </ThemedText>
         </TouchableOpacity>
       </View>
@@ -502,37 +490,24 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
+    backgroundColor: currentColors.card,
   },
   backButton: {
-    padding: 8,
-    marginRight: 8,
+    padding: 4,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '600',
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 16,
   },
   headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginLeft: 8,
-  },
-  headerButtonText: {
-    fontSize: 16,
-    fontWeight: '500',
+    width: 40,
   },
   selectionBar: {
     flexDirection: 'row',

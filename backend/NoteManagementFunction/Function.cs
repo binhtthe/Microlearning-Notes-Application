@@ -27,6 +27,7 @@ namespace NoteManagementFunction
         private readonly NoteService _noteService;
         private readonly LuceneSearchService _luceneSearchService;
         private readonly TextExtractionService _textExtractionService;
+        private readonly BatchSoftDeleteHandler _batchSoftDeleteHandler;
 
         public Function()
         {
@@ -36,8 +37,16 @@ namespace NoteManagementFunction
             _userRepository = new UserRepository(dynamoDb);
             _commentRepository = new NoteCommentRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
-            _noteService = new NoteService(_noteRepository, _luceneSearchService, _atomRepository, _commentRepository);
+
+            // Initialize NoteService without AtomService dependency
+            _noteService = new NoteService(
+                _noteRepository,
+                _luceneSearchService,
+                _atomRepository,
+                _commentRepository
+            );
             _textExtractionService = new TextExtractionService();
+            _batchSoftDeleteHandler = new BatchSoftDeleteHandler(_noteService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -227,6 +236,9 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/trash") => await new GetTrashNotesHandler(_noteService).HandleAsync(request),
                     "DELETE" when path.EndsWith("/notes/trash") => await new EmptyTrashHandler(_noteService).HandleAsync(request),
                     "DELETE" when path.EndsWith("/notes/permanent-delete") => await new PermanentlyDeleteNoteHandler(_noteService).HandleAsync(request),
+
+                    // Batch soft delete
+                    "POST" when path.EndsWith("/notes/batch-soft-delete") => await _batchSoftDeleteHandler.HandleAsync(request),
 
                     // General patterns last
                     "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),

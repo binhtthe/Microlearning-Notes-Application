@@ -46,7 +46,7 @@ const DeleteConfirmationModal = ({
             <View style={styles.modalIconContainer}>
               <Ionicons name="warning" size={32} color={currentColors.error} />
             </View>
-            <ThemedText style={styles.modalTitle}>Delete Note</ThemedText>
+            <ThemedText style={styles.modalTitle}>Move to Bin</ThemedText>
           </View>
 
           {/* Content */}
@@ -530,7 +530,7 @@ const DeleteNoteModal = ({
             <View style={styles.deleteIconContainer}>
               <Ionicons name="trash" size={24} color="#DC2626" />
             </View>
-            <ThemedText style={styles.newDeleteModalTitle}>Delete Note</ThemedText>
+            <ThemedText style={styles.newDeleteModalTitle}>Move to Bin</ThemedText>
             <TouchableOpacity onPress={onCancel} style={styles.newCloseButton}>
               <Ionicons name="close" size={24} color={currentColors.text} />
             </TouchableOpacity>
@@ -539,7 +539,7 @@ const DeleteNoteModal = ({
           {/* Description */}
           <View style={styles.deleteDescriptionContainer}>
             <ThemedText style={styles.deleteDescriptionText}>
-              Deleting note "{noteTitle}". Choose which atoms to delete with this note:
+            Moving note "{noteTitle}". Choose which atoms to move with this note:
             </ThemedText>
           </View>
 
@@ -547,7 +547,7 @@ const DeleteNoteModal = ({
           <View style={styles.warningBanner}>
             <Ionicons name="warning" size={16} color="#DC2626" />
             <ThemedText style={styles.warningBannerText}>
-              This action cannot be undone. All selected content will be permanently deleted.
+            You can restore items from bin later
             </ThemedText>
           </View>
 
@@ -619,7 +619,7 @@ const DeleteNoteModal = ({
               <View style={styles.noAtomsFoundContainer}>
                 <Ionicons name="book-outline" size={48} color="#9CA3AF" />
                 <ThemedText style={styles.noAtomsFoundTitle}>No atoms found for this note</ThemedText>
-                <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be deleted</ThemedText>
+                <ThemedText style={styles.noAtomsFoundSubtitle}>Only the note will be moved</ThemedText>
               </View>
             ) : (
               <>
@@ -688,7 +688,7 @@ const DeleteNoteModal = ({
               ) : (
                 <>
                   <Ionicons name="trash" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
-                  <ThemedText style={styles.newDeleteButtonText}>Delete</ThemedText>
+                  <ThemedText style={styles.newDeleteButtonText}>Move</ThemedText>
                 </>
               )}
             </TouchableOpacity>
@@ -862,6 +862,92 @@ const ScoreIndicator = ({
         {displayScore}/5
       </Text>
     </View>
+  );
+};
+
+// Fix atom service response types
+interface AtomServiceResponse {
+  success: boolean;
+  message?: string;
+  data?: any;
+}
+
+// Confirm Delete Atom Modal
+const ConfirmDeleteAtomModal = ({
+  visible,
+  atomTitle,
+  onConfirm,
+  onCancel,
+  isLoading
+}: {
+  visible: boolean;
+  atomTitle: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  isLoading: boolean;
+}) => {
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={onCancel}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContainer}>
+          {/* Header with Icon */}
+          <View style={styles.modalHeader}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="warning" size={32} color={currentColors.error} />
+            </View>
+            <ThemedText style={styles.modalTitle}>Move to Bin</ThemedText>
+          </View>
+
+          {/* Content */}
+          <View style={styles.modalContent}>
+            <ThemedText style={styles.modalDescription}>
+              Are you sure you want to move this atom to the bin?
+            </ThemedText>
+            <View style={styles.notePreviewContainer}>
+              <ThemedText style={styles.notePreviewTitle}>
+                "{atomTitle}"
+              </ThemedText>
+            </View>
+            <View style={styles.warningContainer}>
+              <Ionicons name="alert-circle-outline" size={16} color={currentColors.warning} />
+              <ThemedText style={styles.warningText}>
+                You can restore this atom from the bin later. It will not be permanently deleted until you empty the bin.
+              </ThemedText>
+            </View>
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              style={[styles.modalButton, styles.cancelButton, isLoading && styles.disabledButton]}
+              onPress={onCancel}
+              disabled={isLoading}
+            >
+              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modalButton, styles.deleteButton, isLoading && styles.disabledButton]}
+              onPress={onConfirm}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={currentColors.card} />
+              ) : (
+                <>
+                  <Ionicons name="trash" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
+                  <ThemedText style={styles.deleteButtonText}>Move to Bin</ThemedText>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 };
 
@@ -1249,25 +1335,19 @@ export default function NotesScreen() {
     }
   };
 
-  // Handle atom archive
+  // Fix the atom handlers
   const handleArchiveAtom = async (atomId: string, shouldArchive: boolean) => {
     try {
-      const atomToUpdate = atoms.find(atom => atom.atomId === atomId);
-      if (!atomToUpdate) return;
-
       const response = await atomService.archiveAtom(atomId, shouldArchive);
-      
-      if (!response.success) {
-        toast.error(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. ${response.message}`);
+      if (!response || response.error || response.data?.success === false) {
+        toast.error(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. ${response.data?.message || response.error?.message || ''}`);
         return;
       }
-
-      setAtoms(prevAtoms => prevAtoms.map(atom => 
-        atom.atomId === atomId 
+      setAtoms(prevAtoms => prevAtoms.map(atom =>
+        atom.atomId === atomId
           ? { ...atom, isArchived: shouldArchive }
           : atom
       ));
-
       toast.success(`Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
     } catch (error) {
       console.error('Error archiving atom:', error);
@@ -1275,21 +1355,22 @@ export default function NotesScreen() {
     }
   };
 
-  // Handle atom deletion
   const handleDeleteAtom = async (atomId: string) => {
     try {
-      const response = await atomService.deleteAtom(atomId);
-      
-      if (!response.success) {
-        toast.error(`Failed to delete atom. ${response.message}`);
+      if (!user?.userid) {
+        toast.error('User ID is required to delete atom');
         return;
       }
-
+      const success = await atomService.softDeleteAtom(atomId, user.userid);
+      if (!success) {
+        toast.error('Failed to move atom to trash.');
+        return;
+      }
       setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== atomId));
-      toast.success('Atom deleted successfully');
+      toast.success('Atom moved to trash successfully');
     } catch (error) {
-      console.error('Error deleting atom:', error);
-      toast.error('An error occurred while deleting atom');
+      console.error('Error moving atom to trash:', error);
+      toast.error('An error occurred while moving atom to trash');
     }
   };
 
@@ -1499,71 +1580,55 @@ export default function NotesScreen() {
   const performDeleteOperation = async (noteId: string, selectedAtomIds: string[]) => {
     try {
       setIsDeletingWithAtoms(true);
-      console.log(`🗑️ [NOTES PAGE] Deleting note:`, noteId);
+      console.log(`🗑️ [NOTES PAGE] Moving note to trash:`, noteId);
       console.log(`🗑️ [NOTES PAGE] Selected atoms:`, selectedAtomIds);
-      
-      // First, delete the note
-      const noteResponse = await notesService.deleteNote(noteId);
-      
-      if (noteResponse.error) {
-        console.error(`❌ [NOTES PAGE] Failed to delete note:`, noteResponse.error.message);
-        
-        let errorMessage = "Failed to delete note. Please try again.";
-        
-        if (noteResponse.status === 400) {
-          errorMessage = "Invalid note ID. Please try again.";
-        } else if (noteResponse.status === 404) {
-          errorMessage = "Note not found. It may have been already deleted.";
-        } else if (noteResponse.status === 401) {
-          errorMessage = "Please log in again to delete notes.";
-        } else if (noteResponse.status === 500) {
+      if (!user?.userid) {
+        toast.error("User ID is required");
+        return;
+      }
+      // Call soft delete API
+      const response = await notesService.softDeleteNote({
+        noteId,
+        userId: user.userid,
+        deleteAtoms: selectedAtomIds.length > 0,
+        atomIds: selectedAtomIds
+      });
+      if (response.error) {
+        console.error(`❌ [NOTES PAGE] Failed to move note to trash:`, response.error.message);
+        let errorMessage = "Failed to move note to trash. Please try again.";
+        const status = (response.error as any)?.status;
+        if (status === 400) {
+          errorMessage = "Invalid request. Please try again.";
+        } else if (status === 404) {
+          errorMessage = "Note not found. It may have been already moved.";
+        } else if (status === 401) {
+          errorMessage = "Please log in again to manage notes.";
+        } else if (status === 500) {
           errorMessage = "Server error. Please try again later.";
         }
-        
         toast.error(errorMessage);
         return;
       }
-      
-      // Then, delete selected atoms if any
-      if (selectedAtomIds.length > 0) {
-        console.log(`🗑️ [NOTES PAGE] Deleting ${selectedAtomIds.length} atoms...`);
-        
-        // Call batch delete atoms API
-        const atomsResponse = await notesService.batchDeleteAtoms(selectedAtomIds);
-        
-        if (atomsResponse.error) {
-          console.error(`❌ [NOTES PAGE] Failed to delete atoms:`, atomsResponse.error.message);
-          toast.warning("Note deleted successfully, but some atoms could not be deleted. Please try again.");
-          return;
-        }
-        
-        console.log(`✅ [NOTES PAGE] Successfully deleted ${selectedAtomIds.length} atoms`);
-      }
-      
       // Validate successful response format  
-      const isSuccess = noteResponse.data?.success;
-      if (!noteResponse.data || !isSuccess) {
-        console.error('❌ [NOTES PAGE] API returned unsuccessful response for note delete operation');
-        toast.error(noteResponse.data?.message || `Failed to delete note. Please try again.`);
+      const hasData = (obj: any): obj is { data: any } => obj && typeof obj === 'object' && 'data' in obj;
+      const isApiResponse = (obj: any): obj is { success: boolean; message?: string } => !!obj && typeof obj === 'object' && 'success' in obj;
+      if (!hasData(response) || !response.data || !isApiResponse(response.data) || !response.data.success) {
+        console.error('❌ [NOTES PAGE] API returned unsuccessful response for note move operation');
+        toast.error((hasData(response) && isApiResponse(response.data) && response.data.message) ? response.data.message : `Failed to move note to trash. Please try again.`);
         return;
       }
-      
-      console.log('✅ [NOTES PAGE] Note delete operation completed successfully');
-      console.log('📊 [NOTES PAGE] Delete response:', noteResponse.data);
-      
+      console.log('✅ [NOTES PAGE] Note move operation completed successfully');
+      console.log('📊 [NOTES PAGE] Move response:', response.data);
       // Refresh the notes list to reflect the changes
       await fetchNotes();
-      
       // Show success message
       const successMessage = selectedAtomIds.length > 0
-        ? `Note and ${selectedAtomIds.length} atoms deleted successfully`
-        : `Note deleted successfully`;
-      
+        ? `Note and ${selectedAtomIds.length} atoms moved to trash successfully`
+        : `Note moved to trash successfully`;
       toast.success(successMessage);
-      console.log(`✅ [NOTES PAGE] Delete operation completed successfully`);
-      
+      console.log(`✅ [NOTES PAGE] Move operation completed successfully`);
     } catch (error) {
-      console.error(`💥 [NOTES PAGE] Unexpected error deleting note:`, error);
+      console.error(`💥 [NOTES PAGE] Unexpected error moving note to trash:`, error);
       toast.error("An unexpected error occurred. Please try again later.");
       // Refresh notes list to ensure UI is in sync
       fetchNotes();
@@ -1602,6 +1667,15 @@ export default function NotesScreen() {
     }
   };
 
+  // Fix search options interface
+  interface SearchOptions {
+    page: number;
+    pageSize: number;
+    includeArchived: boolean;
+    userId?: string;
+  }
+
+  // Fix the search method
   const performSearch = async (query: string) => {
     if (!query.trim()) {
       setSearchResults([]);
@@ -1648,31 +1722,32 @@ export default function NotesScreen() {
       } else if (activeTab === 'atoms') {
         // Search atoms
         console.log('[SEARCH] Calling atomService.searchAtoms with userId:', user?.userid);
-        const response = await atomService.searchAtoms(query, {
+        const searchOptions: SearchOptions = {
           page: 1,
           pageSize: 50,
           includeArchived: false,
-          searchType: 'basic',
           userId: user?.userid
-        });
+        };
+
+        const response = await atomService.searchAtoms(query, searchOptions);
 
         console.log('[SEARCH] Atoms search response:', response);
 
         if (response.error) {
-          console.error('[SEARCH] Atoms search error:', response.error.message);
+          console.error('[SEARCH] Atoms search error:', response.error);
           setSearchError('Search failed. Please try again.');
           setAtomSearchResults([]);
           return;
         }
 
-        if (!response.data || !response.data.success) {
-          console.error('[SEARCH] Atoms API returned unsuccessful response:', response.data);
-          setSearchError(response.data?.message || 'Search failed. Please try again.');
+        if (!response.success || !response.atoms) {
+          console.error('[SEARCH] Atoms API returned unsuccessful response:', response);
+          setSearchError('Search failed. Please try again.');
           setAtomSearchResults([]);
           return;
         }
 
-        const results = response.data.atoms || [];
+        const results = response.atoms || [];
         console.log('[SEARCH] Atoms search completed successfully, found', results.length, 'results');
         setAtomSearchResults(results);
         setSearchResults([]); // Clear notes when searching atoms
@@ -1710,6 +1785,36 @@ export default function NotesScreen() {
 
   const handleSearchInputChange = (text: string) => {
     setSearchQuery(text);
+  };
+
+  // In NotesScreen component:
+  // Add state for atom delete modal
+  const [deleteAtomModalVisible, setDeleteAtomModalVisible] = useState(false);
+  const [selectedAtomId, setSelectedAtomId] = useState<string | null>(null);
+  const [selectedAtomTitle, setSelectedAtomTitle] = useState<string>("");
+  const [isDeletingAtom, setIsDeletingAtom] = useState(false);
+
+  // Update handleDeleteAtom to show confirm modal
+  const showDeleteAtomModal = (atomId: string, atomTitle: string) => {
+    setSelectedAtomId(atomId);
+    setSelectedAtomTitle(atomTitle);
+    setDeleteAtomModalVisible(true);
+  };
+
+  const handleConfirmDeleteAtom = async () => {
+    if (!selectedAtomId) return;
+    setIsDeletingAtom(true);
+    await handleDeleteAtom(selectedAtomId);
+    setIsDeletingAtom(false);
+    setDeleteAtomModalVisible(false);
+    setSelectedAtomId(null);
+    setSelectedAtomTitle("");
+  };
+
+  const handleCancelDeleteAtom = () => {
+    setDeleteAtomModalVisible(false);
+    setSelectedAtomId(null);
+    setSelectedAtomTitle("");
   };
 
   return (
@@ -2132,7 +2237,7 @@ export default function NotesScreen() {
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleDeleteAtom(atom.atomId);
+                            showDeleteAtomModal(atom.atomId, atom.title);
                           }}
                         >
                           <Ionicons name="trash" size={16} color={currentColors.error} />
@@ -2243,6 +2348,14 @@ export default function NotesScreen() {
       <ChatModal
         visible={isChatVisible}
         onClose={() => setIsChatVisible(false)}
+      />
+
+      <ConfirmDeleteAtomModal
+        visible={deleteAtomModalVisible}
+        atomTitle={selectedAtomTitle}
+        onConfirm={handleConfirmDeleteAtom}
+        onCancel={handleCancelDeleteAtom}
+        isLoading={isDeletingAtom}
       />
     </ThemedView>
   );

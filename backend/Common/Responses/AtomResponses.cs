@@ -77,8 +77,10 @@ public class AtomResponses
         public int OriginalCount { get; set; }
         public int MergedCount { get; set; }
         public int ChunksProcessed { get; set; }
+        public double ProcessingTimeSeconds { get; set; }
         public string Language { get; set; }
         public ExtractionImprovements Improvements { get; set; } = new ExtractionImprovements();
+        public PerformanceMetrics Performance { get; set; }
         public List<ExtractedConcept> Concepts { get; set; } = new List<ExtractedConcept>();
         public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
@@ -149,6 +151,14 @@ public class AtomResponses
         public string FileBase64 { get; set; }
         public string ContentType { get; set; }
         public string Url { get; set; } // For Google Docs export
+    }
+
+    public class PerformanceMetrics
+    {
+        public bool ParallelProcessingEnabled { get; set; }
+        public double ProcessingTimeSeconds { get; set; }
+        public double AverageTimePerChunk { get; set; }
+        public int ChunksProcessed { get; set; }
     }
 
     public class UpdateAtomPositionResponse
