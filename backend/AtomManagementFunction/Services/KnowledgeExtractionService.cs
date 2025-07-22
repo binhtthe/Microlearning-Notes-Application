@@ -30,15 +30,16 @@ public class KnowledgeExtractionService : IKnowledgeExtractionService
     {
         try
         {
-            // Enhanced logging
-            Console.WriteLine($"ExtractAtomsFromTextAsync: Content length: {text.Length} chars, User: {userId}");
-            Console.WriteLine($"Parameters: chunkSize={chunkSize}, chunkOverlap={chunkOverlap}, densityControl={enableDensityControl}");
-
-            // Calculate timeout based on content length
+            // Enhanced logging with dynamic concurrency info
+            var dynamicConcurrency = CalculateDynamicConcurrency(text.Length);
             var estimatedProcessingTime = CalculateEstimatedProcessingTime(text.Length);
-            var timeoutSeconds = Math.Max(60, estimatedProcessingTime + 30); // Minimum 60s, plus buffer
+            var timeoutSeconds = Math.Max(45, estimatedProcessingTime + 20); // Reduced minimum and buffer
 
-            Console.WriteLine($"Estimated processing time: {estimatedProcessingTime}s, Setting timeout: {timeoutSeconds}s");
+            Console.WriteLine($"🚀 DYNAMIC MASSIVE PARALLEL PROCESSING");
+            Console.WriteLine($"📝 Content: {text.Length} chars, User: {userId}");
+            Console.WriteLine($"⚡ Dynamic concurrency: {dynamicConcurrency} simultaneous requests");
+            Console.WriteLine($"📦 Parameters: chunkSize={chunkSize}, overlap={chunkOverlap}, density={enableDensityControl}");
+            Console.WriteLine($"⏱️ Estimated time: {estimatedProcessingTime}s, Timeout: {timeoutSeconds}s");
 
             var requestPayload = new
             {
@@ -118,12 +119,48 @@ public class KnowledgeExtractionService : IKnowledgeExtractionService
 
     private int CalculateEstimatedProcessingTime(int contentLength)
     {
-        // Estimate processing time based on content length and parallel processing
-        var estimatedChunks = Math.Ceiling((double)contentLength / 800);
-        var parallelBatches = Math.Ceiling(estimatedChunks / 5); // Max 5 concurrent requests
-        var timePerBatch = 8; // Seconds per batch (including API calls)
+        // DYNAMIC MASSIVE PARALLEL: Intelligent time estimation based on dynamic concurrency
+        var estimatedChunks = Math.Ceiling((double)contentLength / 400); // Micro-chunks
+        var dynamicConcurrency = CalculateDynamicConcurrency(contentLength);
+        var parallelBatches = Math.Ceiling(estimatedChunks / dynamicConcurrency);
+        var timePerBatch = 2.5; // Ultra-fast 2.5s per batch with GPT-4o-mini and optimizations
 
-        return (int)(parallelBatches * timePerBatch);
+        var estimatedTime = (int)(parallelBatches * timePerBatch);
+
+        // Apply complexity-based adjustments
+        if (contentLength > 8000) estimatedTime += 5; // Very long content buffer
+        else if (contentLength > 4000) estimatedTime += 3; // Long content buffer
+        else if (contentLength < 1000) estimatedTime = Math.Max(10, estimatedTime); // Minimum for short content
+
+        return Math.Max(10, Math.Min(90, estimatedTime)); // 10s minimum, 90s maximum
+    }
+
+    private int CalculateDynamicConcurrency(int contentLength)
+    {
+        // Mirror the Python dynamic concurrency calculation
+        const int MIN_CONCURRENT = 6;
+        const int MAX_CONCURRENT = 25;
+
+        if (contentLength < 1000)
+        {
+            var scaleFactor = (double)contentLength / 1000;
+            return Math.Max(MIN_CONCURRENT, Math.Min(10, (int)(MIN_CONCURRENT + (4 * scaleFactor))));
+        }
+        else if (contentLength < 4000)
+        {
+            var scaleFactor = (double)(contentLength - 1000) / 3000;
+            return Math.Max(12, Math.Min(15, (int)(12 + (3 * scaleFactor))));
+        }
+        else if (contentLength < 8000)
+        {
+            var scaleFactor = (double)(contentLength - 4000) / 4000;
+            return Math.Max(18, Math.Min(20, (int)(18 + (2 * scaleFactor))));
+        }
+        else
+        {
+            var scaleFactor = Math.Min(1.0, (double)(contentLength - 8000) / 12000);
+            return Math.Max(20, Math.Min(MAX_CONCURRENT, (int)(20 + (5 * scaleFactor))));
+        }
     }
 
     private ExtractAtomsResponse ProcessLambdaResponse(string responsePayload)

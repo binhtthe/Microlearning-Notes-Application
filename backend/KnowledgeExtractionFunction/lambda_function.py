@@ -1,4 +1,4 @@
-# Updated: 2025-07-22 - Enhanced with parallel processing and improved reliability
+# Updated: 2025-07-22 - ULTRA-FAST VERSION with aggressive optimizations
 import json
 import os
 import uuid
@@ -10,6 +10,7 @@ import asyncio
 import aiohttp
 import time
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 
 def normalize_vietnamese_text(text):
     """Normalize Vietnamese text for better processing"""
@@ -43,39 +44,95 @@ def detect_language(text):
     else:
         return "english"
 
-def calculate_optimal_extraction_params(text_length):
-    """Calculate optimal extraction parameters based on text length"""
+def calculate_dynamic_concurrency(content_length):
+    """
+    DYNAMIC MASSIVE PARALLEL PROCESSING
+    Intelligently scale concurrency based on content complexity
+
+    Scaling Rules:
+    - Short content (< 1,000 chars): 6-10 concurrent requests
+    - Medium content (1,000-4,000 chars): 12-15 concurrent requests
+    - Long content (4,000-8,000 chars): 18-20 concurrent requests
+    - Very long content (> 8,000 chars): 20-25 concurrent requests
+
+    Linear scaling within bounds with minimum 6, maximum 25
+    """
+
+    # Define scaling boundaries
+    MIN_CONCURRENT = 6
+    MAX_CONCURRENT = 25
+
+    if content_length < 1000:
+        # Short content: 6-10 concurrent (linear scale from 6 to 10)
+        scale_factor = content_length / 1000
+        return max(MIN_CONCURRENT, min(10, int(MIN_CONCURRENT + (4 * scale_factor))))
+
+    elif content_length < 4000:
+        # Medium content: 12-15 concurrent (linear scale from 12 to 15)
+        scale_factor = (content_length - 1000) / 3000
+        return max(12, min(15, int(12 + (3 * scale_factor))))
+
+    elif content_length < 8000:
+        # Long content: 18-20 concurrent (linear scale from 18 to 20)
+        scale_factor = (content_length - 4000) / 4000
+        return max(18, min(20, int(18 + (2 * scale_factor))))
+
+    else:
+        # Very long content: 20-25 concurrent (linear scale from 20 to 25)
+        scale_factor = min(1.0, (content_length - 8000) / 12000)  # Cap at 20k chars
+        return max(20, min(MAX_CONCURRENT, int(20 + (5 * scale_factor))))
+
+def calculate_ultra_fast_params(text_length):
+    """DYNAMIC ULTRA-FAST: Intelligent micro-chunking with dynamic concurrency"""
+
+    # Calculate dynamic concurrency based on content length
+    max_concurrent = calculate_dynamic_concurrency(text_length)
+
+    # Optimize chunk parameters based on concurrency level
     if text_length < 500:
-        # Very short text: extract 1-2 atoms max
         return {
-            'max_atoms_per_chunk': 2,
+            'max_atoms_per_chunk': 1,
             'target_total_atoms': 2,
-            'chunk_size': text_length,  # Don't chunk short text
-            'chunk_overlap': 0
+            'chunk_size': 250,
+            'chunk_overlap': 20,
+            'max_concurrent': max_concurrent,
+            'content_complexity': 'very_short'
         }
     elif text_length < 1000:
-        # Short text: extract 2-4 atoms max
         return {
             'max_atoms_per_chunk': 2,
             'target_total_atoms': 4,
-            'chunk_size': 600,
-            'chunk_overlap': 50
+            'chunk_size': 300,
+            'chunk_overlap': 25,
+            'max_concurrent': max_concurrent,
+            'content_complexity': 'short'
         }
-    elif text_length < 2000:
-        # Medium text: extract 4-6 atoms max
+    elif text_length < 4000:
+        return {
+            'max_atoms_per_chunk': 2,
+            'target_total_atoms': max(6, text_length // 300),
+            'chunk_size': 400,
+            'chunk_overlap': 30,
+            'max_concurrent': max_concurrent,
+            'content_complexity': 'medium'
+        }
+    elif text_length < 8000:
         return {
             'max_atoms_per_chunk': 3,
-            'target_total_atoms': 6,
-            'chunk_size': 800,
-            'chunk_overlap': 100
+            'target_total_atoms': max(12, text_length // 250),
+            'chunk_size': 500,
+            'chunk_overlap': 40,
+            'max_concurrent': max_concurrent,
+            'content_complexity': 'long'
         }
     else:
-        # Long text: extract more atoms but still controlled
         return {
-            'max_atoms_per_chunk': 4,
-            'target_total_atoms': min(10, text_length // 200),  # 1 atom per ~200 chars
-            'chunk_size': 1000,
-            'chunk_overlap': 150
+            'max_atoms_per_chunk': 3,
+            'target_total_atoms': min(30, text_length // 200),
+            'chunk_size': 600,
+            'chunk_overlap': 50,
+            'max_concurrent': max_concurrent,
+            'content_complexity': 'very_long'
         }
 
 def split_text_into_chunks(text, chunk_size=800, chunk_overlap=100):
@@ -465,188 +522,169 @@ def validate_and_fix_atom_scores(atoms):
 
     return fixed_atoms
 
-async def extract_atoms_from_chunk_async(session, chunk, api_key, chunk_index=0, full_note_context="", max_atoms=4):
-    """Async version of atom extraction with retry logic"""
+async def ultra_fast_extract_async(session, chunk, api_key, chunk_index=0, max_atoms=2):
+    """ULTRA-FAST: Optimized for speed with GPT-4o-mini and minimal prompts"""
     url = "https://api.openai.com/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
     }
 
-    # Detect language and normalize text
-    language = detect_language(chunk)
-    normalized_chunk = normalize_vietnamese_text(chunk)
-    normalized_context = normalize_vietnamese_text(full_note_context) if full_note_context else ""
+    # Quick language detection
+    language = "vietnamese" if any(c in chunk for c in "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ") else "english"
 
-    # Calculate extraction density based on content length
-    content_length = len(normalized_context) if normalized_context else len(normalized_chunk)
-    extraction_params = calculate_optimal_extraction_params(content_length)
-
-    # Use the smaller of max_atoms parameter or calculated max
-    actual_max_atoms = min(max_atoms, extraction_params['max_atoms_per_chunk'])
-
-    # Enhanced prompt with full note context and controlled extraction
-    context_info = ""
-    if normalized_context and len(normalized_context) > 100:
-        # Provide a summary of the full note for context
-        context_info = f"""
-FULL NOTE CONTEXT (for importance/difficulty assessment):
-{normalized_context[:1000]}{'...' if len(normalized_context) > 1000 else ''}
-
-EXTRACTION DENSITY CONTROL:
-- Total note length: {len(normalized_context)} characters
-- Target atoms for this chunk: {actual_max_atoms}
-- Focus on MAJOR concepts only, avoid over-extraction
-
-"""
-
-    # Language-specific instructions with improved consistency
-    language_instruction = ""
-    scoring_instruction = """
-CRITICAL SCORING REQUIREMENTS:
-- NEVER use 1.0 as default scores
-- Always provide realistic importance and difficulty scores
-- Importance: 1.5-5.0 (1.5=minor detail, 3.0=moderate importance, 5.0=fundamental concept)
-- Difficulty: 1.5-5.0 (1.5=very easy, 3.0=moderate difficulty, 5.0=very challenging)
-- Consider the concept's role in the overall subject matter
-- Base scoring on educational value and learning complexity
-"""
-
+    # Ultra-minimal prompt for speed
     if language == "vietnamese":
-        language_instruction = """
-VIETNAMESE LANGUAGE PROCESSING REQUIREMENTS:
-- Write ALL titles and content in Vietnamese
-- Preserve Vietnamese diacritics and tone marks accurately
-- Use proper Vietnamese technical terminology
-- Follow Vietnamese grammar and sentence structure
-- Include Vietnamese keywords with correct spelling
-- Only use English terms in parentheses for widely-accepted technical terms
-- Maintain Vietnamese cultural and educational context
-- Example: "Học Máy (Machine Learning)" not "Machine Learning"
-"""
+        prompt = f"""Trích xuất {max_atoms} khái niệm học tập từ văn bản. JSON only:
+{{"atoms": [{{"title": "Tên khái niệm", "content": "Giải thích ngắn gọn", "keywords": ["từ khóa"], "importance": 3.5, "difficulty": 2.5}}]}}
+
+Văn bản: {chunk}"""
     else:
-        language_instruction = """
-ENGLISH LANGUAGE PROCESSING REQUIREMENTS:
-- Write titles and content in clear, academic English
-- Use proper technical terminology
-- Follow standard English grammar and sentence structure
-- Include relevant English keywords
-- Maintain academic English style
-"""
+        prompt = f"""Extract {max_atoms} learning concepts. JSON only:
+{{"atoms": [{{"title": "Concept Name", "content": "Brief explanation", "keywords": ["keywords"], "importance": 3.5, "difficulty": 2.5}}]}}
 
-    prompt = f"""{context_info}{language_instruction}
+Text: {chunk}"""
 
-{scoring_instruction}
-
-Analyze this text chunk and extract specific, atomic learning units. Each atom should be a single, focused concept that can be learned independently.
-
-When assessing importance and difficulty, consider:
-- IMPORTANCE: How crucial is this concept for understanding the overall topic/subject matter in the full note?
-- DIFFICULTY: How challenging would this concept be for a student to understand and master?
-
-Return JSON only:
-{{"atoms": [{{"title": "Specific Topic", "content": "Complete explanation in 1-2 sentences", "keywords": ["key1", "key2"], "importance": 2.5, "difficulty": 3.0}}]}}
-
-Extract maximum {actual_max_atoms} atoms from this chunk:
-{normalized_chunk}"""
-
+    # Ultra-fast payload with GPT-4o-mini
     payload = {
-        "model": "gpt-3.5-turbo",
+        "model": "gpt-4o-mini",  # Faster and cheaper
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.2,
-        "max_tokens": 1200
+        "temperature": 0.1,  # Lower for consistency
+        "max_tokens": 400,   # Reduced for speed
+        "stream": False
     }
 
-    # Retry logic with exponential backoff
-    max_retries = 3
+    # Ultra-fast retry with aggressive timeouts
+    max_retries = 2  # Reduced retries for speed
     for attempt in range(max_retries):
         try:
-            timeout = aiohttp.ClientTimeout(total=20)  # Reduced timeout
+            timeout = aiohttp.ClientTimeout(total=8)  # Aggressive 8s timeout
             async with session.post(url, headers=headers, json=payload, timeout=timeout) as response:
                 if response.status == 200:
                     api_response = await response.json()
                     ai_text = api_response['choices'][0]['message']['content'].strip()
 
-                    # Parse response (existing logic)
+                    # Fast parsing
                     if ai_text.startswith('```json'):
                         ai_text = ai_text[7:]
                     if ai_text.endswith('```'):
                         ai_text = ai_text[:-3]
 
-                    result = json.loads(ai_text.strip())
-                    atoms = result.get('atoms', [])
+                    try:
+                        result = json.loads(ai_text.strip())
+                        atoms = result.get('atoms', [])
+                        if atoms:
+                            return atoms
+                    except:
+                        pass  # Continue to fallback
 
-                    if atoms:
-                        print(f"✅ Chunk {chunk_index} processed successfully (attempt {attempt + 1})")
-                        return atoms
-
-                elif response.status == 429:  # Rate limit
-                    wait_time = (2 ** attempt) + 1
-                    print(f"⚠️ Rate limited on chunk {chunk_index}, waiting {wait_time}s")
-                    await asyncio.sleep(wait_time)
+                elif response.status == 429:  # Rate limit - fail fast
+                    await asyncio.sleep(0.5)
                     continue
 
         except asyncio.TimeoutError:
-            wait_time = (2 ** attempt) * 0.5
-            print(f"⚠️ Timeout on chunk {chunk_index} (attempt {attempt + 1}), retrying in {wait_time}s")
-            await asyncio.sleep(wait_time)
-        except Exception as e:
-            print(f"❌ Error on chunk {chunk_index} (attempt {attempt + 1}): {e}")
-            if attempt == max_retries - 1:
-                break
-            await asyncio.sleep(1)
+            if attempt == 0:  # Only one quick retry
+                await asyncio.sleep(0.2)
+                continue
+        except:
+            pass  # Fail fast
 
-    # Fallback
-    print(f"🔄 Using fallback for chunk {chunk_index}")
+    # Quick fallback
     return create_fallback_atoms(chunk, chunk_index)
 
-async def process_chunks_parallel(chunks, api_key, content, extraction_params):
-    """Process chunks in parallel with controlled concurrency"""
-    max_concurrent = min(5, len(chunks))  # Limit concurrent requests
+async def dynamic_massive_parallel_process(chunks, api_key, extraction_params):
+    """
+    DYNAMIC MASSIVE PARALLEL PROCESSING
+    Intelligent concurrency scaling with comprehensive monitoring
+    """
+    max_concurrent = extraction_params.get('max_concurrent', 25)
+    content_complexity = extraction_params.get('content_complexity', 'unknown')
 
-    connector = aiohttp.TCPConnector(limit=10)
-    timeout = aiohttp.ClientTimeout(total=120)  # Overall timeout
+    # Dynamic connection pool sizing based on concurrency
+    connection_limit = min(max_concurrent * 2, 60)  # 2x concurrency, max 60
+    per_host_limit = min(max_concurrent + 5, 35)    # Concurrency + buffer, max 35
+
+    # Optimized connection settings
+    connector = aiohttp.TCPConnector(
+        limit=connection_limit,
+        limit_per_host=per_host_limit,
+        ttl_dns_cache=300,
+        use_dns_cache=True,
+        keepalive_timeout=30,
+        enable_cleanup_closed=True
+    )
+
+    # Dynamic timeout based on concurrency level
+    base_timeout = 60
+    dynamic_timeout = max(45, base_timeout - (max_concurrent - 6) * 1)  # Reduce timeout for higher concurrency
+    timeout = aiohttp.ClientTimeout(total=dynamic_timeout)
 
     async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
         semaphore = asyncio.Semaphore(max_concurrent)
 
-        async def process_chunk_with_semaphore(i, chunk):
+        async def process_chunk_with_monitoring(i, chunk):
+            chunk_start = time.time()
             async with semaphore:
-                return await extract_atoms_from_chunk_async(
-                    session, chunk, api_key, i, content,
-                    max_atoms=extraction_params['max_atoms_per_chunk']
-                )
+                try:
+                    result = await ultra_fast_extract_async(
+                        session, chunk, api_key, i,
+                        max_atoms=extraction_params['max_atoms_per_chunk']
+                    )
+                    chunk_time = time.time() - chunk_start
+                    print(f"✅ Chunk {i}: {len(result)} atoms in {chunk_time:.1f}s")
+                    return result
+                except Exception as e:
+                    chunk_time = time.time() - chunk_start
+                    print(f"❌ Chunk {i} failed in {chunk_time:.1f}s: {e}")
+                    return []
 
-        # Create tasks for all chunks
+        # Create all tasks immediately
         tasks = [
-            process_chunk_with_semaphore(i, chunk)
+            process_chunk_with_monitoring(i, chunk)
             for i, chunk in enumerate(chunks)
         ]
 
-        # Process with progress tracking
-        print(f"🚀 Processing {len(chunks)} chunks with max {max_concurrent} concurrent requests")
+        # Comprehensive logging
+        print(f"🚀 DYNAMIC MASSIVE PARALLEL PROCESSING")
+        print(f"📊 Content: {content_complexity} complexity")
+        print(f"📦 Chunks: {len(chunks)} micro-chunks")
+        print(f"⚡ Concurrency: {max_concurrent} simultaneous requests")
+        print(f"🔗 Connections: {connection_limit} pool, {per_host_limit} per host")
+        print(f"⏱️ Timeout: {dynamic_timeout}s per request")
+
         start_time = time.time()
 
+        # Process all chunks with dynamic concurrency
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         processing_time = time.time() - start_time
-        print(f"⏱️ Parallel processing completed in {processing_time:.2f}s")
 
-        # Handle results and exceptions
+        # Performance analysis
+        successful_chunks = sum(1 for r in results if isinstance(r, list) and len(r) > 0)
+        failed_chunks = len(chunks) - successful_chunks
+        total_atoms = sum(len(r) for r in results if isinstance(r, list))
+
+        # Calculate performance metrics
+        chunks_per_second = len(chunks) / processing_time if processing_time > 0 else 0
+        atoms_per_second = total_atoms / processing_time if processing_time > 0 else 0
+        avg_time_per_chunk = processing_time / len(chunks) if chunks else 0
+
+        print(f"⚡ PROCESSING COMPLETE")
+        print(f"📈 Total time: {processing_time:.2f}s")
+        print(f"📊 Performance: {chunks_per_second:.1f} chunks/s, {atoms_per_second:.1f} atoms/s")
+        print(f"📦 Results: {successful_chunks}/{len(chunks)} chunks successful")
+        print(f"🎯 Extracted: {total_atoms} total atoms")
+        print(f"⏱️ Avg per chunk: {avg_time_per_chunk:.2f}s")
+
+        if failed_chunks > 0:
+            print(f"⚠️ Failed chunks: {failed_chunks} (using fallbacks)")
+
+        # Collect all atoms
         all_atoms = []
-        failed_chunks = 0
-
-        for i, result in enumerate(results):
-            if isinstance(result, Exception):
-                print(f"❌ Chunk {i} failed: {result}")
-                failed_chunks += 1
-                # Use fallback
-                fallback_atoms = create_fallback_atoms(chunks[i], i)
-                all_atoms.extend(fallback_atoms)
-            else:
+        for result in results:
+            if isinstance(result, list):
                 all_atoms.extend(result)
 
-        print(f"📊 Results: {len(all_atoms)} atoms extracted, {failed_chunks} chunks failed")
         return all_atoms
 
 def lambda_handler(event, context):
@@ -677,49 +715,46 @@ def lambda_handler(event, context):
         content = normalize_vietnamese_text(content)
         language = detect_language(content)
 
-        # Calculate optimal extraction parameters based on content length
-        extraction_params = calculate_optimal_extraction_params(len(content))
+        # DYNAMIC MASSIVE PARALLEL PROCESSING parameters
+        extraction_params = calculate_ultra_fast_params(len(content))
 
-        # Optimize chunk parameters for long content
-        if len(content) > 5000:
-            chunk_size = min(chunk_size, 600)  # Smaller chunks for better parallelization
-            chunk_overlap = min(chunk_overlap, 50)  # Reduce overlap for speed
-        elif chunk_size == 800:  # Default value, use optimized
-            chunk_size = extraction_params['chunk_size']
-        if chunk_overlap == 100:  # Default value, use optimized
-            chunk_overlap = extraction_params['chunk_overlap']
+        # Dynamic chunking based on content complexity
+        chunk_size = extraction_params['chunk_size']
+        chunk_overlap = extraction_params['chunk_overlap']
+        max_concurrent = extraction_params['max_concurrent']
+        complexity = extraction_params['content_complexity']
 
-        print(f"📝 Processing {len(content)} chars for user {user_id}")
+        print(f"🚀 DYNAMIC MASSIVE PARALLEL PROCESSING")
+        print(f"📝 Content: {len(content)} chars ({complexity})")
         print(f"🎯 Target: {extraction_params['target_total_atoms']} atoms")
-        print(f"📦 Chunk config: size={chunk_size}, overlap={chunk_overlap}")
+        print(f"📦 Chunking: size={chunk_size}, overlap={chunk_overlap}")
+        print(f"⚡ Concurrency: {max_concurrent} simultaneous requests")
 
         # Get OpenAI API key
         api_key = os.getenv('OPENAI_API_KEY')
         if not api_key:
             raise ValueError("No OpenAI API key found")
 
-        # Split content into chunks
+        # Split into optimized micro-chunks
         chunks = split_text_into_chunks(content, chunk_size, chunk_overlap)
-        print(f"📊 Split into {len(chunks)} chunks")
 
-        # Process chunks in parallel or sequentially based on count
-        if len(chunks) > 1:
-            # Use async processing for multiple chunks
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                all_atoms = loop.run_until_complete(
-                    process_chunks_parallel(chunks, api_key, content, extraction_params)
-                )
-            finally:
-                loop.close()
-        else:
-            # Single chunk - use synchronous processing
-            print("📝 Single chunk - using synchronous processing")
-            all_atoms = extract_atoms_from_chunk(
-                chunks[0], api_key, 0, content,
-                max_atoms=extraction_params['max_atoms_per_chunk']
+        # Log concurrency scaling decision
+        print(f"📊 CONCURRENCY SCALING:")
+        print(f"   Content length: {len(content)} chars")
+        print(f"   Complexity level: {complexity}")
+        print(f"   Chunks created: {len(chunks)}")
+        print(f"   Concurrent requests: {max_concurrent}")
+        print(f"   Scaling ratio: {max_concurrent/len(chunks):.2f} requests per chunk")
+
+        # Always use dynamic massive parallel processing
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            all_atoms = loop.run_until_complete(
+                dynamic_massive_parallel_process(chunks, api_key, extraction_params)
             )
+        finally:
+            loop.close()
 
         processing_time = time.time() - start_time
         print(f"⏱️ Total processing time: {processing_time:.2f}s")
@@ -773,6 +808,11 @@ def lambda_handler(event, context):
 
         total_time = time.time() - start_time
 
+        # Calculate performance metrics
+        chunks_per_second = len(chunks) / total_time if total_time > 0 else 0
+        atoms_per_second = len(formatted_atoms) / total_time if total_time > 0 else 0
+        concurrency_efficiency = max_concurrent / len(chunks) if chunks else 0
+
         response_data = {
             'Success': True,
             'TotalConcepts': len(formatted_atoms),
@@ -793,12 +833,25 @@ def lambda_handler(event, context):
                 'MaxAtomsPerChunk': extraction_params['max_atoms_per_chunk']
             },
             'Performance': {
-                'ParallelProcessingEnabled': len(chunks) > 1,
+                'ProcessingMode': 'DynamicMassiveParallel',
+                'ContentComplexity': complexity,
+                'ParallelProcessingEnabled': True,
                 'ProcessingTimeSeconds': round(total_time, 2),
                 'AverageTimePerChunk': round(total_time / len(chunks), 2) if chunks else 0,
-                'ChunksProcessed': len(chunks)
+                'ChunksProcessed': len(chunks),
+                'ConcurrentRequests': max_concurrent,
+                'ConcurrencyEfficiency': round(concurrency_efficiency, 2),
+                'ChunksPerSecond': round(chunks_per_second, 1),
+                'AtomsPerSecond': round(atoms_per_second, 1),
+                'ScalingDecision': {
+                    'ContentLength': len(content),
+                    'ComplexityLevel': complexity,
+                    'OptimalConcurrency': max_concurrent,
+                    'ChunkSize': chunk_size,
+                    'ChunkOverlap': chunk_overlap
+                }
             },
-            'Message': f'Successfully extracted {len(formatted_atoms)} atoms in {total_time:.1f}s'
+            'Message': f'Dynamic parallel processing: {len(formatted_atoms)} atoms in {total_time:.1f}s ({max_concurrent} concurrent)'
         }
         
         print("Success! Returning response")
