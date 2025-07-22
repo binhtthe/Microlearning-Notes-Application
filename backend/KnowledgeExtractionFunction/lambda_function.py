@@ -59,34 +59,34 @@ def calculate_ultra_aggressive_concurrency(content_length):
     Maximum 25 concurrent requests for ultra-aggressive processing
     """
 
-    # Define ultra-aggressive scaling boundaries
-    MIN_CONCURRENT = 8  # Increased from 6
-    MAX_CONCURRENT = 25  # Increased from 20 for ultra-aggressive processing
+    # OPTIMIZED scaling boundaries - reduced to avoid rate limits and timeouts
+    MIN_CONCURRENT = 4  # Reduced from 8
+    MAX_CONCURRENT = 12  # Reduced from 25 for better reliability
 
     if content_length < 1000:
-        # Short content: 8-10 concurrent (increased from 6-8)
+        # Short content: 4-6 concurrent (reduced from 8-10)
         scale_factor = content_length / 1000
-        return max(MIN_CONCURRENT, min(10, int(MIN_CONCURRENT + (2 * scale_factor))))
+        return max(MIN_CONCURRENT, min(6, int(MIN_CONCURRENT + (2 * scale_factor))))
 
     elif content_length < 4000:
-        # Medium content: 10-14 concurrent (increased from 8-12)
+        # Medium content: 6-8 concurrent (reduced from 10-14)
         scale_factor = (content_length - 1000) / 3000
-        return max(10, min(14, int(10 + (4 * scale_factor))))
+        return max(6, min(8, int(6 + (2 * scale_factor))))
 
     elif content_length < 8000:
-        # Long content: 12-16 concurrent (increased from 10-15)
+        # Long content: 8-10 concurrent (reduced from 12-16)
         scale_factor = (content_length - 4000) / 4000
-        return max(12, min(16, int(12 + (4 * scale_factor))))
+        return max(8, min(10, int(8 + (2 * scale_factor))))
 
     elif content_length < 30000:
-        # Very long content: 15-20 concurrent (increased from 12-18)
+        # Very long content: 10-12 concurrent (reduced from 15-20)
         scale_factor = (content_length - 8000) / 22000
-        return max(15, min(20, int(15 + (5 * scale_factor))))
+        return max(10, min(12, int(10 + (2 * scale_factor))))
 
     else:
-        # Extreme content: 18-25 concurrent (increased from 15-20)
+        # Extreme content: 10-12 concurrent (reduced from 18-25)
         scale_factor = min(1.0, (content_length - 30000) / 30000)
-        return max(18, min(MAX_CONCURRENT, int(18 + (7 * scale_factor))))
+        return max(10, min(MAX_CONCURRENT, int(10 + (2 * scale_factor))))
 
 def calculate_optimized_performance_params(text_length):
     """ULTRA-OPTIMIZED PERFORMANCE: Aggressive chunking for maximum speed"""
@@ -639,25 +639,25 @@ Text: {chunk}"""
     else:
         max_tokens = 1200   # Full quality for very long content
 
-    # Adaptive timeout strategy based on content complexity
+    # BALANCED timeout strategy - realistic timeouts for API reliability
     if content_complexity < 200:
-        base_timeout = 5    # Fast for very short content
+        base_timeout = 8    # Realistic for very short content
     elif content_complexity < 500:
-        base_timeout = 7    # Balanced for short content
+        base_timeout = 10   # Balanced for short content
     elif content_complexity < 2000:
-        base_timeout = 10   # Standard for medium content
+        base_timeout = 12   # Standard for medium content
     elif content_complexity < 4000:
-        base_timeout = 12   # Extended for longer content
+        base_timeout = 15   # Extended for longer content
     else:
-        base_timeout = 15   # Maximum for very long content
+        base_timeout = 18   # Maximum for very long content
 
-    # Robust retry strategy with exponential backoff
-    max_retries = 5  # Increased for guaranteed success
+    # BALANCED retry strategy - reasonable retries for reliability
+    max_retries = 3  # Balanced retry count for reliability
 
-    # Calculate timeout for each retry attempt with exponential backoff
+    # Calculate timeout for each retry attempt with smaller backoff
     def get_timeout_for_attempt(attempt):
-        # Base timeout + exponential backoff (1.5^attempt)
-        return base_timeout * (1.5 ** attempt)
+        # Base timeout + smaller exponential backoff (1.2^attempt)
+        return base_timeout * (1.2 ** attempt)
 
     # Adaptive model selection based on content complexity
     model = "gpt-4o-mini"  # Default model
@@ -833,17 +833,17 @@ JSON: {{"atoms": [{{"title": "Specific Concept Name", "content": "Detailed expla
 
 Text: {content}"""
 
-    # ADAPTIVE SETTINGS: Optimize based on content length
+    # BALANCED SETTINGS: Realistic timeouts for API reliability
     content_length = len(content)
     if content_length < 200:
         max_tokens = 300    # Minimal for very short content
-        timeout = 4         # Ultra-aggressive timeout
+        timeout = 8         # Realistic timeout for API calls
     elif content_length < 500:
         max_tokens = 500    # Moderate for short content
-        timeout = 6         # Balanced timeout
+        timeout = 10        # Balanced timeout for API calls
     else:
         max_tokens = 800    # Full quality for longer content
-        timeout = 10        # Extended timeout
+        timeout = 15        # Extended timeout for API calls
 
     payload = {
         "model": "gpt-4o-mini",
@@ -853,13 +853,13 @@ Text: {content}"""
         "stream": False
     }
 
-    # BULLETPROOF SYNC API CALL: Guaranteed Success with Robust Retry Logic
-    max_retries = 5  # Increased for guaranteed success
+    # BALANCED SYNC API CALL: Reliable processing with reasonable retries
+    max_retries = 3  # Balanced retry count for reliability
 
     for attempt in range(max_retries + 1):
         try:
-            # Calculate adaptive timeout for this attempt
-            timeout_for_attempt = timeout * (1.3 ** attempt)  # Exponential timeout increase
+            # Calculate adaptive timeout for this attempt - smaller increase
+            timeout_for_attempt = timeout * (1.1 ** attempt)  # Smaller exponential increase
 
             print(f"🚀 BULLETPROOF SYNC attempt {attempt+1}/{max_retries+1} for {len(content)} chars (timeout: {timeout_for_attempt:.1f}s)")
 
@@ -1044,13 +1044,13 @@ async def ultra_optimized_streaming_process(chunks, api_key, extraction_params):
         force_close=False       # Keep connections alive
     )
 
-    # Balanced timeout based on performance tier
+    # BALANCED timeout based on performance tier - realistic for API reliability
     if performance_tier == 'optimized_extreme':
-        session_timeout = 90    # Generous timeout for extreme content
+        session_timeout = 60    # Balanced timeout for extreme content
     elif performance_tier == 'optimized':
-        session_timeout = 60    # Balanced timeout
+        session_timeout = 45    # Balanced timeout for optimized content
     else:
-        session_timeout = 45    # Standard timeout
+        session_timeout = 35    # Standard timeout
 
     timeout = aiohttp.ClientTimeout(total=session_timeout)
 
@@ -1257,21 +1257,21 @@ def lambda_handler(event, context):
             # Calculate ultra-optimized parameters
             extraction_params = calculate_optimized_performance_params(content_length)
 
-            # Ultra-aggressive settings for long content
+            # BALANCED settings for long content - optimized for reliability
             if content_length > 20000:
                 extraction_params['chunk_size'] = 3000  # Ultra-large chunks (increased from 1200)
                 extraction_params['chunk_overlap'] = 250
-                extraction_params['max_concurrent'] = 18  # Ultra-high concurrency (increased from 12)
+                extraction_params['max_concurrent'] = 8   # Balanced concurrency for reliability
                 extraction_params['performance_tier'] = 'ultra_extreme'
-                target_time = "< 15 seconds"
-                print(f"🎯 ULTRA-AGGRESSIVE TARGET: {target_time}")
+                target_time = "< 45 seconds"  # Realistic target for large content
+                print(f"🎯 BALANCED TARGET: {target_time}")
             else:
                 extraction_params['chunk_size'] = 2500  # Large chunks (increased from 1000)
                 extraction_params['chunk_overlap'] = 200
-                extraction_params['max_concurrent'] = 15  # High concurrency (increased from 10)
+                extraction_params['max_concurrent'] = 6   # Balanced concurrency for reliability
                 extraction_params['performance_tier'] = 'ultra_optimized'
-                target_time = "< 12 seconds"
-                print(f"🎯 ULTRA-OPTIMIZED TARGET: {target_time}")
+                target_time = "< 35 seconds"  # Realistic target for medium content
+                print(f"🎯 BALANCED TARGET: {target_time}")
 
             chunks = split_text_into_chunks(content,
                                           extraction_params['chunk_size'],
