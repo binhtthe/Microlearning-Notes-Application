@@ -30,7 +30,17 @@ export function useTrashNotes(userId: string | undefined): UseTrashNotesReturn {
     
     try {
       const response = await notesService.getTrashNotes(userId);
-      setTrashNotes(response.notes);
+      setTrashNotes(response.map(note => ({
+        noteId: note.noteId,
+        title: note.title,
+        content: note.content,
+        createdAt: note.createdAt,
+        deletedAt: note.deletedAt || '',
+        userId: userId,
+        tags: note.tags,
+        wordCount: note.wordCount,
+        qualityScore: note.qualityScore
+      })));
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to load trash notes';
       setError(errorMessage);

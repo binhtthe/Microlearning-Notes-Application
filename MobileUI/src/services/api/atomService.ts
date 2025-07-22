@@ -377,9 +377,13 @@ export const atomService = {
         return false;
       }
 
-      console.log('[API] Atom soft deleted successfully');
-      // The backend returns { success: boolean } in the response body
-      return response.data?.data?.success === true;
+      console.log('[API] softDeleteAtom - response:', response);
+      console.log('[API] softDeleteAtom - response.data:', response.data);
+
+      if (response.data && typeof response.data === 'object' && 'success' in response.data) {
+        return response.data.success === true;
+      }
+      return false;
     } catch (error) {
       console.error('[API] Exception in softDeleteAtom:', error);
       return false;
@@ -544,8 +548,6 @@ export const atomService = {
     }
   },
 
-
-
   /**
    * Transform API atoms to UI format
    */
@@ -567,5 +569,43 @@ export const atomService = {
       createdAt: atom.createdAt,
       updatedAt: atom.updatedAt
     }));
-  }
+  },
+
+  /**
+   * Get all atoms in trash for a user
+   */
+  getTrashAtoms: async (userId: string): Promise<UIAtom[]> => {
+    try {
+      console.log('[API] Getting trash atoms for user:', userId);
+      const request = { userId };
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/trash`, request);
+      if (response.error) {
+        console.error('[API] Error getting trash atoms:', response.error.message);
+        return [];
+      }
+      if (!response.data) {
+        console.error('[API] No data returned from getTrashAtoms');
+        return [];
+      }
+      // Xử lý nhiều format trả về từ backend
+      let atomsRaw = [];
+      if (response.data.data && Array.isArray(response.data.data.atoms)) {
+        atomsRaw = response.data.data.atoms;
+      } else if (Array.isArray(response.data.atoms)) {
+        atomsRaw = response.data.atoms;
+      } else if (Array.isArray(response.data.Atoms)) {
+        atomsRaw = response.data.Atoms;
+      } else if (Array.isArray(response.data)) {
+        atomsRaw = response.data;
+      } else {
+        console.error('[API] Trash atoms response format not recognized:', response.data);
+        return [];
+      }
+      console.log('[API] Trash atoms fetched successfully:', atomsRaw.length);
+      return atomService.transformAtomsForUI(atomsRaw);
+    } catch (error) {
+      console.error('[API] Exception in getTrashAtoms:', error);
+      return [];
+    }
+  },
 };

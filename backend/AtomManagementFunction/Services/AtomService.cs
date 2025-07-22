@@ -1261,5 +1261,42 @@ namespace AtomManagementFunction.Services
                 };
             }
         }
+
+        public async Task<bool> BatchSoftDeleteAtomsAsync(List<string> atomIds, string userId)
+        {
+            var errors = new List<string>();
+            
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        errors.Add($"Atom not found: {atomId}");
+                        continue;
+                    }
+
+                    if (atom.UserId != userId)
+                    {
+                        errors.Add($"Unauthorized to delete atom: {atomId}");
+                        continue;
+                    }
+
+                    // Soft delete the atom
+                    var result = await SoftDeleteAtomAsync(atomId);
+                    if (!result)
+                    {
+                        errors.Add($"Failed to soft delete atom: {atomId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"Error processing atom {atomId}: {ex.Message}");
+                }
+            }
+
+            return errors.Count == 0;
+        }
     }
 }
