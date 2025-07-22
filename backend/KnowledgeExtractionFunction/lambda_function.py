@@ -1,4 +1,4 @@
-# Updated: 2025-07-20 - Fixed Python 3.13 compatibility
+# Updated: 2025-07-22 - Enhanced with parallel processing and improved reliability
 import json
 import os
 import uuid
@@ -6,6 +6,10 @@ import requests
 from datetime import datetime
 import re
 import unicodedata
+import asyncio
+import aiohttp
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 def normalize_vietnamese_text(text):
     """Normalize Vietnamese text for better processing"""
@@ -461,10 +465,194 @@ def validate_and_fix_atom_scores(atoms):
 
     return fixed_atoms
 
+async def extract_atoms_from_chunk_async(session, chunk, api_key, chunk_index=0, full_note_context="", max_atoms=4):
+    """Async version of atom extraction with retry logic"""
+    url = "https://api.openai.com/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+
+    # Detect language and normalize text
+    language = detect_language(chunk)
+    normalized_chunk = normalize_vietnamese_text(chunk)
+    normalized_context = normalize_vietnamese_text(full_note_context) if full_note_context else ""
+
+    # Calculate extraction density based on content length
+    content_length = len(normalized_context) if normalized_context else len(normalized_chunk)
+    extraction_params = calculate_optimal_extraction_params(content_length)
+
+    # Use the smaller of max_atoms parameter or calculated max
+    actual_max_atoms = min(max_atoms, extraction_params['max_atoms_per_chunk'])
+
+    # Enhanced prompt with full note context and controlled extraction
+    context_info = ""
+    if normalized_context and len(normalized_context) > 100:
+        # Provide a summary of the full note for context
+        context_info = f"""
+FULL NOTE CONTEXT (for importance/difficulty assessment):
+{normalized_context[:1000]}{'...' if len(normalized_context) > 1000 else ''}
+
+EXTRACTION DENSITY CONTROL:
+- Total note length: {len(normalized_context)} characters
+- Target atoms for this chunk: {actual_max_atoms}
+- Focus on MAJOR concepts only, avoid over-extraction
+
+"""
+
+    # Language-specific instructions with improved consistency
+    language_instruction = ""
+    scoring_instruction = """
+CRITICAL SCORING REQUIREMENTS:
+- NEVER use 1.0 as default scores
+- Always provide realistic importance and difficulty scores
+- Importance: 1.5-5.0 (1.5=minor detail, 3.0=moderate importance, 5.0=fundamental concept)
+- Difficulty: 1.5-5.0 (1.5=very easy, 3.0=moderate difficulty, 5.0=very challenging)
+- Consider the concept's role in the overall subject matter
+- Base scoring on educational value and learning complexity
+"""
+
+    if language == "vietnamese":
+        language_instruction = """
+VIETNAMESE LANGUAGE PROCESSING REQUIREMENTS:
+- Write ALL titles and content in Vietnamese
+- Preserve Vietnamese diacritics and tone marks accurately
+- Use proper Vietnamese technical terminology
+- Follow Vietnamese grammar and sentence structure
+- Include Vietnamese keywords with correct spelling
+- Only use English terms in parentheses for widely-accepted technical terms
+- Maintain Vietnamese cultural and educational context
+- Example: "Học Máy (Machine Learning)" not "Machine Learning"
+"""
+    else:
+        language_instruction = """
+ENGLISH LANGUAGE PROCESSING REQUIREMENTS:
+- Write titles and content in clear, academic English
+- Use proper technical terminology
+- Follow standard English grammar and sentence structure
+- Include relevant English keywords
+- Maintain academic English style
+"""
+
+    prompt = f"""{context_info}{language_instruction}
+
+{scoring_instruction}
+
+Analyze this text chunk and extract specific, atomic learning units. Each atom should be a single, focused concept that can be learned independently.
+
+When assessing importance and difficulty, consider:
+- IMPORTANCE: How crucial is this concept for understanding the overall topic/subject matter in the full note?
+- DIFFICULTY: How challenging would this concept be for a student to understand and master?
+
+Return JSON only:
+{{"atoms": [{{"title": "Specific Topic", "content": "Complete explanation in 1-2 sentences", "keywords": ["key1", "key2"], "importance": 2.5, "difficulty": 3.0}}]}}
+
+Extract maximum {actual_max_atoms} atoms from this chunk:
+{normalized_chunk}"""
+
+    payload = {
+        "model": "gpt-3.5-turbo",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+        "max_tokens": 1200
+    }
+
+    # Retry logic with exponential backoff
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            timeout = aiohttp.ClientTimeout(total=20)  # Reduced timeout
+            async with session.post(url, headers=headers, json=payload, timeout=timeout) as response:
+                if response.status == 200:
+                    api_response = await response.json()
+                    ai_text = api_response['choices'][0]['message']['content'].strip()
+
+                    # Parse response (existing logic)
+                    if ai_text.startswith('```json'):
+                        ai_text = ai_text[7:]
+                    if ai_text.endswith('```'):
+                        ai_text = ai_text[:-3]
+
+                    result = json.loads(ai_text.strip())
+                    atoms = result.get('atoms', [])
+
+                    if atoms:
+                        print(f"✅ Chunk {chunk_index} processed successfully (attempt {attempt + 1})")
+                        return atoms
+
+                elif response.status == 429:  # Rate limit
+                    wait_time = (2 ** attempt) + 1
+                    print(f"⚠️ Rate limited on chunk {chunk_index}, waiting {wait_time}s")
+                    await asyncio.sleep(wait_time)
+                    continue
+
+        except asyncio.TimeoutError:
+            wait_time = (2 ** attempt) * 0.5
+            print(f"⚠️ Timeout on chunk {chunk_index} (attempt {attempt + 1}), retrying in {wait_time}s")
+            await asyncio.sleep(wait_time)
+        except Exception as e:
+            print(f"❌ Error on chunk {chunk_index} (attempt {attempt + 1}): {e}")
+            if attempt == max_retries - 1:
+                break
+            await asyncio.sleep(1)
+
+    # Fallback
+    print(f"🔄 Using fallback for chunk {chunk_index}")
+    return create_fallback_atoms(chunk, chunk_index)
+
+async def process_chunks_parallel(chunks, api_key, content, extraction_params):
+    """Process chunks in parallel with controlled concurrency"""
+    max_concurrent = min(5, len(chunks))  # Limit concurrent requests
+
+    connector = aiohttp.TCPConnector(limit=10)
+    timeout = aiohttp.ClientTimeout(total=120)  # Overall timeout
+
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+        semaphore = asyncio.Semaphore(max_concurrent)
+
+        async def process_chunk_with_semaphore(i, chunk):
+            async with semaphore:
+                return await extract_atoms_from_chunk_async(
+                    session, chunk, api_key, i, content,
+                    max_atoms=extraction_params['max_atoms_per_chunk']
+                )
+
+        # Create tasks for all chunks
+        tasks = [
+            process_chunk_with_semaphore(i, chunk)
+            for i, chunk in enumerate(chunks)
+        ]
+
+        # Process with progress tracking
+        print(f"🚀 Processing {len(chunks)} chunks with max {max_concurrent} concurrent requests")
+        start_time = time.time()
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        processing_time = time.time() - start_time
+        print(f"⏱️ Parallel processing completed in {processing_time:.2f}s")
+
+        # Handle results and exceptions
+        all_atoms = []
+        failed_chunks = 0
+
+        for i, result in enumerate(results):
+            if isinstance(result, Exception):
+                print(f"❌ Chunk {i} failed: {result}")
+                failed_chunks += 1
+                # Use fallback
+                fallback_atoms = create_fallback_atoms(chunks[i], i)
+                all_atoms.extend(fallback_atoms)
+            else:
+                all_atoms.extend(result)
+
+        print(f"📊 Results: {len(all_atoms)} atoms extracted, {failed_chunks} chunks failed")
+        return all_atoms
+
 def lambda_handler(event, context):
     try:
-        print("Lambda started - using chunking and enhanced atom extraction")
-        
+        print("🚀 Lambda started - Enhanced parallel processing")
+
         # Parse request
         body = json.loads(event['body']) if 'body' in event else event
         content = body.get('content', '')
@@ -482,6 +670,9 @@ def lambda_handler(event, context):
                 })
             }
 
+        # Performance monitoring
+        start_time = time.time()
+
         # Normalize content and detect language
         content = normalize_vietnamese_text(content)
         language = detect_language(content)
@@ -489,41 +680,49 @@ def lambda_handler(event, context):
         # Calculate optimal extraction parameters based on content length
         extraction_params = calculate_optimal_extraction_params(len(content))
 
-        # Override chunk parameters with optimal values if not explicitly set
-        if chunk_size == 800:  # Default value, use optimized
+        # Optimize chunk parameters for long content
+        if len(content) > 5000:
+            chunk_size = min(chunk_size, 600)  # Smaller chunks for better parallelization
+            chunk_overlap = min(chunk_overlap, 50)  # Reduce overlap for speed
+        elif chunk_size == 800:  # Default value, use optimized
             chunk_size = extraction_params['chunk_size']
         if chunk_overlap == 100:  # Default value, use optimized
             chunk_overlap = extraction_params['chunk_overlap']
 
-        print(f"Processing {len(content)} characters for user {user_id}")
-        print(f"Detected language: {language}")
-        print(f"Optimal extraction target: {extraction_params['target_total_atoms']} atoms")
-        print(f"Using chunk size: {chunk_size}, overlap: {chunk_overlap}")
+        print(f"📝 Processing {len(content)} chars for user {user_id}")
+        print(f"🎯 Target: {extraction_params['target_total_atoms']} atoms")
+        print(f"📦 Chunk config: size={chunk_size}, overlap={chunk_overlap}")
 
         # Get OpenAI API key
         api_key = os.getenv('OPENAI_API_KEY')
         if not api_key:
             raise ValueError("No OpenAI API key found")
 
-        # Split content into chunks with optimized parameters
+        # Split content into chunks
         chunks = split_text_into_chunks(content, chunk_size, chunk_overlap)
-        print(f"Split content into {len(chunks)} chunks")
-        
-        # Extract atoms from each chunk with controlled density
-        all_atoms = []
-        for i, chunk in enumerate(chunks):
-            print(f"Processing chunk {i+1}/{len(chunks)} ({len(chunk)} chars)")
-            # Use extraction parameters to control atom density
-            chunk_atoms = extract_atoms_from_chunk(
-                chunk,
-                api_key,
-                i,
-                content,
+        print(f"📊 Split into {len(chunks)} chunks")
+
+        # Process chunks in parallel or sequentially based on count
+        if len(chunks) > 1:
+            # Use async processing for multiple chunks
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                all_atoms = loop.run_until_complete(
+                    process_chunks_parallel(chunks, api_key, content, extraction_params)
+                )
+            finally:
+                loop.close()
+        else:
+            # Single chunk - use synchronous processing
+            print("📝 Single chunk - using synchronous processing")
+            all_atoms = extract_atoms_from_chunk(
+                chunks[0], api_key, 0, content,
                 max_atoms=extraction_params['max_atoms_per_chunk']
             )
-            all_atoms.extend(chunk_atoms)
 
-        print(f"Extracted {len(all_atoms)} total atoms from {len(chunks)} chunks")
+        processing_time = time.time() - start_time
+        print(f"⏱️ Total processing time: {processing_time:.2f}s")
 
         # Apply improvements: validate scores and deduplicate
         print("Applying improvements...")
@@ -572,12 +771,15 @@ def lambda_handler(event, context):
         original_count = len(all_atoms) + (len(formatted_atoms) - len(all_atoms)) if len(formatted_atoms) != len(all_atoms) else len(formatted_atoms)
         duplicates_removed = original_count - len(formatted_atoms)
 
+        total_time = time.time() - start_time
+
         response_data = {
             'Success': True,
             'TotalConcepts': len(formatted_atoms),
             'OriginalCount': original_count,
             'MergedCount': duplicates_removed,
             'ChunksProcessed': len(chunks),
+            'ProcessingTimeSeconds': round(total_time, 2),
             'Language': language,
             'Concepts': concepts,
             'ExtractedAtoms': formatted_atoms,
@@ -590,7 +792,13 @@ def lambda_handler(event, context):
                 'TargetAtoms': extraction_params['target_total_atoms'],
                 'MaxAtomsPerChunk': extraction_params['max_atoms_per_chunk']
             },
-            'Message': f'Successfully extracted {len(formatted_atoms)} unique atoms from {len(chunks)} chunks (Language: {language}, Duplicates removed: {duplicates_removed})'
+            'Performance': {
+                'ParallelProcessingEnabled': len(chunks) > 1,
+                'ProcessingTimeSeconds': round(total_time, 2),
+                'AverageTimePerChunk': round(total_time / len(chunks), 2) if chunks else 0,
+                'ChunksProcessed': len(chunks)
+            },
+            'Message': f'Successfully extracted {len(formatted_atoms)} atoms in {total_time:.1f}s'
         }
         
         print("Success! Returning response")
@@ -601,7 +809,7 @@ def lambda_handler(event, context):
         }
         
     except Exception as e:
-        print(f"ERROR: {str(e)}")
+        print(f"❌ Lambda error: {e}")
         import traceback
         traceback.print_exc()
         return {
@@ -609,6 +817,6 @@ def lambda_handler(event, context):
             'body': json.dumps({
                 'Success': False,
                 'Error': str(e),
-                'Message': 'Internal error during processing'
+                'Message': 'Internal server error during atom extraction'
             })
         }

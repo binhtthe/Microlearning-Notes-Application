@@ -1,6 +1,7 @@
 # Python 3.13 compatible dependencies
 boto3==1.35.36
 requests==2.32.3
+aiohttp==3.10.11
 
 # Vietnamese language support
 # unicodedata is built-in, no additional dependencies needed for basic Vietnamese processing

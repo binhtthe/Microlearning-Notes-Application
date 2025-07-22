@@ -12,9 +12,9 @@ namespace AtomManagementFunction.Handlers;
 
 public class ExtractAtomsHandler
 {
-    private readonly KnowledgeExtractionService _knowledgeExtractionService;
+    private readonly IKnowledgeExtractionService _knowledgeExtractionService;
 
-    public ExtractAtomsHandler(KnowledgeExtractionService knowledgeExtractionService)
+    public ExtractAtomsHandler(IKnowledgeExtractionService knowledgeExtractionService)
     {
         _knowledgeExtractionService = knowledgeExtractionService;
     }
