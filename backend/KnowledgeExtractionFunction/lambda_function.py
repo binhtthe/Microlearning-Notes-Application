@@ -647,8 +647,7 @@ async def extreme_streaming_parallel_process(chunks, api_key, extraction_params)
         use_dns_cache=True,
         keepalive_timeout=60,   # Longer keepalive
         enable_cleanup_closed=True,
-        force_close=False,      # Keep connections alive
-        limit_per_host_per_connection=10  # More requests per connection
+        force_close=False       # Keep connections alive
     )
 
     # Aggressive timeout based on performance tier
