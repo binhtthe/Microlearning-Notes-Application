@@ -87,8 +87,15 @@ namespace Common.Repositories
             return FromAttributeMap(response.Item);
         }
 
-        public async Task<bool> MarkCommentAsResolvedAsync(string commentId, string resolvedBy)
+        // Đặt trạng thái resolved hoặc re-open cho comment
+        public async Task<bool> SetCommentResolvedStatusAsync(string commentId, bool isResolved, string? resolvedBy)
         {
+            var updateExpr = isResolved ? "SET IsResolved = :resolved, ResolvedBy = :user" : "SET IsResolved = :resolved, ResolvedBy = :user";
+            var exprAttr = new Dictionary<string, AttributeValue>
+            {
+                { ":resolved", new AttributeValue { BOOL = isResolved } },
+                { ":user", new AttributeValue { S = resolvedBy ?? "" } }
+            };
             var request = new UpdateItemRequest
             {
                 TableName = _tableName,
@@ -96,16 +103,20 @@ namespace Common.Repositories
                 {
                     { "CommentId", new AttributeValue { S = commentId } }
                 },
-                UpdateExpression = "SET IsResolved = :resolved, ResolvedBy = :user",
-                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                {
-                    { ":resolved", new AttributeValue { BOOL = true } },
-                    { ":user", new AttributeValue { S = resolvedBy } }
-                }
+                UpdateExpression = updateExpr,
+                ExpressionAttributeValues = exprAttr
             };
             var result = await _dynamoDb.UpdateItemAsync(request);
             return result.HttpStatusCode == System.Net.HttpStatusCode.OK;
         }
+
+        // Đánh dấu là resolved
+        public Task<bool> MarkCommentAsResolvedAsync(string commentId, string resolvedBy)
+            => SetCommentResolvedStatusAsync(commentId, true, resolvedBy);
+
+        // Re-open comment (bỏ resolved)
+        public Task<bool> ReopenCommentAsync(string commentId)
+            => SetCommentResolvedStatusAsync(commentId, false, null);
 
         public async Task<bool> UpdateCommentAsync(string commentId, string content)
         {

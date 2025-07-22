@@ -142,6 +142,16 @@ public class CommentHandler
         var thread = await _noteService.GetThreadByParentIdAsync(parentCommentId);
         return ToResponse(thread);
     }
+
+    public async Task<APIGatewayHttpApiV2ProxyResponse> ReopenComment(string commentId, APIGatewayHttpApiV2ProxyRequest req)
+    {
+        var user = AuthHelper.GetFullUserInfoFromRequest(req);
+        if (user == null)
+            return ToResponse(new { reopened = false, message = "Missing or invalid Authorization header" }, 401);
+
+        var success = await _noteService.ReopenCommentAsync(commentId, user.Email);
+        return success ? ToResponse(new { reopened = true }) : ToResponse(new { reopened = false }, (int)HttpStatusCode.BadRequest);
+    }
 }
 
 // Helper class for update

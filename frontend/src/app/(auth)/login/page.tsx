@@ -174,7 +174,14 @@ export default function LoginPage() {
         localStorage.setItem("refreshToken", data.refreshToken)
 
         console.log("Login successful:", data.message)
-        router.push(data.role === "vip" ? "/premium" : "/home")
+        // Lấy redirect từ URL nếu có
+        const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const redirectUrl = params?.get('redirect');
+        if (redirectUrl) {
+          window.location.href = redirectUrl;
+        } else {
+          router.push(data.role === "vip" ? "/premium" : "/home");
+        }
       }
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response) {
@@ -210,7 +217,14 @@ export default function LoginPage() {
       localStorage.setItem("refreshToken", data.refreshToken)
 
       console.log("Google login successful")
-      router.push(data.role === "vip" ? "/premium" : "/home")
+      // Lấy redirect từ URL nếu có
+      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const redirectUrl = params?.get('redirect');
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
+      } else {
+        router.push(data.role === "vip" ? "/premium" : "/home");
+      }
     } catch (error) {
       console.error("Google login failed", error)
       setError("Google login failed. Please try again.")
