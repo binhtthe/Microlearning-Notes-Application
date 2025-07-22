@@ -377,17 +377,16 @@ def handle_research_approval_response(user_choice: str, approval_data: dict) -> 
 
 def process_conversational_request(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
     """
-    ✅ NEW: Process any user text as natural conversation while maintaining approval context
+    ✅ ENHANCED: Master router for ALL possible user inputs
     """
     try:
-        print(f"💬 Processing conversational request: {user_input}")
+        print(f"💬 Processing ANY user input: {user_input}")
         
-        # ✅ DETECT INTENT FROM USER INPUT
+        # ✅ ANALYZE: What does user want?
         intent_analysis = analyze_user_conversational_intent(user_input, research_content, query)
+        print(f"🎯 Detected intent: {intent_analysis['intent_type']} (confidence: {intent_analysis['confidence']})")
         
-        print(f"🎯 Detected intent: {intent_analysis['intent_type']}")
-        
-        # ✅ HANDLE DIFFERENT CONVERSATION TYPES
+        # ===== ROUTE TO SPECIFIC HANDLERS =====
         if intent_analysis["intent_type"] == "translation_request":
             return handle_translation_request(user_input, research_content, query, user_id, approval_data)
             
@@ -400,65 +399,462 @@ def process_conversational_request(user_input: str, research_content: str, query
         elif intent_analysis["intent_type"] == "follow_up_question":
             return handle_follow_up_question(user_input, research_content, query, user_id, approval_data)
             
-        elif intent_analysis["intent_type"] == "general_conversation":
-            return handle_general_conversation(user_input, research_content, query, user_id, approval_data)
+        elif intent_analysis["intent_type"] == "agreement_response":
+            return handle_agreement_response(user_input, research_content, query, user_id, approval_data)
+            
+        elif intent_analysis["intent_type"] == "appreciation":
+            return handle_appreciation_response(user_input, research_content, query, user_id, approval_data)
+            
+        elif intent_analysis["intent_type"] == "alternative_request":
+            return handle_alternative_request(user_input, research_content, query, user_id, approval_data)
+            
+        elif intent_analysis["intent_type"] == "casual_conversation":
+            return handle_casual_conversation(user_input, research_content, query, user_id, approval_data)
             
         else:
-            # ✅ FALLBACK: Treat as general conversation
+            # Default: General conversation
             return handle_general_conversation(user_input, research_content, query, user_id, approval_data)
             
     except Exception as e:
         print(f"❌ Error in conversational processing: {e}")
-        # ✅ ALWAYS RETURN VALID DICT
-        return {
-            "research_result": f"Tôi hiểu bạn đang nói: '{user_input}'. Tuy nhiên tôi gặp lỗi kỹ thuật. Bạn có thể thử cách khác không?",
-            "action_taken": "conversational_error",
-            "original_user_input": user_input,
-            "error_details": str(e)
-        }
+        return handle_error_gracefully(user_input, str(e))
 
-
-def analyze_user_conversational_intent(user_input: str, research_content: str, query: str) -> dict:
+def handle_agreement_response(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
     """
-    ✅ NEW: Analyze what user wants to do with their conversational input
+    ✅ NEW: Handle agreement/disagreement responses
     """
     user_lower = user_input.lower()
     
-    # Translation requests
+    # Detect if positive or negative
+    positive_indicators = ["yes", "yeah", "ok", "good", "great", "đồng ý", "được", "tốt", "hay", "perfect"]
+    is_positive = any(indicator in user_lower for indicator in positive_indicators)
+    
+    if is_positive:
+        conversational_message = "Tuyệt vời! Tôi rất vui vì nội dung này hữu ích cho bạn. Bạn có muốn làm gì tiếp với nội dung này không?"
+    else:
+        conversational_message = "Tôi hiểu bạn có thể chưa hoàn toàn hài lòng. Bạn muốn tôi điều chỉnh nội dung như thế nào?"
+    
+    # Keep original research content
+    preview_content, _ = create_smart_preview(research_content, max_length=800)
+    
+    return {
+        "requires_approval": True,
+        "approval_request": {
+            **approval_data,
+            "type": "agreement_response_continuation",
+            "message": conversational_message,
+            "research_preview": preview_content,
+            "full_research_content": research_content,
+            "content_expanded": False,
+            "smart_suggestions": [
+                {
+                    "text": "✅ Perfect! Create note and extract atoms",
+                    "action": "create_note_and_extract",
+                    "icon": "💾"
+                },
+                {
+                    "text": "🔄 Modify content",
+                    "action": "modify_content",
+                    "icon": "📝"
+                },
+                {
+                    "text": "💬 Continue conversation",
+                    "action": "continue_chat",
+                    "icon": "💬"
+                },
+                {
+                    "text": "🔍 Research something else",
+                    "action": "research_again",
+                    "icon": "🔍"
+                }
+            ],
+            "requires_user_input": True,
+            "query": query,
+            "user_id": user_id
+        }
+    }
+
+
+def handle_appreciation_response(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle appreciation and feedback
+    """
+    conversational_message = "Cảm ơn bạn! Tôi rất vui vì có thể giúp đỡ bạn. Bạn có muốn tạo ghi chú từ nội dung này để lưu lại kiến thức không?"
+    
+    # Keep original research content
+    preview_content, _ = create_smart_preview(research_content, max_length=800)
+    
+    return {
+        "requires_approval": True,
+        "approval_request": {
+            **approval_data,
+            "type": "appreciation_response_continuation",
+            "message": conversational_message,
+            "research_preview": preview_content,
+            "full_research_content": research_content,
+            "content_expanded": False,
+            "smart_suggestions": [
+                {
+                    "text": "✅ Yes! Create note and extract atoms",
+                    "action": "create_note_and_extract",
+                    "icon": "💾"
+                },
+                {
+                    "text": "❓ Ask me another question",
+                    "action": "ask_more_questions",
+                    "icon": "❓"
+                },
+                {
+                    "text": "🔍 Research a new topic",
+                    "action": "research_again",
+                    "icon": "🔍"
+                },
+                {
+                    "text": "💬 Continue our conversation",
+                    "action": "continue_chat",
+                    "icon": "💬"
+                }
+            ],
+            "requires_user_input": True,
+            "query": query,
+            "user_id": user_id
+        }
+    }
+
+
+def handle_alternative_request(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle requests for alternatives
+    """
+    try:
+        conversational_message = f"Tôi hiểu bạn muốn tìm hiểu về các lựa chọn khác liên quan đến '{query}'. Đây là các phương án thay thế:"
+        
+        # Generate alternative content
+        alternative_prompt = f"""
+User is asking for alternatives related to: "{user_input}"
+
+Based on this research content about "{query}":
+{research_content[:2000]}
+
+Please provide alternative approaches, methods, tools, or solutions related to this topic.
+Include pros and cons of different alternatives when relevant.
+Make it comprehensive and educational.
+"""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=[
+                {"role": "system", "content": "You are a knowledgeable consultant. Provide comprehensive information about alternatives and options."},
+                {"role": "user", "content": alternative_prompt}
+            ]
+        )
+        
+        alternative_content = response.choices[0].message.content
+        
+        # Combine with original
+        combined_content = f"""{research_content}
+
+**Alternative Approaches and Options:**
+{alternative_content}"""
+        
+        preview_content, has_more = create_smart_preview(combined_content, max_length=800)
+        
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,
+                "type": "alternative_content_confirmation",
+                "message": conversational_message,
+                "research_preview": preview_content,
+                "full_research_content": combined_content,
+                "content_expanded": False,
+                "smart_suggestions": [
+                    {
+                        "text": "✅ Perfect! Create note with alternatives",
+                        "action": "create_note_and_extract",
+                        "icon": "💾"
+                    },
+                    {
+                        "text": "📖 Show full content with alternatives",
+                        "action": "show_more_content",
+                        "icon": "📖"
+                    } if has_more else {
+                        "text": "❓ Ask about specific alternatives",
+                        "action": "ask_more_questions",
+                        "icon": "❓"
+                    },
+                    {
+                        "text": "🔄 Modify content",
+                        "action": "modify_content",
+                        "icon": "📝"
+                    },
+                    {
+                        "text": "↶ Back to original content",
+                        "action": "show_original",
+                        "icon": "↶"
+                    }
+                ],
+                "requires_user_input": True,
+                "query": query,
+                "user_id": user_id,
+                "original_content": research_content
+            }
+        }
+        
+    except Exception as e:
+        return handle_error_gracefully(user_input, str(e))
+
+
+def handle_casual_conversation(user_input: str, research_content: str, query: str, user_id: str, approval_data: dict) -> dict:
+    """
+    ✅ NEW: Handle casual conversational inputs
+    """
+    try:
+        # Generate natural conversational response
+        conversation_prompt = f"""
+User said: "{user_input}"
+
+Context: We're discussing "{query}" and have research content available.
+
+Provide a natural, friendly conversational response. Keep it brief and engaging.
+"""
+        
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=[
+                {"role": "system", "content": "You are a friendly, conversational AI assistant. Respond naturally and keep the conversation flowing."},
+                {"role": "user", "content": conversation_prompt}
+            ]
+        )
+        
+        conversational_message = response.choices[0].message.content
+        
+        # Keep original research content in preview
+        preview_content, _ = create_smart_preview(research_content, max_length=800)
+        
+        return {
+            "requires_approval": True,
+            "approval_request": {
+                **approval_data,
+                "type": "casual_conversation_continuation",
+                "message": conversational_message,
+                "research_preview": preview_content,
+                "full_research_content": research_content,
+                "content_expanded": False,
+                "smart_suggestions": [
+                    {
+                        "text": "✅ Create note from research",
+                        "action": "create_note_and_extract",
+                        "icon": "💾"
+                    },
+                    {
+                        "text": "💬 Keep chatting",
+                        "action": "continue_chat",
+                        "icon": "💬"
+                    },
+                    {
+                        "text": "❓ Ask me something",
+                        "action": "ask_more_questions",
+                        "icon": "❓"
+                    },
+                    {
+                        "text": "🔍 Research new topic",
+                        "action": "research_again",
+                        "icon": "🔍"
+                    }
+                ],
+                "requires_user_input": True,
+                "query": query,
+                "user_id": user_id
+            }
+        }
+        
+    except Exception as e:
+        return handle_error_gracefully(user_input, str(e))
+
+
+def handle_error_gracefully(user_input: str, error_message: str) -> dict:
+    """
+    ✅ NEW: Graceful error handling for ANY input
+    """
+    return {
+        "research_result": f"""Tôi hiểu bạn đang nói: "{user_input}". 
+
+Tuy nhiên tôi gặp một chút khó khăn kỹ thuật. Bạn có thể:
+• Thử diễn đạt lại câu hỏi
+• Hỏi tôi điều gì đó khác
+• Hoặc chỉ cần nói "tiếp tục" để tôi giúp bạn
+
+Tôi luôn sẵn sàng hỗ trợ! 😊""",
+        "action_taken": "graceful_error_handling",
+        "original_user_input": user_input,
+        "error_context": "conversational_processing"
+    }
+
+def analyze_user_conversational_intent(user_input: str, research_content: str, query: str) -> dict:
+    """
+    ✅ ENHANCED: Comprehensive intent analysis for ALL possible user inputs
+    """
+    user_lower = user_input.lower().strip()
+    
+    # ===== TRANSLATION REQUESTS =====
     translation_keywords = [
-        # Vietnamese
-        "tiếng việt", "vietnamese", "dịch", "translate", "sang tiếng", "chuyển sang", "về tiếng",
-        # Chinese
-        "tiếng trung", "chinese", "trung quốc", "中文", "中国", "简体", "繁體",
-        # Japanese  
-        "tiếng nhật", "japanese", "nhật bản", "日本語", "にほんご",
-        # Korean
-        "tiếng hàn", "korean", "hàn quốc", "한국어", "한글",
-        # European languages
-        "tiếng anh", "english", "tiếng pháp", "french", "français", 
-        "tiếng đức", "german", "deutsch", "tiếng tây", "spanish", "español",
-        # Southeast Asian
-        "tiếng thái", "thai", "ภาษาไทย"
+        # Vietnamese variants
+        "tiếng việt", "vietnamese", "việt nam", "vietnam", "sang tiếng việt", "dịch việt", "về việt",
+        "chuyển sang việt", "translate vietnamese", "in vietnamese",
+        
+        # Chinese variants
+        "tiếng trung", "chinese", "trung quốc", "china", "sang tiếng trung", "dịch trung", "về trung",
+        "simplified chinese", "traditional chinese", "mandarin", "中文", "中国", "普通话", "简体", "繁體",
+        "chuyển sang trung", "translate chinese", "in chinese",
+        
+        # Japanese variants
+        "tiếng nhật", "japanese", "nhật bản", "japan", "sang tiếng nhật", "dịch nhật", "về nhật",
+        "日本語", "にほんご", "chuyển sang nhật", "translate japanese", "in japanese",
+        
+        # Korean variants
+        "tiếng hàn", "korean", "hàn quốc", "korea", "sang tiếng hàn", "dịch hàn", "về hàn",
+        "한국어", "한글", "chuyển sang hàn", "translate korean", "in korean",
+        
+        # English variants
+        "tiếng anh", "english", "sang tiếng anh", "dịch anh", "về tiếng anh", "to english", "in english",
+        "chuyển sang anh", "translate english",
+        
+        # Other languages
+        "tiếng pháp", "french", "français", "tiếng đức", "german", "deutsch", "tiếng tây", "spanish", "español",
+        "tiếng thái", "thai", "ภาษาไทย", "tiếng lào", "lao", "tiếng khmer", "khmer",
+        
+        # General translation
+        "dịch", "translate", "translation", "chuyển đổi", "convert", "sang ngôn ngữ", "to language"
     ]
     
     if any(keyword in user_lower for keyword in translation_keywords):
-        return {"intent_type": "translation_request", "confidence": 0.9}
+        return {"intent_type": "translation_request", "confidence": 0.95}
     
-    # Content modification requests  
-    elif any(phrase in user_lower for phrase in ["chỉnh sửa", "modify", "edit", "thay đổi", "sửa", "cải thiện", "improve"]):
-        return {"intent_type": "modification_request", "confidence": 0.8}
-    
-    # Questions about the content
-    elif any(phrase in user_lower for phrase in ["?", "tại sao", "why", "how", "làm thế nào", "explain", "giải thích", "có thể", "can you"]):
-        return {"intent_type": "question_about_content", "confidence": 0.8}
-    
-    # Follow-up research questions
-    elif any(phrase in user_lower for phrase in ["thêm về", "more about", "chi tiết", "details", "tìm hiểu thêm", "research more"]):
-        return {"intent_type": "follow_up_question", "confidence": 0.7}
+    # ===== CONTENT MODIFICATION REQUESTS =====
+    modification_keywords = [
+        # Direct modification
+        "chỉnh sửa", "modify", "edit", "thay đổi", "sửa", "cải thiện", "improve", "update", "adjust",
+        "làm cho", "make it", "change it", "alter", "revise", "refine",
         
-    # General conversation
-    else:
-        return {"intent_type": "general_conversation", "confidence": 0.5}
+        # Content adjustments
+        "ngắn gọn hơn", "shorter", "brief", "concise", "tóm tắt", "summarize", "compress",
+        "dài hơn", "longer", "more detailed", "expand", "elaborate", "chi tiết hơn",
+        "đơn giản hơn", "simpler", "easier", "basic", "beginner", "dễ hiểu hơn",
+        "phức tạp hơn", "complex", "advanced", "detailed", "technical", "chuyên sâu",
+        
+        # Style changes
+        "formal hơn", "more formal", "professional", "academic", "chính thức",
+        "casual hơn", "more casual", "friendly", "informal", "thân thiện",
+        "thêm ví dụ", "add examples", "more examples", "practical", "real-world",
+        "bớt ví dụ", "fewer examples", "less examples", "more theory",
+        
+        # Structure changes
+        "sắp xếp lại", "reorganize", "restructure", "reorder", "format", "structure",
+        "thêm tiêu đề", "add headers", "add sections", "organize better"
+    ]
+    
+    if any(keyword in user_lower for keyword in modification_keywords):
+        return {"intent_type": "modification_request", "confidence": 0.9}
+    
+    # ===== QUESTIONS ABOUT CONTENT =====
+    question_indicators = [
+        # Question words
+        "?", "tại sao", "why", "how", "làm thế nào", "như thế nào", "ra sao",
+        "when", "khi nào", "where", "ở đâu", "what", "cái gì", "gì", "ai", "who",
+        
+        # Explanation requests
+        "explain", "giải thích", "clarify", "làm rõ", "meaning", "nghĩa là gì",
+        "có thể", "can you", "could you", "bạn có thể", "help me understand",
+        "what does", "what is", "là gì", "nghĩa là", "ý nghĩa",
+        
+        # Confusion/clarification
+        "không hiểu", "confused", "unclear", "not clear", "bối rối",
+        "what do you mean", "ý bạn là", "maksud", "meaning of",
+        
+        # Comparison questions  
+        "khác nhau", "difference", "so sánh", "compare", "versus", "vs",
+        "better", "tốt hơn", "worse", "tệ hơn", "which", "nào",
+        
+        # How-to questions
+        "how to", "làm sao", "cách", "steps", "bước", "process", "quy trình"
+    ]
+    
+    if any(indicator in user_lower for indicator in question_indicators):
+        return {"intent_type": "question_about_content", "confidence": 0.85}
+    
+    # ===== REQUESTS FOR MORE DETAILS =====
+    detail_requests = [
+        # More information
+        "thêm về", "more about", "chi tiết", "details", "detailed", "tìm hiểu thêm", "learn more",
+        "research more", "deeper", "sâu hơn", "comprehensive", "toàn diện",
+        
+        # Elaboration
+        "rõ hơn", "clearer", "more clear", "elaborate", "expand", "mở rộng",
+        "nói thêm", "tell me more", "more info", "additional", "thêm thông tin",
+        "specifics", "cụ thể", "specific", "examples", "ví dụ",
+        
+        # Exploration
+        "explore", "khám phá", "investigate", "tìm hiểu", "study", "nghiên cứu",
+        "deep dive", "in-depth", "comprehensive", "thorough", "kỹ lưỡng"
+    ]
+    
+    if any(request in user_lower for request in detail_requests):
+        return {"intent_type": "follow_up_question", "confidence": 0.8}
+    
+    # ===== AGREEMENT/DISAGREEMENT =====
+    agreement_keywords = [
+        # Positive agreement
+        "yes", "yeah", "yep", "ok", "okay", "alright", "good", "great", "perfect",
+        "đồng ý", "được", "tốt", "hay", "ổn", "ok", "tuyệt", "excellent",
+        "sounds good", "looks good", "that's right", "correct", "đúng rồi",
+        
+        # Negative disagreement  
+        "no", "nah", "not really", "không", "không phải", "sai", "wrong",
+        "disagree", "không đồng ý", "not correct", "incorrect"
+    ]
+    
+    if any(keyword in user_lower for keyword in agreement_keywords):
+        return {"intent_type": "agreement_response", "confidence": 0.7}
+    
+    # ===== APPRECIATION/FEEDBACK =====
+    appreciation_keywords = [
+        "thank", "thanks", "cảm ơn", "cám ơn", "appreciate", "helpful", "hữu ích",
+        "good job", "well done", "excellent", "tuyệt vời", "amazing", "awesome",
+        "love it", "thích", "great work", "fantastic", "wonderful"
+    ]
+    
+    if any(keyword in user_lower for keyword in appreciation_keywords):
+        return {"intent_type": "appreciation", "confidence": 0.6}
+    
+    # ===== REQUESTS FOR ALTERNATIVES =====
+    alternative_keywords = [
+        "other", "khác", "alternative", "instead", "thay vì", "different", "khác biệt",
+        "another", "cái khác", "option", "lựa chọn", "choice", "substitute"
+    ]
+    
+    if any(keyword in user_lower for keyword in alternative_keywords):
+        return {"intent_type": "alternative_request", "confidence": 0.75}
+    
+    # ===== CASUAL CONVERSATION =====
+    casual_keywords = [
+        # Greetings
+        "hello", "hi", "hey", "xin chào", "chào", "good morning", "good afternoon",
+        
+        # Casual remarks
+        "interesting", "thú vị", "cool", "nice", "hay", "wow", "amazing",
+        "I see", "hiểu rồi", "got it", "okay", "alright",
+        
+        # Follow-up conversation
+        "what about", "còn", "what if", "nếu", "suppose", "giả sử",
+        "by the way", "nhân tiện", "speaking of", "nói về"
+    ]
+    
+    if any(keyword in user_lower for keyword in casual_keywords):
+        return {"intent_type": "casual_conversation", "confidence": 0.5}
+    
+    # ===== DEFAULT: GENERAL CONVERSATION =====
+    return {"intent_type": "general_conversation", "confidence": 0.4}
 
 
 def detect_target_language(user_input: str) -> str:
