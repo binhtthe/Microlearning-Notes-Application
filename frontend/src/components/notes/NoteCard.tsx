@@ -1,11 +1,11 @@
 import Link from "next/link";
 import {
   ArchiveRestore,
-  ArchiveX,
+  Archive,
   Trash2,
   RotateCcw,
   Brain,
-  Pencil,
+  Edit3,
 } from "lucide-react";
 import MindmapModal from "./MindmapModal";
 import { useState } from "react";
@@ -96,17 +96,17 @@ export default function NoteCard({
           {!onlyRecycleBin && (
             <Link href={`/notes/${note.id}/edit`}>
               <button 
-                className="p-2 rounded-full hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors"
+                className="p-2 rounded-md hover:bg-purple-50 text-[var(--muted)] hover:text-purple-600 transition-colors"
                 title="Edit Note"
               >
-                <Pencil className="w-4 h-4" />
+                <Edit3 className="w-4 h-4" />
               </button>
             </Link>
           )}
           {!onlyRecycleBin && (
             <button
               onClick={() => setShowMindmapModal(true)}
-              className="p-2 rounded-full hover:bg-[var(--accent)]  hover:text-[var(--primary-hover)] transition-colors"
+              className="p-2 rounded-md hover:bg-blue-50 text-[var(--muted)] hover:text-blue-600 transition-colors"
               title="View Mindmap"
             >
               <Brain className="w-4 h-4" />
@@ -132,20 +132,20 @@ export default function NoteCard({
           ) : (
             <button
               onClick={() => onArchiveToggle(note.id, !note.isArchived)}
-              className="p-2 rounded-full hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)] transition-colors"
+              className="p-2 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
               title={note.isArchived ? "Restore" : "Archive"}
             >
               {note.isArchived ? (
                 <ArchiveRestore className="w-4 h-4" />
               ) : (
-                <ArchiveX className="w-4 h-4" />
+                <Archive className="w-4 h-4" />
               )}
             </button>
           )}
           {!onlyRecycleBin && (
             <button
               onClick={() => onDelete(note.id)}
-              className="p-2 rounded-full hover:bg-red-100 text-red-600 transition-colors"
+              className="p-2 rounded-md hover:bg-red-100 text-red-600 transition-colors"
               title="Delete"
             >
               <Trash2 className="w-4 h-4" />

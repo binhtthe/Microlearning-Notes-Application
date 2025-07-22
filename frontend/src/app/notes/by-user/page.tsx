@@ -400,7 +400,6 @@ export default function NotesListPage() {
     }
   };
 
-
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
       {/* Sidebar */}
@@ -473,57 +472,55 @@ export default function NotesListPage() {
                 </div>
               )}
               {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-2.5">
-                  {/* Pagination Info */}
-                  <div className="text-sm text-[var(--foreground-secondary)]">
-                    Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
-                  </div>
 
-                  {/* Pagination Controls */}
-                  <div className="flex items-center space-x-2">
-                    {/* Previous Button */}
-                    <button
-                      onClick={handlePreviousPage}
-                      disabled={currentPage === 1}
-                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === 1
-                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                        }`}
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-
-                    {/* Page Numbers */}
-                    {getPageNumbers().map((pageNum) => (
-                      <button
-                        key={pageNum}
-                        onClick={() => handlePageChange(pageNum)}
-                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === pageNum
-                            ? 'bg-[var(--primary)] text-white'
-                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
-                          }`}
-                      >
-                        {pageNum}
-                      </button>
-                    ))}
-
-                    {/* Next Button */}
-                    <button
-                      onClick={handleNextPage}
-                      disabled={currentPage === totalPages}
-                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === totalPages
-                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                        }`}
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
+              <div className="flex items-center justify-between mt-2.5">
+                {/* Pagination Info */}
+                <div className="text-sm text-[var(--foreground-secondary)]">
+                  Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
                 </div>
-              )}
-            </div>
 
+                {/* Pagination Controls */}
+                <div className="flex items-center space-x-2">
+                  {/* Previous Button */}
+                  <button
+                    onClick={handlePreviousPage}
+                    disabled={currentPage === 1}
+                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === 1
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                      }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  {/* Page Numbers */}
+                  {getPageNumbers().map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      onClick={() => handlePageChange(pageNum)}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === pageNum
+                        ? 'bg-[var(--primary)] text-white'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                        }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+
+                  {/* Next Button */}
+                  <button
+                    onClick={handleNextPage}
+                    disabled={currentPage === totalPages}
+                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === totalPages
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                      }`}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
             {/* Modals */}
             {selectedNoteIdToArchive && (
               <ArchiveNoteModal
