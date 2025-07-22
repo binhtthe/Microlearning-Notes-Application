@@ -125,7 +125,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             className="px-6 flex items-center gap-2 font-medium transition-colors bg-gray-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white"
           >
             <Send size={16} />
-            {isLoading ? "Sending..." : chatMode === "ask" ? "Ask" : "Research"}
+            {chatMode === "ask" ? "Ask" : "Research"}
           </button>
         </div>
 
