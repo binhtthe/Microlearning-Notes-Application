@@ -89,69 +89,69 @@ def calculate_safe_concurrency(content_length):
         return max(15, min(MAX_CONCURRENT, int(15 + (5 * scale_factor))))
 
 def calculate_optimized_performance_params(text_length):
-    """ULTRA-OPTIMIZED PERFORMANCE: Aggressive chunking for maximum speed"""
+    """OPTIMIZED PERFORMANCE: Balanced chunking with safe concurrency scaling"""
 
     # Calculate safe concurrency based on content length
     max_concurrent = calculate_safe_concurrency(text_length)
 
-    # Ultra-aggressive chunking to minimize API calls
+    # Optimized chunking to reduce API calls while maintaining parallelization
     if text_length < 500:
         return {
-            'max_atoms_per_chunk': 2,
-            'target_total_atoms': 3,
-            'chunk_size': 500,  # Single chunk for very short content
-            'chunk_overlap': 0,
-            'max_concurrent': 1,
+            'max_atoms_per_chunk': 1,
+            'target_total_atoms': 2,
+            'chunk_size': 400,  # Increased from 250 to reduce API calls
+            'chunk_overlap': 30,
+            'max_concurrent': max_concurrent,
             'content_complexity': 'very_short',
-            'performance_tier': 'lightning'
+            'performance_tier': 'standard'
         }
     elif text_length < 1000:
         return {
-            'max_atoms_per_chunk': 3,
-            'target_total_atoms': 5,
-            'chunk_size': 800,  # Larger chunks to reduce API calls
-            'chunk_overlap': 50,
-            'max_concurrent': max(2, max_concurrent // 2),
+            'max_atoms_per_chunk': 2,
+            'target_total_atoms': 4,
+            'chunk_size': 450,  # Increased from 300 to reduce API calls
+            'chunk_overlap': 35,
+            'max_concurrent': max_concurrent,
             'content_complexity': 'short',
-            'performance_tier': 'lightning'
+            'performance_tier': 'standard'
         }
     elif text_length < 4000:
         return {
-            'max_atoms_per_chunk': 4,  # More atoms per chunk
-            'target_total_atoms': max(8, text_length // 300),
-            'chunk_size': 1000,  # Larger chunks
-            'chunk_overlap': 80,
+            'max_atoms_per_chunk': 2,
+            'target_total_atoms': max(6, text_length // 400),
+            'chunk_size': 500,  # Increased from 350 to reduce API calls
+            'chunk_overlap': 40,
             'max_concurrent': max_concurrent,
             'content_complexity': 'medium',
-            'performance_tier': 'lightning'
+            'performance_tier': 'enhanced'
         }
     elif text_length < 8000:
         return {
-            'max_atoms_per_chunk': 4,  # More atoms per chunk
-            'target_total_atoms': max(15, text_length // 250),
-            'chunk_size': 1200,  # Larger chunks to reduce API calls
-            'chunk_overlap': 100,
+            'max_atoms_per_chunk': 3,  # Increased to extract more per chunk
+            'target_total_atoms': max(12, text_length // 300),
+            'chunk_size': 600,  # Increased from 300 to reduce API calls
+            'chunk_overlap': 50,
             'max_concurrent': max_concurrent,
             'content_complexity': 'long',
-            'performance_tier': 'optimized'
+            'performance_tier': 'enhanced'
         }
     elif text_length < 30000:
         return {
-            'max_atoms_per_chunk': 5,  # More atoms per chunk
-            'target_total_atoms': max(25, text_length // 400),
-            'chunk_size': 1500,  # Much larger chunks
-            'chunk_overlap': 150,
+            'max_atoms_per_chunk': 3,  # Increased to extract more per chunk
+            'target_total_atoms': max(20, text_length // 500),
+            'chunk_size': 700,  # Increased from 250 to reduce API calls
+            'chunk_overlap': 60,
             'max_concurrent': max_concurrent,
             'content_complexity': 'very_long',
             'performance_tier': 'optimized'
         }
     else:
-        # Extreme content: Maximum chunk size for minimum API calls
+        # Extreme content: Balanced chunking for reliable processing
         return {
-            'max_atoms_per_chunk': 6,  # Maximum atoms per chunk
-            'target_total_atoms': min(60, text_length // 500),
-            'chunk_size': 2000,  # Maximum chunk size
-            'chunk_overlap': 200,
+            'max_atoms_per_chunk': 3,  # Increased to extract more per chunk
+            'target_total_atoms': min(50, text_length // 800),  # More conservative density
+            'chunk_size': 800,  # Increased from 200 to reduce API calls
+            'chunk_overlap': 70,
             'max_concurrent': max_concurrent,
             'content_complexity': 'extreme',
             'performance_tier': 'optimized_extreme'
@@ -544,48 +544,49 @@ def validate_and_fix_atom_scores(atoms):
 
     return fixed_atoms
 
-async def lightning_fast_extract_async(session, chunk, api_key, chunk_index=0, max_atoms=2, performance_tier='standard'):
-    """LIGHTNING FAST: Ultra-aggressive optimization for maximum speed"""
+async def optimized_extract_async(session, chunk, api_key, chunk_index=0, max_atoms=2, performance_tier='standard'):
+    """OPTIMIZED PERFORMANCE: Balanced speed with adaptive rate limiting"""
     url = "https://api.openai.com/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
     }
 
-    # Lightning-fast language detection
+    # Fast language detection
     language = "vietnamese" if any(c in chunk for c in "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ") else "english"
 
-    # Ultra-minimal prompts for maximum speed
+    # Optimized prompts for balance of speed and quality
     if language == "vietnamese":
-        prompt = f"""Trích {max_atoms} khái niệm. JSON:
-{{"atoms": [{{"title": "Tên", "content": "Mô tả", "keywords": ["từ"], "importance": 3, "difficulty": 3}}]}}
-{chunk}"""
-    else:
-        prompt = f"""Extract {max_atoms} concepts. JSON:
-{{"atoms": [{{"title": "Name", "content": "Description", "keywords": ["word"], "importance": 3, "difficulty": 3}}]}}
-{chunk}"""
+        prompt = f"""Trích xuất {max_atoms} khái niệm học tập từ văn bản. JSON only:
+{{"atoms": [{{"title": "Tên khái niệm", "content": "Giải thích ngắn gọn", "keywords": ["từ khóa"], "importance": 3.0, "difficulty": 3.0}}]}}
 
-    # Ultra-aggressive payload optimization
-    if performance_tier == 'lightning':
-        max_tokens = 250  # Minimal tokens for speed
-        timeout_seconds = 4  # Ultra-aggressive 4s timeout
-        max_retries = 1      # Single retry only
-    elif performance_tier == 'optimized_extreme':
-        max_tokens = 300
-        timeout_seconds = 6  # Aggressive timeout
-        max_retries = 2
+Văn bản: {chunk}"""
     else:
-        max_tokens = 350
-        timeout_seconds = 8
-        max_retries = 2
+        prompt = f"""Extract {max_atoms} learning concepts. JSON only:
+{{"atoms": [{{"title": "Concept Name", "content": "Brief explanation", "keywords": ["keywords"], "importance": 3.0, "difficulty": 3.0}}]}}
 
+Text: {chunk}"""
+
+    # Optimized payload
+    max_tokens = 400 if performance_tier in ['optimized', 'optimized_extreme'] else 350
     payload = {
         "model": "gpt-4o-mini",
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.05,  # Ultra-low for speed
+        "temperature": 0.1,  # Balanced for consistency
         "max_tokens": max_tokens,
         "stream": False
     }
+
+    # Adaptive timeout and retry strategy
+    if performance_tier == 'optimized_extreme':
+        timeout_seconds = 12  # More generous timeout
+        max_retries = 3       # More retries for reliability
+    elif performance_tier == 'optimized':
+        timeout_seconds = 10  # Balanced timeout
+        max_retries = 3       # Standard retries
+    else:
+        timeout_seconds = 8   # Standard timeout
+        max_retries = 2       # Fewer retries for speed
 
     for attempt in range(max_retries):
         try:
@@ -595,7 +596,7 @@ async def lightning_fast_extract_async(session, chunk, api_key, chunk_index=0, m
                     api_response = await response.json()
                     ai_text = api_response['choices'][0]['message']['content'].strip()
 
-                    # Lightning-fast parsing
+                    # Fast parsing
                     if ai_text.startswith('```json'):
                         ai_text = ai_text[7:]
                     if ai_text.endswith('```'):
@@ -609,142 +610,32 @@ async def lightning_fast_extract_async(session, chunk, api_key, chunk_index=0, m
                     except:
                         pass
 
-                elif response.status == 429:  # Rate limit - minimal backoff
-                    if attempt == 0:
-                        await asyncio.sleep(1)  # Minimal 1s backoff
-                        continue
+                elif response.status == 429:  # Rate limit - exponential backoff
+                    backoff_delay = min(2 ** attempt, 10)  # Exponential backoff, max 10s
+                    print(f"⚠️ Rate limited chunk {chunk_index}, waiting {backoff_delay}s")
+                    await asyncio.sleep(backoff_delay)
+                    continue
 
-                elif response.status >= 500:  # Server error - quick retry
-                    if attempt == 0:
-                        await asyncio.sleep(0.5)  # Quick retry
-                        continue
+                elif response.status >= 500:  # Server error - retry with backoff
+                    backoff_delay = min(1.5 ** attempt, 5)  # Shorter backoff for server errors
+                    print(f"⚠️ Server error chunk {chunk_index}, waiting {backoff_delay}s")
+                    await asyncio.sleep(backoff_delay)
+                    continue
 
         except asyncio.TimeoutError:
-            if attempt == 0 and max_retries > 1:
-                await asyncio.sleep(0.2)  # Minimal retry delay
+            if attempt < max_retries - 1:
+                retry_delay = min(1 + attempt, 3)  # Progressive retry delay
+                print(f"⚠️ Timeout chunk {chunk_index} (attempt {attempt + 1}), retrying in {retry_delay}s")
+                await asyncio.sleep(retry_delay)
                 continue
-        except:
-            pass  # Fail fast
+        except Exception as e:
+            if attempt < max_retries - 1:
+                await asyncio.sleep(0.5)  # Brief delay before retry
+                continue
 
-    # Instant fallback
+    # Fallback with logging
+    print(f"❌ Chunk {chunk_index} failed after {max_retries} attempts, using fallback")
     return create_fallback_atoms(chunk, chunk_index)
-
-def lightning_fast_extract_sync(content, api_key, max_atoms=3):
-    """LIGHTNING FAST SYNC: Direct API call for short content to avoid async overhead"""
-    url = "https://api.openai.com/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json"
-    }
-
-    # Lightning-fast language detection
-    language = "vietnamese" if any(c in content for c in "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ") else "english"
-
-    # Ultra-minimal prompt for short content
-    if language == "vietnamese":
-        prompt = f"""Trích {max_atoms} khái niệm từ văn bản ngắn. JSON:
-{{"atoms": [{{"title": "Tên", "content": "Mô tả", "keywords": ["từ"], "importance": 3, "difficulty": 3}}]}}
-{content}"""
-    else:
-        prompt = f"""Extract {max_atoms} key concepts from this short text. JSON:
-{{"atoms": [{{"title": "Name", "content": "Description", "keywords": ["word"], "importance": 3, "difficulty": 3}}]}}
-{content}"""
-
-    payload = {
-        "model": "gpt-4o-mini",
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.05,
-        "max_tokens": 200,  # Minimal for short content
-        "stream": False
-    }
-
-    try:
-        response = requests.post(url, headers=headers, json=payload, timeout=5)  # 5s timeout
-        if response.status_code == 200:
-            api_response = response.json()
-            ai_text = api_response['choices'][0]['message']['content'].strip()
-
-            # Fast parsing
-            if ai_text.startswith('```json'):
-                ai_text = ai_text[7:]
-            if ai_text.endswith('```'):
-                ai_text = ai_text[:-3]
-
-            try:
-                result = json.loads(ai_text.strip())
-                atoms = result.get('atoms', [])
-                if atoms:
-                    return atoms
-            except:
-                pass
-    except:
-        pass
-
-    # Quick fallback for short content
-    return create_fallback_atoms(content, 0)
-
-async def lightning_parallel_process(chunks, api_key, extraction_params):
-    """
-    LIGHTNING PARALLEL PROCESSING
-    Ultra-fast processing for medium content with minimal overhead
-    """
-    max_concurrent = extraction_params.get('max_concurrent', 8)
-    performance_tier = extraction_params.get('performance_tier', 'lightning')
-
-    # Minimal connection pool for speed
-    connection_limit = max_concurrent * 2
-    per_host_limit = max_concurrent + 2
-
-    # Lightning-fast connection settings
-    connector = aiohttp.TCPConnector(
-        limit=connection_limit,
-        limit_per_host=per_host_limit,
-        ttl_dns_cache=300,
-        use_dns_cache=True,
-        keepalive_timeout=30,
-        enable_cleanup_closed=True
-    )
-
-    timeout = aiohttp.ClientTimeout(total=30)  # Short session timeout
-
-    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
-        semaphore = asyncio.Semaphore(max_concurrent)
-
-        async def process_chunk_lightning(i, chunk):
-            async with semaphore:
-                try:
-                    result = await lightning_fast_extract_async(
-                        session, chunk, api_key, i,
-                        max_atoms=extraction_params['max_atoms_per_chunk'],
-                        performance_tier=performance_tier
-                    )
-                    if result:
-                        print(f"⚡ Chunk {i}: {len(result)} atoms")
-                        return result
-                    return []
-                except Exception as e:
-                    print(f"❌ Chunk {i} failed: {e}")
-                    return create_fallback_atoms(chunk, i)
-
-        # Create all tasks
-        tasks = [process_chunk_lightning(i, chunk) for i, chunk in enumerate(chunks)]
-
-        print(f"⚡ LIGHTNING PARALLEL: {len(chunks)} chunks, {max_concurrent} concurrent")
-        start_time = time.time()
-
-        # Process all at once
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        processing_time = time.time() - start_time
-
-        # Collect results
-        all_atoms = []
-        for result in results:
-            if isinstance(result, list):
-                all_atoms.extend(result)
-
-        print(f"⚡ Lightning complete: {processing_time:.2f}s, {len(all_atoms)} atoms")
-        return all_atoms
 
 async def optimized_parallel_process_with_circuit_breaker(chunks, api_key, extraction_params):
     """
@@ -800,7 +691,7 @@ async def optimized_parallel_process_with_circuit_breaker(chunks, api_key, extra
             chunk_start = time.time()
             async with semaphore:
                 try:
-                    result = await lightning_fast_extract_async(
+                    result = await optimized_extract_async(
                         session, chunk, api_key, i,
                         max_atoms=extraction_params['max_atoms_per_chunk'],
                         performance_tier=performance_tier
@@ -936,90 +827,60 @@ def lambda_handler(event, context):
         content = normalize_vietnamese_text(content)
         language = detect_language(content)
 
-        # SMART PROCESSING STRATEGY based on content length
-        content_length = len(content)
+        # OPTIMIZED PERFORMANCE PROCESSING parameters
+        extraction_params = calculate_optimized_performance_params(len(content))
+
+        # Optimized parameters based on content complexity
+        chunk_size = extraction_params['chunk_size']
+        chunk_overlap = extraction_params['chunk_overlap']
+        max_concurrent = extraction_params['max_concurrent']
+        complexity = extraction_params['content_complexity']
+        performance_tier = extraction_params['performance_tier']
+
+        print(f"🚀 OPTIMIZED PARALLEL PROCESSING WITH CIRCUIT BREAKER")
+        print(f"📝 Content: {len(content):,} chars ({complexity} - {performance_tier})")
+        print(f"🎯 Target: {extraction_params['target_total_atoms']} atoms")
+        print(f"📦 Optimized chunking: size={chunk_size}, overlap={chunk_overlap}")
+        print(f"⚡ Safe concurrency: {max_concurrent} simultaneous requests")
+
+        # Realistic performance targets
+        if len(content) > 30000:
+            target_time = "20-30 seconds"
+            print(f"🎯 OPTIMIZED EXTREME MODE: Targeting {target_time}")
+        elif len(content) > 8000:
+            target_time = "12-18 seconds"
+            print(f"🚀 OPTIMIZED MODE: Targeting {target_time}")
+        else:
+            target_time = "6-10 seconds"
+            print(f"✅ ENHANCED MODE: Targeting {target_time}")
 
         # Get OpenAI API key
         api_key = os.getenv('OPENAI_API_KEY')
         if not api_key:
             raise ValueError("No OpenAI API key found")
 
-        # LIGHTNING FAST processing for short content (< 800 chars)
-        if content_length < 800:
-            print(f"⚡ LIGHTNING FAST MODE: {content_length} chars")
-            print(f"🎯 Target: < 2 seconds (single API call)")
+        # Split into optimized chunks for balanced performance
+        chunks = split_text_into_chunks(content, chunk_size, chunk_overlap)
 
-            start_time = time.time()
-            all_atoms = lightning_fast_extract_sync(content, api_key, max_atoms=4)
-            processing_time = time.time() - start_time
+        # Log optimized concurrency scaling decision
+        print(f"📊 OPTIMIZED CONCURRENCY SCALING:")
+        print(f"   Content length: {len(content):,} chars")
+        print(f"   Performance tier: {performance_tier}")
+        print(f"   Complexity level: {complexity}")
+        print(f"   Optimized chunks: {len(chunks)}")
+        print(f"   Safe concurrent requests: {max_concurrent}")
+        print(f"   Parallelization ratio: {max_concurrent/len(chunks):.2f}")
+        print(f"   Expected processing time: {target_time}")
 
-            print(f"⚡ Lightning processing complete: {processing_time:.2f}s")
-
-        # AGGRESSIVE PARALLEL processing for medium content (800-8000 chars)
-        elif content_length < 8000:
-            print(f"🚀 AGGRESSIVE PARALLEL MODE: {content_length:,} chars")
-            print(f"🎯 Target: < 6 seconds")
-
-            # Aggressive parameters for medium content
-            extraction_params = {
-                'chunk_size': 1000,  # Larger chunks to reduce API calls
-                'chunk_overlap': 100,
-                'max_concurrent': 8,  # Moderate concurrency
-                'max_atoms_per_chunk': 4,
-                'target_total_atoms': min(15, content_length // 400),
-                'content_complexity': 'medium',
-                'performance_tier': 'lightning'
-            }
-
-            chunks = split_text_into_chunks(content, 1000, 100)
-            print(f"📦 Aggressive chunking: {len(chunks)} chunks, 8 concurrent")
-
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                all_atoms = loop.run_until_complete(
-                    lightning_parallel_process(chunks, api_key, extraction_params)
-                )
-            finally:
-                loop.close()
-
-        # ULTRA-OPTIMIZED processing for long content (> 8000 chars)
-        else:
-            print(f"🏆 ULTRA-OPTIMIZED MODE: {content_length:,} chars")
-
-            # Calculate ultra-optimized parameters
-            extraction_params = calculate_optimized_performance_params(content_length)
-
-            # Override with more aggressive settings for long content
-            if content_length > 20000:
-                extraction_params['chunk_size'] = 1200  # Larger chunks
-                extraction_params['chunk_overlap'] = 120
-                extraction_params['max_concurrent'] = 12  # Higher concurrency for long content
-                extraction_params['performance_tier'] = 'optimized_extreme'
-                target_time = "< 15 seconds"
-                print(f"🎯 ULTRA TARGET: {target_time}")
-            else:
-                extraction_params['chunk_size'] = 1000
-                extraction_params['chunk_overlap'] = 100
-                extraction_params['max_concurrent'] = 10
-                extraction_params['performance_tier'] = 'optimized'
-                target_time = "< 10 seconds"
-                print(f"🎯 OPTIMIZED TARGET: {target_time}")
-
-            chunks = split_text_into_chunks(content,
-                                          extraction_params['chunk_size'],
-                                          extraction_params['chunk_overlap'])
-
-            print(f"📦 Ultra-optimized: {len(chunks)} chunks, {extraction_params['max_concurrent']} concurrent")
-
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                all_atoms = loop.run_until_complete(
-                    optimized_parallel_process_with_circuit_breaker(chunks, api_key, extraction_params)
-                )
-            finally:
-                loop.close()
+        # Always use optimized parallel processing with circuit breaker
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            all_atoms = loop.run_until_complete(
+                optimized_parallel_process_with_circuit_breaker(chunks, api_key, extraction_params)
+            )
+        finally:
+            loop.close()
 
         processing_time = time.time() - start_time
         print(f"⏱️ Total processing time: {processing_time:.2f}s")
@@ -1079,18 +940,15 @@ def lambda_handler(event, context):
         concurrency_efficiency = max_concurrent / len(chunks) if chunks else 0
         performance_tier = extraction_params.get('performance_tier', 'standard')
 
-        # Ultra-aggressive performance tier analysis
+        # Realistic performance tier analysis
         if performance_tier == 'optimized_extreme':
-            target_time = 15.0  # 15s for extreme content (30k+ chars)
+            target_time = 25.0  # 25s for extreme content (30k+ chars)
             performance_rating = "EXCELLENT" if total_time <= target_time else "ACCEPTABLE"
         elif performance_tier == 'optimized':
-            target_time = 10.0  # 10s for very long content (8k-30k chars)
+            target_time = 15.0  # 15s for very long content (8k-30k chars)
             performance_rating = "EXCELLENT" if total_time <= target_time else "GOOD"
-        elif performance_tier == 'lightning':
-            target_time = 2.0   # 2s for short/medium content
-            performance_rating = "LIGHTNING" if total_time <= target_time else "FAST"
         else:
-            target_time = 6.0   # 6s for standard content
+            target_time = 10.0  # 10s for standard content (<8k chars)
             performance_rating = "EXCELLENT" if total_time <= target_time else "STANDARD"
 
         # Calculate realistic speed improvement
