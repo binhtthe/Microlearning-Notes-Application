@@ -4,7 +4,7 @@
  * A reusable draggable FAB that can be moved anywhere on screen
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect, ReactNode } from 'react';
 import {
   TouchableOpacity,
   StyleSheet,
@@ -25,6 +25,7 @@ interface DraggableFABProps {
   initialPosition?: { x: number; y: number };
   backgroundColor?: string;
   iconColor?: string;
+  iconComponent?: ReactNode;
 }
 
 export function DraggableFAB({ 
@@ -34,7 +35,8 @@ export function DraggableFAB({
   size = 48,
   initialPosition,
   backgroundColor,
-  iconColor = currentColors.primary
+  iconColor = currentColors.primary,
+  iconComponent
 }: DraggableFABProps) {
   // Screen dimensions
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -47,6 +49,13 @@ export function DraggableFAB({
   
   // Position state
   const [position, setPosition] = useState(initialPosition || defaultPosition);
+  
+  // Cập nhật lại position khi initialPosition thay đổi
+  useEffect(() => {
+    if (initialPosition) {
+      setPosition(initialPosition);
+    }
+  }, [initialPosition]);
   
   // Animation values
   const pan = useRef(new Animated.ValueXY()).current;
@@ -64,8 +73,8 @@ export function DraggableFAB({
         }).start();
         
         pan.setOffset({
-          x: pan.x._value,
-          y: pan.y._value,
+          x: (pan.x as any).__getValue(),
+          y: (pan.y as any).__getValue(),
         });
       },
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
@@ -125,7 +134,9 @@ export function DraggableFAB({
           },
         ]}
       >
-        {emoji ? (
+        {iconComponent ? (
+          iconComponent
+        ) : emoji ? (
           <Text style={[styles.emoji, { fontSize: size * 0.5 }]}>{emoji}</Text>
         ) : (
           <Ionicons name={icon || 'add'} size={size * 0.5} color={iconColor} />

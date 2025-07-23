@@ -3,12 +3,15 @@ import { Alert } from 'react-native';
 
 // Services
 import { atomService, UIAtom } from '@/src/services/api/atomService';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 export function useTrashAtoms(userId?: string) {
   // State
   const [trashAtoms, setTrashAtoms] = useState<UIAtom[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { success: showToastSuccess, error: showToastError } = useToastContext();
 
   // Fetch trash atoms
   const fetchTrashAtoms = useCallback(async () => {
@@ -41,7 +44,7 @@ export function useTrashAtoms(userId?: string) {
   // Restore atom from trash
   const restoreAtom = useCallback(async (atomId: string): Promise<boolean> => {
     if (!userId) {
-      Alert.alert('Error', 'User not authenticated');
+      showToastError('User not authenticated');
       return false;
     }
 
@@ -51,17 +54,17 @@ export function useTrashAtoms(userId?: string) {
       
       if (success) {
         // Remove from trash list
-        setTrashAtoms(prev => prev.filter(atom => atom.id !== atomId));
-        Alert.alert('Success', 'Atom restored successfully');
+        setTrashAtoms(prev => prev.filter(atom => atom.atomId !== atomId));
+        showToastSuccess('Atom restored successfully!');
         return true;
       } else {
-        Alert.alert('Error', 'Failed to restore atom');
+        showToastError('Failed to restore atom');
         return false;
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to restore atom';
       console.error('[useTrashAtoms] Error restoring atom:', errorMessage);
-      Alert.alert('Error', errorMessage);
+      showToastError(errorMessage);
       return false;
     }
   }, [userId]);
@@ -69,7 +72,7 @@ export function useTrashAtoms(userId?: string) {
   // Permanently delete atom
   const permanentlyDeleteAtom = useCallback(async (atomId: string): Promise<boolean> => {
     if (!userId) {
-      Alert.alert('Error', 'User not authenticated');
+      showToastError('User not authenticated');
       return false;
     }
 
@@ -79,17 +82,17 @@ export function useTrashAtoms(userId?: string) {
       
       if (success) {
         // Remove from trash list
-        setTrashAtoms(prev => prev.filter(atom => atom.id !== atomId));
-        Alert.alert('Success', 'Atom permanently deleted');
+        setTrashAtoms(prev => prev.filter(atom => atom.atomId !== atomId));
+        showToastSuccess('Atom permanently deleted!');
         return true;
       } else {
-        Alert.alert('Error', 'Failed to permanently delete atom');
+        showToastError('Failed to permanently delete atom');
         return false;
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to permanently delete atom';
       console.error('[useTrashAtoms] Error permanently deleting atom:', errorMessage);
-      Alert.alert('Error', errorMessage);
+      showToastError(errorMessage);
       return false;
     }
   }, [userId]);

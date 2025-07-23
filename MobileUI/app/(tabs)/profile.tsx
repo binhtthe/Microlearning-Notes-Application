@@ -242,8 +242,9 @@ export default function ProfileScreen() {
             <ThemedText style={styles.email}>{userProfile.email}</ThemedText>
             <View style={styles.subscriptionContainer}>
               <View style={[styles.subscriptionBadge, { backgroundColor: currentColors.primary + '20' }]}>
-                <ThemedText style={[styles.subscriptionText, { color: currentColors.primary }]}>
-                  {user?.role ? (user.role.charAt(0).toUpperCase() + user.role.slice(1)) : 'User'}
+                <ThemedText style={[styles.subscriptionText, { color: currentColors.primary }]}> 
+                  {userProfile.subscriptionTier === 'free' && 'Free'}
+                  {userProfile.subscriptionTier === 'premium' && 'Premium'}
                 </ThemedText>
               </View>
             </View>

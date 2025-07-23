@@ -62,11 +62,12 @@ export const Colors = {
     brainEmoji: '#e879f9', // Pink-purple for brain emoji
 
     // Gradient colors for enhanced visual appeal
-    gradientPurple: ['#7c3aed', '#8b5cf6'],
-    gradientPink: ['#8b5cf6', '#ec4899'],
-    gradientSuccess: ['#059669', '#10b981'],
-    gradientWarning: ['#d97706', '#f59e0b'],
-    gradientError: ['#dc2626', '#ef4444'],
+    gradientPurple: ['#7c3aed', '#8b5cf6'] as const,
+    gradientBlue: ['#3b82f6', '#1d4ed8'] as const,
+    gradientPink: ['#8b5cf6', '#ec4899'] as const,
+    gradientSuccess: ['#059669', '#10b981'] as const,
+    gradientWarning: ['#d97706', '#f59e0b'] as const,
+    gradientError: ['#dc2626', '#ef4444'] as const,
   },
   
   // Dark theme colors (for future implementation)
@@ -123,6 +124,13 @@ export const currentColors = Colors.light;
 
 // Shadow presets matching web CSS
 export const Shadows = {
+  xs: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 1,
+    elevation: 1,
+  },
   sm: {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -186,5 +194,26 @@ export const Typography = {
     tight: 1.25,
     normal: 1.5,
     relaxed: 1.6,
+  },
+  // Text style presets
+  body: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '400' as const,
+  },
+  caption: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '400' as const,
+  },
+  heading: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '600' as const,
+  },
+  subheading: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '500' as const,
   },
 };
