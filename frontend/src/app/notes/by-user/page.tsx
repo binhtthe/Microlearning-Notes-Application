@@ -156,6 +156,22 @@ export default function NotesListPage() {
     };
   }, [searchTimeout]);
 
+  // Custom empty state for All Atoms page
+function AllNotesEmptyState() {
+  return (
+    <div className="flex items-center justify-center py-12">
+      <div className="text-center">
+        <div className="text-[var(--foreground-secondary)] mb-4">
+          <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        </div>
+        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Notes Found</h3>
+        <p className="text-[var(--foreground-secondary)]">Start creating notes for your knowledge base.</p>
+      </div>
+    </div>
+  )
+}
 
   const handleArchiveToggle = (noteId: string) => {
     setSelectedNoteIdToArchive(noteId);
@@ -456,7 +472,7 @@ export default function NotesListPage() {
               {loading ? (
                 <div className="text-center py-20 text-[var(--muted)]">Loading notes...</div>
               ) : currentNotes.length === 0 ? (
-                <div className="text-center py-20 text-[var(--muted)]">No notes found.</div>
+                <AllNotesEmptyState />
               ) : (
                 <div className="flex-1 min-h-0">
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 h-full overflow-y-auto" style={{ maxHeight: '100%' }}>
@@ -473,58 +489,61 @@ export default function NotesListPage() {
               )}
               {/* Pagination */}
 
-              <div className="flex items-center justify-between mt-2.5">
-                {/* Pagination Info */}
-                <div className="text-sm text-[var(--foreground-secondary)]">
-                  Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
-                </div>
+              {totalNotes > 0 && (
+                <div className="flex items-center justify-between mt-2.5">
+                  {/* Pagination Info */}
+                  <div className="text-sm text-[var(--foreground-secondary)]">
+                    Showing {startIndex + 1}-{endIndex} of {totalNotes} notes
+                  </div>
 
-                {/* Pagination Controls */}
-                <div className="flex items-center space-x-2">
-                  {/* Previous Button */}
-                  <button
-                    onClick={handlePreviousPage}
-                    disabled={currentPage === 1}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === 1
-                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                      : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                      }`}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  {/* Page Numbers */}
-                  {getPageNumbers().map((pageNum) => (
+                  {/* Pagination Controls */}
+                  <div className="flex items-center space-x-2">
+                    {/* Previous Button */}
                     <button
-                      key={pageNum}
-                      onClick={() => handlePageChange(pageNum)}
-                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === pageNum
-                        ? 'bg-[var(--primary)] text-white'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                      onClick={handlePreviousPage}
+                      disabled={currentPage === 1}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === 1
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                         }`}
                     >
-                      {pageNum}
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                  ))}
 
-                  {/* Next Button */}
-                  <button
-                    onClick={handleNextPage}
-                    disabled={currentPage === totalPages}
-                    className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === totalPages
-                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                      : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
-                      }`}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                    {/* Page Numbers */}
+                    {getPageNumbers().map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === pageNum
+                          ? 'bg-[var(--primary)] text-white'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                          }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+
+                    {/* Next Button */}
+                    <button
+                      onClick={handleNextPage}
+                      disabled={currentPage === totalPages}
+                      className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${currentPage === totalPages
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                        }`}
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             {/* Modals */}
             {selectedNoteIdToArchive && (
               <ArchiveNoteModal
                 noteId={selectedNoteIdToArchive}
+                noteTitle={notes.find(n => n.id === selectedNoteIdToArchive)?.title || 'Untitled document'}
                 onCancel={() => setSelectedNoteIdToArchive(null)}
                 onConfirm={handleArchiveConfirm}
                 setNotification={setNotification}

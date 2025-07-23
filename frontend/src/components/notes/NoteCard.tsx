@@ -27,6 +27,7 @@ interface NoteCardProps {
   onArchiveToggle: (id: string, archive?: boolean) => void;
   onlyRecycleBin?: boolean;
   onlyRecycleBinLargeAction?: boolean;
+  onlyArchivePage?: boolean;
 }
 
 // Utility function to format relative time
@@ -53,7 +54,8 @@ export default function NoteCard({
   note,
   onDelete,
   onArchiveToggle,
-  onlyRecycleBin = false
+  onlyRecycleBin = false,
+  onlyArchivePage = false
 }: NoteCardProps) {
 
   const [showMindmapModal, setShowMindmapModal] = useState(false);
@@ -130,19 +132,21 @@ export default function NoteCard({
               </button>
             </div>
           ) : (
-            <button
-              onClick={() => onArchiveToggle(note.id, !note.isArchived)}
-              className="p-2 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
-              title={note.isArchived ? "Restore" : "Archive"}
-            >
-              {note.isArchived ? (
-                <ArchiveRestore className="w-4 h-4" />
-              ) : (
-                <Archive className="w-4 h-4" />
-              )}
-            </button>
+            !onlyArchivePage && (
+              <button
+                onClick={() => onArchiveToggle(note.id, !note.isArchived)}
+                className="p-2 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
+                title={note.isArchived ? "Restore" : "Archive"}
+              >
+                {note.isArchived ? (
+                  <ArchiveRestore className="w-4 h-4" />
+                ) : (
+                  <Archive className="w-4 h-4" />
+                )}
+              </button>
+            )
           )}
-          {!onlyRecycleBin && (
+          {!onlyRecycleBin && !onlyArchivePage && (
             <button
               onClick={() => onDelete(note.id)}
               className="p-2 rounded-md hover:bg-red-100 text-red-600 transition-colors"

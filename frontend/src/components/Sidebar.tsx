@@ -23,7 +23,8 @@ import {
   ChevronLeft,
   MessageCircle,
   Trash2,
-  BookOpen
+  BookOpen,
+  Archive as ArchiveIcon
 } from "lucide-react";
 
 interface JwtPayload {
@@ -304,6 +305,21 @@ export default function Sidebar({
                   <span className="text-sm">{t("nav.allAtoms")}</span>
                 )}
               </Link>
+              {/* Archive Page Link */}
+              <Link
+                href="/archive"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } ${pathname === "/archive" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
+                title={sidebarCollapsed ? "Lưu trữ" : ""}
+              >
+                <ArchiveIcon className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                {!sidebarCollapsed && (
+                  <span className="text-sm">Lưu trữ</span>
+                )}
+              </Link>
               <Link
                 href="#"
                 className={`flex items-center ${
@@ -362,6 +378,7 @@ export default function Sidebar({
                   <span className="text-sm">{t('nav.recycleBin')}</span>
                 )}
               </Link>
+              
             </div>
 
           </div>
