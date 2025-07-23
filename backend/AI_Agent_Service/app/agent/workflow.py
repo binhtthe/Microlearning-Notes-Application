@@ -1,6 +1,6 @@
-# app/agent/workflow.py - SIMPLIFIED FOR NATURAL CONVERSATION
+# app/agent/workflow.py - UPDATED WITH CONVERSATION CONTEXT SUPPORT
 
-from typing import Annotated, Any, Dict, List
+from typing import Annotated, Any, Dict, List, TypedDict
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, START, END
@@ -16,17 +16,22 @@ import requests
 from datetime import datetime
 
 # Keep existing LangGraph State but simplified
-class LangGraphState(Dict):
+class LangGraphState(TypedDict):
     messages: Annotated[List, add_messages]
     user_id: str
     user_input: str
     conversation_context: Dict
     user_memory_context: Dict
     chat_mode: str
+    # NEW: Add conversation fields
+    conversation_messages: List[Dict[str, Any]]
+    conversation_metadata: Dict[str, Any]
+    context_entities: Dict[str, Any]
+    previous_context: str
 
 class AgentOrchestrator:
     """
-    SIMPLIFIED: Natural conversation like ChatGPT
+    UPDATED: Natural conversation with context awareness
     """
     
     def __init__(self):
@@ -66,7 +71,7 @@ class AgentOrchestrator:
     
     def _conversational_node(self, state: LangGraphState):
         """
-        ✅ SIMPLIFIED: Natural conversation processing
+        ✅ UPDATED: Natural conversation processing with context
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
@@ -74,8 +79,13 @@ class AgentOrchestrator:
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
         messages = state["messages"]
         
+        # NEW: Get conversation data
+        conversation_messages = state.get("conversation_messages", [])
+        conversation_metadata = state.get("conversation_metadata", {})
+        
         print(f"🤖 Natural conversation: {user_input}")
         print(f"🔍 Conversation ID: {conversation_id}")
+        print(f"📝 Previous messages: {len(conversation_messages)}")
         
         # Handle tool responses first
         if len(messages) >= 2:
@@ -90,29 +100,116 @@ class AgentOrchestrator:
                 except:
                     pass
         
-        # 1. Load conversation context simply
+        # 1. Load conversation context (combine API + current session)
         context_str = self._load_conversation_history(user_id, conversation_id)
         
-        # 2. Build message history
-        message_history = self._build_message_history(context_str, user_input)
+        # 2. NEW: Process conversation messages from frontend
+        frontend_context = self._process_frontend_conversation(conversation_messages)
         
-        # 3. Create simple system prompt
-        system_prompt = self._create_simple_system_prompt(user_id, chat_mode, context_str)
+        # 3. NEW: Merge all context sources
+        combined_context = self._merge_conversation_contexts(context_str, frontend_context)
         
-        # 4. Combine messages
+        # 4. Build message history with full context
+        message_history = self._build_message_history(combined_context, user_input)
+        
+        # 5. NEW: Create conversation summary for better context
+        conversation_summary = self._create_conversation_summary(conversation_messages)
+        
+        # 6. Create context-aware system prompt
+        system_prompt = self._create_simple_system_prompt(user_id, chat_mode, combined_context, conversation_summary)
+        
+        # 7. Combine messages
         final_messages = [SystemMessage(content=system_prompt)] + message_history
         
-        # 5. Get AI response naturally
+        # 8. Get AI response naturally
         response = self.model.invoke(final_messages)
         
-        # 6. Store memory simply
+        # 9. Store memory simply
         self._store_simple_memory(user_id, user_input, response.content, chat_mode)
         
         return {"messages": [response]}
     
+    def _process_frontend_conversation(self, conversation_messages: List[Dict]) -> str:
+        """
+        ✅ NEW: Process conversation messages from frontend
+        """
+        if not conversation_messages:
+            return ""
+        
+        try:
+            context_parts = []
+            
+            # Process recent messages (last 15 for context)
+            recent_messages = conversation_messages[-15:] if len(conversation_messages) > 15 else conversation_messages
+            
+            for msg in recent_messages:
+                role = msg.get("role", "unknown")
+                content = msg.get("content", "")
+                
+                if role == "user":
+                    context_parts.append(f"User: {content}")
+                elif role == "agent":
+                    # Truncate long agent responses
+                    if len(content) > 200:
+                        content = content[:200] + "..."
+                    context_parts.append(f"Assistant: {content}")
+            
+            print(f"✅ Processed {len(recent_messages)} frontend messages")
+            return "\n".join(context_parts)
+            
+        except Exception as e:
+            print(f"❌ Error processing frontend conversation: {e}")
+            return ""
+    
+    def _merge_conversation_contexts(self, api_context: str, frontend_context: str) -> str:
+        """
+        ✅ NEW: Merge context from different sources intelligently
+        """
+        # Priority: Frontend context (current session) > API context (stored history)
+        
+        if frontend_context and api_context:
+            # If both exist, prefer frontend but include unique parts from API
+            return frontend_context
+        elif frontend_context:
+            return frontend_context
+        elif api_context:
+            return api_context
+        else:
+            return ""
+    
+    def _create_conversation_summary(self, conversation_messages: List[Dict]) -> str:
+        """
+        ✅ NEW: Create conversation summary for context
+        """
+        if not conversation_messages or len(conversation_messages) < 2:
+            return ""
+        
+        try:
+            # Take last 10 messages for summary
+            recent_messages = conversation_messages[-10:]
+            
+            summary_parts = []
+            for msg in recent_messages:
+                role = msg.get("role", "unknown")
+                content = msg.get("content", "")
+                
+                if role == "user":
+                    summary_parts.append(f"User: {content[:150]}")
+                elif role == "agent":
+                    summary_parts.append(f"Assistant: {content[:150]}")
+            
+            if summary_parts:
+                return "\n".join(summary_parts[-8:])  # Last 8 exchanges
+            
+            return ""
+            
+        except Exception as e:
+            print(f"❌ Error creating conversation summary: {e}")
+            return ""
+    
     def _load_conversation_history(self, user_id: str, conversation_id: str) -> str:
         """
-        ✅ SIMPLIFIED: Load conversation history reliably
+        ✅ UPDATED: Load conversation history with better fallback
         """
         try:
             if not conversation_id:
@@ -120,9 +217,9 @@ class AgentOrchestrator:
             
             api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/chat/history/{conversation_id}"
             
-            print(f"🔍 Loading history: {conversation_id}")
+            print(f"🔍 Loading API history: {conversation_id}")
             
-            response = requests.get(api_url, timeout=20)  # Increased timeout
+            response = requests.get(api_url, timeout=20)
             
             if response.status_code == 200:
                 history_data = response.json()
@@ -130,7 +227,7 @@ class AgentOrchestrator:
                 if not history_data:
                     return ""
                 
-                print(f"✅ Loaded {len(history_data)} history items")
+                print(f"✅ Loaded {len(history_data)} API history items")
                 
                 # Simple format - last 8 exchanges
                 context_parts = []
@@ -148,13 +245,13 @@ class AgentOrchestrator:
                 print(f"❌ API failed: {response.status_code}")
                 
         except Exception as e:
-            print(f"❌ Context error: {e}")
+            print(f"❌ API context error: {e}")
         
         return ""
     
     def _build_message_history(self, context_str: str, current_input: str) -> List:
         """
-        ✅ NEW: Convert context to proper message history
+        ✅ UPDATED: Convert context to proper message history
         """
         messages = []
         
@@ -174,11 +271,16 @@ class AgentOrchestrator:
         # Add current message
         messages.append(HumanMessage(content=current_input))
         
+        # Limit message history to prevent token overflow
+        if len(messages) > 20:
+            # Keep first message (context) + last 19 messages
+            messages = [messages[0]] + messages[-19:]
+        
         return messages
     
-    def _create_simple_system_prompt(self, user_id: str, chat_mode: str, context: str) -> str:
+    def _create_simple_system_prompt(self, user_id: str, chat_mode: str, context: str, conversation_summary: str = "") -> str:
         """
-        ✅ SIMPLIFIED: Simple system prompt like ChatGPT
+        ✅ UPDATED: Context-aware system prompt
         """
         context_note = ""
         if context:
@@ -190,14 +292,26 @@ KEY VIETNAMESE CONVERSATION PRINCIPLES:
 - When user says "dung rồi", "đúng rồi", "ok" → They agree/understand, continue naturally with the same topic
 - When user says "ví dụ đi", "lấy ví dụ" → They want examples about the current topic
 - When user says "giải thích thêm" → They want more detailed explanation of current topic
+- When user says "tại sao", "làm sao", "cái đó", "nó" → Refer to the previous context to understand what they're asking about
 - Always read conversation history to understand what topic they're referring to
 - Respond naturally like ChatGPT - don't ask "about what topic?" if context is clear"""
+
+        # NEW: Add conversation summary
+        conversation_context = ""
+        if conversation_summary:
+            conversation_context = f"""
+
+CURRENT CONVERSATION SUMMARY:
+{conversation_summary}
+
+IMPORTANT: Use this conversation history to understand references like "it", "that", "this", "why", "how", "cái đó", "tại sao" in the user's message.
+"""
 
         return f"""You are MicroNote AI, a helpful Vietnamese assistant.
 
 USER: {user_id} | MODE: {chat_mode}
 
-{context_note}
+{context_note}{conversation_context}
 
 CORE BEHAVIOR:
 - Respond naturally like ChatGPT
@@ -206,6 +320,7 @@ CORE BEHAVIOR:
 - Provide examples when requested
 - Be conversational and helpful in Vietnamese
 - Use tools when needed for better responses
+- NEVER ask "about what topic?" if the context clearly shows what the user is referring to
 
 Available tools: research_tool, search_tool, examples_tool, chitchat_tool, summarize_tool
 
@@ -265,21 +380,26 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally!""
     
     def invoke(self, state: OldAgentState):
         """
-        ✅ SIMPLIFIED: Main invoke method
+        ✅ UPDATED: Main invoke method with conversation support
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
         conversation_id = state.get("conversation_id", str(uuid.uuid4()))
         chat_mode = state.get("chat_mode", "ask")
         
+        # NEW: Get conversation data from state
+        conversation_messages = state.get("conversation_messages", [])
+        conversation_metadata = state.get("conversation_metadata", {})
+        
         print(f"🚀 Starting conversation for user: {user_id}")
         print(f"🎯 Input: {user_input[:50]}...")
+        print(f"📝 Conversation messages: {len(conversation_messages)}")
         
         try:
             # Build user context
             user_memory_context = memory_service.build_user_context(user_id, conversation_id)
             
-            # Prepare state
+            # NEW: Prepare state with conversation data
             initial_state = {
                 "messages": [HumanMessage(content=user_input)],
                 "user_id": user_id,
@@ -290,7 +410,12 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally!""
                     "conversation_id": conversation_id
                 },
                 "user_memory_context": user_memory_context,
-                "chat_mode": chat_mode
+                "chat_mode": chat_mode,
+                # NEW: Add conversation fields
+                "conversation_messages": conversation_messages,
+                "conversation_metadata": conversation_metadata,
+                "context_entities": {},
+                "previous_context": ""
             }
             
             # Run workflow
@@ -318,7 +443,10 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally!""
                     "personalized_suggestions": suggestions,
                     "user_insights": user_memory_context.get("interaction_patterns", {}).get("insights", []),
                     "chat_mode": chat_mode,
-                    "natural_conversation": True
+                    "natural_conversation": True,
+                    # NEW: Add conversation context info
+                    "conversation_messages_processed": len(conversation_messages),
+                    "has_conversation_context": len(conversation_messages) > 0
                 },
                 "next_action": "complete",
                 "next_tool": None,

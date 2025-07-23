@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, TypedDict
+from typing import Optional, Dict, Any, TypedDict, List
 
 from app.agent.workflow import AgentOrchestrator
 from app.agent.models import AgentState
@@ -29,6 +29,9 @@ class QueryRequest(BaseModel):
     conversation_id: Optional[str] = None
     confirmed: bool = True
     chat_mode: Optional[str] = "ask"  # ✅ NEW: Chat mode field
+    conversation_history: Optional[List[Dict[str, Any]]] = None
+    conversation_metadata: Optional[Dict[str, Any]] = None
+    context_window: Optional[Dict[str, Any]] = None
 
 @app.post("/agent/query")
 def query_agent(request: QueryRequest):
@@ -59,6 +62,10 @@ def query_agent(request: QueryRequest):
         error=None,
         human_feedback=None,
         chat_mode=request.chat_mode
+        conversation_messages=request.conversation_history or [],
+        conversation_metadata=request.conversation_metadata or {},
+        context_entities={},
+        previous_context="",
     )
 
     try:

@@ -1,17 +1,19 @@
 // hooks/useChat.ts - FIXED: Removed unused import
 
 import { useState, useCallback } from "react";
-import { 
-  ChatMessage, 
-  ChatSession, 
-  MemoryContext, 
+import {
+  ChatMessage,
+  ChatSession,
+  MemoryContext,
   UserStats,
   LangGraphResponse,
   LangGraphToolResults,
   RequestPayload,
   // ApprovalRequest, // ✅ REMOVED: Unused import
   PersonalizedSuggestion,
-  ChatMode
+  ChatMode,
+  ConversationMetadata,
+  ContextWindow
 } from "../types/chat.types";
 import { chatAPI } from "../utils/api";
 import { generateChatId, generateConversationId } from "../utils/helpers";
@@ -24,9 +26,11 @@ export const useChat = (userId: string | null) => {
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [waitingForApproval, setWaitingForApproval] = useState(false);
-  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(null);
+  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(
+    null
+  );
   const [isDeleting, setIsDeleting] = useState(false);
-  const [chatMode, setChatMode] = useState<ChatMode>('ask');
+  const [chatMode, setChatMode] = useState<ChatMode>("ask");
   const [userStats, setUserStats] = useState<UserStats>({
     totalConversations: 0,
     totalNotes: 0,
@@ -36,9 +40,7 @@ export const useChat = (userId: string | null) => {
 
   // Helper functions
   const getGreetingMessage = (): ChatMessage => {
-    const greetings = [
-      "Greetings! Your personalized AI companion is ready.",
-    ];
+    const greetings = ["Greetings! Your personalized AI companion is ready."];
 
     return {
       role: "agent",
@@ -52,11 +54,12 @@ export const useChat = (userId: string | null) => {
 
   const parseResponse = (toolResults: LangGraphToolResults): string => {
     if (toolResults.response) return toolResults.response;
-    
+
     if (toolResults.action_taken) {
       const actionMessages = {
         complete_success: "✅ Note created successfully!",
-        note_created_atoms_failed: "✅ Note created but failed to extract atoms",
+        note_created_atoms_failed:
+          "✅ Note created but failed to extract atoms",
         cancelled: "❌ Research cancelled by user",
         modification_error: "❌ Error during content modification",
         timeout_error: "⏱️ Request timeout during processing",
@@ -64,8 +67,9 @@ export const useChat = (userId: string | null) => {
       };
 
       if (toolResults.research_result) return toolResults.research_result;
-      
-      const actionFeedback = actionMessages[toolResults.action_taken as keyof typeof actionMessages];
+
+      const actionFeedback =
+        actionMessages[toolResults.action_taken as keyof typeof actionMessages];
       if (actionFeedback) return actionFeedback;
     }
 
@@ -98,15 +102,19 @@ export const useChat = (userId: string | null) => {
         .slice(0, 3)
         .map((item: unknown, idx: number) => {
           const searchItem = item as { snippet?: string; content?: string };
-          return `**${idx + 1}.** ${searchItem.snippet || searchItem.content || "No content"}`;
+          return `**${idx + 1}.** ${
+            searchItem.snippet || searchItem.content || "No content"
+          }`;
         })
         .join("\n\n");
       return `🔍 **Search Results**\n\n${results}`;
     }
 
     if (toolResults.chitchat_result) return toolResults.chitchat_result;
-    if (toolResults.external_answer) return `🌐 **External Information**\n\n${toolResults.external_answer}`;
-    if (toolResults.error_message) return `❌ **Error:** ${toolResults.error_message}`;
+    if (toolResults.external_answer)
+      return `🌐 **External Information**\n\n${toolResults.external_answer}`;
+    if (toolResults.error_message)
+      return `❌ **Error:** ${toolResults.error_message}`;
 
     return "Sorry, I couldn't process this request. Please try rephrasing!";
   };
@@ -128,7 +136,7 @@ export const useChat = (userId: string | null) => {
     try {
       const sessions = await chatAPI.loadChatSessions(userId);
       setChatSessions(sessions);
-      setUserStats(prev => ({
+      setUserStats((prev) => ({
         ...prev,
         totalConversations: sessions.length,
       }));
@@ -176,7 +184,9 @@ export const useChat = (userId: string | null) => {
     setIsDeleting(true);
     try {
       await chatAPI.deleteChat(chatId);
-      setChatSessions(prev => prev.filter(session => session.chatId !== chatId));
+      setChatSessions((prev) =>
+        prev.filter((session) => session.chatId !== chatId)
+      );
 
       if (currentChatId === chatId) {
         startNewChat();
@@ -189,7 +199,10 @@ export const useChat = (userId: string | null) => {
     }
   };
 
-  const saveMessageToBackend = async (userMessage: string, agentReply: string) => {
+  const saveMessageToBackend = async (
+    userMessage: string,
+    agentReply: string
+  ) => {
     if (!userId || !currentChatId) return;
 
     try {
@@ -209,33 +222,36 @@ export const useChat = (userId: string | null) => {
     }
   };
 
-  const handleAgentResponse = (responseData: LangGraphResponse, userMessage: string) => {
-  const { tool_results } = responseData;
+  const handleAgentResponse = (
+    responseData: LangGraphResponse,
+    userMessage: string
+  ) => {
+    const { tool_results } = responseData;
 
-  // Update memory context
-  const newMemoryContext: MemoryContext = {
-    context_notes_count: tool_results.context_notes_count || 0,
-    personalized_suggestions: tool_results.personalized_suggestions || [],
-    user_insights: tool_results.user_insights || [],
+    // Update memory context
+    const newMemoryContext: MemoryContext = {
+      context_notes_count: tool_results.context_notes_count || 0,
+      personalized_suggestions: tool_results.personalized_suggestions || [],
+      user_insights: tool_results.user_insights || [],
+    };
+    setMemoryContext(newMemoryContext);
+
+    // Direct response - no approval needed
+    const replyContent = parseResponse(tool_results);
+    const agentMessage: ChatMessage = {
+      role: "agent",
+      content: replyContent,
+      memory_context: newMemoryContext,
+      timestamp: new Date(),
+      message_id: `agent_${Date.now()}`,
+    };
+
+    setMessages((prev) => [...prev, agentMessage]);
+
+    if (userMessage && replyContent) {
+      saveMessageToBackend(userMessage, replyContent);
+    }
   };
-  setMemoryContext(newMemoryContext);
-
-  // Direct response - no approval needed
-  const replyContent = parseResponse(tool_results);
-  const agentMessage: ChatMessage = {
-    role: "agent",
-    content: replyContent,
-    memory_context: newMemoryContext,
-    timestamp: new Date(),
-    message_id: `agent_${Date.now()}`,
-  };
-
-  setMessages(prev => [...prev, agentMessage]);
-  
-  if (userMessage && replyContent) {
-    saveMessageToBackend(userMessage, replyContent);
-  }
-};
 
   const handleError = (error: unknown) => {
     console.error("Error calling LangGraph Agent:", error);
@@ -253,7 +269,8 @@ export const useChat = (userId: string | null) => {
       } else if (axiosError.response?.status === 422) {
         errorMessage += "Invalid data. Please check request format.";
       } else if (axiosError.code === "ECONNREFUSED") {
-        errorMessage += "Cannot connect to server. Please check if server is running.";
+        errorMessage +=
+          "Cannot connect to server. Please check if server is running.";
       } else if (axiosError.code === "ECONNABORTED") {
         errorMessage += "Request timeout. Try again with a shorter question.";
       } else {
@@ -270,52 +287,72 @@ export const useChat = (userId: string | null) => {
       message_id: `error_${Date.now()}`,
     };
 
-    setMessages(prev => [...prev, errorAgentMessage]);
+    setMessages((prev) => [...prev, errorAgentMessage]);
   };
 
   const handleSend = async (input: string) => {
-  if (!input.trim() || !userId || isLoading || !currentChatId || !conversationId) return;
+    if (
+      !input.trim() ||
+      !userId ||
+      isLoading ||
+      !currentChatId ||
+      !conversationId
+    )
+      return;
 
-  const userMessageContent = input.trim();
-  const userMessage: ChatMessage = {
-    role: "user",
-    content: userMessageContent,
-    timestamp: new Date(),
-    message_id: `user_${Date.now()}`,
-  };
-
-  setMessages(prev => [...prev, userMessage]);
-  setIsLoading(true);
-
-  try {
-    const requestPayload: RequestPayload = {
-      query: userMessageContent,
-      user_id: userId,
-      conversation_id: conversationId,
-      confirmed: true,
-      chat_mode: chatMode,
+    const userMessageContent = input.trim();
+    const userMessage: ChatMessage = {
+      role: "user",
+      content: userMessageContent,
+      timestamp: new Date(),
+      message_id: `user_${Date.now()}`,
     };
 
-    const response = await chatAPI.sendQuery(requestPayload);
+    setMessages((prev) => [...prev, userMessage]);
+    setIsLoading(true);
 
-    if (response.error) {
-      const errorMessage: ChatMessage = {
-        role: "agent",
-        content: `**System Error:** ${response.error}`,
-        timestamp: new Date(),
-        message_id: `error_${Date.now()}`,
+    try {
+      const requestPayload: RequestPayload = {
+        query: userMessageContent,
+        user_id: userId,
+        conversation_id: conversationId,
+        confirmed: true,
+        chat_mode: chatMode,
+        conversation_history: messages.slice(-20), // Last 20 messages
+        conversation_metadata: {
+          session_start: new Date().toISOString(), // Temporary - will improve later
+          total_turns: Math.floor(messages.length / 2),
+          current_topic: undefined, // Will add detection later
+          last_user_intent: undefined,
+          entities_mentioned: [],
+        },
+        context_window: {
+          recent_messages: messages.slice(-5), // Last 5 messages
+          important_messages: [], // Will add logic later
+          reference_entities: {},
+          token_count: undefined,
+        },
       };
-      setMessages(prev => [...prev, errorMessage]);
-    } else {
-      handleAgentResponse(response, userMessageContent);
-    }
-  } catch (error: unknown) {
-    handleError(error);
-  } finally {
-    setIsLoading(false);
-  }
-};
 
+      const response = await chatAPI.sendQuery(requestPayload);
+
+      if (response.error) {
+        const errorMessage: ChatMessage = {
+          role: "agent",
+          content: `**System Error:** ${response.error}`,
+          timestamp: new Date(),
+          message_id: `error_${Date.now()}`,
+        };
+        setMessages((prev) => [...prev, errorMessage]);
+      } else {
+        handleAgentResponse(response, userMessageContent);
+      }
+    } catch (error: unknown) {
+      handleError(error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handlePersonalizedSuggestion = (suggestion: PersonalizedSuggestion) => {
     let queryText = "";
@@ -352,7 +389,7 @@ export const useChat = (userId: string | null) => {
     userStats,
     isDeleting,
     chatMode,
-    
+
     // Setters
     setIsLoading,
     setWaitingForApproval,
@@ -360,7 +397,7 @@ export const useChat = (userId: string | null) => {
     setChatSessions,
     setCurrentChatId,
     setChatMode,
-    
+
     // Functions
     startNewChat,
     loadChatSessions,

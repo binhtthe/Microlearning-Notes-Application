@@ -116,6 +116,23 @@ export interface RequestPayload {
   confirmed: boolean;
   approval_context?: ApprovalRequest;
   chat_mode?: ChatMode;
+  conversation_history?: ChatMessage[];
+  conversation_metadata?: ConversationMetadata;
+  context_window?: ContextWindow;
+}
+export interface ConversationMetadata {
+  session_start: string;
+  total_turns: number;
+  current_topic?: string;
+  last_user_intent?: string;
+  entities_mentioned?: string[];
+}
+
+export interface ContextWindow {
+  recent_messages: ChatMessage[];
+  important_messages: ChatMessage[];
+  reference_entities: Record<string, any>;
+  token_count?: number;
 }
 
 export interface UserStats {
