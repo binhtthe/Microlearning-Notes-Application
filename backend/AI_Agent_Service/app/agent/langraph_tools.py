@@ -104,6 +104,71 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
             "found_notes": False
         }
 @tool
+def smart_note_creator_tool(user_request: str, user_id: str = "default") -> dict:
+    """
+    🧠 Smart tool to create notes from conversation context
+    Automatically detects when user wants to save content and extracts relevant information
+    """
+    print(f"🧠 Smart note creator processing: {user_request}")
+    
+    # This tool is called when AI detects note creation intent
+    # The AI should pass the actual content to be saved, not just the request
+    
+    # Extract title from user request or content
+    title = _extract_title_from_request(user_request)
+    
+    # If user_request contains actual content (passed by AI), use it
+    # Otherwise, this is a fallback
+    if len(user_request) > 100:  # Likely contains content
+        content = user_request
+    else:
+        content = f"Content requested by user: {user_request}\n\nNote: This note was created from conversation context."
+    
+    # Create note and extract atoms
+    result = create_note_and_extract_atoms(content, title, user_id)
+    
+    if result.get("success"):
+        return {
+            "note_creation_result": result["result"],
+            "note_created": True,
+            "title": title,
+            "note_id": result.get("note_id"),
+            "atoms_count": result.get("atoms_count", 0)
+        }
+    else:
+        return {
+            "note_creation_result": f"❌ Could not create note: {result.get('result', 'Unknown error')}",
+            "note_created": False
+        }
+
+def _extract_title_from_request(content: str) -> str:
+    """Extract meaningful title from content or request"""
+    
+    # Common patterns to extract topics
+    content_lower = content.lower()
+    
+    # Vietnamese patterns
+    if "định lý" in content_lower:
+        if "pythagoras" in content_lower or "pytago" in content_lower:
+            return "Định lý Pythagoras"
+    
+    # English patterns  
+    if "pythagorean theorem" in content_lower:
+        return "Pythagorean Theorem"
+    
+    if "machine learning" in content_lower:
+        return "Machine Learning"
+    
+    # Generic extraction - take first meaningful phrase
+    words = content.split()[:8]  # First 8 words
+    title = " ".join(words)
+    
+    # Clean up title
+    if len(title) > 100:
+        title = title[:100] + "..."
+    
+    return title if title else "AI Generated Note"
+@tool
 def conversation_history_tool(user_input: str, user_id: str = "default") -> dict:
     """
     ✅ Handle conversation history queries
@@ -657,6 +722,7 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
     
     return messages.get(key, {}).get(language, messages.get(key, {}).get("en", f"Missing translation: {key}"))
 
+
 # ✅ UPDATED: Include ALL tools including Atom Learning Tools
 ALL_TOOLS = [
     research_tool,
@@ -668,4 +734,5 @@ ALL_TOOLS = [
     conversation_history_tool,
     notes_by_date_tool,
     get_all_notes_tool,
+    smart_note_creator_tool, 
 ]
