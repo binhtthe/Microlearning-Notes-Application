@@ -28,7 +28,6 @@ export const ChatContainer: React.FC = () => {
     loadChatHistory,
     deleteChat,
     handleSend,
-    handleQuickReply,
     handlePersonalizedSuggestion,
   } = useChat(userId);
 
@@ -115,8 +114,7 @@ export const ChatContainer: React.FC = () => {
             memoryContext={memoryContext}
             showMemoryPanel={true}
             setShowMemoryPanel={() => {}}
-            onPersonalizedSuggestion={onPersonalizedSuggestion}
-            onQuickReply={handleQuickReply}
+            onPersonalizedSuggestion={onPersonalizedSuggestion}           
             isLoading={isLoading}
             waitingForApproval={waitingForApproval}
           />

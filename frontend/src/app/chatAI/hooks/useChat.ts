@@ -210,47 +210,32 @@ export const useChat = (userId: string | null) => {
   };
 
   const handleAgentResponse = (responseData: LangGraphResponse, userMessage: string) => {
-    const { tool_results } = responseData;
+  const { tool_results } = responseData;
 
-    // Update memory context
-    const newMemoryContext: MemoryContext = {
-      context_notes_count: tool_results.context_notes_count || 0,
-      personalized_suggestions: tool_results.personalized_suggestions || [],
-      user_insights: tool_results.user_insights || [],
-    };
-    setMemoryContext(newMemoryContext);
-
-    // Handle approval requests
-    if (tool_results.requires_approval && tool_results.approval_request) {
-      const approvalMessage: ChatMessage = {
-        role: "approval",
-        content: tool_results.approval_request.message,
-        approval_data: tool_results.approval_request,
-        timestamp: new Date(),
-        message_id: `approval_${Date.now()}`,
-      };
-
-      setMessages(prev => [...prev, approvalMessage]);
-      setWaitingForApproval(true);
-      return;
-    }
-
-    // Normal response
-    const replyContent = parseResponse(tool_results);
-    const agentMessage: ChatMessage = {
-      role: "agent",
-      content: replyContent,
-      memory_context: newMemoryContext,
-      timestamp: new Date(),
-      message_id: `agent_${Date.now()}`,
-    };
-
-    setMessages(prev => [...prev, agentMessage]);
-    
-    if (userMessage && replyContent) {
-      saveMessageToBackend(userMessage, replyContent);
-    }
+  // Update memory context
+  const newMemoryContext: MemoryContext = {
+    context_notes_count: tool_results.context_notes_count || 0,
+    personalized_suggestions: tool_results.personalized_suggestions || [],
+    user_insights: tool_results.user_insights || [],
   };
+  setMemoryContext(newMemoryContext);
+
+  // Direct response - no approval needed
+  const replyContent = parseResponse(tool_results);
+  const agentMessage: ChatMessage = {
+    role: "agent",
+    content: replyContent,
+    memory_context: newMemoryContext,
+    timestamp: new Date(),
+    message_id: `agent_${Date.now()}`,
+  };
+
+  setMessages(prev => [...prev, agentMessage]);
+  
+  if (userMessage && replyContent) {
+    saveMessageToBackend(userMessage, replyContent);
+  }
+};
 
   const handleError = (error: unknown) => {
     console.error("Error calling LangGraph Agent:", error);
@@ -289,99 +274,48 @@ export const useChat = (userId: string | null) => {
   };
 
   const handleSend = async (input: string) => {
-    if (!input.trim() || !userId || isLoading || !currentChatId || !conversationId) return;
+  if (!input.trim() || !userId || isLoading || !currentChatId || !conversationId) return;
 
-    const userMessageContent = input.trim();
-    const userMessage: ChatMessage = {
-      role: "user",
-      content: userMessageContent,
-      timestamp: new Date(),
-      message_id: `user_${Date.now()}`,
+  const userMessageContent = input.trim();
+  const userMessage: ChatMessage = {
+    role: "user",
+    content: userMessageContent,
+    timestamp: new Date(),
+    message_id: `user_${Date.now()}`,
+  };
+
+  setMessages(prev => [...prev, userMessage]);
+  setIsLoading(true);
+
+  try {
+    const requestPayload: RequestPayload = {
+      query: userMessageContent,
+      user_id: userId,
+      conversation_id: conversationId,
+      confirmed: true,
+      chat_mode: chatMode,
     };
 
-    setMessages(prev => [...prev, userMessage]);
-    setIsLoading(true);
-    setWaitingForApproval(false);
+    const response = await chatAPI.sendQuery(requestPayload);
 
-    try {
-      const lastApprovalMessage = messages.findLast(msg => msg.role === "approval");
-
-      const requestPayload: RequestPayload = {
-        query: userMessageContent,
-        user_id: userId,
-        conversation_id: conversationId,
-        confirmed: true,
-        chat_mode: chatMode,
-      };
-
-      if (lastApprovalMessage && lastApprovalMessage.approval_data && waitingForApproval) {
-        requestPayload.approval_context = lastApprovalMessage.approval_data;
-      }
-
-      const response = await chatAPI.sendQuery(requestPayload);
-
-      if (response.error) {
-        const errorMessage: ChatMessage = {
-          role: "agent",
-          content: `**System Error:** ${response.error}`,
-          timestamp: new Date(),
-          message_id: `error_${Date.now()}`,
-        };
-        setMessages(prev => [...prev, errorMessage]);
-      } else {
-        handleAgentResponse(response, userMessageContent);
-      }
-    } catch (error: unknown) {
-      handleError(error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleQuickReply = async (suggestionText: string, action: string) => {
-    if (!userId || !conversationId || isLoading) return;
-
-    const lastApprovalMessage = messages.findLast(msg => msg.role === "approval");
-    if (!lastApprovalMessage || !lastApprovalMessage.approval_data) {
-      console.error("No approval context found");
-      return;
-    }
-
-    setWaitingForApproval(false);
-    setMessages(prev => {
-      const messagesWithoutApproval = prev.filter(msg => msg.role !== "approval");
-      const userChoiceMessage: ChatMessage = {
-        role: "user",
-        content: suggestionText,
+    if (response.error) {
+      const errorMessage: ChatMessage = {
+        role: "agent",
+        content: `**System Error:** ${response.error}`,
         timestamp: new Date(),
-        message_id: `quickreply_${Date.now()}`,
+        message_id: `error_${Date.now()}`,
       };
-      return [...messagesWithoutApproval, userChoiceMessage];
-    });
-
-    setIsLoading(true);
-
-    try {
-      const requestPayload: RequestPayload = {
-        query: suggestionText,
-        user_id: userId,
-        conversation_id: conversationId,
-        confirmed: true,
-        chat_mode: chatMode,
-        approval_context: {
-          ...lastApprovalMessage.approval_data,
-          action: action,
-        },
-      };
-
-      const response = await chatAPI.sendQuery(requestPayload);
-      handleAgentResponse(response, suggestionText);
-    } catch (error) {
-      handleError(error);
-    } finally {
-      setIsLoading(false);
+      setMessages(prev => [...prev, errorMessage]);
+    } else {
+      handleAgentResponse(response, userMessageContent);
     }
-  };
+  } catch (error: unknown) {
+    handleError(error);
+  } finally {
+    setIsLoading(false);
+  }
+};
+
 
   const handlePersonalizedSuggestion = (suggestion: PersonalizedSuggestion) => {
     let queryText = "";
@@ -435,7 +369,6 @@ export const useChat = (userId: string | null) => {
     handleAgentResponse,
     saveMessageToBackend,
     handleSend,
-    handleQuickReply,
     handlePersonalizedSuggestion,
   };
 };

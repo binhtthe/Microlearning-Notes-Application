@@ -3,7 +3,6 @@
 import React, { useRef, useEffect } from "react";
 import { ChatMessage, PersonalizedSuggestion, MemoryContext } from "../../types/chat.types";
 import { MessageBubble } from "./MessageBubble";
-import { ApprovalMessage } from "./ApprovalMessage";
 import { MemoryPanel } from "./MemoryPanel";
 import { LoadingSpinner } from "../ui/LoadingSpinner";
 
@@ -13,7 +12,6 @@ interface ChatMessagesProps {
   showMemoryPanel: boolean;
   setShowMemoryPanel: (show: boolean) => void;
   onPersonalizedSuggestion: (suggestion: PersonalizedSuggestion) => void;
-  onQuickReply: (text: string, action: string) => void;
   isLoading: boolean;
   waitingForApproval: boolean;
 }
@@ -22,7 +20,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   messages,
   memoryContext,
   onPersonalizedSuggestion,
-  onQuickReply,
   isLoading,
   waitingForApproval,
 }) => {
@@ -55,16 +52,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
             }
 
             // Handle approval messages
-            if (msg.role === "approval") {
-              return (
-                <ApprovalMessage
-                  key={msg.message_id || idx}
-                  message={msg}
-                  onQuickReply={onQuickReply}
-                  isLoading={isLoading}
-                />
-              );
-            }
+            
 
             // Normal messages
             return (

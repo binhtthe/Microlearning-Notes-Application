@@ -62,7 +62,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     loadChatHistory,
     deleteChat,
     handleSend,
-    handleQuickReply,
     handlePersonalizedSuggestion,
   } = useChat(userId);
 
@@ -565,7 +564,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
               showMemoryPanel={false}
               setShowMemoryPanel={() => {}}
               onPersonalizedSuggestion={onPersonalizedSuggestion}
-              onQuickReply={handleQuickReply}
+          
               isLoading={isLoading}
               waitingForApproval={waitingForApproval}
             />

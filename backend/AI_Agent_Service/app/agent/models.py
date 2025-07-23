@@ -54,5 +54,4 @@ class AgentState(TypedDict):
     next_tool: Optional[ToolType]
     error: Optional[str]
     human_feedback: Optional[str]
-    approval_context: Optional[Dict[str, Any]]  # Existing
     chat_mode: Optional[str]  # ✅ NEW: Add chat_mode to state

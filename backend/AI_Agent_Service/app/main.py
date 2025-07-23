@@ -28,105 +28,70 @@ class QueryRequest(BaseModel):
     user_id: str
     conversation_id: Optional[str] = None
     confirmed: bool = True
-    approval_context: Optional[Dict[str, Any]] = None  # Approval context
     chat_mode: Optional[str] = "ask"  # ✅ NEW: Chat mode field
 
 @app.post("/agent/query")
 def query_agent(request: QueryRequest):
     """
-    ✅ FULLY ENHANCED: Agent endpoint với comprehensive chat mode support
+    ✅ SIMPLIFIED: Direct conversational agent endpoint
     """
     
     print(f"🔄 Received request: {request.query}")
     print(f"🎯 Chat Mode: {request.chat_mode}")
     
-    if request.approval_context:
-        print(f"🔔 With approval context: {request.approval_context.get('type', 'unknown')}")
+    # Simple mode context
+    mode_context = "INTERNAL_FOCUS" if request.chat_mode == "ask" else "EXTERNAL_FOCUS"
     
-    # ✅ ENHANCED: Process query based on chat mode with detailed instructions
-    processed_query = request.query
-    mode_context = ""
-    
-    if request.chat_mode == "ask":
-        # For ASK mode: focus on internal search, database queries, atoms, learning
-        processed_query = f"[ASK_MODE] {request.query}"
-        mode_context = "INTERNAL_FOCUS"
-        print(f"🔍 ASK mode: Searching internal database/notes/atoms/learning")
-        print(f"   → Priority tools: search_tool, browse_atoms, learning_stats, conversation_history")
-        
-    elif request.chat_mode == "research":
-        # For RESEARCH mode: focus on external research and knowledge
-        processed_query = f"[RESEARCH_MODE] {request.query}"
-        mode_context = "EXTERNAL_FOCUS"
-        print(f"🌍 RESEARCH mode: External knowledge research")
-        print(f"   → Priority tools: research_tool, external_knowledge, summarize")
-    else:
-        # Default/fallback mode
-        print(f"⚠️ Unknown chat mode: {request.chat_mode}, defaulting to ASK")
-        processed_query = f"[ASK_MODE] {request.query}"
-        mode_context = "INTERNAL_FOCUS"
-    
-    # ✅ ENHANCED: Create comprehensive agent state
+    # Create simplified agent state
     state = AgentState(
-        user_input=processed_query,  # ✅ Use mode-processed query
+        user_input=request.query,  # Direct query, no preprocessing
         user_id=request.user_id,
         conversation_id=request.conversation_id,
         confirmed=request.confirmed,
         intents=[],
         tool_results={
-            "chat_mode": request.chat_mode,      # ✅ NEW: Include mode in tool_results
-            "mode_context": mode_context,        # ✅ NEW: Mode context for agent
-            "original_query": request.query      # ✅ NEW: Preserve original query
+            "chat_mode": request.chat_mode,
+            "mode_context": mode_context,
+            "original_query": request.query
         },
         next_action=None,
         next_tool=None,
         error=None,
         human_feedback=None,
-        approval_context=request.approval_context,
-        chat_mode=request.chat_mode  # ✅ NEW: Pass chat_mode to agent state
+        chat_mode=request.chat_mode
     )
 
     try:
-        print(f"🚀 Invoking agent with {request.chat_mode} mode...")
+        print(f"🚀 Invoking simplified agent...")
         result = agent.invoke(state)
         
-        # ✅ COMPREHENSIVE RESPONSE with mode tracking
+        # Direct response - no approval checking
         response = {
             **result,
             "conversation_id": result.get("conversation_id", request.conversation_id),
             "has_context": result.get("tool_results", {}).get("context_notes_count", 0) > 0,
-            "chat_mode": request.chat_mode,           # ✅ Include original mode
-            "mode_processed": True,                   # ✅ Flag that mode was processed
-            "mode_context": mode_context,             # ✅ Include mode context
-            "processed_query": processed_query,       # ✅ Include processed query
-            "tools_available": get_mode_appropriate_tools(request.chat_mode)  # ✅ List appropriate tools
+            "chat_mode": request.chat_mode,
+            "mode_processed": True,
+            "direct_response": True  # ✅ NEW: Flag indicating direct response
         }
         
-        # ✅ ENHANCED LOGGING with mode details
-        if result.get("tool_results", {}).get("requires_approval"):
-            print(f"🔔 Returning approval request to frontend")
-            print(f"   → Mode: {request.chat_mode}")
-            print(f"   → Approval type: {result.get('tool_results', {}).get('approval_request', {}).get('type', 'unknown')}")
-        else:
-            print(f"✅ Returning {request.chat_mode} mode response")
-            response_type = "research_result" if "research_result" in result.get("tool_results", {}) else "normal"
-            print(f"   → Response type: {response_type}")
-            print(f"   → Tools used: {get_tools_used_from_result(result)}")
+        print(f"✅ Returning direct {request.chat_mode} mode response")
+        print(f"   → Response length: {len(str(result.get('tool_results', {}).get('response', '')))}")
         
         return response
         
     except Exception as e:
         print(f"❌ Error in agent processing: {str(e)}")
         
-        # ✅ ENHANCED ERROR RESPONSE with mode context
-        error_response = {
+        return {
             "user_input": request.query,
             "user_id": request.user_id,
             "conversation_id": request.conversation_id,
             "confirmed": request.confirmed,
             "intents": [],
             "tool_results": {
-                "error_message": f"Agent processing error in {request.chat_mode} mode: {str(e)}",
+                "response": f"I apologize, but I encountered an error while processing your request. Please try rephrasing your question or try again.",
+                "error_message": f"Agent processing error: {str(e)}",
                 "chat_mode": request.chat_mode,
                 "mode_context": mode_context,
                 "error_occurred": True
@@ -136,10 +101,9 @@ def query_agent(request: QueryRequest):
             "error": str(e),
             "human_feedback": None,
             "chat_mode": request.chat_mode,
-            "mode_processed": False
+            "mode_processed": False,
+            "direct_response": True
         }
-        
-        return error_response
 
 def get_mode_appropriate_tools(chat_mode: str) -> list:
     """
@@ -268,99 +232,3 @@ def test_chat_modes(test_data: Dict[str, Any]):
             "error_type": "test_execution_error",
             "timestamp": __import__("datetime").datetime.now().isoformat()
         }
-
-# ✅ NEW: Approval workflow test endpoint (enhanced)
-@app.post("/test/approval")
-def test_approval_workflow(test_data: Dict[str, Any]):
-    """
-    ✅ ENHANCED: Test endpoint để debug approval workflow với mode context
-    """
-    
-    from app.agent.research_agent import handle_research_approval_response
-    
-    user_response = test_data.get("user_response", "yes")
-    approval_data = test_data.get("approval_data", {})
-    test_mode = test_data.get("chat_mode", "research")
-    
-    print(f"🧪 Testing approval workflow in {test_mode} mode")
-    print(f"🧪 User response: {user_response}")
-    
-    try:
-        result = handle_research_approval_response(user_response, approval_data)
-        
-        return {
-            "test_input": test_data,
-            "result": result,
-            "requires_approval": result.get("requires_approval", False),
-            "test_mode": test_mode,
-            "approval_analysis": {
-                "action_taken": result.get("action_taken"),
-                "has_research_result": "research_result" in result,
-                "approval_type": approval_data.get("type", "unknown"),
-                "workflow_completed": not result.get("requires_approval", False)
-            },
-            "test_successful": True
-        }
-        
-    except Exception as e:
-        print(f"❌ Approval test failed: {str(e)}")
-        
-        return {
-            "test_input": test_data,
-            "test_successful": False,
-            "error": str(e),
-            "error_type": "approval_test_error"
-        }
-
-# ✅ NEW: Mode comparison endpoint
-@app.post("/test/mode-comparison")
-def test_mode_comparison(test_data: Dict[str, Any]):
-    """
-    ✅ NEW: Test same query in both modes for comparison
-    """
-    
-    query = test_data.get("query", "machine learning")
-    user_id = test_data.get("user_id", "test_user")
-    
-    print(f"🔄 Testing query in both modes: {query}")
-    
-    results = {}
-    
-    for mode in ["ask", "research"]:
-        try:
-            print(f"🧪 Testing {mode} mode...")
-            
-            request = QueryRequest(
-                query=query,
-                user_id=user_id,
-                chat_mode=mode,
-                conversation_id=f"compare_conv_{mode}"
-            )
-            
-            response = query_agent(request)
-            
-            results[f"{mode}_mode"] = {
-                "response": response,
-                "tools_suggested": response.get("tools_available", []),
-                "has_error": "error" in response,
-                "requires_approval": response.get("tool_results", {}).get("requires_approval", False),
-                "response_length": len(str(response.get("tool_results", {}).get("response", "")))
-            }
-            
-        except Exception as e:
-            results[f"{mode}_mode"] = {
-                "error": str(e),
-                "test_failed": True
-            }
-    
-    return {
-        "test_query": query,
-        "comparison_results": results,
-        "analysis": {
-            "ask_tools": results.get("ask_mode", {}).get("tools_suggested", []),
-            "research_tools": results.get("research_mode", {}).get("tools_suggested", []),
-            "tools_different": results.get("ask_mode", {}).get("tools_suggested") != results.get("research_mode", {}).get("tools_suggested"),
-            "both_successful": not results.get("ask_mode", {}).get("test_failed", False) and not results.get("research_mode", {}).get("test_failed", False)
-        },
-        "timestamp": __import__("datetime").datetime.now().isoformat()
-    }

@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from openai import OpenAI
 from app.config import OPENAI_API_KEY
 from app.service_initializer import semantic_search_service
-from app.agent.research_agent import research_agent, handle_research_approval_response
+from app.agent.research_agent import research_agent
 from app.agent.note_quality_agent import note_quality_agent
 from app.agent.retrieval_utils import smart_filter_results
 from app.agent.external_knowledge import external_knowledge
@@ -194,27 +194,7 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
     
     return result
 
-@tool 
-def approval_response_tool(user_response: str, approval_context: str, user_id: str = "default") -> dict:
-    """
-    ✅ Handle user responses to approval requests
-    """
-    try:
-        # Parse approval context (này sẽ được pass từ frontend)
-        import json
-        approval_data = json.loads(approval_context) if isinstance(approval_context, str) else approval_context
-        
-        print(f"🔄 Processing approval response: {user_response}")
-        print(f"📋 Approval context: {approval_data.get('type', 'unknown')}")
-        
-        # Delegate to research approval handler
-        return handle_research_approval_response(user_response, approval_data)
-        
-    except Exception as e:
-        return {
-            "research_result": f"Error processing approval response: {str(e)}",
-            "action_taken": "approval_error"
-        }
+
 
 @tool
 def note_quality_tool(user_input: str, user_id: str = "default") -> dict:
@@ -680,7 +660,6 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
 # ✅ UPDATED: Include ALL tools including Atom Learning Tools
 ALL_TOOLS = [
     research_tool,
-    approval_response_tool,
     note_quality_tool, 
     summarize_tool,
     examples_tool,

@@ -54,14 +54,12 @@ export interface MemoryContext {
 }
 
 export interface ChatMessage {
-  role: "user" | "agent" | "approval" | "memory";
+  role: "user" | "agent" | "memory";
   content: string;
   timestamp?: Date;
-  approval_data?: ApprovalRequest;
   memory_context?: MemoryContext;
   message_id?: string;
 }
-
 export interface ChatSession {
   chatId: string;
   userId: string;
