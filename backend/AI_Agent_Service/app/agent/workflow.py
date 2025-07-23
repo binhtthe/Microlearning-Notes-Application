@@ -1,4 +1,4 @@
-# app/agent/workflow.py - SIMPLIFIED VERSION
+# app/agent/workflow.py - SIMPLIFIED FOR NATURAL CONVERSATION
 
 from typing import Annotated, Any, Dict, List
 from langchain_openai import ChatOpenAI
@@ -12,6 +12,7 @@ from app.agent.models import AgentState as OldAgentState
 from app.service_initializer import memory_service
 import json
 import uuid
+import requests
 from datetime import datetime
 
 # Keep existing LangGraph State but simplified
@@ -25,7 +26,7 @@ class LangGraphState(Dict):
 
 class AgentOrchestrator:
     """
-    SIMPLIFIED: Single conversational node, no complex routing
+    SIMPLIFIED: Natural conversation like ChatGPT
     """
     
     def __init__(self):
@@ -38,7 +39,6 @@ class AgentOrchestrator:
         self.tool_node = ToolNode(ALL_TOOLS)
         self.workflow = self._build_simplified_workflow()
         self.app = self.workflow.compile()
-        self.conversation_memory = {}
     
     def _build_simplified_workflow(self):
         """SIMPLIFIED: Single node workflow"""
@@ -66,26 +66,18 @@ class AgentOrchestrator:
     
     def _conversational_node(self, state: LangGraphState):
         """
-        ENHANCED: Better context processing for GPT-like behavior
+        ✅ SIMPLIFIED: Natural conversation processing
         """
-        messages = state["messages"]
-        user_id = state.get("user_id", "default")
         user_input = state.get("user_input", "")
+        user_id = state.get("user_id", "default")
         chat_mode = state.get("chat_mode", "ask")
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
+        messages = state["messages"]
         
-        print(f"🤖 Processing: {user_input}")
+        print(f"🤖 Natural conversation: {user_input}")
+        print(f"🔍 Conversation ID: {conversation_id}")
         
-        # ✅ IMPROVED: Better context extraction from current messages
-        recent_context = self._extract_recent_context(messages)
-        
-        # Load conversation history from API
-        conversation_history = self._load_conversation_history(user_id, conversation_id)
-        
-        # ✅ COMBINE: Recent messages + API history for complete context
-        combined_context = self._combine_contexts(recent_context, conversation_history)
-        
-        # Handle tool responses
+        # Handle tool responses first
         if len(messages) >= 2:
             last_message = messages[-1]
             if hasattr(last_message, 'content') and last_message.content:
@@ -98,170 +90,132 @@ class AgentOrchestrator:
                 except:
                     pass
         
-        # ✅ ENHANCED: Context-aware system prompt
-        system_prompt = self._create_super_context_aware_prompt(
-            user_id, chat_mode, user_input, combined_context
-        )
+        # 1. Load conversation context simply
+        context_str = self._load_conversation_history(user_id, conversation_id)
         
-        # Ensure system message
-        if not messages or not isinstance(messages[0], SystemMessage):
-            messages = [SystemMessage(content=system_prompt)] + messages
-        else:
-            messages[0] = SystemMessage(content=system_prompt)
+        # 2. Build message history
+        message_history = self._build_message_history(context_str, user_input)
         
-        # Get AI response
-        response = self.model.invoke(messages)
+        # 3. Create simple system prompt
+        system_prompt = self._create_simple_system_prompt(user_id, chat_mode, context_str)
         
-        # Store in memory
+        # 4. Combine messages
+        final_messages = [SystemMessage(content=system_prompt)] + message_history
+        
+        # 5. Get AI response naturally
+        response = self.model.invoke(final_messages)
+        
+        # 6. Store memory simply
         self._store_simple_memory(user_id, user_input, response.content, chat_mode)
         
         return {"messages": [response]}
     
-    def _extract_recent_context(self, messages: list) -> str:
-        """
-        ✅ NEW: Extract context from recent messages in current session
-        """
-        context_parts = []
-        
-        # Get last 6 messages (3 exchanges)
-        recent_messages = messages[-6:] if len(messages) > 6 else messages
-        
-        for msg in recent_messages:
-            if hasattr(msg, 'content') and msg.content:
-                content = msg.content
-                if isinstance(msg, HumanMessage):
-                    context_parts.append(f"User: {content}")
-                elif isinstance(msg, AIMessage):
-                    # Get first 300 chars for context
-                    content_preview = content[:300] + "..." if len(content) > 300 else content
-                    context_parts.append(f"Assistant: {content_preview}")
-        
-        return "\n".join(context_parts) if context_parts else ""
-
-    def _combine_contexts(self, recent_context: str, api_context: str) -> str:
-        """
-        ✅ NEW: Combine recent messages with API history
-        """
-        combined_parts = []
-        
-        if api_context:
-            combined_parts.append("=== FROM CHAT HISTORY ===")
-            combined_parts.append(api_context)
-        
-        if recent_context:
-            combined_parts.append("=== CURRENT SESSION ===") 
-            combined_parts.append(recent_context)
-        
-        return "\n\n".join(combined_parts) if combined_parts else ""
-
-    def _create_super_context_aware_prompt(self, user_id: str, chat_mode: str, current_input: str, context: str) -> str:
-        """
-        ✅ SUPER ENHANCED: GPT-like context awareness
-        """
-        
-        context_section = ""
-        if context:
-            context_section = f"""
-**🧠 COMPLETE CONVERSATION CONTEXT:**
-{context}
-
-**🎯 CRITICAL CONTEXT RULES:**
-- ANALYZE the context above carefully before responding
-- When user says "hãy lấy ví dụ đi", "give me examples", "ví dụ" → look at what topic was just discussed
-- When user says "this", "đó", "nó", "cái này" → refer to the most recent topic/content
-- When user asks follow-up questions, understand they're continuing the previous topic
-- NEVER ask "about what topic?" if the context clearly shows what was just discussed
-- BE CONTEXTUALLY INTELLIGENT like ChatGPT
-
-**CURRENT USER REQUEST:** {current_input}
-**CONTEXT ANALYSIS:** Based on the conversation above, understand what the user is referring to.
-"""
-        
-        return f"""You are a conversational AI assistant that MUST be contextually aware like ChatGPT.
-
-**🎯 MISSION: PERFECT CONTEXT UNDERSTANDING**
-- Read and understand the full conversation context
-- Never lose track of what was just discussed
-- Respond naturally based on conversation flow
-- When user asks for examples/details, know exactly what topic they mean
-
-{context_section}
-
-**Available Tools:**
-- research_tool: Research external knowledge  
-- search_tool: Search user's notes
-- summarize_tool: Summarize content
-- examples_tool: Provide examples
-- chitchat_tool: Casual conversation
-- smart_note_creator_tool: Create notes from context
-
-**🔥 GPT-LIKE BEHAVIOR:**
-- If user asks "lấy ví dụ đi" and previous context shows discussion about "bubble sort" → give bubble sort examples immediately
-- If user says "giải thích thêm" and context shows recent topic → explain that topic further
-- If user says "tạo note" → understand what content they want to save from recent discussion
-- ALWAYS maintain conversation continuity like a human would
-
-**Guidelines:**
-- Be conversational and contextually intelligent
-- Always pass user_id="{user_id}" when calling tools
-- Understand references to previous content perfectly
-- Never break conversation flow by asking clarifying questions when context is clear
-
-CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond naturally!"""
-    
     def _load_conversation_history(self, user_id: str, conversation_id: str) -> str:
         """
-        ✅ NEW: Load recent conversation history for context
+        ✅ SIMPLIFIED: Load conversation history reliably
         """
         try:
             if not conversation_id:
                 return ""
             
-            # Try to get conversation history from API
-            import requests
+            api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/chat/history/{conversation_id}"
             
-            # Use the chat history API to get context
-            api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com//chat/history/{conversation_id}"
+            print(f"🔍 Loading history: {conversation_id}")
             
-            print(f"🔍 DEBUG: Calling API: {api_url}")
-            
-            response = requests.get(api_url, timeout=5)
-            
-            print(f"🔍 DEBUG: API Response status: {response.status_code}")
+            response = requests.get(api_url, timeout=20)  # Increased timeout
             
             if response.status_code == 200:
                 history_data = response.json()
                 
-                print(f"🔍 DEBUG: History data length: {len(history_data) if isinstance(history_data, list) else 'not a list'}")
+                if not history_data:
+                    return ""
                 
-                # Format recent history for context
+                print(f"✅ Loaded {len(history_data)} history items")
+                
+                # Simple format - last 8 exchanges
                 context_parts = []
-                for item in history_data[-4:]:  # Last 4 exchanges
+                for item in history_data[-8:]:
                     if item.get("userMessage"):
                         context_parts.append(f"User: {item['userMessage']}")
                     if item.get("agentReply"):
-                        # Get first 200 chars of reply for context
-                        reply_preview = item['agentReply'][:200] + "..." if len(item['agentReply']) > 200 else item['agentReply']
-                        context_parts.append(f"Assistant: {reply_preview}")
+                        reply = item['agentReply']
+                        if len(reply) > 300:
+                            reply = reply[:300] + "..."
+                        context_parts.append(f"Assistant: {reply}")
                 
-                print(f"🔍 DEBUG: Context parts: {len(context_parts)}")
-                
-                return "\n".join(context_parts) if context_parts else ""
+                return "\n".join(context_parts)
             else:
-                print(f"🔍 DEBUG: API call failed with status: {response.status_code}")
-            
+                print(f"❌ API failed: {response.status_code}")
+                
         except Exception as e:
-            print(f"Could not load conversation history: {e}")
-            print(f"🔍 DEBUG: Exception details: {str(e)}")
+            print(f"❌ Context error: {e}")
         
         return ""
     
+    def _build_message_history(self, context_str: str, current_input: str) -> List:
+        """
+        ✅ NEW: Convert context to proper message history
+        """
+        messages = []
+        
+        if context_str:
+            lines = context_str.split('\n')
+            for line in lines:
+                line = line.strip()
+                if line.startswith("User:"):
+                    content = line[5:].strip()  # Remove "User:"
+                    if content:
+                        messages.append(HumanMessage(content=content))
+                elif line.startswith("Assistant:"):
+                    content = line[10:].strip()  # Remove "Assistant:"
+                    if content:
+                        messages.append(AIMessage(content=content))
+        
+        # Add current message
+        messages.append(HumanMessage(content=current_input))
+        
+        return messages
+    
+    def _create_simple_system_prompt(self, user_id: str, chat_mode: str, context: str) -> str:
+        """
+        ✅ SIMPLIFIED: Simple system prompt like ChatGPT
+        """
+        context_note = ""
+        if context:
+            context_note = f"""
+CONVERSATION CONTEXT:
+You have access to the conversation history above. Use it to understand context and provide natural responses.
+
+KEY VIETNAMESE CONVERSATION PRINCIPLES:
+- When user says "dung rồi", "đúng rồi", "ok" → They agree/understand, continue naturally with the same topic
+- When user says "ví dụ đi", "lấy ví dụ" → They want examples about the current topic
+- When user says "giải thích thêm" → They want more detailed explanation of current topic
+- Always read conversation history to understand what topic they're referring to
+- Respond naturally like ChatGPT - don't ask "about what topic?" if context is clear"""
+
+        return f"""You are MicroNote AI, a helpful Vietnamese assistant.
+
+USER: {user_id} | MODE: {chat_mode}
+
+{context_note}
+
+CORE BEHAVIOR:
+- Respond naturally like ChatGPT
+- Understand conversation context perfectly
+- Continue topics when users confirm or agree
+- Provide examples when requested
+- Be conversational and helpful in Vietnamese
+- Use tools when needed for better responses
+
+Available tools: research_tool, search_tool, examples_tool, chitchat_tool, summarize_tool
+
+Act exactly like ChatGPT - understand context perfectly and respond naturally!"""
+    
     def _should_use_tools(self, state: LangGraphState):
-        """SIMPLIFIED: Check if tools are needed"""
+        """Check if tools are needed"""
         messages = state["messages"]
         last_message = messages[-1]
         
-        # If AI wants to use tools
         if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
             return "tools"
         
@@ -273,30 +227,14 @@ CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond 
             if hasattr(message, 'content'):
                 content = message.content
                 if isinstance(content, str):
-                    # Try to parse JSON tool result
                     try:
                         data = json.loads(content)
-                        # Extract main content from various tool result formats
-                        if "research_result" in data:
-                            return data["research_result"]
-                        elif "note_creation_result" in data:
-                            return data["note_creation_result"]
-                        elif "formatted_notes" in data:
-                            return data["formatted_notes"]
-                        elif "summary_result" in data:
-                            return data["summary_result"]
-                        elif "examples_result" in data:
-                            return data["examples_result"]
-                        elif "chitchat_result" in data:
-                            return data["chitchat_result"]
-                        elif "conversation_history_result" in data:
-                            return data["conversation_history_result"]
-                        elif "notes_by_date_result" in data:
-                            return data["notes_by_date_result"]
-                        elif "all_notes_result" in data:
-                            return data["all_notes_result"]
-                        elif "response" in data:
-                            return data["response"]
+                        # Extract main content from tool results
+                        for key in ["research_result", "formatted_notes", "examples_result", 
+                                   "summary_result", "chitchat_result", "conversation_history_result",
+                                   "notes_by_date_result", "all_notes_result", "response"]:
+                            if key in data:
+                                return data[key]
                     except json.JSONDecodeError:
                         return content
                 return content
@@ -305,58 +243,64 @@ CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond 
         return None
     
     def _store_simple_memory(self, user_id: str, user_input: str, response: str, chat_mode: str):
-        """Store conversation in memory"""
+        """
+        ✅ SIMPLIFIED: Simple memory storage
+        """
         try:
             memory_service.store_conversation_memory(
                 conversation_id=f"conv_{user_id}_{datetime.now().strftime('%Y%m%d')}",
                 user_id=user_id,
                 interaction_data={
-                    "tool_used": "conversation",
-                    "topic": user_input[:50],
-                    "success": True,
                     "user_question": user_input,
-                    "agent_response": response[:200],
-                    "chat_mode": chat_mode
+                    "agent_response": response[:200] if response else "",
+                    "chat_mode": chat_mode,
+                    "timestamp": datetime.now().isoformat(),
+                    "tool_used": "conversation",
+                    "success": True
                 }
             )
+            print(f"✅ Memory stored for user: {user_id}")
         except Exception as e:
-            print(f"Memory storage error: {e}")
+            print(f"❌ Memory storage error: {e}")
     
     def invoke(self, state: OldAgentState):
         """
-        SIMPLIFIED: Main invoke method - direct conversation
+        ✅ SIMPLIFIED: Main invoke method
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
         conversation_id = state.get("conversation_id", str(uuid.uuid4()))
         chat_mode = state.get("chat_mode", "ask")
         
-        print(f"🚀 Starting simplified conversation for user: {user_id}")
-        print(f"🎯 Mode: {chat_mode}, Input: {user_input[:50]}...")
-        print(f"🔍 DEBUG: conversation_id = {conversation_id}")
+        print(f"🚀 Starting conversation for user: {user_id}")
+        print(f"🎯 Input: {user_input[:50]}...")
         
         try:
-            # Build user memory context
+            # Build user context
             user_memory_context = memory_service.build_user_context(user_id, conversation_id)
             
-            # Prepare conversation state
+            # Prepare state
             initial_state = {
                 "messages": [HumanMessage(content=user_input)],
                 "user_id": user_id,
                 "user_input": user_input,
-                "conversation_context": {"user_id": user_id, "chat_mode": chat_mode, "conversation_id": conversation_id},
+                "conversation_context": {
+                    "user_id": user_id, 
+                    "chat_mode": chat_mode, 
+                    "conversation_id": conversation_id
+                },
                 "user_memory_context": user_memory_context,
                 "chat_mode": chat_mode
             }
             
-            # Run simplified workflow
+            # Run workflow
             result = self.app.invoke(initial_state)
             
-            # Extract final response
+            # Extract response
             final_message = result["messages"][-1]
             response_content = final_message.content if hasattr(final_message, 'content') else str(final_message)
             
-            # Get personalized suggestions
+            # Get suggestions
             try:
                 suggestions = memory_service.get_personalized_suggestions(user_id)
             except:
@@ -373,7 +317,8 @@ CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond 
                     "context_notes_count": len(user_memory_context.get("related_notes", [])),
                     "personalized_suggestions": suggestions,
                     "user_insights": user_memory_context.get("interaction_patterns", {}).get("insights", []),
-                    "chat_mode": chat_mode
+                    "chat_mode": chat_mode,
+                    "natural_conversation": True
                 },
                 "next_action": "complete",
                 "next_tool": None,
@@ -393,7 +338,7 @@ CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond 
                 "confirmed": True,
                 "intents": [],
                 "tool_results": {
-                    "response": f"I apologize, but I encountered an error while processing your request. Let me try to help you in a different way. Could you rephrase your question?",
+                    "response": f"Xin lỗi, tôi gặp lỗi khi xử lý yêu cầu. Hãy thử lại nhé!",
                     "error_message": f"System error: {str(e)}",
                     "chat_mode": chat_mode
                 },
