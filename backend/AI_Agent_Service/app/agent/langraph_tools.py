@@ -9,9 +9,11 @@ from app.agent.note_quality_agent import note_quality_agent
 from app.agent.retrieval_utils import smart_filter_results
 from app.agent.external_knowledge import external_knowledge
 from app.agent.source_classifier import classify_data_source
+from app.agent.atom_service import AtomService
 from datetime import datetime
 
 client = OpenAI(api_key=OPENAI_API_KEY)
+atom_service = AtomService() 
 
 # ✅ EXISTING TOOLS (unchanged)
 @tool
@@ -293,7 +295,7 @@ def examples_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def search_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    ✅ MULTILINGUAL: Tool tìm kiếm - chỉ trả về note liên quan NHẤT, detect ngôn ngữ
+    ✅ ENHANCED: Tool tìm kiếm Notes + Atoms - multilingual & relevance-focused
     """
     try:
         print(f"=== SMART SEARCH TOOL (MULTILINGUAL & RELEVANCE-FOCUSED) ===")
@@ -346,6 +348,14 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
             search_results = semantic_search_service.search(user_id, user_input)
         
         print(f"Found {len(search_results)} initial results")
+
+        print("🧩 Searching atoms...")
+        atom_results = atom_service.search_atoms(user_id, user_input)
+        print(f"Found {len(atom_results)} atom results")
+        
+        # NEW: Combine notes and atoms results
+        combined_results = search_results + atom_results
+        print(f"Total combined results: {len(combined_results)}")
         
         if not search_results:
             no_results_msg = get_localized_message("no_results", detected_language)
@@ -357,19 +367,25 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
                 "formatted_notes": no_results_msg,
                 "suggestion": suggestion_msg,
                 "intent_detected": intent_type,
-                "language": detected_language
+                "language": detected_language,
+                "notes_count": len(search_results),
+                "atoms_count": len(atom_results)
             }
         
         # ✅ SMART FILTERING: Chỉ lấy notes có relevance score cao + TOKEN LIMIT PROTECTION
-        MIN_RELEVANCE_THRESHOLD = 0.6  # Chỉ lấy notes có score >= 0.6
-        TOP_RESULTS_COUNT = 1  # ⭐ ALWAYS LIMIT TO 1 RESULT để tránh token limit
+        MIN_RELEVANCE_THRESHOLD = 0.4  # Chỉ lấy notes có score >= 0.4
+        TOP_RESULTS_COUNT = 2  # ⭐ ALWAYS LIMIT TO 1 RESULT để tránh token limit
         MAX_CONTENT_LENGTH = 2000  # ⭐ LIMIT content length để tránh vượt token
         
         # Filter by relevance threshold
-        relevant_results = [
-            res for res in search_results 
-            if res.get("combined_score", res.get("score", 0)) >= MIN_RELEVANCE_THRESHOLD
-        ]
+        relevant_results = []
+
+        for res in combined_results:
+            score = res.get("combined_score", res.get("relevance_score", res.get("score", 0))) 
+            if score >= MIN_RELEVANCE_THRESHOLD:
+                relevant_results.append(res)
+
+        
         
         if not relevant_results:
             # Fallback: lấy top 1 result dù score thấp
@@ -384,9 +400,28 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
         formatted_notes = []
         
         for i, res in enumerate(final_results, 1):
-            title = res.get("title", "No Title")
-            score = res.get("combined_score", res.get("score", 0))
-            note_id = res.get("noteId", "unknown")
+            result_type = res.get("type", "note")
+
+            if result_type == "atom":
+                formatted_atom = atom_service.format_atom_for_display(res)
+                formatted_notes.append(formatted_atom)
+
+                structured_results.append({
+                    "title": res.get("title", "Atom"),
+                    "content": res.get("content", ""),
+                    "display_content": res.get("content", ""),
+                    "relevance_score": res.get("relevance_score", 0),
+                    "atom_id": res.get("atom_id", ""),
+                    "type": "atom",
+                    "timestamp": datetime.now().isoformat()
+                })
+            else:
+                # Handle note result (existing logic)
+                title = res.get("title", "No Title")
+                score = res.get("combined_score", res.get("score", 0))
+                note_id = res.get("noteId", "unknown")
+
+            
             
             print(f"=== PROCESSING RESULT {i} ===")
             print(f"Note ID: {note_id}")
