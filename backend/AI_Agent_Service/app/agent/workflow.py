@@ -66,7 +66,7 @@ class AgentOrchestrator:
     
     def _conversational_node(self, state: LangGraphState):
         """
-        ENHANCED: Handle conversation with proper context awareness
+        ENHANCED: Better context processing for GPT-like behavior
         """
         messages = state["messages"]
         user_id = state.get("user_id", "default")
@@ -74,12 +74,18 @@ class AgentOrchestrator:
         chat_mode = state.get("chat_mode", "ask")
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
         
-        print(f"🤖 Processing with context awareness: {user_input[:50]}...")
+        print(f"🤖 Processing: {user_input}")
         
-        # ✅ NEW: Load conversation history for context
+        # ✅ IMPROVED: Better context extraction from current messages
+        recent_context = self._extract_recent_context(messages)
+        
+        # Load conversation history from API
         conversation_history = self._load_conversation_history(user_id, conversation_id)
         
-        # Handle tool responses first
+        # ✅ COMBINE: Recent messages + API history for complete context
+        combined_context = self._combine_contexts(recent_context, conversation_history)
+        
+        # Handle tool responses
         if len(messages) >= 2:
             last_message = messages[-1]
             if hasattr(last_message, 'content') and last_message.content:
@@ -92,16 +98,15 @@ class AgentOrchestrator:
                 except:
                     pass
         
-        # ✅ ENHANCED: Build context-aware system prompt
-        system_prompt = self._create_context_aware_system_prompt(
-            user_id, chat_mode, messages, conversation_history
+        # ✅ ENHANCED: Context-aware system prompt
+        system_prompt = self._create_super_context_aware_prompt(
+            user_id, chat_mode, user_input, combined_context
         )
         
-        # Ensure system message with full context
+        # Ensure system message
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=system_prompt)] + messages
         else:
-            # Update system message with current context
             messages[0] = SystemMessage(content=system_prompt)
         
         # Get AI response
@@ -111,6 +116,98 @@ class AgentOrchestrator:
         self._store_simple_memory(user_id, user_input, response.content, chat_mode)
         
         return {"messages": [response]}
+    
+    def _extract_recent_context(self, messages: list) -> str:
+        """
+        ✅ NEW: Extract context from recent messages in current session
+        """
+        context_parts = []
+        
+        # Get last 6 messages (3 exchanges)
+        recent_messages = messages[-6:] if len(messages) > 6 else messages
+        
+        for msg in recent_messages:
+            if hasattr(msg, 'content') and msg.content:
+                content = msg.content
+                if isinstance(msg, HumanMessage):
+                    context_parts.append(f"User: {content}")
+                elif isinstance(msg, AIMessage):
+                    # Get first 300 chars for context
+                    content_preview = content[:300] + "..." if len(content) > 300 else content
+                    context_parts.append(f"Assistant: {content_preview}")
+        
+        return "\n".join(context_parts) if context_parts else ""
+
+    def _combine_contexts(self, recent_context: str, api_context: str) -> str:
+        """
+        ✅ NEW: Combine recent messages with API history
+        """
+        combined_parts = []
+        
+        if api_context:
+            combined_parts.append("=== FROM CHAT HISTORY ===")
+            combined_parts.append(api_context)
+        
+        if recent_context:
+            combined_parts.append("=== CURRENT SESSION ===") 
+            combined_parts.append(recent_context)
+        
+        return "\n\n".join(combined_parts) if combined_parts else ""
+
+    def _create_super_context_aware_prompt(self, user_id: str, chat_mode: str, current_input: str, context: str) -> str:
+        """
+        ✅ SUPER ENHANCED: GPT-like context awareness
+        """
+        
+        context_section = ""
+        if context:
+            context_section = f"""
+**🧠 COMPLETE CONVERSATION CONTEXT:**
+{context}
+
+**🎯 CRITICAL CONTEXT RULES:**
+- ANALYZE the context above carefully before responding
+- When user says "hãy lấy ví dụ đi", "give me examples", "ví dụ" → look at what topic was just discussed
+- When user says "this", "đó", "nó", "cái này" → refer to the most recent topic/content
+- When user asks follow-up questions, understand they're continuing the previous topic
+- NEVER ask "about what topic?" if the context clearly shows what was just discussed
+- BE CONTEXTUALLY INTELLIGENT like ChatGPT
+
+**CURRENT USER REQUEST:** {current_input}
+**CONTEXT ANALYSIS:** Based on the conversation above, understand what the user is referring to.
+"""
+        
+        return f"""You are a conversational AI assistant that MUST be contextually aware like ChatGPT.
+
+**🎯 MISSION: PERFECT CONTEXT UNDERSTANDING**
+- Read and understand the full conversation context
+- Never lose track of what was just discussed
+- Respond naturally based on conversation flow
+- When user asks for examples/details, know exactly what topic they mean
+
+{context_section}
+
+**Available Tools:**
+- research_tool: Research external knowledge  
+- search_tool: Search user's notes
+- summarize_tool: Summarize content
+- examples_tool: Provide examples
+- chitchat_tool: Casual conversation
+- smart_note_creator_tool: Create notes from context
+
+**🔥 GPT-LIKE BEHAVIOR:**
+- If user asks "lấy ví dụ đi" and previous context shows discussion about "bubble sort" → give bubble sort examples immediately
+- If user says "giải thích thêm" and context shows recent topic → explain that topic further
+- If user says "tạo note" → understand what content they want to save from recent discussion
+- ALWAYS maintain conversation continuity like a human would
+
+**Guidelines:**
+- Be conversational and contextually intelligent
+- Always pass user_id="{user_id}" when calling tools
+- Understand references to previous content perfectly
+- Never break conversation flow by asking clarifying questions when context is clear
+
+CRITICAL: Act exactly like ChatGPT - understand context, maintain flow, respond naturally!"""
     
     def _load_conversation_history(self, user_id: str, conversation_id: str) -> str:
         """
@@ -124,11 +221,18 @@ class AgentOrchestrator:
             import requests
             
             # Use the chat history API to get context
-            api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/chat/history/{conversation_id}"
+            api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com//chat/history/{conversation_id}"
+            
+            print(f"🔍 DEBUG: Calling API: {api_url}")
             
             response = requests.get(api_url, timeout=5)
+            
+            print(f"🔍 DEBUG: API Response status: {response.status_code}")
+            
             if response.status_code == 200:
                 history_data = response.json()
+                
+                print(f"🔍 DEBUG: History data length: {len(history_data) if isinstance(history_data, list) else 'not a list'}")
                 
                 # Format recent history for context
                 context_parts = []
@@ -140,94 +244,17 @@ class AgentOrchestrator:
                         reply_preview = item['agentReply'][:200] + "..." if len(item['agentReply']) > 200 else item['agentReply']
                         context_parts.append(f"Assistant: {reply_preview}")
                 
+                print(f"🔍 DEBUG: Context parts: {len(context_parts)}")
+                
                 return "\n".join(context_parts) if context_parts else ""
+            else:
+                print(f"🔍 DEBUG: API call failed with status: {response.status_code}")
             
         except Exception as e:
             print(f"Could not load conversation history: {e}")
+            print(f"🔍 DEBUG: Exception details: {str(e)}")
         
         return ""
-
-    def _create_context_aware_system_prompt(self, user_id: str, chat_mode: str, current_messages: List, conversation_history: str) -> str:
-        """
-        ✅ ENHANCED: Context-aware system prompt that understands references
-        """
-        
-        # Get user context
-        try:
-            user_context = memory_service.build_user_context(user_id)
-            recent_topics = user_context.get("recent_activity", {}).get("recent_topics", [])[:2]
-            notes_count = len(user_context.get("related_notes", []))
-        except:
-            recent_topics = []
-            notes_count = 0
-        
-        # Build conversation context section
-        context_section = ""
-        if conversation_history:
-            context_section = f"""
-**📝 RECENT CONVERSATION CONTEXT:**
-{conversation_history}
-
-**🎯 CONTEXT AWARENESS RULES:**
-- When user says "this content", "nội dung này", "the information above", they refer to content from recent conversation
-- When user says "create note", "tạo note", "save this", understand what specific content they want to save
-- When user says "that topic", "chủ đề đó", look at recent conversation to understand which topic
-- Remember what you just discussed and respond accordingly
-- If user asks to save/create note about recent content, extract the relevant information from conversation history
-"""
-        
-        # Recent topics context
-        topics_section = ""
-        if recent_topics:
-            topics_section = f"\n**Recent topics discussed:** {', '.join(recent_topics)}"
-        if notes_count > 0:
-            topics_section += f"\n**Available notes:** {notes_count} related notes in knowledge base"
-        
-        # Mode-specific behavior
-        mode_instruction = ""
-        if chat_mode == "ask":
-            mode_instruction = "Priority: Search user's existing notes and knowledge base first."
-        else:
-            mode_instruction = "Priority: Research new information and external knowledge."
-        
-        return f"""You are a conversational AI assistant for a microlearning system.
-
-**🎯 MISSION: BE CONTEXTUALLY AWARE LIKE GPT**
-- Remember what we just discussed in this conversation
-- Understand references to previous content
-- When user wants to save/create notes, know exactly what content they mean
-- Maintain natural conversation flow with perfect context awareness
-
-**Current Mode:** {chat_mode.upper()} - {mode_instruction}
-
-{context_section}
-
-{topics_section}
-
-**Available Tools:**
-- research_tool: Research external knowledge  
-- search_tool: Search user's notes and knowledge base
-- summarize_tool: Summarize content
-- examples_tool: Provide examples
-- chitchat_tool: Casual conversation
-- conversation_history_tool: Check previous conversations
-- notes_by_date_tool: Find notes by date
-- get_all_notes_tool: Get all user notes
-- smart_note_creator_tool: Create notes from conversation context
-
-**🔧 SMART ACTION DETECTION:**
-- "save this", "tạo note", "create note" → Use smart_note_creator_tool with recent conversation content
-- "research more", "tìm hiểu thêm" → Continue research on current topic
-- "summarize", "tóm tắt" → Summarize recent discussion
-- "what did we discuss", "nói về gì" → Reference conversation history
-
-**Guidelines:**
-- Be conversational and contextually aware like ChatGPT
-- Always pass user_id="{user_id}" when calling tools
-- When creating notes, extract content from recent conversation context
-- Remember: Context is king - always understand what user is referring to
-
-CRITICAL: When user refers to "this", "that", "the information", "nội dung này" - look at recent conversation to understand exactly what they mean!"""
     
     def _should_use_tools(self, state: LangGraphState):
         """SIMPLIFIED: Check if tools are needed"""
@@ -306,6 +333,7 @@ CRITICAL: When user refers to "this", "that", "the information", "nội dung nà
         
         print(f"🚀 Starting simplified conversation for user: {user_id}")
         print(f"🎯 Mode: {chat_mode}, Input: {user_input[:50]}...")
+        print(f"🔍 DEBUG: conversation_id = {conversation_id}")
         
         try:
             # Build user memory context
