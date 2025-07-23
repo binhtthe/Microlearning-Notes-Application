@@ -61,7 +61,7 @@ def query_agent(request: QueryRequest):
         next_tool=None,
         error=None,
         human_feedback=None,
-        chat_mode=request.chat_mode
+        chat_mode=request.chat_mode,
         conversation_messages=request.conversation_history or [],
         conversation_metadata=request.conversation_metadata or {},
         context_entities={},
