@@ -24,16 +24,20 @@ interface EnhancedChatHeaderProps {
   onClose: () => void;
   onClearMessages: () => void;
   onChatHistory?: () => void;
+  onNewChat?: () => void;
   isLoading: boolean;
   messageCount: number;
+  isViewingHistory?: boolean;
 }
 
 export function EnhancedChatHeader({
   onClose,
   onClearMessages,
   onChatHistory,
+  onNewChat,
   isLoading,
   messageCount,
+  isViewingHistory = false,
 }: EnhancedChatHeaderProps) {
   // Theme colors
   const textColor = useThemeColor({}, 'text');
@@ -148,7 +152,7 @@ export function EnhancedChatHeader({
 
       {/* Right side - Action buttons and Close button */}
       <View style={styles.rightContainer}>
-        {/* Clear messages button */}
+        {/* Action button - Shows "New" when viewing history, "Clear" when not */}
         {messageCount > 1 && (
           <Pressable
             style={({ pressed }) => {
@@ -161,10 +165,14 @@ export function EnhancedChatHeader({
                 ...pressedStyle,
               };
             }}
-            onPress={onClearMessages}
+            onPress={isViewingHistory ? onNewChat : onClearMessages}
             android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true }}
           >
-            <Ionicons name="trash-outline" size={20} color={mutedColor} />
+            <Ionicons 
+              name={isViewingHistory ? "add-outline" : "trash-outline"} 
+              size={20} 
+              color={mutedColor} 
+            />
           </Pressable>
         )}
 

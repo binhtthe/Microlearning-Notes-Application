@@ -46,6 +46,7 @@ interface EnhancedChatModalProps {
   onClearMessages: () => void;
   onChatHistory?: () => void;
   isHistoryPanelVisible?: boolean;
+  currentSessionId?: string | null;
   memoryContext?: MemoryContext | null;
   onPersonalizedSuggestion?: (suggestion: PersonalizedSuggestion) => void;
   onQuickReply?: (text: string, action: string) => void;
@@ -65,6 +66,7 @@ export function EnhancedChatModal({
   onClearMessages,
   onChatHistory,
   isHistoryPanelVisible = false,
+  currentSessionId,
   memoryContext,
   onPersonalizedSuggestion,
   onQuickReply,
@@ -173,8 +175,10 @@ export function EnhancedChatModal({
               onClose={onClose}
               onClearMessages={onClearMessages}
               onChatHistory={onChatHistory}
+              onNewChat={onNewChat}
               isLoading={isLoading}
               messageCount={(messages || []).length}
+              isViewingHistory={!!currentSessionId}
             />
 
             {/* Messages area */}

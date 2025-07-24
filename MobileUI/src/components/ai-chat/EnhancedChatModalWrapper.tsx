@@ -149,6 +149,7 @@ function EnhancedChatModalWrapperInner({
         onClearMessages={handleClearMessages}
         onChatHistory={handleChatHistory}
         isHistoryPanelVisible={showChatHistory}
+        currentSessionId={chatState.currentSessionId}
         memoryContext={chatState.memoryContext}
         onPersonalizedSuggestion={handlePersonalizedSuggestion}
         onQuickReply={handleQuickReply}
