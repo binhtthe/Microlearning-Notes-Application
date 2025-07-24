@@ -190,7 +190,7 @@ export function useAtomAutoSave({
     if (contentChanged) {
       saveTimeoutRef.current = window.setTimeout(() => {
         handleAutoSave();
-      }, 500); // Auto-save after 0.5 seconds of inactivity
+      }, 3000); // Auto-save after 3 seconds of inactivity
     }
 
     // Cleanup function

@@ -111,24 +111,30 @@ namespace NoteManagementFunction.Services
             try
             {
                 Console.WriteLine($"[DEBUG] GetNoteAsync: Looking for noteId: {noteId}");
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Using table name: {_notesTableName}");
 
-                // Since we don't have userId in the path, we need to scan for the note
-                // The Notes table has NoteId as hash key and UserId as range key
-                var scanRequest = new ScanRequest
+                // Use the same approach as NoteRepository - Query with NoteId as partition key
+                var queryRequest = new QueryRequest
                 {
                     TableName = _notesTableName,
-                    FilterExpression = "NoteId = :noteId AND IsDeleted <> :isDeleted",
+                    KeyConditionExpression = "NoteId = :noteId",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":noteId", new AttributeValue { S = noteId } },
-                        { ":isDeleted", new AttributeValue { BOOL = true } }
+                        { ":noteId", new AttributeValue { S = noteId } }
                     },
                     Limit = 1
                 };
 
-                Console.WriteLine($"[DEBUG] GetNoteAsync: Executing scan on table: {_notesTableName}");
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Executing query on table: {_notesTableName}");
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
                 Console.WriteLine($"[DEBUG] GetNoteAsync: Scan returned {response.Items.Count} items");
+
+                // Debug: Log all items found (for troubleshooting)
+                for (int i = 0; i < response.Items.Count; i++)
+                {
+                    var item = response.Items[i];
+                    Console.WriteLine($"[DEBUG] GetNoteAsync: Item {i}: NoteId={item.GetValueOrDefault("NoteId")?.S}, Title={item.GetValueOrDefault("Title")?.S}");
+                }
 
                 if (response.Items.Count == 0)
                 {
