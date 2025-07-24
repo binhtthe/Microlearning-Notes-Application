@@ -1,12 +1,11 @@
-# app/main.py - STEP 2: Add Request Timeouts
-
-from fastapi import FastAPI, HTTPException
+# app/main.py - SIMPLE VERSION
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 import json
 import asyncio
-from app.config import TIMEOUTS
+from app.config import REQUEST_TIMEOUT
 
 app = FastAPI()
 
@@ -35,63 +34,52 @@ class QueryRequest(BaseModel):
 
 @app.post("/agent/query")
 async def query_agent(request: QueryRequest):
-    """✅ UPDATED: Add total request timeout"""
+    """Simple timeout version"""
     
-    print(f"🔄 Received request: {request.query}")
-    print(f"🎯 Chat Mode: {request.chat_mode}")
+    print(f"🔄 Processing: {request.query[:50]}...")
     
     try:
-        # ✅ Wrap entire request with timeout
+        # Simple timeout wrapper
         result = await asyncio.wait_for(
-            process_query_async(request),
-            timeout=TIMEOUTS["total_request"]  # 25 seconds max
+            process_query_simple(request),
+            timeout=REQUEST_TIMEOUT
         )
-        
         return result
         
     except asyncio.TimeoutError:
-        print(f"⏰ Request timeout after {TIMEOUTS['total_request']}s")
+        print(f"⏰ Timeout after {REQUEST_TIMEOUT}s")
         return {
             "user_input": request.query,
             "user_id": request.user_id,
-            "conversation_id": request.conversation_id,
-            "confirmed": request.confirmed,
-            "intents": [],
             "tool_results": {
-                "response": "Request timed out. Please try a shorter or simpler question.",
-                "error_message": f"Timeout after {TIMEOUTS['total_request']} seconds",
+                "response": "Request took too long. Please try a simpler question.",
                 "timeout": True
             },
-            "next_action": "timeout",
-            "error": "Request timeout"
+            "error": "timeout"
         }
-        
     except Exception as e:
-        print(f"❌ Unexpected error: {str(e)}")
+        print(f"❌ Error: {e}")
         return {
             "user_input": request.query,
             "user_id": request.user_id,
             "tool_results": {
-                "response": "An unexpected error occurred. Please try again.",
+                "response": "An error occurred. Please try again.",
                 "error_message": str(e)
             },
             "error": str(e)
         }
 
-async def process_query_async(request: QueryRequest):
-    """✅ Async wrapper for agent processing"""
+async def process_query_simple(request: QueryRequest):
+    """Simple processing"""
+    # Skip complex state building for now
     
-    # Create state
     state = AgentState(
         user_input=request.query,
         user_id=request.user_id,
         conversation_id=request.conversation_id,
         confirmed=request.confirmed,
         intents=[],
-        tool_results={
-            "chat_mode": request.chat_mode,
-            "original_query": request.query
-        },
+        tool_results={"chat_mode": request.chat_mode},
         next_action=None,
         next_tool=None,
         error=None,
@@ -103,33 +91,19 @@ async def process_query_async(request: QueryRequest):
         previous_context="",
     )
     
-    # ✅ Run agent with internal timeout handling
     result = agent.invoke(state)
-    
     return {
         **result,
-        "conversation_id": result.get("conversation_id", request.conversation_id),
-        "has_context": result.get("tool_results", {}).get("context_notes_count", 0) > 0,
+        "conversation_id": request.conversation_id,
         "chat_mode": request.chat_mode,
-        "timeout_protected": True
+        "simplified": True
     }
 
 @app.get("/health")
 def health_check():
-    """✅ Health check with circuit breaker status"""
-    from app.config import _circuit_breakers
-    
-    breaker_status = {}
-    for name, breaker in _circuit_breakers.items():
-        breaker_status[name] = {
-            "state": breaker.state,
-            "failure_count": breaker.failure_count
-        }
-    
     return {
         "status": "healthy",
         "service": "MicroNote AI Agent",
-        "timeouts": TIMEOUTS,
-        "circuit_breakers": breaker_status,
-        "version": "2.1.0"
+        "timeout": REQUEST_TIMEOUT,
+        "version": "2.0.1-simple"
     }
