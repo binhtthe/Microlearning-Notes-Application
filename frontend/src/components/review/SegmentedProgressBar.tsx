@@ -1,12 +1,23 @@
+import React from 'react';
+
 /**
  * Segmented Progress Bar for Unified Review Sessions
  *
  * Displays a progress bar divided into equal segments, where each segment represents
- * one atom in the review session. Color coding indicates the status of each atom:
- * - Green: Completed successfully
- * - Red: Failed or skipped
- * - Blue (pulsing): Currently active
- * - Gray: Not yet attempted
+ * one atom in the review session. Modern, professional color coding indicates the status:
+ *
+ * Color Palette (WCAG AA compliant):
+ * - Emerald Green (emerald-500): Completed successfully - #10b981
+ * - Amber Orange (amber-500): Failed or skipped - #f59e0b
+ * - Indigo Blue (indigo-500): Currently active (pulsing) - #6366f1
+ * - Slate Gray (slate-300): Not yet attempted - #cbd5e1
+ *
+ * Progress Counter Logic:
+ * - Shows current position in session (e.g., "3/8" means on atom 3 of 8 total)
+ * - Updates immediately when progressing to next atom (skip, fail, or complete)
+ * - Remains consistent during level transitions within the same atom
+ *
+ * Enhanced with subtle ring effects and smooth transitions for premium UX.
  */
 
 interface SegmentedProgressBarProps {
@@ -16,6 +27,7 @@ interface SegmentedProgressBarProps {
   currentAtomIndex: number;
   /** Current atom data including completion status */
   currentAtom?: {
+    atomId?: string;
     isCompleted: boolean;
     completionStatus: string; // 'completed', 'failed', etc.
   } | null;
@@ -44,6 +56,7 @@ export default function SegmentedProgressBar({
   size = 'md',
   className = ''
 }: SegmentedProgressBarProps) {
+
   // Size configurations
   const sizeConfig = {
     sm: {
@@ -76,7 +89,7 @@ export default function SegmentedProgressBar({
   }
 
   return (
-    <div className={`flex items-center bg-gray-200 rounded-full p-0.5 shadow-inner ${config.containerHeight} ${className}`}>
+    <div className={`flex items-center bg-slate-200 rounded-full p-0.5 shadow-inner ${config.containerHeight} ${className}`}>
       {Array.from({ length: totalAtoms }, (_, index) => {
         const atomIndex = index;
 
@@ -84,54 +97,66 @@ export default function SegmentedProgressBar({
         const atomData = allAtoms[atomIndex];
 
         // Determine segment color and style based on actual atom status
-        let segmentColor = 'bg-gray-300'; // Default: not attempted
-        let segmentOpacity = 'opacity-60';
+        // Modern, professional color palette with excellent accessibility
+        let segmentColor = 'bg-slate-300'; // Default: not attempted (cool gray)
+        let segmentOpacity = 'opacity-70';
         let segmentShadow = '';
         let segmentAnimation = '';
+        let segmentRing = ''; // For enhanced visual feedback
 
         if (atomData) {
           // Use real atom data when available
           if (atomData.isCompleted) {
             if (atomData.completionStatus === 'completed') {
-              segmentColor = 'bg-green-500';
+              // Success: Emerald green - professional and calming
+              segmentColor = 'bg-emerald-500';
               segmentOpacity = 'opacity-100';
               segmentShadow = 'shadow-sm';
+              segmentRing = 'ring-1 ring-emerald-200';
             } else if (atomData.completionStatus === 'failed' || atomData.completionStatus === 'skipped') {
-              segmentColor = 'bg-red-500';
+              // Warning: Amber orange - attention-grabbing but not harsh
+              segmentColor = 'bg-amber-500';
               segmentOpacity = 'opacity-100';
               segmentShadow = 'shadow-sm';
+              segmentRing = 'ring-1 ring-amber-200';
             }
           } else if (atomIndex === currentAtomIndex) {
-            // Current atom - active
-            segmentColor = 'bg-blue-500';
+            // Active: Indigo blue - trustworthy and engaging
+            segmentColor = 'bg-indigo-500';
             segmentOpacity = 'opacity-100';
-            segmentShadow = 'shadow-sm';
+            segmentShadow = 'shadow-md';
             segmentAnimation = 'animate-pulse';
+            segmentRing = 'ring-2 ring-indigo-300';
           }
         } else {
           // Fallback to previous logic when atom data is not available
           if (atomIndex < currentAtomIndex) {
             // Previous atoms - assume completed successfully
-            segmentColor = 'bg-green-500';
+            segmentColor = 'bg-emerald-500';
             segmentOpacity = 'opacity-100';
             segmentShadow = 'shadow-sm';
+            segmentRing = 'ring-1 ring-emerald-200';
           } else if (atomIndex === currentAtomIndex) {
             // Current atom
             if (currentAtom?.isCompleted) {
               if (currentAtom.completionStatus === 'completed') {
-                segmentColor = 'bg-green-500';
+                segmentColor = 'bg-emerald-500';
                 segmentOpacity = 'opacity-100';
                 segmentShadow = 'shadow-sm';
+                segmentRing = 'ring-1 ring-emerald-200';
               } else if (currentAtom.completionStatus === 'failed') {
-                segmentColor = 'bg-red-500';
+                segmentColor = 'bg-amber-500';
                 segmentOpacity = 'opacity-100';
                 segmentShadow = 'shadow-sm';
+                segmentRing = 'ring-1 ring-amber-200';
               }
             } else {
-              segmentColor = 'bg-blue-500'; // Currently active
+              // Currently active
+              segmentColor = 'bg-indigo-500';
               segmentOpacity = 'opacity-100';
-              segmentShadow = 'shadow-sm';
+              segmentShadow = 'shadow-md';
               segmentAnimation = 'animate-pulse';
+              segmentRing = 'ring-2 ring-indigo-300';
             }
           }
         }
@@ -185,7 +210,7 @@ export default function SegmentedProgressBar({
         return (
           <div
             key={atomIndex}
-            className={`${config.height} transition-all duration-500 ${segmentColor} ${segmentOpacity} ${segmentShadow} ${segmentAnimation} ${
+            className={`${config.height} transition-all duration-500 ease-in-out ${segmentColor} ${segmentOpacity} ${segmentShadow} ${segmentAnimation} ${segmentRing} ${
               isFirst ? 'rounded-l-full' : isLast ? 'rounded-r-full' : ''
             }`}
             style={{
@@ -224,17 +249,49 @@ export function SegmentedProgressWithText({
   textPosition = 'right',
   showPercentage = false
 }: SegmentedProgressWithTextProps) {
-  // Calculate completed atoms using real data when available
+  // Calculate current position by finding which segment would be blue (active)
+  // This uses the exact same logic as the segment rendering to find the current atom
+  let currentPosition = currentAtomIndex + 1; // Default fallback
+
+  // Find the active segment using the same logic as the visual segments
+  for (let atomIndex = 0; atomIndex < totalAtoms; atomIndex++) {
+    const atomData = allAtoms[atomIndex];
+    let isCurrentAtom = false;
+
+    if (atomData) {
+      // Use real atom data when available
+      if (!atomData.isCompleted && atomIndex === currentAtomIndex) {
+        isCurrentAtom = true;
+      }
+    } else {
+      // Fallback logic when atom data is not available
+      if (atomIndex === currentAtomIndex && !currentAtom?.isCompleted) {
+        isCurrentAtom = true;
+      }
+    }
+
+    if (isCurrentAtom) {
+      currentPosition = atomIndex + 1; // This matches the tooltip: "Atom X of Y"
+      break;
+    }
+  }
+
+
+
+  // Calculate completed atoms for percentage calculation
   const completedAtoms = allAtoms.length > 0
     ? allAtoms.filter(atom => atom.isCompleted && atom.completionStatus === 'completed').length
-    : currentAtomIndex + (currentAtom?.isCompleted ? 1 : 0);
+    : (currentAtom?.isCompleted && currentAtom.completionStatus === 'completed' ? currentPosition : currentPosition - 1);
+
   const percentage = Math.round((completedAtoms / totalAtoms) * 100);
+
+
 
   return (
     <div className={`flex items-center space-x-2 ${className}`}>
       {(showText && (textPosition === 'left' || textPosition === 'both')) && (
         <div className="text-sm text-gray-600 font-medium">
-          {showPercentage ? `${percentage}%` : `${completedAtoms} / ${totalAtoms}`}
+          {showPercentage ? `${percentage}%` : `${currentPosition} / ${totalAtoms}`}
         </div>
       )}
 
@@ -249,7 +306,7 @@ export function SegmentedProgressWithText({
 
       {(showText && (textPosition === 'right' || textPosition === 'both')) && (
         <div className="text-sm text-gray-600">
-          {showPercentage ? `${percentage}%` : `${completedAtoms} / ${totalAtoms}`}
+          {showPercentage ? `${percentage}%` : `${currentPosition} / ${totalAtoms}`}
         </div>
       )}
     </div>
@@ -265,23 +322,27 @@ export function calculateProgressStats(
   currentAtom?: { isCompleted: boolean; completionStatus: string } | null,
   allAtoms?: Array<{ isCompleted: boolean; completionStatus: string }>
 ) {
-  // Use real data when available
+  // Current position in session (1-based)
+  const currentPosition = currentAtomIndex + 1;
+
+  // Use real data when available for completion statistics
   const completedAtoms = allAtoms && allAtoms.length > 0
     ? allAtoms.filter(atom => atom.isCompleted && atom.completionStatus === 'completed').length
-    : currentAtomIndex + (currentAtom?.isCompleted ? 1 : 0);
+    : (currentAtom?.isCompleted && currentAtom.completionStatus === 'completed' ? currentPosition : currentPosition - 1);
 
   const failedAtoms = allAtoms && allAtoms.length > 0
     ? allAtoms.filter(atom => atom.isCompleted && (atom.completionStatus === 'failed' || atom.completionStatus === 'skipped')).length
     : 0;
 
-  const remainingAtoms = totalAtoms - completedAtoms - failedAtoms;
+  const remainingAtoms = totalAtoms - currentPosition;
   const percentage = Math.round((completedAtoms / totalAtoms) * 100);
 
   return {
+    currentPosition,
     completedAtoms,
     failedAtoms,
     remainingAtoms,
     percentage,
-    isComplete: completedAtoms === totalAtoms
+    isComplete: currentPosition >= totalAtoms
   };
 }

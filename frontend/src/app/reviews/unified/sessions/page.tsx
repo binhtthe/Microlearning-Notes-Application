@@ -489,6 +489,7 @@ function UnifiedSessionPageContent() {
   // Continue with the main session UI in the next part...
   return (
     <div className={`bg-gray-50 ${hasAnswered && feedback && feedback.level === 2 ? 'min-h-fit' : 'min-h-screen'}`}>
+
       {/* Header Section - Compact - Always visible */}
       <div className={hasAnswered && feedback && feedback.level === 3 ? "w-full px-4 pt-2 pb-2 bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50" : "max-w-7xl mx-auto px-4 pt-2 pb-2"}>
         <div className="mb-2">
@@ -554,8 +555,17 @@ function UnifiedSessionPageContent() {
               <div className="hidden sm:flex items-center space-x-2 text-sm text-gray-600">
                 <Brain className="w-4 h-4 text-primary" />
                 <span>
-                  {sessionMetrics ? 
-                    `${sessionMetrics.completedAtoms + 1} / ${sessionMetrics.totalAtoms}` : 
+                  {sessionMetrics && allAtoms ?
+                    `${(() => {
+                      // Find the current active atom using the same logic as SegmentedProgressBar
+                      for (let atomIndex = 0; atomIndex < sessionMetrics.totalAtoms; atomIndex++) {
+                        const atomData = allAtoms[atomIndex];
+                        if (atomData && !atomData.isCompleted && atomIndex === currentAtomIndex) {
+                          return atomIndex + 1; // This matches the tooltip: "Atom X of Y"
+                        }
+                      }
+                      return (currentAtomIndex || 0) + 1; // Fallback
+                    })()} / ${sessionMetrics.totalAtoms}` :
                     '1 / 1'
                   }
                 </span>
@@ -630,8 +640,17 @@ function UnifiedSessionPageContent() {
                   <span>Active</span>
                 </div>
                 <div className="text-xs text-gray-600">
-                  {sessionMetrics ?
-                    `${sessionMetrics.completedAtoms + 1} / ${sessionMetrics.totalAtoms}` :
+                  {sessionMetrics && allAtoms ?
+                    `${(() => {
+                      // Find the current active atom using the same logic as SegmentedProgressBar
+                      for (let atomIndex = 0; atomIndex < sessionMetrics.totalAtoms; atomIndex++) {
+                        const atomData = allAtoms[atomIndex];
+                        if (atomData && !atomData.isCompleted && atomIndex === currentAtomIndex) {
+                          return atomIndex + 1; // This matches the tooltip: "Atom X of Y"
+                        }
+                      }
+                      return (currentAtomIndex || 0) + 1; // Fallback
+                    })()} / ${sessionMetrics.totalAtoms}` :
                     '1 / 1'
                   }
                 </div>

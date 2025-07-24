@@ -353,6 +353,8 @@ export function useUnifiedSession(sessionId?: string) {
     allAtoms: []
   });
 
+
+
   // Initialize session
   const initializeSession = useCallback(async () => {
     if (initRef.current) return;
@@ -445,6 +447,8 @@ export function useUnifiedSession(sessionId?: string) {
         // Restore question swap count from backend session data
         questionSwapCount: sessionResponse.currentAtom?.questionSwapCount || 0
       }));
+
+
 
     } catch (error) {
       console.error('Failed to initialize session:', error);
@@ -543,6 +547,23 @@ export function useUnifiedSession(sessionId?: string) {
         pendingProgression: response,
         currentAction: response.nextAction
       }));
+
+
+
+      // CRITICAL: If submitAnswer doesn't return complete allAtoms, refresh session state
+      if (!response.allAtoms || response.allAtoms.length === 0) {
+        try {
+          const sessionState = await unifiedApiService.getSessionState(state.sessionId!);
+          setState(prev => ({
+            ...prev,
+            allAtoms: sessionState.allAtoms || prev.allAtoms,
+            currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
+            sessionMetrics: sessionState.metrics || prev.sessionMetrics
+          }));
+        } catch (refreshError) {
+          console.error('❌ Failed to refresh session state after answer submission:', refreshError);
+        }
+      }
 
       // Don't auto-progress - let user manually continue
       // The feedback will be shown until user clicks continue or retries
@@ -996,7 +1017,9 @@ export function useUnifiedSession(sessionId?: string) {
         // Apply the pending progression from the backend response
         const progression = prev.pendingProgression;
         const isLevel3 = progression.currentAtom?.currentLevel === 3;
-        return {
+
+
+        const newState = {
           ...prev,
           hasAnswered: false,
           userAnswer: '',
@@ -1007,12 +1030,35 @@ export function useUnifiedSession(sessionId?: string) {
           currentAtom: progression.currentAtom,
           currentQuestion: isLevel3 ? null : (progression.currentAtom?.currentLevel === 1 ? null : progression.currentQuestion),
           sessionMetrics: progression.metrics,
+          // CRITICAL: Update allAtoms and currentAtomIndex for real-time progress bar updates
+          allAtoms: progression.allAtoms || prev.allAtoms,
+          currentAtomIndex: progression.currentAtomIndex ?? prev.currentAtomIndex,
           pendingProgression: null,
           isWaitingForQuestionTypeSelection: progression.currentAtom?.currentLevel === 1,
           showDifficultySelection: isLevel3, // Always show difficulty selection for Level 3
           selectedDifficulty: null, // Reset difficulty for new Level 3 session
           questionSwapCount: 0 // Reset swap count for new atom
         };
+
+        // CRITICAL: If progression doesn't contain complete allAtoms, schedule a refresh
+        if (!progression.allAtoms || progression.allAtoms.length === 0) {
+          // Use setTimeout to refresh after state update
+          setTimeout(async () => {
+            try {
+              const sessionState = await unifiedApiService.getSessionState(prev.sessionId!);
+              setState(currentPrev => ({
+                ...currentPrev,
+                allAtoms: sessionState.allAtoms || currentPrev.allAtoms,
+                currentAtomIndex: sessionState.currentAtomIndex ?? currentPrev.currentAtomIndex,
+                sessionMetrics: sessionState.metrics || currentPrev.sessionMetrics
+              }));
+            } catch (refreshError) {
+              console.error('❌ Failed to refresh session state during level transition:', refreshError);
+            }
+          }, 100);
+        }
+
+        return newState;
       } else {
         // Fallback if no pending progression
         const isLevel3 = prev.currentAtom?.currentLevel === 3;
@@ -1338,6 +1384,9 @@ export function useUnifiedSession(sessionId?: string) {
             // For Level 1 atoms, don't set a question to ensure user sees question type selection
             currentQuestion: nextIsLevel1 ? null : sessionState.currentQuestion,
             sessionMetrics: sessionState.metrics,
+            // CRITICAL: Update allAtoms and currentAtomIndex for real-time progress bar updates
+            allAtoms: sessionState.allAtoms || prev.allAtoms,
+            currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
             isSubmitting: false,
             hasAnswered: false,
             feedback: null,
@@ -1356,6 +1405,8 @@ export function useUnifiedSession(sessionId?: string) {
             questionSwapCount: 0 // Reset for new atom (this is correct)
           }));
 
+
+
           console.log('✅ Successfully continued to next atom', {
             atomLevel: sessionState.currentAtom?.currentLevel,
             willShowQuestionTypeSelection: nextIsLevel1,
@@ -1363,6 +1414,8 @@ export function useUnifiedSession(sessionId?: string) {
             wasLevel3FeedbackState: isLevel3FeedbackState,
             progressionType: gotProgression ? 'normal' : 'level3-feedback-clear'
           });
+
+
 
         } else {
           // No progression detected - current atom hasn't progressed yet
@@ -1564,6 +1617,9 @@ export function useUnifiedSession(sessionId?: string) {
             currentAtom: sessionState.currentAtom,
             currentQuestion: sessionState.currentQuestion,
             sessionMetrics: sessionState.metrics,
+            // CRITICAL: Preserve allAtoms data during pause operations
+            allAtoms: sessionState.allAtoms || prev.allAtoms,
+            currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
             feedback: null,
             hasAnswered: false,
             pendingProgression: null,
@@ -1719,7 +1775,28 @@ export function useUnifiedSession(sessionId?: string) {
               currentQuestionState = response.currentQuestion;
               lastResponse = response;
 
-              console.log(`✅ Attempt ${i + 1} completed. Next action: ${response.nextAction}`);
+              // CRITICAL: Since submitAnswer doesn't return complete allAtoms, refresh session state
+              if (!response.allAtoms || response.allAtoms.length === 0) {
+                try {
+                  const sessionState = await unifiedApiService.getSessionState(state.sessionId!);
+                  setState(prev => ({
+                    ...prev,
+                    allAtoms: sessionState.allAtoms || prev.allAtoms,
+                    currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
+                    sessionMetrics: sessionState.metrics || prev.sessionMetrics
+                  }));
+                } catch (refreshError) {
+                  console.error('❌ Failed to refresh session state:', refreshError);
+                }
+              } else {
+                setState(prev => ({
+                  ...prev,
+                  allAtoms: response.allAtoms,
+                  currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
+                  sessionMetrics: response.metrics || prev.sessionMetrics
+                }));
+              }
+
               progressCallback?.(stepNumber, totalSteps, `Auto-generated attempt ${stepNumber} completed`);
             } catch (submitError) {
               console.error(`❌ Failed to submit answer for attempt ${i + 1}:`, submitError);
@@ -1916,7 +1993,29 @@ export function useUnifiedSession(sessionId?: string) {
           );
           
           progressCallback?.(1, 1, 'Skip completed');
-          
+
+          // CRITICAL: Since submitAnswer doesn't return complete allAtoms, refresh session state
+          if (!response.allAtoms || response.allAtoms.length === 0) {
+            try {
+              const sessionState = await unifiedApiService.getSessionState(state.sessionId!);
+              setState(prev => ({
+                ...prev,
+                allAtoms: sessionState.allAtoms || prev.allAtoms,
+                currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
+                sessionMetrics: sessionState.metrics || prev.sessionMetrics
+              }));
+            } catch (refreshError) {
+              console.error('❌ Failed to refresh session state:', refreshError);
+            }
+          } else {
+            setState(prev => ({
+              ...prev,
+              allAtoms: response.allAtoms,
+              currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
+              sessionMetrics: response.metrics || prev.sessionMetrics
+            }));
+          }
+
           // For Level 2/3, always force progression check like Level 1
           // Check if we actually got progression (moved to next atom or level)
           const gotProgression = response.currentAtom.atomId !== state.currentAtom.atomId ||
@@ -1975,6 +2074,9 @@ export function useUnifiedSession(sessionId?: string) {
                   // For Level 1 atoms, don't set a question to ensure user sees question type selection
                   currentQuestion: nextIsLevel1 ? null : sessionState.currentQuestion,
                   sessionMetrics: sessionState.metrics,
+                  // CRITICAL: Update allAtoms and currentAtomIndex for real-time progress bar updates
+                  allAtoms: sessionState.allAtoms || prev.allAtoms,
+                  currentAtomIndex: sessionState.currentAtomIndex ?? prev.currentAtomIndex,
                   feedback: null,
                   hasAnswered: false,
                   userAnswer: '',
