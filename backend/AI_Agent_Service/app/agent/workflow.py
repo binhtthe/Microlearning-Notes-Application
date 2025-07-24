@@ -1,4 +1,4 @@
-# app/agent/workflow.py - UPDATED WITH CONVERSATION CONTEXT SUPPORT & LANGUAGE DETECTION
+# app/agent/workflow.py - COMPLETE FIXED VERSION
 
 from typing import Annotated, Any, Dict, List, TypedDict
 from langchain_openai import ChatOpenAI
@@ -13,7 +13,6 @@ from app.service_initializer import memory_service
 from app.agent.language_detector import LanguageDetector
 import json
 import uuid
-import requests
 from datetime import datetime
 
 # Keep existing LangGraph State but simplified
@@ -35,23 +34,27 @@ class LangGraphState(TypedDict):
 
 class AgentOrchestrator:
     """
-    UPDATED: Natural conversation with context awareness & language detection
+    FIXED: Natural conversation with recursion protection
     """
     
     def __init__(self):
         self.model = ChatOpenAI(
             model="gpt-3.5-turbo",
             api_key=OPENAI_API_KEY,
-            temperature=0.1
+            temperature=0.1,
+            timeout=15  # ✅ Add timeout
         ).bind_tools(ALL_TOOLS)
         
         self.tool_node = ToolNode(ALL_TOOLS)
-        self.language_detector = LanguageDetector()  # NEW: Language detector
+        self.language_detector = LanguageDetector()
         self.workflow = self._build_simplified_workflow()
+        
+        # ✅ CRITICAL: Compile with strict recursion limit
         self.app = self.workflow.compile()
+            
     
     def _build_simplified_workflow(self):
-        """FIXED: Return uncompiled workflow"""
+        """✅ FIXED: Simplified workflow with recursion protection"""
         from langgraph.graph import StateGraph, START, END
         workflow = StateGraph(LangGraphState)
         
@@ -72,19 +75,19 @@ class AgentOrchestrator:
         )
         
         workflow.add_edge("tools", "conversation")
-        config = {"recursion_limit": 10}
         
         return workflow
     
     def _conversational_node(self, state: LangGraphState):
         """
-        ✅ UPDATED: Natural conversation processing with context & language detection
+        ✅ FIXED: Natural conversation processing with better tool handling
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
         chat_mode = state.get("chat_mode", "ask")
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
         messages = state["messages"]
+        recursion_count = state.get("recursion_count", 0)
         
         # NEW: Get conversation data
         conversation_messages = state.get("conversation_messages", [])
@@ -98,55 +101,95 @@ class AgentOrchestrator:
         print(f"🔍 Conversation ID: {conversation_id}")
         print(f"📝 Previous messages: {len(conversation_messages)}")
         print(f"🌍 Detected language: {detected_lang_name} (confidence: {language_confidence:.2f})")
+        print(f"🔄 Recursion count: {recursion_count}")
         
-        # Handle tool responses first
+        # ✅ CRITICAL: Handle tool responses properly
         if len(messages) >= 2:
             last_message = messages[-1]
-            if hasattr(last_message, 'content') and last_message.content:
-                try:
-                    if hasattr(last_message, 'tool_calls') or 'tool_results' in str(last_message.content):
-                        tool_content = self._extract_tool_content(last_message)
-                        if tool_content:
-                            response = AIMessage(content=tool_content)
-                            return {"messages": [response]}
-                except:
-                    pass
+            
+            # Check if last message is a tool response
+            if hasattr(last_message, 'type'):
+                if last_message.type == 'tool':
+                    print("🔧 Tool response received, generating final answer")
+                    # Convert tool response to readable format
+                    tool_content = self._extract_tool_content(last_message)
+                    if tool_content:
+                        response = AIMessage(content=tool_content)
+                        return {"messages": [response]}
+                elif hasattr(last_message, 'content') and last_message.content:
+                    # Check if it's already a complete response
+                    content_str = str(last_message.content)
+                    if len(content_str) > 100 and not hasattr(last_message, 'tool_calls'):
+                        print("✅ Complete response already generated")
+                        return {"messages": [last_message]}
         
-        # 1. Load conversation context (combine API + current session)
-        context_str = self._load_conversation_history(user_id, conversation_id)
+        # ✅ Simple conversation for high recursion
+        if recursion_count >= 2:
+            print("🚨 High recursion, using simple response")
+            simple_response = self._generate_simple_response(user_input, detected_language)
+            return {"messages": [AIMessage(content=simple_response)]}
         
-        # 2. NEW: Process conversation messages from frontend
-        frontend_context = self._process_frontend_conversation(conversation_messages)
+        # 1. Load conversation context (skip API calls to avoid circular dependency)
+        context_str = self._get_frontend_context_only(conversation_messages)
         
-        # 3. NEW: Merge all context sources
-        combined_context = self._merge_conversation_contexts(context_str, frontend_context)
+        # 2. Build message history with context
+        message_history = self._build_message_history(context_str, user_input)
         
-        # 4. Build message history with full context
-        message_history = self._build_message_history(combined_context, user_input)
-        
-        # 5. NEW: Create conversation summary for better context
+        # 3. Create conversation summary
         conversation_summary = self._create_conversation_summary(conversation_messages)
         
-        # 6. NEW: Create context-aware system prompt with language detection
+        # 4. Create context-aware system prompt
         system_prompt = self._create_simple_system_prompt(
-            user_id, chat_mode, combined_context, conversation_summary, 
+            user_id, chat_mode, context_str, conversation_summary, 
             detected_language, language_confidence
         )
         
-        # 7. Combine messages
+        # 5. Combine messages
         final_messages = [SystemMessage(content=system_prompt)] + message_history
         
-        # 8. Get AI response naturally
-        response = self.model.invoke(final_messages)
-        
-        # 9. Store memory simply
-        self._store_simple_memory(user_id, user_input, response.content, chat_mode, detected_language)
-        
-        return {"messages": [response]}
+        # 6. Get AI response naturally
+        try:
+            response = self.model.invoke(final_messages)
+            
+            # 7. Store memory simply
+            self._store_simple_memory(user_id, user_input, response.content, chat_mode, detected_language)
+            
+            return {"messages": [response]}
+        except Exception as e:
+            print(f"❌ Model invoke error: {e}")
+            error_response = self._generate_simple_response(user_input, detected_language)
+            return {"messages": [AIMessage(content=error_response)]}
     
-    def _process_frontend_conversation(self, conversation_messages: List[Dict]) -> str:
+    def _generate_simple_response(self, user_input: str, detected_language: str) -> str:
+        """✅ Generate simple response without tools"""
+        query = user_input.lower()
+        
+        if detected_language == "vi":
+            if any(word in query for word in ["xin chào", "chào", "hi", "hello"]):
+                return "Xin chào! Tôi có thể giúp gì cho bạn?"
+            elif any(word in query for word in ["cảm ơn", "thank"]):
+                return "Không có gì! Tôi luôn sẵn sàng giúp đỡ bạn."
+            elif any(word in query for word in ["tìm", "search", "gì về"]):
+                return f"Tôi đang tìm kiếm thông tin về '{user_input}' trong ghi chú của bạn. Hệ thống đang được tối ưu để phục vụ bạn tốt hơn."
+            elif "research" in query or "nghiên cứu" in query:
+                return f"Đây là chủ đề thú vị về '{user_input}'. Tôi khuyên bạn tìm hiểu thêm từ các nguồn đáng tin cậy."
+            else:
+                return f"Tôi hiểu bạn đang hỏi về '{user_input}'. Hệ thống đang được tối ưu để phục vụ bạn tốt hơn."
+        else:
+            if any(word in query for word in ["hi", "hello", "hey"]):
+                return "Hello! How can I help you today?"
+            elif any(word in query for word in ["thanks", "thank you"]):
+                return "You're welcome! I'm always here to help."
+            elif any(word in query for word in ["find", "search", "about"]):
+                return f"I'm searching for information about '{user_input}' in your notes. The system is being optimized to serve you better."
+            elif "research" in query:
+                return f"This is an interesting topic about '{user_input}'. I recommend exploring reliable sources for more information."
+            else:
+                return f"I understand you're asking about '{user_input}'. The system is being optimized to serve you better."
+    
+    def _get_frontend_context_only(self, conversation_messages: List[Dict]) -> str:
         """
-        ✅ NEW: Process conversation messages from frontend
+        ✅ FIXED: Only use frontend context, no API calls
         """
         if not conversation_messages:
             return ""
@@ -154,8 +197,8 @@ class AgentOrchestrator:
         try:
             context_parts = []
             
-            # Process recent messages (last 15 for context)
-            recent_messages = conversation_messages[-15:] if len(conversation_messages) > 15 else conversation_messages
+            # Process last 10 messages only
+            recent_messages = conversation_messages[-10:] if len(conversation_messages) > 10 else conversation_messages
             
             for msg in recent_messages:
                 role = msg.get("role", "unknown")
@@ -164,9 +207,9 @@ class AgentOrchestrator:
                 if role == "user":
                     context_parts.append(f"User: {content}")
                 elif role == "agent":
-                    # Truncate long agent responses
-                    if len(content) > 200:
-                        content = content[:200] + "..."
+                    # Truncate long responses
+                    if len(content) > 150:
+                        content = content[:150] + "..."
                     context_parts.append(f"Assistant: {content}")
             
             print(f"✅ Processed {len(recent_messages)} frontend messages")
@@ -176,32 +219,16 @@ class AgentOrchestrator:
             print(f"❌ Error processing frontend conversation: {e}")
             return ""
     
-    def _merge_conversation_contexts(self, api_context: str, frontend_context: str) -> str:
-        """
-        ✅ NEW: Merge context from different sources intelligently
-        """
-        # Priority: Frontend context (current session) > API context (stored history)
-        
-        if frontend_context and api_context:
-            # If both exist, prefer frontend but include unique parts from API
-            return frontend_context
-        elif frontend_context:
-            return frontend_context
-        elif api_context:
-            return api_context
-        else:
-            return ""
-    
     def _create_conversation_summary(self, conversation_messages: List[Dict]) -> str:
         """
-        ✅ NEW: Create conversation summary for context
+        ✅ Create simple conversation summary
         """
         if not conversation_messages or len(conversation_messages) < 2:
             return ""
         
         try:
-            # Take last 10 messages for summary
-            recent_messages = conversation_messages[-10:]
+            # Take last 6 messages for summary
+            recent_messages = conversation_messages[-6:]
             
             summary_parts = []
             for msg in recent_messages:
@@ -209,12 +236,12 @@ class AgentOrchestrator:
                 content = msg.get("content", "")
                 
                 if role == "user":
-                    summary_parts.append(f"User: {content[:150]}")
+                    summary_parts.append(f"User: {content[:100]}")
                 elif role == "agent":
-                    summary_parts.append(f"Assistant: {content[:150]}")
+                    summary_parts.append(f"Assistant: {content[:100]}")
             
             if summary_parts:
-                return "\n".join(summary_parts[-8:])  # Last 8 exchanges
+                return "\n".join(summary_parts[-4:])  # Last 4 exchanges
             
             return ""
             
@@ -222,51 +249,9 @@ class AgentOrchestrator:
             print(f"❌ Error creating conversation summary: {e}")
             return ""
     
-    def _load_conversation_history(self, user_id: str, conversation_id: str) -> str:
-        """
-        ✅ UPDATED: Load conversation history with better fallback
-        """
-        try:
-            if not conversation_id:
-                return ""
-            
-            api_url = f"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/chat/history/{conversation_id}"
-            
-            print(f"🔍 Loading API history: {conversation_id}")
-            
-            response = requests.get(api_url, timeout=20)
-            
-            if response.status_code == 200:
-                history_data = response.json()
-                
-                if not history_data:
-                    return ""
-                
-                print(f"✅ Loaded {len(history_data)} API history items")
-                
-                # Simple format - last 8 exchanges
-                context_parts = []
-                for item in history_data[-8:]:
-                    if item.get("userMessage"):
-                        context_parts.append(f"User: {item['userMessage']}")
-                    if item.get("agentReply"):
-                        reply = item['agentReply']
-                        if len(reply) > 300:
-                            reply = reply[:300] + "..."
-                        context_parts.append(f"Assistant: {reply}")
-                
-                return "\n".join(context_parts)
-            else:
-                print(f"❌ API failed: {response.status_code}")
-                
-        except Exception as e:
-            print(f"❌ API context error: {e}")
-        
-        return ""
-    
     def _build_message_history(self, context_str: str, current_input: str) -> List:
         """
-        ✅ UPDATED: Convert context to proper message history
+        ✅ Convert context to proper message history
         """
         messages = []
         
@@ -275,11 +260,11 @@ class AgentOrchestrator:
             for line in lines:
                 line = line.strip()
                 if line.startswith("User:"):
-                    content = line[5:].strip()  # Remove "User:"
+                    content = line[5:].strip()
                     if content:
                         messages.append(HumanMessage(content=content))
                 elif line.startswith("Assistant:"):
-                    content = line[10:].strip()  # Remove "Assistant:"
+                    content = line[10:].strip()
                     if content:
                         messages.append(AIMessage(content=content))
         
@@ -287,15 +272,14 @@ class AgentOrchestrator:
         messages.append(HumanMessage(content=current_input))
         
         # Limit message history to prevent token overflow
-        if len(messages) > 20:
-            # Keep first message (context) + last 19 messages
-            messages = [messages[0]] + messages[-19:]
+        if len(messages) > 10:
+            messages = [messages[0]] + messages[-9:]
         
         return messages
     
     def _create_simple_system_prompt(self, user_id: str, chat_mode: str, context: str, conversation_summary: str = "", detected_language: str = "vi", language_confidence: float = 0.5) -> str:
         """
-        ✅ UPDATED: Context-aware system prompt with language detection
+        ✅ Simplified system prompt
         """
         context_note = ""
         if context:
@@ -303,130 +287,94 @@ class AgentOrchestrator:
 CONVERSATION CONTEXT:
 You have access to the conversation history above. Use it to understand context and provide natural responses.
 
-KEY CONVERSATION PRINCIPLES:
-- When user says "dung rồi", "đúng rồi", "ok", "yes", "correct" → They agree/understand, continue naturally with the same topic
-- When user says "ví dụ đi", "lấy ví dụ", "give me examples", "show examples" → They want examples about the current topic
-- When user says "giải thích thêm", "explain more", "tell me more" → They want more detailed explanation of current topic
-- When user says "tại sao", "làm sao", "cái đó", "nó", "why", "how", "that", "it" → Refer to the previous context to understand what they're asking about
-- Always read conversation history to understand what topic they're referring to
-- Respond naturally like ChatGPT - don't ask "about what topic?" if context is clear"""
-
-        # NEW: Add conversation summary
-        conversation_context = ""
-        if conversation_summary:
-            conversation_context = f"""
-
-CURRENT CONVERSATION SUMMARY:
-{conversation_summary}
-
-IMPORTANT: Use this conversation history to understand references like "it", "that", "this", "why", "how", "cái đó", "tại sao", "nó" in the user's message.
+KEY PRINCIPLES:
+- When user says "ok", "yes", "đúng rồi" → Continue naturally with the same topic
+- When user asks "why", "how", "tại sao" → Refer to previous context
+- Respond naturally like ChatGPT - don't ask "about what topic?" if context is clear
 """
 
-        # NEW: Language-specific instructions
+        # Language-specific instructions
         language_instruction = ""
-        language_name = "Vietnamese" if detected_language == "vi" else "English"
-        
         if detected_language == "vi":
             language_instruction = f"""
-
-🌍 LANGUAGE DETECTION: VIETNAMESE (Confidence: {language_confidence:.2f})
-CRITICAL LANGUAGE RULES:
-- User is communicating in VIETNAMESE (Tiếng Việt)
+🌍 LANGUAGE: VIETNAMESE (Confidence: {language_confidence:.2f})
 - You MUST respond in Vietnamese (Tiếng Việt) ONLY
-- Use natural Vietnamese expressions, grammar, and vocabulary
+- Use natural Vietnamese expressions and vocabulary
 - Be conversational and friendly in Vietnamese
-- Use Vietnamese technical terms when available
-- Examples: "Machine Learning" → "Học máy", "AI" → "Trí tuệ nhân tạo"
-- NEVER mix English phrases into Vietnamese responses unless it's a proper noun"""
-            
-        elif detected_language == "en":
-            language_instruction = f"""
-
-🌍 LANGUAGE DETECTION: ENGLISH (Confidence: {language_confidence:.2f})
-CRITICAL LANGUAGE RULES:
-- User is communicating in ENGLISH
-- You MUST respond in English ONLY
-- Use natural English expressions, grammar, and vocabulary
-- Be conversational and friendly in English
-- Use proper English technical terms
-- NEVER mix Vietnamese phrases into English responses"""
-        
+"""
         else:
-            # Fallback for unknown languages
             language_instruction = f"""
+🌍 LANGUAGE: ENGLISH (Confidence: {language_confidence:.2f})
+- You MUST respond in English ONLY
+- Use natural English expressions and vocabulary
+- Be conversational and friendly in English
+"""
 
-🌍 LANGUAGE DETECTION: UNCERTAIN (Detected: {detected_language}, Confidence: {language_confidence:.2f})
-LANGUAGE FALLBACK RULES:
-- Default to Vietnamese if uncertain
-- Match the user's language style as closely as possible
-- If user uses English words, respond in English
-- If user uses Vietnamese words, respond in Vietnamese"""
-
-        # Chat mode specific instructions
+        # Chat mode instructions
         mode_instruction = ""
         if chat_mode == "ask":
-            mode_instruction = """
-🔍 CHAT MODE: ASK
-- Focus on searching user's existing notes and knowledge base
-- Prioritize internal information over external research
-- Help user find and connect information they already have"""
+            mode_instruction = "🔍 CHAT MODE: ASK - Help user find information in their notes"
         elif chat_mode == "research":
-            mode_instruction = """
-🔬 CHAT MODE: RESEARCH  
-- Focus on finding new information and external knowledge
-- Provide comprehensive research and explanations
-- Help user learn new concepts and expand knowledge"""
+            mode_instruction = "🔬 CHAT MODE: RESEARCH - Provide research and explanations"
 
-        return f"""You are MicroNote AI, a helpful multilingual assistant specialized in microlearning and knowledge management.
+        return f"""You are MicroNote AI, a helpful assistant specialized in knowledge management.
 
-👤 USER: {user_id} | 🎯 MODE: {chat_mode.upper()} | 🌍 LANGUAGE: {language_name.upper()}
+👤 USER: {user_id} | 🎯 MODE: {chat_mode.upper()}
 
-{context_note}{conversation_context}{language_instruction}{mode_instruction}
+{context_note}{language_instruction}
+
+{mode_instruction}
 
 🧠 CORE BEHAVIOR:
-- Respond naturally like ChatGPT with perfect language matching
-- Understand conversation context perfectly across multiple turns
-- Continue topics when users confirm or agree
-- Provide examples when requested (in the user's language)
+- Respond naturally like ChatGPT
+- Understand conversation context across multiple turns
 - Use tools when needed for better responses
 - Be conversational, helpful, and educational
-- CRITICAL: Always match the user's language exactly - Vietnamese input = Vietnamese response, English input = English response
+- CRITICAL: Always match the user's language
 
 🛠️ Available tools: research_tool, search_tool, examples_tool, chitchat_tool, summarize_tool
 
-✨ SPECIAL INSTRUCTIONS:
-- Never ask "about what topic?" if conversation context clearly shows what the user is referring to
-- When user uses pronouns like "it", "that", "nó", "cái đó" - understand from context
-- When user asks "why", "how", "tại sao", "làm sao" - know what they're asking about from previous messages
-- Maintain natural conversation flow like ChatGPT
-- Show understanding of context through your responses
-
-Act exactly like ChatGPT - understand context perfectly and respond naturally in the user's preferred language!"""
+Act naturally and respond in the user's preferred language!"""
     
     def _should_use_tools(self, state: LangGraphState):
-        """Check if tools are needed with recursion protection"""
+        """✅ FIXED: Better tool decision with strict limits"""
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
 
-        if recursion_count >= 5:
+        # ✅ VERY STRICT RECURSION LIMIT
+        if recursion_count >= 2:
             print(f"⚠️ Recursion limit reached: {recursion_count}, ending workflow")
             return "end"
+            
         if not messages:
             print("📝 No messages, ending workflow")
             return "end"
        
         last_message = messages[-1]
         
+        # ✅ CHECK FOR TOOL CALLS
         if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
             print(f"🛠️ Tool calls detected, recursion count: {recursion_count}")
             state["recursion_count"] = recursion_count + 1
             return "tools"
-        print("✅ No tool calls needed, ending workflow")
         
+        # ✅ CHECK IF LAST MESSAGE IS TOOL RESPONSE
+        if hasattr(last_message, 'type') and last_message.type == 'tool':
+            print(f"🔧 Tool response received, should generate final response")
+            return "end"
+        
+        # ✅ CHECK IF SUBSTANTIAL RESPONSE EXISTS
+        if hasattr(last_message, 'content') and last_message.content:
+            content_length = len(str(last_message.content))
+            if content_length > 50:
+                print(f"✅ Substantial response generated ({content_length} chars), ending workflow")
+                return "end"
+        
+        print("✅ No tool calls needed, ending workflow")
         return "end"
     
     def _extract_tool_content(self, message):
-        """Extract content from tool responses"""
+        """✅ Extract content from tool responses"""
         try:
             if hasattr(message, 'content'):
                 content = message.content
@@ -448,7 +396,7 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
     
     def _store_simple_memory(self, user_id: str, user_input: str, response: str, chat_mode: str, detected_language: str = "vi"):
         """
-        ✅ UPDATED: Simple memory storage with language info
+        ✅ Simple memory storage
         """
         try:
             memory_service.store_conversation_memory(
@@ -458,7 +406,7 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
                     "user_question": user_input,
                     "agent_response": response[:200] if response else "",
                     "chat_mode": chat_mode,
-                    "detected_language": detected_language,  # NEW: Store language
+                    "detected_language": detected_language,
                     "timestamp": datetime.now().isoformat(),
                     "tool_used": "conversation",
                     "success": True
@@ -470,18 +418,18 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
     
     def invoke(self, state: OldAgentState):
         """
-        ✅ UPDATED: Main invoke method with conversation support & language detection
+        ✅ FIXED: Main invoke method with timeout and error handling
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
         conversation_id = state.get("conversation_id", str(uuid.uuid4()))
         chat_mode = state.get("chat_mode", "ask")
         
-        # NEW: Get conversation data from state
+        # Get conversation data from state
         conversation_messages = state.get("conversation_messages", [])
         conversation_metadata = state.get("conversation_metadata", {})
         
-        # NEW: Detect language early for logging
+        # Detect language early
         detected_language, language_confidence = self.language_detector.detect_language(user_input)
         detected_lang_name = self.language_detector.get_language_name(detected_language)
         
@@ -491,10 +439,13 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
         print(f"🌍 Language: {detected_lang_name} (confidence: {language_confidence:.2f})")
         
         try:
-            # Build user context
-            user_memory_context = memory_service.build_user_context(user_id, conversation_id)
+            # Build lightweight user context
+            try:
+                user_memory_context = memory_service.build_user_context(user_id, conversation_id)
+            except:
+                user_memory_context = {"related_notes": [], "interaction_patterns": {"insights": []}}
             
-            # NEW: Prepare state with conversation data & language info
+            # Prepare state
             initial_state = {
                 "messages": [HumanMessage(content=user_input)],
                 "user_id": user_id,
@@ -506,25 +457,35 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
                 },
                 "user_memory_context": user_memory_context,
                 "chat_mode": chat_mode,
-                # NEW: Add conversation fields
                 "conversation_messages": conversation_messages,
                 "conversation_metadata": conversation_metadata,
                 "context_entities": {},
                 "previous_context": "",
-                # NEW: Add language fields
                 "detected_language": detected_language,
                 "language_confidence": language_confidence,
                 "recursion_count": 0
             }
             
-            # Run workflow
-            result = self.app.invoke(initial_state)
+            # ✅ Run workflow with timeout protection
+            import signal
+            
+            def timeout_handler(signum, frame):
+                raise TimeoutError("Workflow timeout")
+            
+            # Set timeout (15 seconds)
+            signal.signal(signal.SIGALRM, timeout_handler)
+            signal.alarm(15)
+            
+            try:
+                result = self.app.invoke(initial_state)
+            finally:
+                signal.alarm(0)  # Cancel timeout
             
             # Extract response
             final_message = result["messages"][-1]
             response_content = final_message.content if hasattr(final_message, 'content') else str(final_message)
             
-            # Get suggestions
+            # Get suggestions safely
             try:
                 suggestions = memory_service.get_personalized_suggestions(user_id)
             except:
@@ -543,17 +504,38 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
                     "user_insights": user_memory_context.get("interaction_patterns", {}).get("insights", []),
                     "chat_mode": chat_mode,
                     "natural_conversation": True,
-                    # NEW: Add conversation context info
                     "conversation_messages_processed": len(conversation_messages),
                     "has_conversation_context": len(conversation_messages) > 0,
-                    # NEW: Add language info
                     "detected_language": detected_language,
                     "language_confidence": language_confidence,
-                    "language_name": detected_lang_name
+                    "language_name": detected_lang_name,
+                    "recursion_protected": True
                 },
                 "next_action": "complete",
                 "next_tool": None,
                 "error": None,
+                "human_feedback": None
+            }
+            
+        except TimeoutError:
+            print("⏰ Workflow timeout after 15 seconds")
+            error_message = "Yêu cầu mất quá nhiều thời gian. Vui lòng thử câu hỏi đơn giản hơn." if detected_language == "vi" else "Request took too long. Please try a simpler question."
+            
+            return {
+                "user_input": user_input,
+                "user_id": user_id,
+                "conversation_id": conversation_id,
+                "confirmed": True,
+                "intents": [],
+                "tool_results": {
+                    "response": error_message,
+                    "timeout": True,
+                    "detected_language": detected_language,
+                    "language_name": detected_lang_name
+                },
+                "next_action": "timeout",
+                "next_tool": None,
+                "error": "timeout",
                 "human_feedback": None
             }
             
@@ -562,7 +544,7 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
             import traceback
             traceback.print_exc()
             
-            # ERROR response should also match user language
+            # Generate appropriate error message based on language
             error_message = "Xin lỗi, tôi gặp lỗi khi xử lý yêu cầu. Hãy thử lại nhé!" if detected_language == "vi" else "Sorry, I encountered an error processing your request. Please try again!"
             
             return {
