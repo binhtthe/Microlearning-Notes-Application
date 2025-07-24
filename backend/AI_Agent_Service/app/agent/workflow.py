@@ -51,7 +51,7 @@ class AgentOrchestrator:
         self.app = self.workflow.compile()
     
     def _build_simplified_workflow(self):
-        """SFIXED: Prevent recursion with proper config"""
+        """FIXED: Return uncompiled workflow"""
         from langgraph.graph import StateGraph, START, END
         workflow = StateGraph(LangGraphState)
         
@@ -74,7 +74,7 @@ class AgentOrchestrator:
         workflow.add_edge("tools", "conversation")
         config = {"recursion_limit": 10}
         
-        return workflow.compile()
+        return workflow
     
     def _conversational_node(self, state: LangGraphState):
         """
