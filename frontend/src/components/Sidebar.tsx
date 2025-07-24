@@ -173,24 +173,37 @@ export default function Sidebar({
               )}
             </div>
           ) : (
-            <button className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
-              {avatar && !avatarLoadError ? (
-                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" onError={handleAvatarError} unoptimized={true} />
-              ) : (
-                <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
-                  <span className="text-white font-semibold text-sm">
-                    {getInitials()}
-                  </span>
-                </div>
-              )}
+            <div
+  role="button"
+  tabIndex={0}
+  className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group"
+>
+  {avatar && !avatarLoadError ? (
+    <Image
+      src={avatar}
+      alt="Avatar"
+      width={36}
+      height={36}
+      className="rounded-lg object-cover w-9 h-9"
+      onError={handleAvatarError}
+      unoptimized={true}
+    />
+  ) : (
+    <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
+      <span className="text-white font-semibold text-sm">
+        {getInitials()}
+      </span>
+    </div>
+  )}
 
-              <UserDropdownPopup
-                userName={userName || "John Doe"}
-                userEmail={userEmail}
-                userId={userId}
-                onSettingsClick={() => setShowSettings(true)}
-              />
-            </button>
+  <UserDropdownPopup
+    userName={userName}
+    userEmail={userEmail}
+    userId={userId}
+    onSettingsClick={() => setShowSettings(true)}
+  />
+</div>
+
           )}
         </div>
 
@@ -348,22 +361,7 @@ export default function Sidebar({
                   <span className="text-sm">{t("nav.recallStudio")}</span>
                 )}
               </Link>
-              <Link
-                href="/chatAI"
-                className={`flex items-center ${
-                  sidebarCollapsed
-                    ? "justify-center h-11 rounded-lg"
-                    : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/chatAI" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.chatAI') : ""}
-              >
-                <MessageCircle
-                  className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
-                />
-                {!sidebarCollapsed && (
-                  <span className="text-sm">{t("nav.chatAI")}</span>
-                )}
-              </Link>
+             
               <Link
                 href="/notes/recyclebin"
                 className={`flex items-center ${

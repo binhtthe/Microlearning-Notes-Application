@@ -50,7 +50,7 @@ const UserDropdownPopup = ({
         className="w-full text-left min-w-0 cursor-pointer flex items-center justify-between"
       >
         <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
-          {userName || "John Doe"}
+          {userName }
         </p>
         <ChevronDown
           className={`w-4 h-4 text-[var(--muted)] transition-transform ml-2 ${
@@ -61,7 +61,7 @@ const UserDropdownPopup = ({
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute top-full left-2/3 transform -translate-x-1/2 mt-2 w-80 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg z-50">
+        <div className="absolute top-full left-17 transform -translate-x-1/2 mt-2 w-60 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg z-50">
           {/* User Info Header */}
           <div className="p-4 border-b border-[var(--border)]"></div>
 
