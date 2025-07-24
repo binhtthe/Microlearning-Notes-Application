@@ -188,7 +188,10 @@ namespace ReviewSystemFunction.Services.Unified
                             Metrics = existingSession.Metrics,
                             IsSessionComplete = currentAtom == null,
                             NextAction = existingNextAction,
-                            Messages = new List<string> { existingStatusMessage }
+                            Messages = new List<string> { existingStatusMessage },
+                            // Include complete atom progression data for segmented progress bar
+                            AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                            CurrentAtomIndex = existingSession.CurrentAtomIndex
                         };
                     }
                     else
@@ -211,7 +214,9 @@ namespace ReviewSystemFunction.Services.Unified
                         Status = "no_atoms",
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "No atoms available for review at this time." }
+                        Messages = new List<string> { "No atoms available for review at this time." },
+                        AllAtoms = new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = 0
                     };
                 }
 
@@ -296,7 +301,10 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = nextAction,
-                    Messages = new List<string> { statusMessage }
+                    Messages = new List<string> { statusMessage },
+                    // Include complete atom progression data for segmented progress bar
+                    AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                    CurrentAtomIndex = session.CurrentAtomIndex
                 };
             }
             catch (Exception ex)
@@ -406,7 +414,9 @@ namespace ReviewSystemFunction.Services.Unified
                         Status = "not_found",
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "Session not found" }
+                        Messages = new List<string> { "Session not found" },
+                        AllAtoms = new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = 0
                     };
                 }
 
@@ -420,7 +430,9 @@ namespace ReviewSystemFunction.Services.Unified
                         Metrics = session.Metrics,
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "Session completed" }
+                        Messages = new List<string> { "Session completed" },
+                        AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = session.CurrentAtomIndex
                     };
                 }
 
@@ -449,7 +461,9 @@ namespace ReviewSystemFunction.Services.Unified
                                 Metrics = session.Metrics,
                                 IsSessionComplete = true,
                                 NextAction = "session_complete",
-                                Messages = new List<string> { "Session completed" }
+                                Messages = new List<string> { "Session completed" },
+                                AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                                CurrentAtomIndex = session.CurrentAtomIndex
                             };
                         }
                     }
@@ -495,7 +509,10 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = session.Metrics,
                     IsSessionComplete = false,
                     NextAction = nextAction,
-                    Messages = new List<string> { message }
+                    Messages = new List<string> { message },
+                    // Include complete atom progression data for segmented progress bar
+                    AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                    CurrentAtomIndex = session.CurrentAtomIndex
                 };
             }
             catch (Exception ex)
@@ -537,7 +554,9 @@ namespace ReviewSystemFunction.Services.Unified
                         Status = "error",
                         IsSessionComplete = true,
                         NextAction = "session_complete",
-                        Messages = new List<string> { "Session not found" }
+                        Messages = new List<string> { "Session not found" },
+                        AllAtoms = new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = 0
                     };
                 }
 

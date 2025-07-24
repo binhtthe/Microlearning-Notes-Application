@@ -13,6 +13,7 @@ import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
 import SkipLoadingOverlay from '@/components/review/SkipLoadingOverlay';
 import ReportPopup from '@/components/review/ReportPopup';
 import { NotificationSystem, useNotifications } from '@/components/notes/NotificationSystem';
+import SegmentedProgressBar from '@/components/review/SegmentedProgressBar';
 import { QuestionType } from '@/types/unifiedReviewSession';
 import { SubmitReportRequest, SubmitReportResponse } from '@/types/report';
 import reportService from '@/services/reportService';
@@ -50,6 +51,7 @@ function UnifiedSessionPageContent() {
     showDifficultySelection,
     pendingProgression,
     currentAction,
+    allAtoms,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
@@ -559,17 +561,17 @@ function UnifiedSessionPageContent() {
                 </span>
               </div>
 
-              {/* Session Info */}
+              {/* Segmented Progress Bar */}
               {sessionMetrics && (
                 <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600">
-                  <div className="w-32 bg-gray-200 rounded-full h-2">
-                    <div
-                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                      style={{
-                        width: `${(sessionMetrics.completedAtoms / sessionMetrics.totalAtoms) * 100}%`
-                      }}
-                    />
-                  </div>
+                  <SegmentedProgressBar
+                    totalAtoms={sessionMetrics.totalAtoms}
+                    currentAtomIndex={currentAtomIndex || 0}
+                    currentAtom={currentAtom}
+                    allAtoms={allAtoms}
+                    size="md"
+                    className="w-32"
+                  />
                 </div>
               )}
 
@@ -611,21 +613,40 @@ function UnifiedSessionPageContent() {
           {/* Mobile Atom Info */}
           {currentAtom && (
             <div className="md:hidden mt-3 p-3 bg-gray-100 rounded-lg border border-gray-200">
-              <div className="flex items-center space-x-2 mb-1">
+              <div className="flex items-center space-x-2 mb-2">
                 <Brain className="w-4 h-4 text-primary" />
                 <p className="text-sm font-medium text-gray-900 truncate">
                   {currentAtom.title}
                 </p>
               </div>
-              <div className="flex items-center space-x-4 text-xs text-gray-600">
-                <span>Level {
-                  // Show appropriate level based on context
-                  (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
-                  (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
-                  currentAtom?.currentLevel || 1
-                }</span>
-                <span>Active</span>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center space-x-4 text-xs text-gray-600">
+                  <span>Level {
+                    // Show appropriate level based on context
+                    (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
+                    (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
+                    currentAtom?.currentLevel || 1
+                  }</span>
+                  <span>Active</span>
+                </div>
+                <div className="text-xs text-gray-600">
+                  {sessionMetrics ?
+                    `${sessionMetrics.completedAtoms + 1} / ${sessionMetrics.totalAtoms}` :
+                    '1 / 1'
+                  }
+                </div>
               </div>
+
+              {/* Mobile Segmented Progress Bar */}
+              {sessionMetrics && (
+                <SegmentedProgressBar
+                  totalAtoms={sessionMetrics.totalAtoms}
+                  currentAtomIndex={currentAtomIndex || 0}
+                  currentAtom={currentAtom}
+                  allAtoms={allAtoms}
+                  size="sm"
+                />
+              )}
             </div>
           )}
         </div>

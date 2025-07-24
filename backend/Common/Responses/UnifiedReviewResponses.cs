@@ -5,6 +5,7 @@ namespace Common.Responses
 {
     /// <summary>
     /// Response model for unified session operations (from UnifiedReviewModels)
+    /// Enhanced to include complete atom progression data for segmented progress bar
     /// </summary>
     public class UnifiedSessionResponse
     {
@@ -17,6 +18,16 @@ namespace Common.Responses
         public string NextAction { get; set; } // next_question, next_atom, session_complete
         public List<string> Messages { get; set; } = new List<string>();
 
+        /// <summary>
+        /// Complete list of all atoms in the session with their progression status
+        /// Enables accurate segmented progress bar display
+        /// </summary>
+        public List<UnifiedAtomProgress> AllAtoms { get; set; } = new List<UnifiedAtomProgress>();
+
+        /// <summary>
+        /// Current atom index in the AllAtoms list (zero-based)
+        /// </summary>
+        public int CurrentAtomIndex { get; set; } = 0;
     }
 
     /// <summary>

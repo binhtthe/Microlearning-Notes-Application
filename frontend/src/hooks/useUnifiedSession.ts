@@ -32,6 +32,8 @@ export interface UnifiedSessionState {
   pendingProgression: UnifiedSessionResponse | null;
   // Current action from backend
   currentAction: string | null;
+  // Enhanced for segmented progress bar
+  allAtoms: UnifiedAtomProgress[];
 }
 
 export interface UnifiedAtomProgress {
@@ -216,7 +218,9 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string;
   messages: string[];
-  allAtoms: UnifiedAtomProgress[]; // All atoms in the session for preview
+  // Enhanced for segmented progress bar
+  allAtoms: UnifiedAtomProgress[];
+  currentAtomIndex: number;
 }
 
 // Unified API service - embedded from individual level services
@@ -345,7 +349,8 @@ export function useUnifiedSession(sessionId?: string) {
     selectedDifficulty: null,
     showDifficultySelection: false,
     pendingProgression: null,
-    currentAction: null
+    currentAction: null,
+    allAtoms: []
   });
 
   // Initialize session
@@ -428,6 +433,9 @@ export function useUnifiedSession(sessionId?: string) {
         responseStartTime: Date.now(),
         isWaitingForQuestionTypeSelection,
         currentAction: sessionResponse.nextAction,
+        // Enhanced for segmented progress bar
+        allAtoms: sessionResponse.allAtoms || [],
+        currentAtomIndex: sessionResponse.currentAtomIndex || 0,
         // Restore Level 3 state properly
         // If we have a Level 3 question but no difficulty info, default to 'medium' for better UX
         selectedDifficulty: (level3DifficultyFromQuestion ||
@@ -528,6 +536,9 @@ export function useUnifiedSession(sessionId?: string) {
         currentAtom: response.currentAtom,
         // Keep the current question for display but update atom with attempts
         sessionMetrics: response.metrics,
+        // Enhanced for segmented progress bar
+        allAtoms: response.allAtoms || prev.allAtoms,
+        currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
         // Store the response for later use when continuing
         pendingProgression: response,
         currentAction: response.nextAction
@@ -602,6 +613,9 @@ export function useUnifiedSession(sessionId?: string) {
         // Update currentAtom with new attempts for correct attempt counting
         currentAtom: response.currentAtom,
         sessionMetrics: response.metrics,
+        // Enhanced for segmented progress bar
+        allAtoms: response.allAtoms || prev.allAtoms,
+        currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
         pendingProgression: response
       }));
 
@@ -1777,6 +1791,9 @@ export function useUnifiedSession(sessionId?: string) {
                     currentAtom: currentAtomState,
                     currentQuestion: currentQuestionState,
                     sessionMetrics: lastResponse?.metrics || prev.sessionMetrics,
+                    // Enhanced for segmented progress bar
+                    allAtoms: lastResponse?.allAtoms || prev.allAtoms,
+                    currentAtomIndex: lastResponse?.currentAtomIndex ?? prev.currentAtomIndex,
                     isSubmitting: false,
                     hasAnswered: false,
                     feedback: null,
@@ -1797,6 +1814,9 @@ export function useUnifiedSession(sessionId?: string) {
                   currentAtom: currentAtomState,
                   currentQuestion: currentQuestionState,
                   sessionMetrics: lastResponse?.metrics || prev.sessionMetrics,
+                  // Enhanced for segmented progress bar
+                  allAtoms: lastResponse?.allAtoms || prev.allAtoms,
+                  currentAtomIndex: lastResponse?.currentAtomIndex ?? prev.currentAtomIndex,
                   isSubmitting: false,
                   hasAnswered: false,
                   feedback: null,
@@ -2050,6 +2070,9 @@ export function useUnifiedSession(sessionId?: string) {
                 // For Level 1 atoms, don't set a question to ensure user sees question type selection
                 currentQuestion: fallbackIsLevel1 ? null : response.currentQuestion,
                 sessionMetrics: response.metrics,
+                // Enhanced for segmented progress bar
+                allAtoms: response.allAtoms || prev.allAtoms,
+                currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
                 isSubmitting: false,
                 hasAnswered: false,
                 feedback: null,
@@ -2080,6 +2103,9 @@ export function useUnifiedSession(sessionId?: string) {
               // For Level 1 atoms, don't set a question to ensure user sees question type selection
               currentQuestion: normalIsLevel1 ? null : response.currentQuestion,
               sessionMetrics: response.metrics,
+              // Enhanced for segmented progress bar
+              allAtoms: response.allAtoms || prev.allAtoms,
+              currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
               isSubmitting: false,
               hasAnswered: false,
               feedback: null,

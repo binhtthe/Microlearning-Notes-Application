@@ -108,6 +108,9 @@ export interface UnifiedSessionResponse {
   isSessionComplete: boolean;
   nextAction: string;
   messages: string[];
+  // Enhanced for segmented progress bar
+  allAtoms: UnifiedAtomProgress[];
+  currentAtomIndex: number;
 }
 
 export interface UnifiedAtomProgress {
