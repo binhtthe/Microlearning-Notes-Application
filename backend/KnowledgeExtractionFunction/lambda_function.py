@@ -570,7 +570,7 @@ Text: {chunk}"""
     # Optimized payload
     max_tokens = 400 if performance_tier in ['optimized', 'optimized_extreme'] else 350
     payload = {
-        "model": "gpt-4o-mini",
+        "model": "gpt-3.5-turbo",
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.1,  # Balanced for consistency
         "max_tokens": max_tokens,
