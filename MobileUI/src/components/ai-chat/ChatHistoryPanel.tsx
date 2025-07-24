@@ -5,13 +5,13 @@
  * Based on ChatHistoryModal but with slide-in animation instead of modal overlay.
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  FlatList,
+  ScrollView,
   ActivityIndicator,
   Alert,
   StyleSheet,
@@ -66,16 +66,10 @@ export function ChatHistoryPanel({
 }: ChatHistoryPanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Debug logging for chat sessions
-  console.log('[ChatHistoryPanel] Rendered with props:', {
-    visible,
-    chatSessionsType: typeof chatSessions,
-    chatSessionsIsArray: Array.isArray(chatSessions),
-    chatSessionsLength: chatSessions?.length || 0,
-    chatSessions: chatSessions,
-    currentChatId,
-    isLoading
-  });
+
+
+
+
   
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -95,9 +89,19 @@ export function ChatHistoryPanel({
   }, [visible, slideAnim]);
 
   // Filter sessions based on search query
-  const filteredSessions = chatSessions.filter(session =>
-    session.userMessage?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredSessions = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return chatSessions || [];
+    }
+
+    const filtered = (chatSessions || []).filter(session =>
+      session.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      session.lastMessage?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      session.userMessage?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    return filtered;
+  }, [chatSessions, searchQuery]);
 
   // Format date helper
   const formatDate = (dateString: string) => {
@@ -115,9 +119,15 @@ export function ChatHistoryPanel({
     }
   };
 
+  // Hàm viết hoa chữ cái đầu
+  const capitalizeFirstLetter = (str?: string) => {
+    if (!str) return '';
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  };
+
   const handleSessionSelect = useCallback((session: ChatHistoryItem) => {
     try {
-      const sessionId = session.chatId || session.sessionId || '';
+      const sessionId = session.sessionId || session.chatId || '';
       onLoadChatHistory?.(sessionId);
       onClose();
     } catch (error) {
@@ -136,7 +146,7 @@ export function ChatHistoryPanel({
             text: 'Delete',
             style: 'destructive',
             onPress: () => {
-              const sessionId = session.chatId || session.sessionId || '';
+              const sessionId = session.sessionId || session.chatId || '';
               onDeleteChat?.(sessionId);
             },
           },
@@ -158,14 +168,26 @@ export function ChatHistoryPanel({
 
   const renderSessionItem = useCallback(({ item }: { item: ChatHistoryItem }) => {
     try {
-      const sessionId = item.chatId || item.sessionId || '';
+      const sessionId = item.sessionId || item.chatId || '';
       const isActive = sessionId === currentChatId;
+
+
 
       return (
         <TouchableOpacity
           style={[
             styles.sessionItem,
             isActive && styles.activeSessionItem,
+            {
+              minHeight: 60,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              backgroundColor: isActive ? currentColors.backgroundSecondary : 'rgba(255,255,255,0.05)',
+              marginBottom: 8,
+              borderRadius: 8,
+              // borderWidth: 1, // Removed as per edit hint
+              // borderColor: isActive ? currentColors.tint : 'rgba(255,255,255,0.1)' // Removed as per edit hint
+            }
           ]}
           onPress={() => handleSessionSelect(item)}
           activeOpacity={0.7}
@@ -184,14 +206,27 @@ export function ChatHistoryPanel({
 
             <View style={styles.sessionText}>
               <Text
-                style={[styles.sessionTitle, { color: textColor }]}
+                style={[
+                  styles.sessionTitle,
+                  {
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: '300'
+                  }
+                ]}
                 numberOfLines={1}
               >
-                {item.userMessage || item.title || 'New conversation'}
+                {capitalizeFirstLetter(item.title || item.userMessage || 'New conversation')}
               </Text>
               <View style={styles.sessionMeta}>
                 <Ionicons name="time-outline" size={12} color={mutedColor} />
-                <Text style={[styles.sessionTime, { color: mutedColor }]}>
+                <Text style={[
+                  styles.sessionTime,
+                  {
+                    color: mutedColor,
+                    fontSize: 12
+                  }
+                ]}>
                   {formatDate(
                     typeof item.createdAt === 'string'
                       ? item.createdAt
@@ -219,6 +254,7 @@ export function ChatHistoryPanel({
     }
   }, [currentChatId, handleSessionSelect, handleDeleteSession, primaryColor, mutedColor, textColor, onDeleteChat]);
 
+  
   if (!visible) {
     return null;
   }
@@ -276,29 +312,109 @@ export function ChatHistoryPanel({
 
             {/* Sessions list */}
             <View style={styles.listContainer}>
-              {isLoading ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color={primaryColor} />
-                  <Text style={[styles.loadingText, { color: mutedColor }]}>
-                    Loading chat history...
-                  </Text>
-                </View>
-              ) : filteredSessions.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="chatbubbles-outline" size={48} color={mutedColor} />
-                  <Text style={[styles.emptyText, { color: mutedColor }]}>
-                    {searchQuery ? 'No conversations found' : 'No conversations yet'}
-                  </Text>
-                </View>
-              ) : (
-                <FlatList
-                  data={filteredSessions}
-                  renderItem={renderSessionItem}
-                  keyExtractor={(item) => item?.chatId || item?.sessionId || `session-${Math.random()}`}
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.listContent}
-                />
-              )}
+              <ScrollView
+                style={styles.scrollView}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {(chatSessions || []).length > 0 ? (
+                  (chatSessions || []).map((item, index) => {
+                    const sessionId = item.sessionId || item.chatId || '';
+                    const isActive = sessionId === currentChatId;
+                    return (
+                      <TouchableOpacity
+                        key={sessionId || index}
+                        style={[
+                          styles.sessionItem,
+                          isActive && styles.activeSessionItem
+                        ]}
+                        onPress={() => {
+                          const sessionId = item.sessionId || item.chatId || '';
+                          onLoadChatHistory?.(sessionId);
+                          onClose();
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                          {isActive && (
+                            <View style={{ width: 3, height: '80%', backgroundColor: '#ccc', borderRadius: 2, marginRight: 10 }} />
+                          )}
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={{
+                                color: textColor,
+                                fontSize: 15,
+                                fontWeight: '400',
+                                marginBottom: 2
+                              }}
+                              numberOfLines={1}
+                            >
+                              {capitalizeFirstLetter(item.title || item.userMessage || 'New conversation')}
+                            </Text>
+                            <Text
+                              style={{
+                                color: mutedColor,
+                                fontSize: 11
+                              }}
+                              numberOfLines={1}
+                            >
+                              {formatDate(
+                                typeof item.createdAt === 'string'
+                                  ? item.createdAt
+                                  : item.createdAt?.toISOString() || item.timestamp || new Date().toISOString()
+                              )}
+                            </Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                ) : (
+                  <View style={{
+                    flex: 1,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    paddingVertical: 40
+                  }}>
+                    <Ionicons name="chatbubble-outline" size={48} color={mutedColor} />
+                    <Text style={{
+                      color: mutedColor,
+                      marginTop: 12,
+                      textAlign: 'center',
+                      fontSize: 16
+                    }}>
+                      No conversations yet
+                    </Text>
+                    <Text style={{
+                      color: mutedColor,
+                      marginTop: 4,
+                      textAlign: 'center',
+                      fontSize: 14
+                    }}>
+                      Start a new conversation to see your chat history
+                    </Text>
+                    {/* Debug info for troubleshooting */}
+                    <Text style={{
+                      color: '#FF6B6B',
+                      marginTop: 8,
+                      textAlign: 'center',
+                      fontSize: 12,
+                      fontFamily: 'monospace'
+                    }}>
+                      Debug: Sessions Array Length = {(chatSessions || []).length}
+                    </Text>
+                    <Text style={{
+                      color: '#FF6B6B',
+                      marginTop: 2,
+                      textAlign: 'center',
+                      fontSize: 12,
+                      fontFamily: 'monospace'
+                    }}>
+                      Type: {typeof chatSessions} | IsArray: {Array.isArray(chatSessions) ? 'Yes' : 'No'}
+                    </Text>
+                  </View>
+                )}
+              </ScrollView>
             </View>
           </View>
         </View>
@@ -312,7 +428,7 @@ const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const styles = StyleSheet.create({
   panelContainer: {
     position: 'absolute',
-    top: (screenHeight * 0.25) / 2 - 34, // Move up by 20px
+    top: (screenHeight * 0.25) / 2 - 34,
     left: 0,
     right: 0,
     width: '100%',
@@ -402,18 +518,38 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     flex: 1,
+    minHeight: 500, // Need minimum height for container
+    paddingLeft: 0, // Đảm bảo không có padding trái
+    paddingRight: 0, // Đảm bảo không có padding phải
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingVertical: 4,
+    flexGrow: 1,
+    minHeight: 500, // Need minimum height for content
+    paddingLeft: 0, // Đảm bảo không có padding trái
+    paddingRight: 0, // Đảm bảo không có padding phải
   },
   listContent: {
     paddingBottom: 20,
   },
   sessionItem: {
-    backgroundColor: 'transparent',
+    backgroundColor: currentColors.background || '#FFFFFF',
+    padding: 8,
+    paddingLeft: 2, // Dịch sát thêm 2px về bên trái
+    // marginHorizontal: 12, // Đã bỏ
+    marginVertical: 2,
     borderRadius: 8,
-    marginBottom: 4,
-    overflow: 'hidden',
+    minHeight: 44,
+    // Add default border for non-active (no border)
+    borderWidth: 0,
+    borderColor: 'transparent',
   },
   activeSessionItem: {
     backgroundColor: currentColors.backgroundSecondary,
+    // Remove borderWidth and borderColor here
   },
   sessionContent: {
     flexDirection: 'row',

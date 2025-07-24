@@ -11,7 +11,7 @@ import { ChatHistoryPanel } from './ChatHistoryPanel';
 import { ChatErrorBoundary } from './ChatErrorBoundary';
 import { useAIChat } from '@/src/hooks/useAIChat';
 import { ChatMode } from '@/src/types/aiChat';
-import { convertMobileSessionsToFrontendFormat } from '@/src/utils/chatHelpers';
+
 
 interface EnhancedChatModalWrapperProps {
   visible: boolean;
@@ -43,6 +43,9 @@ function EnhancedChatModalWrapperInner({
   useEffect(() => {
     if (visible) {
       openChat();
+    } else {
+      // Reset chat history panel when modal closes
+      setShowChatHistory(false);
     }
   }, [visible, openChat]);
 
@@ -50,6 +53,13 @@ function EnhancedChatModalWrapperInner({
 
   // State for chat history modal
   const [showChatHistory, setShowChatHistory] = useState(false);
+  
+  // Debug: Track showChatHistory state changes
+  React.useEffect(() => {
+    console.log('[EnhancedChatModalWrapper] showChatHistory state changed to:', showChatHistory);
+  }, [showChatHistory]);
+
+
 
   /**
    * Handle sending a message
@@ -93,6 +103,7 @@ function EnhancedChatModalWrapperInner({
    */
   const handleChatHistory = () => {
     try {
+      console.log('[EnhancedChatModalWrapper] handleChatHistory called - setting showChatHistory to true');
       setShowChatHistory(true);
     } catch (error) {
       console.error('[EnhancedChatModalWrapper] Error in handleChatHistory:', error);
@@ -117,7 +128,8 @@ function EnhancedChatModalWrapperInner({
   // Convert mobile ChatSession to the format expected by ChatHistoryModal
   // ✅ Following frontend pattern: Simple, direct conversion
   const convertedSessions = React.useMemo(() => {
-    return convertMobileSessionsToFrontendFormat(sessions);
+    // Since ChatHistoryPanel now handles both formats, pass sessions directly
+    return sessions || [];
   }, [sessions]);
 
   // ✅ Following frontend pattern: Clean, simple rendering
