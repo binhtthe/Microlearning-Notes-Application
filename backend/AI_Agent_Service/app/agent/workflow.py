@@ -31,6 +31,7 @@ class LangGraphState(TypedDict):
     previous_context: str
     detected_language: str
     language_confidence: float
+    recursion_count: int
 
 class AgentOrchestrator:
     """
@@ -50,7 +51,8 @@ class AgentOrchestrator:
         self.app = self.workflow.compile()
     
     def _build_simplified_workflow(self):
-        """SIMPLIFIED: Single node workflow"""
+        """SFIXED: Prevent recursion with proper config"""
+        from langgraph.graph import StateGraph, START, END
         workflow = StateGraph(LangGraphState)
         
         # Single conversational node
@@ -70,8 +72,9 @@ class AgentOrchestrator:
         )
         
         workflow.add_edge("tools", "conversation")
+        config = {"recursion_limit": 10}
         
-        return workflow
+        return workflow.compile()
     
     def _conversational_node(self, state: LangGraphState):
         """
@@ -401,12 +404,24 @@ LANGUAGE FALLBACK RULES:
 Act exactly like ChatGPT - understand context perfectly and respond naturally in the user's preferred language!"""
     
     def _should_use_tools(self, state: LangGraphState):
-        """Check if tools are needed"""
+        """Check if tools are needed with recursion protection"""
         messages = state["messages"]
+        recursion_count = state.get("recursion_count", 0)
+
+        if recursion_count >= 5:
+            print(f"⚠️ Recursion limit reached: {recursion_count}, ending workflow")
+            return "end"
+        if not messages:
+            print("📝 No messages, ending workflow")
+            return "end"
+       
         last_message = messages[-1]
         
         if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
+            print(f"🛠️ Tool calls detected, recursion count: {recursion_count}")
+            state["recursion_count"] = recursion_count + 1
             return "tools"
+        print("✅ No tool calls needed, ending workflow")
         
         return "end"
     
@@ -498,7 +513,8 @@ Act exactly like ChatGPT - understand context perfectly and respond naturally in
                 "previous_context": "",
                 # NEW: Add language fields
                 "detected_language": detected_language,
-                "language_confidence": language_confidence
+                "language_confidence": language_confidence,
+                "recursion_count": 0
             }
             
             # Run workflow
