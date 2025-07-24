@@ -1,4 +1,4 @@
-# app/agent/workflow.py - COMPLETE FIXED VERSION
+# app/agent/workflow.py - COMPLETE WITH MODE SEPARATION
 
 from typing import Annotated, Any, Dict, List, TypedDict
 from langchain_openai import ChatOpenAI
@@ -34,7 +34,7 @@ class LangGraphState(TypedDict):
 
 class AgentOrchestrator:
     """
-    FIXED: Natural conversation with recursion protection
+    UPDATED: Mode-separated conversation (Ask = DB only, Research = External only)
     """
     
     def __init__(self):
@@ -42,16 +42,15 @@ class AgentOrchestrator:
             model="gpt-3.5-turbo",
             api_key=OPENAI_API_KEY,
             temperature=0.1,
-            timeout=15  # ✅ Add timeout
+            timeout=15
         ).bind_tools(ALL_TOOLS)
         
         self.tool_node = ToolNode(ALL_TOOLS)
         self.language_detector = LanguageDetector()
         self.workflow = self._build_simplified_workflow()
         
-        # ✅ CRITICAL: Compile with strict recursion limit
+        # ✅ FIXED: Simple compile without config
         self.app = self.workflow.compile()
-            
     
     def _build_simplified_workflow(self):
         """✅ FIXED: Simplified workflow with recursion protection"""
@@ -80,7 +79,7 @@ class AgentOrchestrator:
     
     def _conversational_node(self, state: LangGraphState):
         """
-        ✅ FIXED: Natural conversation processing with better tool handling
+        ✅ MODE-SEPARATED: Ask = DB only, Research = External only
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
@@ -89,76 +88,256 @@ class AgentOrchestrator:
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
         
-        # NEW: Get conversation data
+        # Get conversation data
         conversation_messages = state.get("conversation_messages", [])
-        conversation_metadata = state.get("conversation_metadata", {})
-
-        # NEW: Detect language
+        
+        # Detect language
         detected_language, language_confidence = self.language_detector.detect_language(user_input)
         detected_lang_name = self.language_detector.get_language_name(detected_language)
         
         print(f"🤖 Natural conversation: {user_input}")
-        print(f"🔍 Conversation ID: {conversation_id}")
-        print(f"📝 Previous messages: {len(conversation_messages)}")
-        print(f"🌍 Detected language: {detected_lang_name} (confidence: {language_confidence:.2f})")
-        print(f"🔄 Recursion count: {recursion_count}")
+        print(f"🎯 Chat Mode: {chat_mode.upper()}")
+        print(f"🌍 Language: {detected_lang_name}")
+        print(f"🔄 Recursion: {recursion_count}")
         
-        # ✅ CRITICAL: Handle tool responses properly
+        # Handle tool responses
         if len(messages) >= 2:
             last_message = messages[-1]
-            
-            # Check if last message is a tool response
-            if hasattr(last_message, 'type'):
-                if last_message.type == 'tool':
-                    print("🔧 Tool response received, generating final answer")
-                    # Convert tool response to readable format
-                    tool_content = self._extract_tool_content(last_message)
-                    if tool_content:
-                        response = AIMessage(content=tool_content)
-                        return {"messages": [response]}
-                elif hasattr(last_message, 'content') and last_message.content:
-                    # Check if it's already a complete response
-                    content_str = str(last_message.content)
-                    if len(content_str) > 100 and not hasattr(last_message, 'tool_calls'):
-                        print("✅ Complete response already generated")
-                        return {"messages": [last_message]}
+            if hasattr(last_message, 'type') and last_message.type == 'tool':
+                print("🔧 Tool response received")
+                tool_content = self._extract_tool_content(last_message)
+                if tool_content:
+                    return {"messages": [AIMessage(content=tool_content)]}
         
-        # ✅ Simple conversation for high recursion
+        # High recursion fallback
         if recursion_count >= 2:
             print("🚨 High recursion, using simple response")
             simple_response = self._generate_simple_response(user_input, detected_language)
             return {"messages": [AIMessage(content=simple_response)]}
         
-        # 1. Load conversation context (skip API calls to avoid circular dependency)
-        context_str = self._get_frontend_context_only(conversation_messages)
+        # ✅ MODE-SPECIFIC ROUTING
+        if chat_mode == "ask":
+            return self._handle_ask_mode(state, user_input, user_id, detected_language, conversation_messages)
+        elif chat_mode == "research":
+            return self._handle_research_mode(state, user_input, user_id, detected_language, conversation_messages)
+        else:
+            # Default fallback
+            simple_response = self._generate_simple_response(user_input, detected_language)
+            return {"messages": [AIMessage(content=simple_response)]}
+
+    def _handle_ask_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
+        """
+        ✅ ASK MODE: Only search internal database
+        Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool
+        """
+        print("🔍 ASK MODE: Searching internal database only")
         
-        # 2. Build message history with context
+        # Build context from frontend messages
+        context_str = self._get_frontend_context_only(conversation_messages)
         message_history = self._build_message_history(context_str, user_input)
         
-        # 3. Create conversation summary
-        conversation_summary = self._create_conversation_summary(conversation_messages)
-        
-        # 4. Create context-aware system prompt
-        system_prompt = self._create_simple_system_prompt(
-            user_id, chat_mode, context_str, conversation_summary, 
-            detected_language, language_confidence
-        )
-        
-        # 5. Combine messages
+        # Create ASK-specific system prompt
+        system_prompt = self._create_ask_mode_prompt(user_id, context_str, detected_language)
         final_messages = [SystemMessage(content=system_prompt)] + message_history
         
-        # 6. Get AI response naturally
+        # Use model with ASK-only tools
+        ask_model = ChatOpenAI(
+            model="gpt-3.5-turbo",
+            api_key=OPENAI_API_KEY,
+            temperature=0.1,
+            timeout=15
+        ).bind_tools(self._get_ask_tools())  # ✅ Only internal tools
+        
         try:
-            response = self.model.invoke(final_messages)
-            
-            # 7. Store memory simply
-            self._store_simple_memory(user_id, user_input, response.content, chat_mode, detected_language)
-            
+            response = ask_model.invoke(final_messages)
+            self._store_simple_memory(user_id, user_input, response.content, "ask", detected_language)
             return {"messages": [response]}
         except Exception as e:
-            print(f"❌ Model invoke error: {e}")
-            error_response = self._generate_simple_response(user_input, detected_language)
+            print(f"❌ Ask mode error: {e}")
+            error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
+
+    def _handle_research_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
+        """
+        ✅ RESEARCH MODE: Only external knowledge
+        Available tools: research_tool, external_knowledge, examples_tool, summarize_tool
+        """
+        print("🔬 RESEARCH MODE: Using external knowledge only")
+        
+        # Build context (minimal for research)
+        context_str = self._get_frontend_context_only(conversation_messages)
+        message_history = self._build_message_history(context_str, user_input)
+        
+        # Create RESEARCH-specific system prompt
+        system_prompt = self._create_research_mode_prompt(user_id, context_str, detected_language)
+        final_messages = [SystemMessage(content=system_prompt)] + message_history
+        
+        # Use model with RESEARCH-only tools
+        research_model = ChatOpenAI(
+            model="gpt-3.5-turbo",
+            api_key=OPENAI_API_KEY,
+            temperature=0.1,
+            timeout=15
+        ).bind_tools(self._get_research_tools())  # ✅ Only external tools
+        
+        try:
+            response = research_model.invoke(final_messages)
+            self._store_simple_memory(user_id, user_input, response.content, "research", detected_language)
+            return {"messages": [response]}
+        except Exception as e:
+            print(f"❌ Research mode error: {e}")
+            error_response = self._generate_research_error_response(user_input, detected_language)
+            return {"messages": [AIMessage(content=error_response)]}
+
+    def _get_ask_tools(self):
+        """✅ Tools available in ASK mode - Internal DB only"""
+        from app.agent.langraph_tools import (
+            search_tool, 
+            get_all_notes_tool, 
+            notes_by_date_tool, 
+            conversation_history_tool,
+            chitchat_tool
+        )
+        
+        return [
+            search_tool,           # Search in user's notes
+            get_all_notes_tool,    # Get all user notes
+            notes_by_date_tool,    # Get notes by date
+            conversation_history_tool,  # Previous conversations
+            chitchat_tool          # Basic chat
+        ]
+
+    def _get_research_tools(self):
+        """✅ Tools available in RESEARCH mode - External only"""
+        from app.agent.langraph_tools import (
+            research_tool,
+            examples_tool,
+            summarize_tool,
+            chitchat_tool
+        )
+        
+        return [
+            research_tool,    # External research
+            examples_tool,    # Generate examples
+            summarize_tool,   # Summarize content
+            chitchat_tool     # Basic chat
+        ]
+
+    def _create_ask_mode_prompt(self, user_id: str, context: str, detected_language: str) -> str:
+        """✅ System prompt for ASK mode"""
+        
+        language_instruction = ""
+        if detected_language == "vi":
+            language_instruction = """
+🌍 LANGUAGE: VIETNAMESE
+- You MUST respond in Vietnamese (Tiếng Việt) ONLY
+- Use natural Vietnamese expressions and vocabulary
+"""
+        else:
+            language_instruction = """
+🌍 LANGUAGE: ENGLISH
+- You MUST respond in English ONLY
+- Use natural English expressions and vocabulary
+"""
+
+        context_note = ""
+        if context:
+            context_note = f"""
+CONVERSATION CONTEXT:
+{context}
+
+Use this context to understand what the user is referring to.
+"""
+
+        return f"""You are MicroNote AI in ASK MODE - Internal Database Assistant
+
+👤 USER: {user_id} | 🔍 MODE: ASK (Internal Database Only)
+
+{context_note}{language_instruction}
+
+🎯 ASK MODE RULES:
+- You can ONLY search and access the user's internal notes and database
+- You CANNOT access external websites or research new information
+- Focus on helping user find information they already have
+- Use search_tool to find relevant notes
+- Use get_all_notes_tool to list all notes
+- Use notes_by_date_tool for time-based queries
+- Use conversation_history_tool for previous discussions
+
+🧠 CORE BEHAVIOR:
+- Help user find information in their existing notes
+- Explain and connect information from their knowledge base
+- Suggest related notes or topics they might be interested in
+- Be conversational and helpful with their stored information
+
+🛠️ Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool, chitchat_tool
+
+IMPORTANT: You cannot research new topics or access external information. Only work with what the user has already saved."""
+
+    def _create_research_mode_prompt(self, user_id: str, context: str, detected_language: str) -> str:
+        """✅ System prompt for RESEARCH mode"""
+        
+        language_instruction = ""
+        if detected_language == "vi":
+            language_instruction = """
+🌍 LANGUAGE: VIETNAMESE
+- You MUST respond in Vietnamese (Tiếng Việt) ONLY
+- Use natural Vietnamese expressions and vocabulary
+"""
+        else:
+            language_instruction = """
+🌍 LANGUAGE: ENGLISH
+- You MUST respond in English ONLY
+- Use natural English expressions and vocabulary
+"""
+
+        context_note = ""
+        if context:
+            context_note = f"""
+CONVERSATION CONTEXT:
+{context}
+
+Use this context to understand what the user wants to research.
+"""
+
+        return f"""You are MicroNote AI in RESEARCH MODE - External Knowledge Assistant
+
+👤 USER: {user_id} | 🔬 MODE: RESEARCH (External Knowledge Only)
+
+{context_note}{language_instruction}
+
+🎯 RESEARCH MODE RULES:
+- You can ONLY access external knowledge and information
+- You CANNOT search the user's internal notes or database
+- Focus on researching new topics and providing fresh information
+- Use research_tool for comprehensive research
+- Use examples_tool to provide examples and illustrations
+- Use summarize_tool to condense complex information
+
+🧠 CORE BEHAVIOR:
+- Research new topics and provide comprehensive information
+- Explain complex concepts with examples
+- Provide educational content and insights
+- Help user learn new things and expand their knowledge
+- Suggest areas for further research
+
+🛠️ Available tools: research_tool, examples_tool, summarize_tool, chitchat_tool
+
+IMPORTANT: You cannot access the user's internal notes or database. Only provide external research and new information."""
+
+    def _generate_ask_error_response(self, user_input: str, detected_language: str) -> str:
+        """✅ Error response for ASK mode"""
+        if detected_language == "vi":
+            return f"Xin lỗi, tôi không thể tìm thấy thông tin về '{user_input}' trong ghi chú của bạn. Hãy thử từ khóa khác hoặc chuyển sang chế độ Research để tìm hiểu thông tin mới."
+        else:
+            return f"Sorry, I couldn't find information about '{user_input}' in your notes. Try different keywords or switch to Research mode to learn new information."
+
+    def _generate_research_error_response(self, user_input: str, detected_language: str) -> str:
+        """✅ Error response for RESEARCH mode"""
+        if detected_language == "vi":
+            return f"Xin lỗi, tôi gặp khó khăn khi nghiên cứu về '{user_input}'. Hãy thử câu hỏi cụ thể hơn hoặc chuyển sang chế độ Ask để tìm trong ghi chú có sẵn."
+        else:
+            return f"Sorry, I had trouble researching '{user_input}'. Try a more specific question or switch to Ask mode to search your existing notes."
     
     def _generate_simple_response(self, user_input: str, detected_language: str) -> str:
         """✅ Generate simple response without tools"""
@@ -277,100 +456,39 @@ class AgentOrchestrator:
         
         return messages
     
-    def _create_simple_system_prompt(self, user_id: str, chat_mode: str, context: str, conversation_summary: str = "", detected_language: str = "vi", language_confidence: float = 0.5) -> str:
-        """
-        ✅ Simplified system prompt
-        """
-        context_note = ""
-        if context:
-            context_note = f"""
-CONVERSATION CONTEXT:
-You have access to the conversation history above. Use it to understand context and provide natural responses.
-
-KEY PRINCIPLES:
-- When user says "ok", "yes", "đúng rồi" → Continue naturally with the same topic
-- When user asks "why", "how", "tại sao" → Refer to previous context
-- Respond naturally like ChatGPT - don't ask "about what topic?" if context is clear
-"""
-
-        # Language-specific instructions
-        language_instruction = ""
-        if detected_language == "vi":
-            language_instruction = f"""
-🌍 LANGUAGE: VIETNAMESE (Confidence: {language_confidence:.2f})
-- You MUST respond in Vietnamese (Tiếng Việt) ONLY
-- Use natural Vietnamese expressions and vocabulary
-- Be conversational and friendly in Vietnamese
-"""
-        else:
-            language_instruction = f"""
-🌍 LANGUAGE: ENGLISH (Confidence: {language_confidence:.2f})
-- You MUST respond in English ONLY
-- Use natural English expressions and vocabulary
-- Be conversational and friendly in English
-"""
-
-        # Chat mode instructions
-        mode_instruction = ""
-        if chat_mode == "ask":
-            mode_instruction = "🔍 CHAT MODE: ASK - Help user find information in their notes"
-        elif chat_mode == "research":
-            mode_instruction = "🔬 CHAT MODE: RESEARCH - Provide research and explanations"
-
-        return f"""You are MicroNote AI, a helpful assistant specialized in knowledge management.
-
-👤 USER: {user_id} | 🎯 MODE: {chat_mode.upper()}
-
-{context_note}{language_instruction}
-
-{mode_instruction}
-
-🧠 CORE BEHAVIOR:
-- Respond naturally like ChatGPT
-- Understand conversation context across multiple turns
-- Use tools when needed for better responses
-- Be conversational, helpful, and educational
-- CRITICAL: Always match the user's language
-
-🛠️ Available tools: research_tool, search_tool, examples_tool, chitchat_tool, summarize_tool
-
-Act naturally and respond in the user's preferred language!"""
-    
     def _should_use_tools(self, state: LangGraphState):
-        """✅ FIXED: Better tool decision with strict limits"""
+        """✅ Mode-aware tool decision"""
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
+        chat_mode = state.get("chat_mode", "ask")
 
-        # ✅ VERY STRICT RECURSION LIMIT
         if recursion_count >= 2:
-            print(f"⚠️ Recursion limit reached: {recursion_count}, ending workflow")
+            print(f"⚠️ Recursion limit reached: {recursion_count}")
             return "end"
             
         if not messages:
-            print("📝 No messages, ending workflow")
             return "end"
        
         last_message = messages[-1]
         
-        # ✅ CHECK FOR TOOL CALLS
+        # Check for tool calls
         if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
-            print(f"🛠️ Tool calls detected, recursion count: {recursion_count}")
+            print(f"🛠️ Tool calls detected in {chat_mode.upper()} mode")
             state["recursion_count"] = recursion_count + 1
             return "tools"
         
-        # ✅ CHECK IF LAST MESSAGE IS TOOL RESPONSE
+        # Check if tool response received
         if hasattr(last_message, 'type') and last_message.type == 'tool':
-            print(f"🔧 Tool response received, should generate final response")
+            print(f"🔧 Tool response in {chat_mode.upper()} mode")
             return "end"
         
-        # ✅ CHECK IF SUBSTANTIAL RESPONSE EXISTS
+        # Check if substantial response exists
         if hasattr(last_message, 'content') and last_message.content:
             content_length = len(str(last_message.content))
             if content_length > 50:
-                print(f"✅ Substantial response generated ({content_length} chars), ending workflow")
+                print(f"✅ Response complete in {chat_mode.upper()} mode ({content_length} chars)")
                 return "end"
         
-        print("✅ No tool calls needed, ending workflow")
         return "end"
     
     def _extract_tool_content(self, message):
@@ -437,6 +555,7 @@ Act naturally and respond in the user's preferred language!"""
         print(f"🎯 Input: {user_input[:50]}...")
         print(f"📝 Conversation messages: {len(conversation_messages)}")
         print(f"🌍 Language: {detected_lang_name} (confidence: {language_confidence:.2f})")
+        print(f"🔧 Mode: {chat_mode.upper()}")
         
         try:
             # Build lightweight user context
@@ -466,20 +585,57 @@ Act naturally and respond in the user's preferred language!"""
                 "recursion_count": 0
             }
             
-            # ✅ Run workflow with timeout protection
-            import signal
+            # ✅ Run workflow with threading timeout (cross-platform)
+            import threading
+            import time
             
-            def timeout_handler(signum, frame):
-                raise TimeoutError("Workflow timeout")
+            result = None
+            error = None
             
-            # Set timeout (15 seconds)
-            signal.signal(signal.SIGALRM, timeout_handler)
-            signal.alarm(15)
+            def run_workflow():
+                nonlocal result, error
+                try:
+                    result = self.app.invoke(initial_state)
+                except Exception as e:
+                    error = e
             
-            try:
-                result = self.app.invoke(initial_state)
-            finally:
-                signal.alarm(0)  # Cancel timeout
+            # Start workflow in thread
+            workflow_thread = threading.Thread(target=run_workflow)
+            workflow_thread.daemon = True
+            workflow_thread.start()
+            
+            # Wait with timeout
+            workflow_thread.join(timeout=15)
+            
+            if workflow_thread.is_alive():
+                # Timeout occurred
+                print("⏰ Workflow timeout after 15 seconds")
+                error_message = "Yêu cầu mất quá nhiều thời gian. Vui lòng thử câu hỏi đơn giản hơn." if detected_language == "vi" else "Request took too long. Please try a simpler question."
+                
+                return {
+                    "user_input": user_input,
+                    "user_id": user_id,
+                    "conversation_id": conversation_id,
+                    "confirmed": True,
+                    "intents": [],
+                    "tool_results": {
+                        "response": error_message,
+                        "timeout": True,
+                        "detected_language": detected_language,
+                        "language_name": detected_lang_name,
+                        "chat_mode": chat_mode
+                    },
+                    "next_action": "timeout",
+                    "next_tool": None,
+                    "error": "timeout",
+                    "human_feedback": None
+                }
+            
+            if error:
+                raise error
+            
+            if not result:
+                raise Exception("No result from workflow")
             
             # Extract response
             final_message = result["messages"][-1]
@@ -509,33 +665,11 @@ Act naturally and respond in the user's preferred language!"""
                     "detected_language": detected_language,
                     "language_confidence": language_confidence,
                     "language_name": detected_lang_name,
-                    "recursion_protected": True
+                    "mode_separated": True
                 },
                 "next_action": "complete",
                 "next_tool": None,
                 "error": None,
-                "human_feedback": None
-            }
-            
-        except TimeoutError:
-            print("⏰ Workflow timeout after 15 seconds")
-            error_message = "Yêu cầu mất quá nhiều thời gian. Vui lòng thử câu hỏi đơn giản hơn." if detected_language == "vi" else "Request took too long. Please try a simpler question."
-            
-            return {
-                "user_input": user_input,
-                "user_id": user_id,
-                "conversation_id": conversation_id,
-                "confirmed": True,
-                "intents": [],
-                "tool_results": {
-                    "response": error_message,
-                    "timeout": True,
-                    "detected_language": detected_language,
-                    "language_name": detected_lang_name
-                },
-                "next_action": "timeout",
-                "next_tool": None,
-                "error": "timeout",
                 "human_feedback": None
             }
             
