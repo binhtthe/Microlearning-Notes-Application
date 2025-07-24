@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, ActivityIndicator, Modal, TextInput, Keyboard, Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons, FontAwesome5, Feather } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
+import { Dimensions } from 'react-native';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { DraggableFAB } from '@/src/components/shared/ui';
-import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
+import { ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
@@ -2268,19 +2269,14 @@ export default function NotesScreen() {
       )}
 
 
-      {/* AI Chat Floating Button */}
-      <AIFloatingButton
-        onPress={() => setIsChatVisible(true)}
-        isActive={isChatVisible}
-      />
-
       {/* Draggable Floating Action Button */}
       <DraggableFAB
-        onPress={handleFabPress}
-        icon="add"
+        onPress={() => router.push('/notes/create')}
+        iconComponent={<Feather name="plus" size={32} color="white" />}
         size={48}
-        backgroundColor={currentColors.primary + '15'}
-        iconColor={currentColors.primary}
+        backgroundColor={currentColors.primary}
+        iconColor={"white"}
+        initialPosition={{ x: Dimensions.get('window').width - 48 - 20, y: Dimensions.get('window').height - 240 }}
       />
 
       {/* Delete Confirmation Modal */}

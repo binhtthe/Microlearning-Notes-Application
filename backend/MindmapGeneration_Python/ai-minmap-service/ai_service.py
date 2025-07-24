@@ -9,7 +9,7 @@ from utils.prompt_loader import get_prompt_template
 
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
-MODEL_NAME = "gpt-4o"
+MODEL_NAME = "gpt-3.5-turbo"
 MAX_TOKENS = 2000
 MAX_CHUNKS = 3
 

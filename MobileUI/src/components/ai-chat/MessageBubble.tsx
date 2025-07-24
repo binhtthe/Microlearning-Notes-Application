@@ -1,76 +1,119 @@
 /**
- * Message Bubble Component
- * 
- * Individual message bubble component with different styles for user and agent messages.
+ * Enhanced Message Bubble Component
+ *
+ * Professional message bubble with modern design, animations, and improved UX.
+ * Features: gradient backgrounds, subtle shadows, smooth animations, and better typography.
  */
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
+  Animated,
+  Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AntDesign from '@expo/vector-icons/AntDesign';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeColor } from '@/src/hooks';
 import { ChatMessage } from '@/src/types/aiChat';
-import { currentColors } from '@/src/constants/Colors';
+import { currentColors, Shadows, Typography } from '@/src/constants/Colors';
 
 interface MessageBubbleProps {
   message: ChatMessage;
   isFirst: boolean;
   isLast: boolean;
+  onLongPress?: () => void;
 }
 
-export function MessageBubble({ message, isFirst, isLast }: MessageBubbleProps) {
+export function MessageBubble({ message, isFirst, isLast, onLongPress }: MessageBubbleProps) {
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
   const textColor = useThemeColor({}, 'text');
   const mutedColor = useThemeColor({}, 'tabIconDefault');
   const cardColor = useThemeColor({}, 'card');
 
+  // Animation values
+  const scaleAnim = useRef(new Animated.Value(0)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
   const isUser = message.role === 'user';
   const isAgent = message.role === 'agent';
   const isError = message.role === 'error';
   const isSystem = message.role === 'system';
 
+  // Entrance animation
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        tension: 100,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
   /**
-   * Get bubble style based on message role
+   * Get bubble style based on message role with enhanced design
    */
   const getBubbleStyle = () => {
+    const baseStyle = {
+      ...Shadows.sm,
+      borderRadius: 20,
+    };
+
     if (isUser) {
       return {
-        backgroundColor: currentColors.primary,
+        ...baseStyle,
         alignSelf: 'flex-end' as const,
         marginLeft: 60,
+        borderBottomRightRadius: 6, // Tail effect
+        backgroundColor: '#fff',
+        borderColor: currentColors.border, // Sử dụng màu border giống AI
+        borderWidth: 0.5, // Sử dụng độ dày giống AI
       };
     }
-    
+
     if (isError) {
       return {
-        backgroundColor: '#DC2626' + '15',
-        borderColor: '#DC2626',
+        ...baseStyle,
+        backgroundColor: currentColors.errorLight,
+        borderColor: currentColors.error,
         borderWidth: 1,
         alignSelf: 'flex-start' as const,
         marginRight: 60,
+        borderBottomLeftRadius: 6,
       };
     }
-    
+
     if (isSystem) {
       return {
+        ...baseStyle,
         backgroundColor: currentColors.accent,
         alignSelf: 'center' as const,
         marginHorizontal: 40,
+        borderRadius: 16,
       };
     }
-    
+
     // Agent message (default)
     return {
+      ...baseStyle,
       backgroundColor: cardColor,
       borderColor: currentColors.border,
-      borderWidth: 1,
+      borderWidth: 0.5,
       alignSelf: 'flex-start' as const,
-      marginRight: 60,
+      marginRight: 0, // Sát trái
+      borderBottomLeftRadius: 6, // Tail effect
     };
   };
 
@@ -100,41 +143,45 @@ export function MessageBubble({ message, isFirst, isLast }: MessageBubbleProps) 
   };
 
   /**
-   * Render message avatar/icon
+   * Render enhanced avatar with gradient and better icons
    */
   const renderAvatar = () => {
     if (isUser) {
       return (
-        <View style={[styles.avatar, styles.userAvatar]}>
-          <Ionicons name="person" size={16} color="#FFFFFF" />
+        <View style={[styles.avatar, styles.userAvatar, { backgroundColor: '#f3f4f6', borderWidth: 0, marginRight: 8 }]}> 
+          <AntDesign name="user" size={20} color="black" />
         </View>
       );
     }
-    
+
     if (isAgent) {
       return (
-        <View style={[styles.avatar, styles.agentAvatar]}>
-          <Text style={styles.agentAvatarText}>AI</Text>
+        <View style={[styles.avatar, styles.agentAvatar, { backgroundColor: '#f3f4f6' }]}> 
+          <MaterialCommunityIcons name="robot-angry-outline" size={24} color="black" />
         </View>
       );
     }
-    
+
     if (isError) {
       return (
         <View style={[styles.avatar, styles.errorAvatar]}>
-          <Ionicons name="warning" size={16} color="#DC2626" />
+          <Ionicons name="alert-circle" size={16} color={currentColors.error} />
         </View>
       );
     }
-    
+
     return null;
   };
 
   return (
-    <View style={[
+    <Animated.View style={[
       styles.container,
       isFirst && styles.firstMessage,
       isLast && styles.lastMessage,
+      {
+        transform: [{ scale: scaleAnim }],
+        opacity: opacityAnim,
+      }
     ]}>
       {/* Message row */}
       <View style={[
@@ -149,65 +196,69 @@ export function MessageBubble({ message, isFirst, isLast }: MessageBubbleProps) 
         )}
 
         {/* Message bubble */}
-        <View style={[
-          styles.bubble,
-          getBubbleStyle(),
-        ]}>
-          {/* Message content */}
-          <Text style={[
-            styles.messageText,
-            { color: getTextColor() },
-            isSystem && styles.systemText,
-          ]}>
-            {message.content}
-          </Text>
-
-          {/* Error details */}
-          {isError && message.error && (
-            <Text style={[styles.errorDetails, { color: mutedColor }]}>
-              {message.error}
+        <Pressable
+          style={[
+            styles.bubble,
+            getBubbleStyle(),
+          ]}
+          onLongPress={onLongPress}
+          android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: false }}
+        >
+          <View style={styles.agentBubbleContent}>
+            <Text style={[
+              styles.messageText,
+              { color: textColor },
+              isSystem && styles.systemText,
+            ]}>
+              {message.content}
             </Text>
-          )}
-
-          {/* Timestamp */}
-          <Text style={[
-            styles.timestamp,
-            { color: isUser ? '#FFFFFF80' : mutedColor },
-          ]}>
-            {formatTime(message.timestamp)}
-          </Text>
-        </View>
+            {/* Error details */}
+            {isError && message.error && !isUser && (
+              <Text style={[styles.errorDetails, { color: mutedColor }]}> 
+                {message.error}
+              </Text>
+            )}
+          </View>
+        </Pressable>
 
         {/* Avatar (for user messages) */}
         {isUser && (
-          <View style={styles.avatarContainer}>
+          <View style={styles.userAvatarContainer}>
             {renderAvatar()}
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 4,
   },
   firstMessage: {
-    marginTop: 8,
+    paddingTop: 8,
   },
   lastMessage: {
-    marginBottom: 8,
+    paddingBottom: 8,
   },
   messageRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
+    justifyContent: 'flex-start', // Đảm bảo luôn sát trái
   },
   userMessageRow: {
-    flexDirection: 'row-reverse',
+    justifyContent: 'flex-end',
   },
   avatarContainer: {
-    marginHorizontal: 8,
+    marginLeft: 0, // Default for AI
+    marginRight: 8,
+    marginBottom: 4,
+  },
+  userAvatarContainer: {
+    marginLeft: 6, // Dịch icon user sát hơn
+    marginRight: 0,
     marginBottom: 4,
   },
   avatar: {
@@ -216,49 +267,75 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
+    ...Shadows.xs,
   },
   userAvatar: {
-    backgroundColor: currentColors.primary,
+    // Gradient applied via LinearGradient component
   },
   agentAvatar: {
-    backgroundColor: currentColors.primaryLight,
-    borderWidth: 1,
-    borderColor: currentColors.primary,
+    backgroundColor: '#f3f4f6',
+  },
+  agentAvatarEmoji: {
+    fontSize: 16,
   },
   agentAvatarText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: currentColors.primary,
   },
   errorAvatar: {
-    backgroundColor: '#DC2626' + '15',
-    borderWidth: 1,
-    borderColor: '#DC2626',
+    backgroundColor: currentColors.errorLight,
   },
   bubble: {
-    maxWidth: '80%',
+    maxWidth: '75%',
+    marginVertical: 2,
+    overflow: 'hidden',
+  },
+  // userBubbleGradient removed; use agentBubbleContent for both
+  agentBubbleContent: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 18,
-    minWidth: 60,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    borderBottomLeftRadius: 6,
+    borderColor: '#f7f7fa',
+    borderWidth: 0.5,
+    shadowColor: 'transparent',
+    elevation: 0,
   },
   messageText: {
-    fontSize: 16,
-    lineHeight: 22,
+    ...Typography.body,
+    fontSize: 14, // Giữ nguyên size chữ
+    lineHeight: 16, // Giảm lineHeight để giảm khoảng trắng giữa các dòng
   },
   systemText: {
+    ...Typography.caption,
     fontSize: 14,
     fontStyle: 'italic',
     textAlign: 'center',
   },
   errorDetails: {
+    ...Typography.caption,
     fontSize: 12,
     marginTop: 4,
     fontStyle: 'italic',
   },
   timestamp: {
+    ...Typography.caption,
     fontSize: 11,
-    marginTop: 6,
+    marginTop: 4,
     textAlign: 'right',
+  },
+  userTimestamp: {
+    ...Typography.caption,
+    fontSize: 11,
+    color: '#FFFFFF80',
+  },
+  messageFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginTop: 4,
+    gap: 4,
   },
 });

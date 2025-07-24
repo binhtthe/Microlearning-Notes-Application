@@ -14,15 +14,21 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
-import { ChatMessage } from '@/src/types/aiChat';
+import { ChatMessage, MemoryContext, PersonalizedSuggestion } from '@/src/types/aiChat';
 import { MessageBubble } from './MessageBubble';
-import { TypingIndicator } from './TypingIndicator';
+import { EnhancedTypingIndicator } from './EnhancedTypingIndicator';
+import { ApprovalMessage } from './ApprovalMessage';
+import { MemoryPanel } from './MemoryPanel';
+import { ResearchContentModifier } from './ResearchContentModifier';
 
 interface ChatMessagesProps {
   messages: ChatMessage[];
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
+  memoryContext?: MemoryContext | null;
+  onPersonalizedSuggestion?: (suggestion: PersonalizedSuggestion) => void;
+  onQuickReply?: (text: string, action: string) => void;
 }
 
 export function ChatMessages({
@@ -30,12 +36,15 @@ export function ChatMessages({
   isLoading,
   error,
   onRetry,
+  memoryContext,
+  onPersonalizedSuggestion,
+  onQuickReply,
 }: ChatMessagesProps) {
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
   const textColor = useThemeColor({}, 'text');
   const mutedColor = useThemeColor({}, 'tabIconDefault');
-  const errorColor = useThemeColor({ light: '#DC2626', dark: '#EF4444' }, 'destructive');
+  const errorColor = useThemeColor({ light: '#DC2626', dark: '#EF4444' }, 'error');
 
   // Ref for auto-scrolling
   const scrollViewRef = useRef<ScrollView>(null);
@@ -83,18 +92,42 @@ export function ChatMessages({
         <Text style={[styles.errorMessage, { color: textColor }]}>
           {error}
         </Text>
-        <TouchableOpacity
-          style={[styles.retryButton, { borderColor: errorColor }]}
-          onPress={onRetry}
-        >
-          <Ionicons name="refresh" size={14} color={errorColor} />
-          <Text style={[styles.retryText, { color: errorColor }]}>
-            Try Again
-          </Text>
-        </TouchableOpacity>
+        {(() => {
+          console.log('[ChatMessages] About to render TouchableOpacity with:', {
+            errorColor,
+            onRetryType: typeof onRetry,
+            stylesRetryButton: styles.retryButton,
+          });
+
+          try {
+            return (
+              <TouchableOpacity
+                style={[styles.retryButton, { borderColor: errorColor }]}
+                onPress={onRetry}
+              >
+                <Ionicons name="refresh" size={14} color={errorColor} />
+                <Text style={[styles.retryText, { color: errorColor }]}>
+                  Try Again
+                </Text>
+              </TouchableOpacity>
+            );
+          } catch (error) {
+            console.error('[ChatMessages] Error rendering TouchableOpacity:', error);
+            return null;
+          }
+        })()}
       </View>
     </View>
   );
+
+  // Debug logging to identify the exact error source
+  console.log('[ChatMessages] Rendering with:', {
+    messagesType: typeof messages,
+    messagesIsArray: Array.isArray(messages),
+    messagesLength: messages?.length,
+    error,
+    isLoading,
+  });
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
@@ -106,24 +139,49 @@ export function ChatMessages({
         keyboardShouldPersistTaps="handled"
       >
         {/* Empty state */}
-        {messages.length === 0 && renderEmptyState()}
+        {(!messages || messages.length === 0) && renderEmptyState()}
 
-        {/* Messages */}
-        {messages.map((message, index) => (
-          <MessageBubble
-            key={message.id}
-            message={message}
-            isFirst={index === 0}
-            isLast={index === messages.length - 1}
+        {/* Memory Context Panel */}
+        {memoryContext && onPersonalizedSuggestion && (
+          <MemoryPanel
+            memoryContext={memoryContext}
+            onSuggestionClick={onPersonalizedSuggestion}
+            isCollapsible={true}
           />
-        ))}
-
-        {/* Typing indicator */}
-        {isLoading && (
-          <View style={styles.typingContainer}>
-            <TypingIndicator />
-          </View>
         )}
+
+        {/* Messages + Typing Indicator after last user message */}
+        {(() => {
+          try {
+            const rendered: React.ReactNode[] = [];
+            let lastUserIndex = -1;
+            (messages || []).forEach((message, index) => {
+              rendered.push(
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  isFirst={index === 0}
+                  isLast={index === (messages || []).length - 1}
+                />
+              );
+              if (message.role === 'user') {
+                lastUserIndex = index;
+              }
+            });
+            // Chỉ chèn indicator sau message cuối cùng của user
+            if (isLoading && lastUserIndex !== -1) {
+              rendered.splice(lastUserIndex + 1, 0, <EnhancedTypingIndicator key="typing-indicator" />);
+            }
+            // Nếu không có user message, fallback: show at end
+            if (isLoading && lastUserIndex === -1) {
+              rendered.push(<EnhancedTypingIndicator key="typing-indicator" />);
+            }
+            return rendered;
+          } catch (error) {
+            console.error('[ChatMessages] Error in map operation:', error);
+            return null;
+          }
+        })()}
 
         {/* Error display */}
         {error && renderError()}

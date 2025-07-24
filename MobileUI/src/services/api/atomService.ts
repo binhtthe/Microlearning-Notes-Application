@@ -6,6 +6,8 @@
  */
 
 import { api } from './client';
+import axios from 'axios';
+import * as SecureStore from 'expo-secure-store';
 
 // Type definitions for Atoms (matching backend structure)
 export interface Atom {
@@ -606,6 +608,80 @@ export const atomService = {
     } catch (error) {
       console.error('[API] Exception in getTrashAtoms:', error);
       return [];
+    }
+  },
+
+  /**
+   * Restore an atom from trash
+   */
+  restoreAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Restoring atom from trash:', atomId, userId);
+      const request: RestoreAtomRequest = { atomId, userId };
+      const response = await api.post<ApiResponse<any>>(`${ATOMS_ENDPOINT}/restore-from-trash`, request);
+      if (response.error) {
+        console.error('[API] Error restoring atom:', response.error.message);
+        return false;
+      }
+      if (response.data && typeof response.data === 'object' && 'success' in response.data) {
+        return response.data.success === true;
+      }
+      return false;
+    } catch (error) {
+      console.error('[API] Exception in restoreAtom:', error);
+      return false;
+    }
+  },
+
+  /**
+   * Permanently delete an atom (hard delete)
+   */
+  permanentlyDeleteAtom: async (atomId: string, userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Permanently deleting atom:', atomId, userId);
+      const request = { AtomId: atomId, UserId: userId };
+      // Lấy token nếu có
+      const token = await SecureStore.getItemAsync('notesprint_auth_token');
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      // Dùng axios.delete trực tiếp vì api.delete không hỗ trợ body
+      const url = `https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/permanent-delete`;
+      const response = await axios.delete(url, {
+        data: request,
+        headers,
+      });
+      if (response.data && typeof response.data === 'object' && 'success' in response.data) {
+        return response.data.success === true;
+      }
+      return false;
+    } catch (error: any) {
+      console.error('[API] Error permanently deleting atom:', error?.response?.data || error?.message || error);
+      return false;
+    }
+  },
+
+  /**
+   * Empty all atoms in trash for a user
+   */
+  emptyTrash: async (userId: string): Promise<boolean> => {
+    try {
+      console.log('[API] Emptying trash for user:', userId);
+      const request = { userId };
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/empty-trash`, request);
+      if (response.error) {
+        console.error('[API] Error emptying trash:', response.error.message);
+        return false;
+      }
+      if (response.data && typeof response.data === 'object' && 'success' in response.data) {
+        return response.data.success === true;
+      }
+      return false;
+    } catch (error) {
+      console.error('[API] Exception in emptyTrash:', error);
+      return false;
     }
   },
 };

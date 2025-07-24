@@ -11,6 +11,7 @@ interface UserData {
   firstname: string;
   lastname: string;
   role: string;
+  fullName?: string;
 }
 
 // Define the shape of the auth context
@@ -129,16 +130,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               sub: decoded?.sub,
               email: decoded?.email,
               firstname: decoded?.firstname,
+              firstName: decoded?.firstName,
               lastname: decoded?.lastname,
-              role: decoded?.role
+              lastName: decoded?.lastName,
+              role: decoded?.role,
+              subscriptionTier: decoded?.subscriptionTier,
+              fullName: decoded?.fullName
             });
             
             const userData: UserData = {
               userid: decoded?.userid || decoded?.sub || decoded?.email || '',
               email: decoded?.email || '',
-              firstname: decoded?.firstname || decoded?.given_name || '',
-              lastname: decoded?.lastname || decoded?.family_name || '',
-              role: decoded?.role || 'user'
+              firstname: decoded?.firstName || decoded?.firstname || decoded?.given_name || '',
+              lastname: decoded?.lastName || decoded?.lastname || decoded?.family_name || '',
+              role: decoded?.subscriptionTier || decoded?.role || 'user',
+              fullName: decoded?.fullName || ((decoded?.firstName || decoded?.firstname || decoded?.given_name || '') + ' ' + (decoded?.lastName || decoded?.lastname || decoded?.family_name || '')),
             };
             
             console.log('👤 User data extracted on startup:', userData);
@@ -321,7 +327,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: decoded?.email || '',
             firstname: decoded?.firstname || decoded?.given_name || '',
             lastname: decoded?.lastname || decoded?.family_name || '',
-            role: decoded?.role || 'user'
+            role: decoded?.role || 'user',
+            fullName: decoded?.fullName || ((decoded?.firstname || decoded?.given_name || '') + ' ' + (decoded?.lastname || decoded?.family_name || '')),
           };
 
           await SecureStore.setItemAsync(TOKEN_KEY, response.data.token);
@@ -366,16 +373,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         sub: decoded?.sub,
         email: decoded?.email,
         firstname: decoded?.firstname,
+        firstName: decoded?.firstName,
         lastname: decoded?.lastname,
-        role: decoded?.role
+        lastName: decoded?.lastName,
+        role: decoded?.role,
+        subscriptionTier: decoded?.subscriptionTier,
+        fullName: decoded?.fullName
       });
       
       const userData: UserData = {
         userid: decoded?.userid || decoded?.sub || decoded?.email || '',
         email: decoded?.email || '',
-        firstname: decoded?.firstname || decoded?.given_name || '',
-        lastname: decoded?.lastname || decoded?.family_name || '',
-        role: decoded?.role || role
+        firstname: decoded?.firstName || decoded?.firstname || decoded?.given_name || '',
+        lastname: decoded?.lastName || decoded?.lastname || decoded?.family_name || '',
+        role: decoded?.subscriptionTier || decoded?.role || role,
+        fullName: decoded?.fullName || ((decoded?.firstName || decoded?.firstname || decoded?.given_name || '') + ' ' + (decoded?.lastName || decoded?.lastname || decoded?.family_name || '')),
       };
 
       console.log('👤 User data created during login:', userData);
@@ -565,7 +577,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: decoded?.email || '',
             firstname: decoded?.firstname || decoded?.given_name || '',
             lastname: decoded?.lastname || decoded?.family_name || '',
-            role: decoded?.role || 'user'
+            role: decoded?.role || 'user',
+            fullName: decoded?.fullName || ((decoded?.firstname || decoded?.given_name || '') + ' ' + (decoded?.lastname || decoded?.family_name || '')),
           };
 
           // Update stored token and user data
@@ -614,7 +627,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: decoded?.email || '',
             firstname: decoded?.firstname || decoded?.given_name || '',
             lastname: decoded?.lastname || decoded?.family_name || '',
-            role: decoded?.role || 'user'
+            role: decoded?.role || 'user',
+            fullName: decoded?.fullName || ((decoded?.firstname || decoded?.given_name || '') + ' ' + (decoded?.lastname || decoded?.family_name || '')),
           };
 
           if (!userData.userid) {

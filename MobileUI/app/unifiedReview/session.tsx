@@ -8,6 +8,7 @@ import { Colors } from '@/src/constants';
 import { useColorScheme } from '@/src/hooks';
 import { useUnifiedSession } from '@/src/hooks/unifiedReview';
 import { unifiedReviewService } from '@/src/services/api/unifiedReviewService';
+import { useAuth } from '@/src/context/AuthContext';
 
 // Import review components
 import { QuestionTypeSelector } from '@/src/components/review/QuestionTypeSelector';
@@ -22,6 +23,7 @@ export default function UnifiedReviewSession() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const router = useRouter();
+  const { user } = useAuth();
 
   const {
     sessionId,
@@ -64,7 +66,7 @@ export default function UnifiedReviewSession() {
         level: currentQuestion.level,
         userAnswer: localAnswer || selectedAnswer,
         responseTimeMs: responseTime
-      }, 'test-user'); // Replace with actual user ID
+      }, user?.userid || '');
 
       setLocalAnswer('');
     } catch (error) {
@@ -81,7 +83,7 @@ export default function UnifiedReviewSession() {
         atomId: currentAtom.atomId,
         level: currentAtom.currentLevel,
         questionType
-      }, 'test-user'); // Replace with actual user ID
+      }, user?.userid || '');
     } catch (error) {
       console.error('Error generating question:', error);
       Alert.alert('Error', 'Failed to generate question');
@@ -96,7 +98,7 @@ export default function UnifiedReviewSession() {
         atomId: currentAtom.atomId,
         level: currentAtom.currentLevel,
         difficulty
-      }, 'test-user'); // Replace with actual user ID
+      }, user?.userid || '');
     } catch (error) {
       console.error('Error generating question:', error);
       Alert.alert('Error', 'Failed to generate question');
@@ -111,7 +113,7 @@ export default function UnifiedReviewSession() {
     if (!sessionId) return;
 
     try {
-      await unifiedReviewService.getSessionState(sessionId, 'test-user');
+      await unifiedReviewService.getSessionState(sessionId, user?.userid || '');
     } catch (error) {
       console.error('Error getting next question:', error);
       Alert.alert('Error', 'Failed to get next question');
@@ -122,7 +124,7 @@ export default function UnifiedReviewSession() {
     if (!sessionId) return;
 
     try {
-      await unifiedReviewService.endSession(sessionId, 'test-user');
+      await unifiedReviewService.endSession(sessionId, user?.userid || '');
       router.back();
     } catch (error) {
       console.error('Error ending session:', error);

@@ -7,6 +7,7 @@ import {
   FlatList,
   Alert,
   RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -118,7 +119,7 @@ export default function TrashScreen() {
       if (selectedAtoms.size === trashAtoms.length) {
         setSelectedAtoms(new Set());
       } else {
-        setSelectedAtoms(new Set(trashAtoms.map(atom => atom.id)));
+        setSelectedAtoms(new Set(trashAtoms.map(atom => atom.atomId)));
       }
     } else {
       if (selectedNotes.size === trashNotes.length) {
@@ -297,11 +298,11 @@ export default function TrashScreen() {
   const renderAtomItem = ({ item }: { item: any }) => (
     <TrashAtomCard
       atom={item}
-      isSelected={selectedAtoms.has(item.id)}
+      isSelected={selectedAtoms.has(item.atomId)}
       isSelectMode={isSelectMode}
-      onSelect={() => handleSelectAtom(item.id)}
-      onRestore={() => restoreAtom(item.id)}
-      onPermanentDelete={() => permanentlyDeleteAtom(item.id)}
+      onSelect={() => handleSelectAtom(item.atomId)}
+      onRestore={() => restoreAtom(item.atomId)}
+      onPermanentDelete={() => permanentlyDeleteAtom(item.atomId)}
     />
   );
 
@@ -354,6 +355,9 @@ export default function TrashScreen() {
       </ThemedText>
     </View>
   );
+
+  const isTabLoading = activeTab === 'atoms' ? atomsLoading : notesLoading;
+  const isTabEmpty = activeTab === 'atoms' ? trashAtoms.length === 0 : trashNotes.length === 0;
 
   if (!userId || isLoading) {
     return (
@@ -456,22 +460,30 @@ export default function TrashScreen() {
         </View>
       )}
 
-      {/* Content List */}
-      <FlatList
-        data={activeTab === 'atoms' ? trashAtoms : trashNotes}
-        renderItem={activeTab === 'atoms' ? renderAtomItem : renderNoteItem}
-        keyExtractor={(item) => activeTab === 'atoms' ? item.id : item.noteId}
-        contentContainerStyle={styles.listContainer}
-        refreshControl={
-          <RefreshControl
-            refreshing={activeTab === 'atoms' ? atomsLoading : notesLoading}
-            onRefresh={handleRefresh}
-            tintColor={primaryColor}
-          />
-        }
-        ListEmptyComponent={renderEmptyState}
-        showsVerticalScrollIndicator={false}
-      />
+      {/* Content List or Loading */}
+      {isTabLoading ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+          <ActivityIndicator size="large" color={primaryColor} />
+          <Text style={{ fontSize: 16, opacity: 0.7, marginTop: 12 }}>Loading data...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={activeTab === 'atoms' ? (trashAtoms as any[]) : (trashNotes as any[])}
+          renderItem={activeTab === 'atoms' ? renderAtomItem : renderNoteItem}
+          keyExtractor={(item) => activeTab === 'atoms' ? (item as any).atomId : (item as any).noteId}
+          contentContainerStyle={styles.listContainer}
+          refreshControl={
+            <RefreshControl
+              refreshing={isTabLoading}
+              onRefresh={handleRefresh}
+              tintColor={primaryColor}
+            />
+          }
+          ListEmptyComponent={renderEmptyState}
+          extraData={{ selectedAtoms, selectedNotes, isSelectMode, trashAtoms, trashNotes }}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
 
       {/* Empty Trash Confirmation Modal */}
       <EmptyTrashModal

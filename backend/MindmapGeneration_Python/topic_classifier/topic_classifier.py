@@ -13,7 +13,7 @@ VALID_TOPICS = [
     "literature.analysis", "case_study.analysis"
 ]
 
-def call_openai(prompt, model="gpt-4o"):
+def call_openai(prompt, model="gpt-3.5-turbo"):
     messages = [
         {
             "role": "system",

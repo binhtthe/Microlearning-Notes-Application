@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -10,10 +10,12 @@ import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { DraggableFAB } from '@/src/components/shared/ui';
-import { AIFloatingButton, ChatModal } from '@/src/components/ai-chat';
+import { SimpleEnhancedAIFloatingButton, EnhancedChatModalWrapper } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { getReviewLevelColor } from '@/src/utils/unifiedReviewUtils';
 import { IconSymbol } from '@/src/components/shared/ui';
+import { FontAwesome5 } from '@expo/vector-icons';
+import { userService, UserProfile } from '@/src/services/api/userService';
 
 interface BackendAtom {
   atomId: string;
@@ -117,6 +119,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user } = useAuth();
   const [userName, setUserName] = useState('');
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [todayReviewAtoms, setTodayReviewAtoms] = useState<ReviewAtom[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -130,6 +133,11 @@ export default function HomeScreen() {
 
   // AI Chat state
   const [isChatVisible, setIsChatVisible] = useState(false);
+
+  // Chat visibility state management
+  useEffect(() => {
+    // Chat visibility changed - no logging needed in production
+  }, [isChatVisible]);
 
   // Get appropriate greeting based on time of day
   const getGreeting = (): string => {
@@ -322,6 +330,19 @@ export default function HomeScreen() {
     }
   }, [user?.userid]);
 
+  useEffect(() => {
+    const fetchUserProfile = async () => {
+      if (user?.userid) {
+        const profileResponse = await userService.getUserProfile(user.userid);
+        if (profileResponse && profileResponse.success && profileResponse.data) {
+          setUserProfile(profileResponse.data);
+          setUserName(profileResponse.data.fullName || profileResponse.data.firstName + ' ' + profileResponse.data.lastName || user.email || 'User');
+        }
+      }
+    };
+    fetchUserProfile();
+  }, [user?.userid]);
+
   // Fetch review data and recent notes from backend
   useEffect(() => {
     const fetchData = async () => {
@@ -345,17 +366,6 @@ export default function HomeScreen() {
         } else {
           console.log('ℹ️ No review atoms available');
           setTodayReviewAtoms([]);
-        }
-
-        // Set user name from AuthContext user data
-        if (user) {
-          const displayName = user.firstname === 'basic' && user.role === 'Nguyen'
-            ? `${user.role} ${user.lastname}`
-            : user.firstname && user.lastname 
-              ? `${user.firstname} ${user.lastname}`
-              : user.email || 'User';
-          
-          setUserName(displayName);
         }
 
         // Fetch recent notes
@@ -473,11 +483,11 @@ export default function HomeScreen() {
         <View style={styles.headerContent}>
           <View style={styles.userSection}>
             <TouchableOpacity style={[styles.avatar, { backgroundColor: currentColors.primary }]}>
-              <Text style={styles.avatarText}>{userName.charAt(0) || 'U'}</Text>
+              <Text style={styles.avatarText}>{userProfile?.fullName?.charAt(0) || 'U'}</Text>
             </TouchableOpacity>
             <View style={styles.greetingSection}>
               <Text style={[styles.greetingText, { color: currentColors.muted }]}>{getGreeting()}</Text>
-              <Text style={[styles.userName, { color: currentColors.foreground }]}>{userName}</Text>
+              <Text style={[styles.userName, { color: currentColors.foreground }]}>{userProfile?.fullName || userName}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.notificationButton}>
@@ -837,23 +847,16 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* AI Chat Floating Button */}
-      <AIFloatingButton
+      {/* AI Chat Floating Button - giữ bên phải */}
+      <SimpleEnhancedAIFloatingButton
         onPress={() => setIsChatVisible(true)}
         isActive={isChatVisible}
-      />
-
-      {/* Draggable Floating Action Button */}
-      <DraggableFAB
-        onPress={() => router.push('/notes/create')}
-        icon="add"
-        size={48}
-        backgroundColor={currentColors.primary + '15'}
-        iconColor={currentColors.primary}
+        hasUnreadMessages={false}
+        size="medium"
       />
 
       {/* AI Chat Modal */}
-      <ChatModal
+      <EnhancedChatModalWrapper
         visible={isChatVisible}
         onClose={() => setIsChatVisible(false)}
       />

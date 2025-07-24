@@ -196,7 +196,7 @@ Return ONLY valid JSON (no markdown, no explanation, no code block).
 """
 
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "You are a mindmap-generating engine."},
             {"role": "user", "content": prompt},
