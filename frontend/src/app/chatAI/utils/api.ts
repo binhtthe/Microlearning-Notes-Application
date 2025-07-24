@@ -63,7 +63,7 @@ export const chatAPI = {
         `${API_BASE_URL}/agent/query`,
         payload,
         {
-          timeout: 60000,
+          timeout: 30000,
           headers: { "Content-Type": "application/json" },
         }
       );
