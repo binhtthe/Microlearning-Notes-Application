@@ -1799,7 +1799,7 @@ namespace ReviewSystemFunction.Services.Unified
             return atomProgress.Level1Passed &&
                    atomProgress.Level2Passed &&
                    atomProgress.Level3Passed &&
-                   atomProgress.FinalScore >= 80;
+                   atomProgress.FinalScore >= 50;
         }
 
         /// <summary>

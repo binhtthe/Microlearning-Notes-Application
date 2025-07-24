@@ -216,7 +216,7 @@ namespace ReviewSystemFunction.Services.Unified
                     NextAction = aiEvaluation.NextAction ?? (finalScore >= 50 ? "continue" : "retry"),
                     ShouldRetry = finalScore < 50,
                     ShouldProgress = finalScore >= 50,
-                    HasAchievedMastery = finalScore >= 80, // Updated mastery threshold
+                    HasAchievedMastery = finalScore >= 50, // Updated mastery threshold
                     ConfidenceScore = aiEvaluation.ConfidenceScore,
                     ReviewIntervalDays = aiEvaluation.ReviewIntervalDays > 0 ? aiEvaluation.ReviewIntervalDays : CalculateReviewInterval(finalScore),
                     ReviewIntervalDescription = $"{(aiEvaluation.ReviewIntervalDays > 0 ? aiEvaluation.ReviewIntervalDays : CalculateReviewInterval(finalScore))} days",
@@ -780,7 +780,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Feedback = "Your response has been evaluated using basic criteria.",
                 NextAction = score >= 50 ? "complete_atom" : "fail_atom",
                 ReviewIntervalDays = score >= 50 ? 7 : 1,
-                HasAchievedMastery = score >= 80
+                HasAchievedMastery = score >= 50
             };
         }
 
