@@ -132,8 +132,8 @@ namespace NoteManagementFunction.Services
                 // Debug: Log all items found (for troubleshooting)
                 for (int i = 0; i < response.Items.Count; i++)
                 {
-                    var item = response.Items[i];
-                    Console.WriteLine($"[DEBUG] GetNoteAsync: Item {i}: NoteId={item.GetValueOrDefault("NoteId")?.S}, Title={item.GetValueOrDefault("Title")?.S}");
+                    var debugItem = response.Items[i];
+                    Console.WriteLine($"[DEBUG] GetNoteAsync: Item {i}: NoteId={debugItem.GetValueOrDefault("NoteId")?.S}, Title={debugItem.GetValueOrDefault("Title")?.S}");
                 }
 
                 if (response.Items.Count == 0)
