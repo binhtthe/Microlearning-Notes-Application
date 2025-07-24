@@ -1,4 +1,5 @@
-# app/config.py - MINIMAL VERSION
+# app/config.py - FIXED: Backward compatible version
+
 import os
 from dotenv import load_dotenv
 
@@ -15,7 +16,15 @@ NOTES_TABLE = os.getenv("NOTES_TABLE", "Notes")
 if not OPENAI_API_KEY:
     raise ValueError("OPENAI_API_KEY environment variable is required")
 
-# ✅ SIMPLE: Just timeout, no circuit breaker
+# ✅ KEEP OLD FORMAT for backward compatibility
+TIMEOUTS = {
+    "openai_api": 8,
+    "dynamodb": 5,
+    "external_api": 5,
+    "total_request": 20,
+}
+
+# ✅ ALSO PROVIDE SIMPLE VARIABLES
 OPENAI_TIMEOUT = 8
 DYNAMODB_TIMEOUT = 5
 REQUEST_TIMEOUT = 20
@@ -35,4 +44,4 @@ def create_openai_client():
         print(f"⚠️ OpenAI client initialization error: {e}")
         raise
 
-print(f"✅ Simple config loaded - OpenAI timeout: {OPENAI_TIMEOUT}s")
+print(f"✅ Config loaded - OpenAI timeout: {OPENAI_TIMEOUT}s, DynamoDB: {DYNAMODB_TIMEOUT}s")

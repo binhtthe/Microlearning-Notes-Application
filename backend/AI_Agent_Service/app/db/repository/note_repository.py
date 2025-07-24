@@ -1,4 +1,4 @@
-# app/db/repository/note_repository.py - STEP 2: Add DynamoDB Timeouts
+# app/db/repository/note_repository.py - SIMPLE VERSION (Remove complex imports)
 
 import boto3
 import os
@@ -6,34 +6,32 @@ import time
 from boto3.dynamodb.conditions import Key
 from decimal import Decimal
 from botocore.config import Config
-from app.config import TIMEOUTS, get_circuit_breaker
+# ✅ SIMPLE: Just import TIMEOUTS, no circuit breaker
+from app.config import TIMEOUTS
 
 class NoteRepository:
     def __init__(self, aws_region=None, notes_table=None, dynamodb_client=None):
         self.aws_region = aws_region or os.getenv("AWS_REGION", "ap-southeast-1")
         self.notes_table = notes_table or os.getenv("NOTES_TABLE", "Notes")
         
-        # ✅ Configure DynamoDB with timeouts
+        # ✅ Simple DynamoDB config
         config = Config(
             region_name=self.aws_region,
-            retries={'max_attempts': 2, 'mode': 'adaptive'},  # Reduce retries
-            connect_timeout=TIMEOUTS["dynamodb"],    # 3 seconds
-            read_timeout=TIMEOUTS["dynamodb"] * 2,   # 6 seconds
+            retries={'max_attempts': 2, 'mode': 'adaptive'},
+            connect_timeout=TIMEOUTS["dynamodb"],
+            read_timeout=TIMEOUTS["dynamodb"] * 2,
             max_pool_connections=20
         )
         
         self.dynamodb = dynamodb_client or boto3.resource("dynamodb", config=config)
         self.table = self.dynamodb.Table(self.notes_table)
         
-        # ✅ Circuit breaker for DynamoDB
-        self.circuit_breaker = get_circuit_breaker("dynamodb_operations")
-        
         # ✅ Simple cache
         self._cache = {}
         self._cache_ttl = 300  # 5 minutes
 
     def get_all_notes_by_user(self, user_id: str):
-        """✅ UPDATED: Add timeout and caching"""
+        """✅ Simple version with basic caching"""
         cache_key = f"user_notes_{user_id}"
         
         # Check cache first
@@ -42,17 +40,14 @@ class NoteRepository:
             if time.time() - cached_data['timestamp'] < self._cache_ttl:
                 return cached_data['notes']
         
-        def _query_notes():
+        try:
+            print(f"🔍 Querying notes for user: {user_id}")
             response = self.table.query(
                 IndexName="UserNotesIndex",
                 KeyConditionExpression=Key("UserId").eq(user_id),
-                Limit=50  # ✅ Limit results to prevent timeouts
+                Limit=50  # Limit results
             )
-            return response.get("Items", [])
-        
-        try:
-            # ✅ Use circuit breaker
-            notes = self.circuit_breaker.call(_query_notes)
+            notes = response.get("Items", [])
             
             # Cache result
             self._cache[cache_key] = {
@@ -60,44 +55,41 @@ class NoteRepository:
                 'timestamp': time.time()
             }
             
+            print(f"✅ Found {len(notes)} notes for user {user_id}")
             return notes
             
         except Exception as e:
             print(f"❌ Get notes failed for user {user_id}: {e}")
             
-            # ✅ Return cached data if available (even if expired)
+            # Return cached data if available
             if cache_key in self._cache:
                 print(f"🔄 Using stale cache for user {user_id}")
                 return self._cache[cache_key]['notes']
             
-            return []  # ✅ Graceful fallback
+            return []
 
     def get_note_by_id(self, note_id: str, user_id: str = None):
-        """✅ UPDATED: Add timeout protection"""
-        def _get_note():
+        """✅ Simple version"""
+        try:
             if user_id:
                 response = self.table.get_item(
                     Key={"NoteId": note_id, "UserId": user_id}
                 )
                 return response.get("Item", None)
             else:
-                # ✅ Avoid scan, use cache if possible
+                # Use cache if possible
                 for cached_key, cached_data in self._cache.items():
                     if cached_key.startswith("user_notes_"):
                         for note in cached_data.get('notes', []):
                             if note.get("NoteId") == note_id:
                                 return note
                 return None
-        
-        try:
-            return self.circuit_breaker.call(_get_note)
         except Exception as e:
             print(f"❌ Get note failed: {e}")
             return None
 
     def save_embedding(self, note_id: str, embedding: list, user_id: str = None):
-        """✅ UPDATED: Add timeout protection"""
-        # Nếu không có user_id, tìm note trước
+        """✅ Simple version"""
         if not user_id:
             note = self.get_note_by_id(note_id)
             if not note:
@@ -109,25 +101,20 @@ class NoteRepository:
         # Convert embedding sang Decimal
         vector = [Decimal(str(x)) for x in embedding]
         
-        # Update với composite key (NoteId + UserId)
         composite_key = {
             "NoteId": note_id,
             "UserId": user_id
         }
         
-        def _save_embedding():
+        try:
             self.table.update_item(
                 Key=composite_key,
                 UpdateExpression="SET EmbeddingVector = :vec",
                 ExpressionAttributeValues={":vec": vector}
             )
-            return True
-        
-        try:
-            self.circuit_breaker.call(_save_embedding)
-            print(f"✅ Saved embedding for note {note_id} (User: {user_id})")
+            print(f"✅ Saved embedding for note {note_id}")
             
-            # Invalidate cache for this user
+            # Invalidate cache
             cache_key = f"user_notes_{user_id}"
             if cache_key in self._cache:
                 del self._cache[cache_key]
@@ -135,11 +122,11 @@ class NoteRepository:
             return True
             
         except Exception as e:
-            print(f"❌ Failed to save embedding for note {note_id}: {str(e)}")
+            print(f"❌ Failed to save embedding: {e}")
             return False
 
     def get_note_embeddings_by_user(self, user_id: str):
-        """✅ UPDATED: Use cached notes"""
+        """✅ Simple version"""
         try:
             notes = self.get_all_notes_by_user(user_id)
             return [
@@ -150,11 +137,11 @@ class NoteRepository:
                 for note in notes if "EmbeddingVector" in note
             ]
         except Exception as e:
-            print(f"❌ Error getting embeddings for user {user_id}: {e}")
+            print(f"❌ Error getting embeddings: {e}")
             return []
 
     def find_note_details(self, note_id: str):
-        """✅ UPDATED: Avoid scan, use cache first"""
+        """✅ Simple version - use cache first"""
         try:
             # Try cache first
             for cached_key, cached_data in self._cache.items():
@@ -170,7 +157,6 @@ class NoteRepository:
                                 "has_embedding": "EmbeddingVector" in note
                             }
             
-            # If not in cache, skip scan to avoid timeout
             return {
                 "found": False,
                 "note": None,
@@ -188,22 +174,3 @@ class NoteRepository:
                 "note_id": note_id,
                 "error": str(e)
             }
-
-    def clear_cache(self, user_id: str = None):
-        """✅ NEW: Clear cache method"""
-        if user_id:
-            cache_key = f"user_notes_{user_id}"
-            if cache_key in self._cache:
-                del self._cache[cache_key]
-                print(f"✅ Cleared cache for user: {user_id}")
-        else:
-            self._cache.clear()
-            print("✅ Cleared all cache")
-
-    def get_cache_stats(self):
-        """✅ NEW: Cache statistics"""
-        return {
-            "cache_size": len(self._cache),
-            "cache_keys": list(self._cache.keys()),
-            "cache_ttl": self._cache_ttl
-        }
