@@ -164,12 +164,11 @@ export function Level2SessionOrchestrator({
 
   // Main session interface
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="bg-gray-50">
      
       {/* Main Content */}
-      <div className="min-h-[calc(100vh-200px)]">
-        <div className="w-full overflow-y-auto">
-          <div className="max-w-7xl mx-auto px-4 pt-2">
+      <div className="w-full">
+        <div className="max-w-7xl mx-auto px-4 pt-2">
             {!state.currentQuestion ? (
               // Loading question
               <div className="flex items-center justify-center min-h-[400px]">
@@ -216,7 +215,6 @@ export function Level2SessionOrchestrator({
                 }}
               />
             )}
-          </div>
         </div>
       </div>
     </div>

@@ -486,7 +486,7 @@ function UnifiedSessionPageContent() {
 
   // Continue with the main session UI in the next part...
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={`bg-gray-50 ${hasAnswered && feedback && feedback.level === 2 ? 'min-h-fit' : 'min-h-screen'}`}>
       {/* Header Section - Compact - Always visible */}
       <div className={hasAnswered && feedback && feedback.level === 3 ? "w-full px-4 pt-2 pb-2 bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50" : "max-w-7xl mx-auto px-4 pt-2 pb-2"}>
         <div className="mb-2">
@@ -736,7 +736,7 @@ function UnifiedSessionPageContent() {
           />
         )}
 
-        {/* Show Continue and Pause buttons for Level 2 when popup is closed but failure action is still active */}
+        {/* Continue and Pause buttons for Level 2 when popup is closed but failure action is still active */}
         {Boolean(currentAction === 'show_level2_failure_feedback' && level2PopupClosed) && (
           <div className="max-w-7xl mx-auto px-4 pt-4">
             <div className="flex justify-center space-x-3">

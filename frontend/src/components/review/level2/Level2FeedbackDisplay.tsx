@@ -140,7 +140,8 @@ export function Level2FeedbackDisplay({
   console.log('🔍 Calculated conceptCoverage:', conceptCoverage, 'from raw:', feedback.conceptCoverage);
 
   return (
-    <div className="space-y-4">
+    <div className="relative">
+      <div className="space-y-4 min-h-fit">
       {/* Main Header Card - Compact */}
       <div className="bg-white rounded-xl border border-gray-200 p-4">
         <div className="flex items-center justify-between">
@@ -181,13 +182,13 @@ export function Level2FeedbackDisplay({
       </div>
 
       {/* Main Content - Two Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* Left Column - Feedback & Metrics */}
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Quick Feedback */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <h4 className="font-semibold text-gray-900 mb-3 text-sm">Quick Feedback</h4>
-            <div className="bg-gray-50 rounded-lg p-3">
+          <div className="bg-white rounded-xl border border-gray-200 p-3">
+            <h4 className="font-semibold text-gray-900 mb-2 text-sm">Quick Feedback</h4>
+            <div className="bg-gray-50 rounded-lg p-2">
               <p className="text-gray-900 leading-relaxed text-sm">
                 {feedback.feedback}
               </p>
@@ -195,7 +196,7 @@ export function Level2FeedbackDisplay({
           </div>
 
           {/* Performance Metrics - Compact */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-3">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
               <TrendingUp className="w-4 h-4 text-blue-600" />
               <span>Performance Metrics</span>
@@ -294,9 +295,9 @@ export function Level2FeedbackDisplay({
         </div>
 
         {/* Right Column - Analysis & Concepts */}
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Detailed Analysis */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-3">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
               <Lightbulb className="w-4 h-4 text-blue-600" />
               <span>Detailed Analysis</span>
@@ -332,7 +333,7 @@ export function Level2FeedbackDisplay({
           </div>
 
           {/* Concepts Analysis - Compact Grid */}
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-3">
             <h4 className="font-semibold text-gray-900 mb-3 text-sm">Concept Analysis</h4>
 
             <div className="grid grid-cols-1 gap-3">
@@ -414,9 +415,10 @@ export function Level2FeedbackDisplay({
         </div>
       </div>
 
+      
       {/* Action Buttons - only show if not showing completion choice */}
       {currentAction !== 'show_level2_failure_feedback' && (
-        <div className="flex justify-center pt-2">
+        <div className="flex justify-center pt-4">
           <button
             onClick={onNext}
             disabled={isLoading}
@@ -427,6 +429,7 @@ export function Level2FeedbackDisplay({
           </button>
         </div>
       )}
+      </div>
 
       {/* Show completion choice when Level 2 failed */}
       <CompletionChoice
