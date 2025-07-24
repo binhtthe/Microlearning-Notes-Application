@@ -19,7 +19,7 @@ class LangGraphAgent:
     def __init__(self):
         # Khởi tạo model và bind tools
         self.model = ChatOpenAI(
-            model="gpt-4o",
+            model="gpt-3.5-turbo",
             api_key=OPENAI_API_KEY,
             temperature=0
         ).bind_tools(ALL_TOOLS)

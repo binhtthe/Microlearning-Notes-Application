@@ -272,7 +272,7 @@ def note_quality_tool(user_input: str, user_id: str = "default") -> dict:
 def summarize_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để tóm tắt nội dung ngắn gọn và đầy đủ ý chính."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Hãy tóm tắt nội dung sau ngắn gọn và đầy đủ ý chính."},
             {"role": "user", "content": user_input}
@@ -284,7 +284,7 @@ def summarize_tool(user_input: str, user_id: str = "default") -> dict:
 def examples_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để cung cấp nhiều ví dụ minh hoạ cho một khái niệm."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Hãy đưa ra nhiều ví dụ cụ thể để giải thích khái niệm này."},
             {"role": "user", "content": user_input}
@@ -511,7 +511,7 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
 def chitchat_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để trò chuyện xã giao, chào hỏi, cảm ơn."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Bạn là trợ lý AI thân thiện, hãy trả lời cuộc trò chuyện xã giao một cách tự nhiên."},
             {"role": "user", "content": user_input}
