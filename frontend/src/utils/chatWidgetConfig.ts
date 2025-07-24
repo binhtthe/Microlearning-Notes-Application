@@ -2,10 +2,8 @@
 
 // Danh sách các trang ĐƯỢC PHÉP hiện chatbox
 export const ALLOWED_CHAT_PAGES = [
-  '/',              // Trang chủ
-  '/home',          // Home dashboard  
-  '/notes',         // Notes page
-  '/reviews',       // Reviews page         // Library page
+             // Trang chủ
+  '/home',          // Home dashboard           // Notes page      // Reviews page         // Library page
   // Thêm/bớt pages tùy ý bạn
 ]
 

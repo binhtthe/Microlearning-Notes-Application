@@ -1,4 +1,4 @@
-// components/ChatWidget/ChatPopup.tsx - UPDATED: Hide sidebar by default + Resize functionality
+// components/ChatWidget/ChatPopup.tsx - UPDATED: Enhanced dragging from any area
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -47,6 +47,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     x: 0, y: 0, width: 0, height: 0, posX: 0, posY: 0 
   });
   const popupRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLDivElement>(null);
 
   const {
     currentChatId,
@@ -130,6 +132,45 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     }
   }, [popupSize, isOpen]);
 
+  // Check if target is in non-draggable area
+  const isInNonDraggableArea = useCallback((target: EventTarget | null): boolean => {
+    if (!target || !(target instanceof Element)) return false;
+
+    // Check if target is a resize handle
+    if (target.classList.contains('resize-handle')) return true;
+
+    // Check if target is inside messages area (but allow dragging from empty areas)
+    const messagesArea = messagesRef.current;
+    if (messagesArea && messagesArea.contains(target)) {
+      // Allow dragging from the messages container itself or empty areas
+      // But prevent dragging when clicking on interactive elements
+      const isInteractiveElement = target.closest('button, a, input, textarea, [contenteditable]');
+      const isMessageContent = target.closest('[data-message-content]');
+      
+      return !!(isInteractiveElement || isMessageContent);
+    }
+
+    // Check if target is inside input area
+    const inputArea = inputRef.current;
+    if (inputArea && inputArea.contains(target)) {
+      // Allow dragging from the input container itself but not from interactive elements
+      const isInteractiveElement = target.closest('button, input, textarea, [contenteditable]');
+      return !!isInteractiveElement;
+    }
+
+    // Check if target is an interactive element
+    if (target.closest('button, input, textarea, select, a, [contenteditable], [role="button"]')) {
+      return true;
+    }
+
+    // Check if target is in sidebar interactive areas
+    if (target.closest('.sidebar-interactive')) {
+      return true;
+    }
+
+    return false;
+  }, []);
+
   // Handle mouse move for both dragging and resizing
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
@@ -204,10 +245,11 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     document.body.style.cursor = '';
   }, []);
 
-  // Handle popup drag
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).classList.contains('resize-handle')) {
-      return; // Don't start dragging if clicking on resize handle
+  // Enhanced popup drag handler
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    // Check if we should allow dragging from this target
+    if (isInNonDraggableArea(e.target)) {
+      return;
     }
     
     setIsDragging(true);
@@ -219,7 +261,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
       });
     }
     e.preventDefault();
-  };
+  }, [isInNonDraggableArea]);
 
   // Handle resize start
   const handleResizeStart = (direction: string) => (e: React.MouseEvent) => {
@@ -313,8 +355,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     // Default position relative to button
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    // const popupWidth = showSidebar ? 900 : 520; // Dynamic width
-    // const popupHeight = 700;
 
     let bottom = 90;
     let right = 16;
@@ -382,6 +422,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         minWidth: showSidebar ? "800px" : "400px",
         minHeight: "500px",
       }}
+      onMouseDown={handleMouseDown}
     >
       {/* Resize Handles */}
       {/* Corner handles */}
@@ -427,11 +468,12 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         onMouseDown={handleResizeStart('e')}
         style={{ background: 'transparent' }}
       />
+      
       {/* Main Container */}
       <div className="flex w-full h-full bg-white rounded-xl overflow-hidden shadow-xl">
         {/* Sidebar - Only show when showSidebar is true */}
         {showSidebar && (
-          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in">
+          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in sidebar-interactive">
             {/* Sidebar Header */}
             <div className="p-4 border-b border-slate-200">
               <div className="flex items-center gap-3 mb-4">
@@ -514,12 +556,11 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
 
         {/* Main Chat Area */}
         <div className="flex-1 flex flex-col">
-          {/* Header - Draggable */}
+          {/* Header - Always draggable */}
           <div
             className={`flex items-center justify-between p-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-blue-50 ${
               isDragging ? "cursor-grabbing" : "cursor-grab"
             }`}
-            onMouseDown={handleMouseDown}
           >
             <div className="flex items-center gap-3">
               {/* 3 Dots Menu Button */}
@@ -556,22 +597,27 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
             </button>
           </div>
 
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto bg-slate-50">
+          {/* Messages Area - Allow dragging from empty areas */}
+          <div 
+            ref={messagesRef}
+            className="flex-1 overflow-y-auto bg-slate-50"
+          >
             <ChatMessages
               messages={messages}
               memoryContext={memoryContext}
               showMemoryPanel={false}
               setShowMemoryPanel={() => {}}
               onPersonalizedSuggestion={onPersonalizedSuggestion}
-          
               isLoading={isLoading}
               waitingForApproval={waitingForApproval}
             />
           </div>
 
-          {/* Input Area */}
-          <div className="border-t border-slate-200 bg-white">
+          {/* Input Area - Allow dragging from non-interactive areas */}
+          <div 
+            ref={inputRef}
+            className="border-t border-slate-200 bg-white"
+          >
             <ChatInput
               input={input}
               setInput={setInput}
