@@ -48,7 +48,7 @@ class AgentOrchestrator:
         self.tool_node = ToolNode(ALL_TOOLS)
         self.language_detector = LanguageDetector()  # NEW: Language detector
         self.workflow = self._build_simplified_workflow()
-        self.app = self.workflow.compile({"recursion_limit": 50})
+        self.app = self.workflow.compile()
     
     def _build_simplified_workflow(self):
         """FIXED: Return uncompiled workflow"""
