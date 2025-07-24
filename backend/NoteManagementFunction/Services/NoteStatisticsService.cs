@@ -33,17 +33,25 @@ namespace NoteManagementFunction.Services
         {
             try
             {
+                Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Starting statistics retrieval for noteId: {noteId}");
+
                 // Get note information
                 var note = await GetNoteAsync(noteId);
                 if (note == null)
                 {
+                    Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Note not found for noteId: {noteId}");
                     return null;
                 }
 
+                Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Found note: {note.Title}");
+
                 // Get all atoms for this note
                 var atoms = await GetAtomsForNoteAsync(noteId);
+                Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Found {atoms.Count} atoms for note");
+
                 if (!atoms.Any())
                 {
+                    Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: No atoms found, returning empty statistics");
                     return new NoteStatisticsResponse
                     {
                         NoteId = noteId,
@@ -102,36 +110,48 @@ namespace NoteManagementFunction.Services
         {
             try
             {
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Looking for noteId: {noteId}");
+
                 // Since we don't have userId in the path, we need to scan for the note
+                // The Notes table has NoteId as hash key and UserId as range key
                 var scanRequest = new ScanRequest
                 {
                     TableName = _notesTableName,
-                    FilterExpression = "NoteId = :noteId",
+                    FilterExpression = "NoteId = :noteId AND IsDeleted <> :isDeleted",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":noteId", new AttributeValue { S = noteId } }
+                        { ":noteId", new AttributeValue { S = noteId } },
+                        { ":isDeleted", new AttributeValue { BOOL = true } }
                     },
                     Limit = 1
                 };
 
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Executing scan on table: {_notesTableName}");
                 var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Scan returned {response.Items.Count} items");
+
                 if (response.Items.Count == 0)
                 {
+                    Console.WriteLine($"[DEBUG] GetNoteAsync: No note found with noteId: {noteId}");
                     return null;
                 }
 
                 var item = response.Items[0];
+                Console.WriteLine($"[DEBUG] GetNoteAsync: Found note with title: {(item.ContainsKey("Title") ? item["Title"].S : "Untitled")}");
+
                 return new Common.Models.Note
                 {
                     NoteId = item["NoteId"].S,
                     Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
-                    UserId = item["UserId"].S
+                    UserId = item["UserId"].S,
+                    CreatedAt = item.ContainsKey("CreatedAt") ? DateTime.Parse(item["CreatedAt"].S) : DateTime.UtcNow,
+                    IsDeleted = item.ContainsKey("IsDeleted") ? (item["IsDeleted"].BOOL ?? false) : false
                 };
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] GetNoteAsync: {ex.Message}");
+                Console.WriteLine($"[ERROR] GetNoteAsync: Stack trace: {ex.StackTrace}");
                 return null;
             }
         }
@@ -140,18 +160,50 @@ namespace NoteManagementFunction.Services
         {
             try
             {
-                var queryRequest = new QueryRequest
-                {
-                    TableName = _atomsTableName,
-                    IndexName = "NoteId-index", // Assuming there's a GSI on NoteId
-                    KeyConditionExpression = "NoteId = :noteId",
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":noteId", new AttributeValue { S = noteId } }
-                    }
-                };
+                Console.WriteLine($"[DEBUG] GetAtomsForNoteAsync: Looking for atoms with noteId: {noteId}");
 
-                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                // Try to query using GSI first, fall back to scan if GSI doesn't exist
+                QueryResponse response;
+                try
+                {
+                    var queryRequest = new QueryRequest
+                    {
+                        TableName = _atomsTableName,
+                        IndexName = "NoteId-index", // GSI on NoteId
+                        KeyConditionExpression = "NoteId = :noteId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":noteId", new AttributeValue { S = noteId } }
+                        }
+                    };
+
+                    Console.WriteLine($"[DEBUG] GetAtomsForNoteAsync: Querying table: {_atomsTableName} with index: NoteId-index");
+                    response = await _dynamoDbClient.QueryAsync(queryRequest);
+                }
+                catch (Exception queryEx)
+                {
+                    Console.WriteLine($"[DEBUG] GetAtomsForNoteAsync: GSI query failed, falling back to scan: {queryEx.Message}");
+
+                    // Fall back to scan if GSI doesn't exist
+                    var scanRequest = new ScanRequest
+                    {
+                        TableName = _atomsTableName,
+                        FilterExpression = "NoteId = :noteId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":noteId", new AttributeValue { S = noteId } }
+                        }
+                    };
+
+                    var scanResponse = await _dynamoDbClient.ScanAsync(scanRequest);
+                    response = new QueryResponse
+                    {
+                        Items = scanResponse.Items,
+                        Count = scanResponse.Count
+                    };
+                }
+                Console.WriteLine($"[DEBUG] GetAtomsForNoteAsync: Query returned {response.Items.Count} atoms");
+
                 var atoms = new List<Common.Models.Atom>();
 
                 foreach (var item in response.Items)
