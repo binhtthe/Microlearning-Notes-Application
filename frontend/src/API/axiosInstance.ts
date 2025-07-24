@@ -1,6 +1,14 @@
 import axios from "axios";
 import { API_URL } from "./URIB";
 import { jwtDecode } from "jwt-decode";
+import { JwtPayload as BaseJwtPayload } from "@/app/chatAI/types/chat.types";
+
+interface JwtPayload extends BaseJwtPayload {
+  email?: string;
+  firstname?: string;
+  lastname?: string;
+  [key: string]: unknown;
+}
 
 // Tạo instance mà KHÔNG gán token ngay
 const axiosInstance = axios.create({
@@ -26,7 +34,7 @@ export function getCurrentUserEmail(): string | null {
   const token = localStorage.getItem("token");
   if (!token) return null;
   try {
-    const decoded: any = jwtDecode(token);
+    const decoded = jwtDecode<JwtPayload>(token);
     return decoded.email || null;
   } catch {
     return null;
