@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 import MindmapModal from "@/components/notes/MindmapModal";
-import { toast } from "react-toastify";
+import Notification from "@/components/common/Notification";
+import { NotificationData } from "@/types/notification";
 
 interface NoteData {
   noteId: string;
@@ -71,6 +72,7 @@ export default function NoteDetailPage() {
   // Sidebar state for slide effect
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true); // Sidebar toggle state
+  const [notification, setNotification] = useState<NotificationData | null>(null);
 
   useEffect(() => {
     const fetchNote = async () => {
@@ -87,12 +89,16 @@ export default function NoteDetailPage() {
 
   const handleShare = async () => {
     if (!noteData?.noteId) {
-      console.warn("⚠️ Không có noteId để chia sẻ");
+      setNotification({
+        title: "Share failed",
+        message: "No noteId to share",
+        type: "error",
+      });
       return;
     }
 
     console.log(
-      "📤 [Share Button Clicked] Đang chia sẻ noteId:",
+      "📤 [Share Button Clicked] Sharing noteId:",
       noteData.noteId
     );
     setIsSharing(true);
@@ -102,19 +108,27 @@ export default function NoteDetailPage() {
         noteId: noteData.noteId,
       });
 
-      console.log("📩 Response từ API /share-note:", res.data);
+      console.log("📩 Response from API /share-note:", res.data);
 
       const id = res.data?.data?.publicId;
       const url = `${window.location.origin}/public/${id}`;
 
-      console.log("🔗 Share link được tạo:", url);
+      console.log("🔗 Share link created:", url);
       await navigator.clipboard.writeText(url);
       setShareLink(url);
 
-      toast.success("🔗 Link chia sẻ đã được sao chép!");
+      setNotification({
+        title: "Share link copied!",
+        message: "",
+        type: "success",
+      });
     } catch (error) {
       console.error("❌ Share failed:", error);
-      toast.error("Không thể chia sẻ note");
+      setNotification({
+        title: "Share failed",
+        message: "Cannot share note",
+        type: "error",
+      });
     } finally {
       setIsSharing(false);
     }
@@ -274,7 +288,7 @@ export default function NoteDetailPage() {
                       className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
                     >
                       <Share2 className="w-4 h-4" />
-                      {isSharing ? "Đang chia sẻ..." : "Chia sẻ Note"}
+                      {isSharing ? "Sharing note..." : "Share Note"}
                     </Button>
                     {shareLink && (
                       <p className="text-xs text-green-600 mt-1 text-center break-all">
@@ -306,6 +320,15 @@ export default function NoteDetailPage() {
             content={noteData.content}
             onClose={() => setShowMindmapModal(false)}
             readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
+          />
+        )}
+        {/* Notification */}
+        {notification && (
+          <Notification
+            title={notification.title}
+            message={notification.message}
+            type={notification.type}
+            onClose={() => setNotification(null)}
           />
         )}
       </main>

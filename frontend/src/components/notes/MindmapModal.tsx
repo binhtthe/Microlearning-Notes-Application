@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { X } from "lucide-react";
-import { toast } from "react-toastify";
 import axiosInstance from "@/API/axiosInstance";
 import { getCurrentUserId } from "@/utils/auth";
 import type { Atom } from "@/types/atom";
@@ -47,7 +46,9 @@ export default function MindmapModal({
   const graphRef = useRef<Graph | null>(null);
   const isFetchingRef = useRef(false);
   const [animationData, setAnimationData] = useState<LottieData | null>(null);
-  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteTargetNode, setDeleteTargetNode] = useState<Atom | null>(null);
   // const theme = useMindmapStore((state) => state.theme);
   // const orientation = useMindmapStore((state) => state.orientation);
   // const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
@@ -71,7 +72,8 @@ export default function MindmapModal({
       setAtoms(data);
     } catch (error) {
       console.error("❌ [fetchAtoms] Lỗi khi tải atoms:", error);
-      toast.error("Không thể tải dữ liệu mindmap");
+      setNotification({ title: 'Error', message: 'Failed to load mindmap data', type: 'error' });
+      setTimeout(() => setNotification(null), 4000);
     } finally {
       setIsLoading(false);
     }
@@ -80,7 +82,8 @@ export default function MindmapModal({
   const generateAndPollMindmap = useCallback(async () => {
     try {
       await axiosInstance.post("/mindmaps/generate", { noteId });
-      toast.info("🧠 Đang tạo mindmap...");
+      setNotification({ title: 'Info', message: '🧠 Generating mindmap...', type: 'info' });
+      setTimeout(() => setNotification(null), 4000);
 
       const pollInterval = 3000;
       const maxAttempts = 60;
@@ -91,14 +94,16 @@ export default function MindmapModal({
         const data: Atom[] = res.data.data.atoms;
         if (data && data.length > 0) {
           setAtoms(data);
-          toast.success("Đã tạo mindmap thành công");
+          setNotification({ title: 'Success', message: 'Mindmap created successfully', type: 'success' });
+          setTimeout(() => setNotification(null), 4000);
           break;
         }
         await new Promise((r) => setTimeout(r, pollInterval));
       }
     } catch (error) {
       console.error("❌ [generate] Lỗi khi tạo mindmap:", error);
-      toast.error("Tạo mindmap thất bại");
+      setNotification({ title: 'Error', message: 'Failed to generate mindmap', type: 'error' });
+      setTimeout(() => setNotification(null), 4000);
     } finally {
       setIsLoading(false);
     }
@@ -164,7 +169,7 @@ export default function MindmapModal({
         content: description,
         userId,
         noteId,
-      }); 
+      });
       await fetchAtoms();
     } catch (error) {
       console.error("❌ Lỗi khi cập nhật node:", error);
@@ -182,14 +187,26 @@ export default function MindmapModal({
     description: string;
   }) => {
     let parentAtomId: string | null = null;
+    let positionX: number | undefined = undefined;
+    let positionY: number | undefined = undefined;
 
     if (selectedNode) {
-      // Nếu đang tạo con cho node hiện tại → parent là node hiện tại
       if (selectedNode.atomId !== "") {
         parentAtomId = selectedNode.atomId;
       } else if (selectedNode.parentAtomId) {
-        // Nếu đang tạo node con, nhưng node là tạm thời (atomId = "")
         parentAtomId = selectedNode.parentAtomId;
+      }
+      // Tính vị trí node con dựa trên số lượng node con hiện có
+      if (typeof selectedNode.positionX === 'number' && typeof selectedNode.positionY === 'number' && parentAtomId) {
+        const siblings = atoms.filter(a => a.parentAtomId === parentAtomId);
+        const siblingCount = siblings.length;
+        // Phân bố node con theo hình quạt (arc)
+        const angleStep = Math.PI / 6; // 30 độ
+        const baseAngle = Math.PI / 2 - (siblingCount / 2) * angleStep; // căn giữa
+        const angle = baseAngle + siblingCount * angleStep;
+        const offset = 120;
+        positionX = selectedNode.positionX + Math.cos(angle) * offset;
+        positionY = selectedNode.positionY + Math.sin(angle) * offset;
       }
     }
 
@@ -207,6 +224,7 @@ export default function MindmapModal({
 
     setIsProcessing(true);
     try {
+      console.log('DEBUG positionX:', positionX, 'positionY:', positionY);
       const userId = getCurrentUserId();
       const payload = {
         title,
@@ -214,6 +232,8 @@ export default function MindmapModal({
         parentAtomId,
         noteId,
         userId,
+        positionX,
+        positionY,
       };
       console.log("📤 Payload gửi createAtom:", payload);
 
@@ -225,20 +245,27 @@ export default function MindmapModal({
       setSelectedNode(null);
       setEditMode(null);
     } catch {
-      setNotification({ title: 'Error', message: 'Failed to create node', type: 'error' });
-      setTimeout(() => setNotification(null), 2000);
+      setNotification({ title: 'Error', message: 'Failed to create node. Please fill all fields and try again.', type: 'error' });
+      setTimeout(() => setNotification(null), 4000);
     } finally {
       setIsProcessing(false);
     }
   };
 
   const handleDeleteNode = async () => {
-    if (!selectedNode) return;
+    if (!deleteTargetNode) return;
+    setShowDeleteConfirm(false);
+    setDeleteTargetNode(null);
     setIsProcessing(true);
+
+    // Optimistic update: remove node from atoms immediately
+    setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== deleteTargetNode.atomId));
+    
     try {
-      await deleteAtom(selectedNode.atomId);
+      await deleteAtom(deleteTargetNode.atomId);
       await fetchAtoms();
-      setSelectedNode(null);
+      // Only clear selectedNode if it matches the deleted node
+      setSelectedNode((prev) => (prev && prev.atomId === deleteTargetNode.atomId ? null : prev));
     } catch {
       setNotification({ title: 'Error', message: 'Failed to delete node', type: 'error' });
       setTimeout(() => setNotification(null), 2000);
@@ -296,8 +323,8 @@ export default function MindmapModal({
             ❌ You have not created any mindmap with this note.
             <br />
             Please create a mindmap and come back later.
-          </div> 
-          
+          </div>
+
         ) : (
           <MindmapCanvas
             atoms={atoms}
@@ -307,8 +334,8 @@ export default function MindmapModal({
                 setSelectedNode(node);
                 setEditMode(mode);
               } else if (mode === 'delete') {
-                setSelectedNode(node);
-                handleDeleteNode(); // Actually delete the node
+                setDeleteTargetNode(node);
+                setShowDeleteConfirm(true);
               }
             }}
             onNodeClick={readOnly ? undefined : handleNodeClick}
@@ -334,13 +361,45 @@ export default function MindmapModal({
           <NodeEditPanel
             node={selectedNode}
             mode={editMode}
-            onSave={
-              editMode === "edit" ? handleUpdateNode : handleCreateChildNode
-            }
-            onDelete={editMode === "edit" ? handleDeleteNode : undefined}
+            onSave={editMode === "edit" ? handleUpdateNode : handleCreateChildNode}
             onCancel={() => setEditMode(null)}
             graph={graphRef.current || undefined}
           />
+        )}
+        {showDeleteConfirm && deleteTargetNode && (
+          <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
+            <div className="bg-white rounded-xl shadow-2xl p-6 relative min-w-[340px] border border-black flex flex-col items-center">
+              <button
+                className="absolute top-3 right-3 p-2 rounded-full hover:bg-[var(--accent)] transition-colors"
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setDeleteTargetNode(null);
+                }}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+              <h2 className="text-lg font-semibold text-center text-[var(--foreground)] mb-4">Delete Node</h2>
+              <p className="mb-6 text-center">Are you sure you want to delete the node <span className="font-bold">{deleteTargetNode.title}</span>?</p>
+              <div className="flex gap-4">
+                <button
+                  className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 font-semibold shadow-md"
+                  onClick={handleDeleteNode}
+                >
+                  Delete
+                </button>
+                <button
+                  className="bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300 font-semibold shadow-md"
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    setDeleteTargetNode(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
         )}
         {/* Toolbar and export features would also be hidden if readOnly */}
       </div>

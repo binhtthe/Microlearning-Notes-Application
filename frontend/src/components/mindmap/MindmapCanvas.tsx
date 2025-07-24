@@ -62,8 +62,6 @@ function MindmapCanvas({
     y: number;
     node: Atom | null;
   }>({ visible: false, x: 0, y: 0, node: null });
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteTargetAtom, setDeleteTargetAtom] = useState<Atom | null>(null);
   const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
 
   // Lưu trạng thái graph trước khi dispose để khôi phục sau khi change parent
@@ -326,7 +324,34 @@ function MindmapCanvas({
         if (prev && prev.title !== atom.title) {
           const node = graphRef.current?.getCellById(atom.atomId) as Node;
           if (node) {
-            node.attr('label/text', atom.title);
+            // Recalculate wrapped text and size
+            const minWidth = 100;
+            const maxWidth = 240;
+            const paddingX = 16;
+            const paddingY = 20;
+            const approxWidth = atom.title.length * 7.5 + paddingX;
+            const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
+            const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
+            const wrapText = (text: string, maxChars: number): string => {
+              const words = text.split(' ');
+              const lines: string[] = [];
+              let currentLine = '';
+              for (const word of words) {
+                if ((currentLine + ' ' + word).trim().length <= maxChars) {
+                  currentLine += (currentLine ? ' ' : '') + word;
+                } else {
+                  lines.push(currentLine);
+                  currentLine = word;
+                }
+              }
+              if (currentLine) lines.push(currentLine);
+              return lines.join('\n');
+            };
+            const wrappedText = wrapText(atom.title, charsPerLine);
+            const lineCount = wrappedText.split('\n').length;
+            const finalHeight = paddingY + lineCount * 18;
+            node.attr('label/text', wrappedText);
+            node.size(finalWidth, finalHeight);
           }
         }
       });
@@ -516,6 +541,8 @@ function MindmapCanvas({
                   parentAtomId: atomId,
                   noteId: raw.noteId,
                   childAtomIds: [],
+                  positionX: raw.positionX,
+                  positionY: raw.positionY,
                 };
                 onNodeClick?.(childNode);
                 onNodeEdit?.(childNode, 'create');
@@ -541,8 +568,7 @@ function MindmapCanvas({
             <button
               className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
               onClick={() => {
-                setDeleteTargetAtom(contextMenu.node!);
-                setShowDeleteConfirm(true);
+                onNodeEdit?.(contextMenu.node!, 'delete');
                 setContextMenu((m) => ({ ...m, visible: false }));
               }}
               role="menuitem"
@@ -554,7 +580,7 @@ function MindmapCanvas({
         );
       })()}
       {/* Export Controls */}
-      {!readOnly && !showDeleteConfirm && (
+      {!readOnly && (
         <div className="absolute top-16 right-4 z-50 bg-white border border-black rounded-xl shadow-md px-6 py-4 space-y-3 text-sm flex flex-col min-w-[220px]">
           <div className="flex gap-2 items-center">
             <Share size={18} className="text-[var(--primary)]" />
@@ -603,45 +629,6 @@ function MindmapCanvas({
                   onNodeUpdated?.(); // trigger mindmap refresh
                 }}
               />
-            </div>
-          </div>
-        </div>
-      )}
-      {showDeleteConfirm && deleteTargetAtom && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
-          <div className="bg-white rounded-xl shadow-2xl p-6 relative min-w-[340px] border border-black flex flex-col items-center">
-            <button
-              className="absolute top-3 right-3 p-2 rounded-full hover:bg-[var(--accent)] transition-colors"
-              onClick={() => {
-                setShowDeleteConfirm(false);
-                setDeleteTargetAtom(null);
-              }}
-              aria-label="Close"
-            >
-              <X size={18} />
-            </button>
-            <h2 className="text-lg font-semibold text-center text-[var(--foreground)] mb-4">Delete Node</h2>
-            <p className="mb-6 text-center">Are you sure you want to delete the node <span className="font-bold">{deleteTargetAtom.title}</span>?</p>
-            <div className="flex gap-4">
-              <button
-                className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 font-semibold shadow-md"
-                onClick={() => {
-                  onNodeEdit?.(deleteTargetAtom, 'delete');
-                  setShowDeleteConfirm(false);
-                  setDeleteTargetAtom(null);
-                }}
-              >
-                Delete
-              </button>
-              <button
-                className="bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300 font-semibold shadow-md"
-                onClick={() => {
-                  setShowDeleteConfirm(false);
-                  setDeleteTargetAtom(null);
-                }}
-              >
-                Cancel
-              </button>
             </div>
           </div>
         </div>

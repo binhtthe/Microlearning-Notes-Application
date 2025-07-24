@@ -1,5 +1,6 @@
 import axios from "axios";
 import { API_URL } from "./URIB";
+import { jwtDecode } from "jwt-decode";
 
 // Tạo instance mà KHÔNG gán token ngay
 const axiosInstance = axios.create({
@@ -18,6 +19,18 @@ if (typeof window !== "undefined") {
     },
     (error) => Promise.reject(error)
   );
+}
+
+export function getCurrentUserEmail(): string | null {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+  try {
+    const decoded: any = jwtDecode(token);
+    return decoded.email || null;
+  } catch {
+    return null;
+  }
 }
 
 export default axiosInstance;

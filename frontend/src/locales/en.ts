@@ -10,6 +10,7 @@ export const en: Translations = {
   'nav.pricing': 'Pricing',
   'nav.recycleBin': 'Recycle Bin',
   'nav.allAtoms': 'All Atoms',
+  'nav.archive': 'Archive',
   'nav.knowledgeGraph': 'Knowledge Graph',
   'nav.recallStudio': 'Recall Studio',
   'nav.chatAI': 'Chat AI',

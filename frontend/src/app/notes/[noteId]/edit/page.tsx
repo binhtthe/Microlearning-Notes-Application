@@ -524,8 +524,6 @@ function EditNotePage() {
                     mode="create"
                     onClose={() => {
                       setShowMindmapModal(false);
-                      // After mindmap generation, show the viewer
-                      setShowMindmapViewer(true);
                     }}
                   />
                 )}

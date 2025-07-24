@@ -144,17 +144,17 @@ export function CreateNoteHeader({
               }`}
               style={{
                 boxShadow: "var(--shadow-md)",
-                backgroundColor: "#97c7f4",
+                backgroundColor: hasContent ? "#60a5fa" : "#97c7f4",
                 transition: "all 0.2s ease",
               }}
               onMouseEnter={(e) => {
                 if (hasContent) {
-                  e.currentTarget.style.backgroundColor = "#7db1e7";
+                  e.currentTarget.style.backgroundColor = "#2563eb";
                 }
               }}
               onMouseLeave={(e) => {
                 if (hasContent) {
-                  e.currentTarget.style.backgroundColor = "#97c7f4";
+                  e.currentTarget.style.backgroundColor = "#60a5fa";
                 }
               }}
               disabled={!hasContent}
