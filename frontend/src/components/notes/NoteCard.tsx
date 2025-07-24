@@ -7,6 +7,7 @@ import {
   BookOpen,
   Edit3,
   Network,
+  BarChart3,
 } from "lucide-react";
 import MindmapModal from "./MindmapModal";
 import { useState } from "react";
@@ -128,6 +129,16 @@ export default function NoteCard({
               <Network className="w-4 h-4" />
             </button>
           )}
+          {!onlyRecycleBin && (
+            <Link
+              href={`/notes/${note.id}/statistics`}
+              onClick={(e) => e.stopPropagation()}
+              className="p-1.5 rounded-md hover:bg-green-50 text-[var(--muted)] hover:text-green-600 transition-colors"
+              title="View Statistics"
+            >
+              <BarChart3 className="w-4 h-4" />
+            </Link>
+          )}
           {onlyRecycleBin ? (
             <>
               <button
@@ -181,6 +192,7 @@ export default function NoteCard({
           readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
         />
       )}
+
     </div>
   );
 }

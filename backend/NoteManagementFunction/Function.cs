@@ -28,6 +28,7 @@ namespace NoteManagementFunction
         private readonly LuceneSearchService _luceneSearchService;
         private readonly TextExtractionService _textExtractionService;
         private readonly BatchSoftDeleteHandler _batchSoftDeleteHandler;
+        private readonly NoteStatisticsService _noteStatisticsService;
 
         public Function()
         {
@@ -47,6 +48,7 @@ namespace NoteManagementFunction
             );
             _textExtractionService = new TextExtractionService();
             _batchSoftDeleteHandler = new BatchSoftDeleteHandler(_noteService);
+            _noteStatisticsService = new NoteStatisticsService(dynamoDb);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -174,6 +176,7 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/by-user") => await new GetUserNotesHandler(_noteService, _atomRepository).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/reindex") => await new ReindexNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
                     "GET" when path.EndsWith("/notes/search") => await new SearchNotesHandler(_noteService, _luceneSearchService).HandleAsync(request),
+                    "GET" when path.StartsWith("/notes/") && path.EndsWith("/statistics") && path.Split('/').Length == 4 => await new GetNoteStatisticsHandler(_noteStatisticsService).HandleAsync(request),
                     "GET" when path.EndsWith("/notes/statistics") => await new GetUserLearningStatisticsHandler(_noteService).HandleAsync(request),
                     "GET" when path.EndsWith("/notes/current-user") => await new GetCurrentUserHandler().HandleAsync(request),
                     "GET" when path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).HandleAsync(request),

@@ -1,0 +1,340 @@
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Common.Models;
+using NoteManagementFunction.Handlers;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Text.Json;
+
+namespace NoteManagementFunction.Services
+{
+    public class NoteStatisticsService
+    {
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly string _atomsTableName;
+        private readonly string _unifiedAttemptsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
+        private readonly string _unifiedSessionQuestionsTableName;
+        private readonly string _notesTableName;
+
+        public NoteStatisticsService(IAmazonDynamoDB dynamoDbClient)
+        {
+            _dynamoDbClient = dynamoDbClient;
+            _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
+            _unifiedAttemptsTableName = Environment.GetEnvironmentVariable("UNIFIED_ATTEMPTS_TABLE_NAME") ?? "UnifiedAttempts";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
+            _unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE_NAME") ?? "UnifiedSessionQuestions";
+            _notesTableName = Environment.GetEnvironmentVariable("NOTES_TABLE_NAME") ?? "Notes";
+        }
+
+        public async Task<NoteStatisticsResponse> GetNoteStatisticsAsync(string noteId)
+        {
+            try
+            {
+                // Get note information
+                var note = await GetNoteAsync(noteId);
+                if (note == null)
+                {
+                    return null;
+                }
+
+                // Get all atoms for this note
+                var atoms = await GetAtomsForNoteAsync(noteId);
+                if (!atoms.Any())
+                {
+                    return new NoteStatisticsResponse
+                    {
+                        NoteId = noteId,
+                        NoteTitle = note.Title,
+                        TotalAtoms = 0,
+                        ReviewedAtoms = 0,
+                        NotReviewedAtoms = 0,
+                        CompletedAtoms = 0,
+                        FailedAtoms = 0,
+                        AverageScore = 0,
+                        Atoms = new List<AtomStatisticsResponse>()
+                    };
+                }
+
+                // Get review statistics for each atom
+                var atomStatistics = new List<AtomStatisticsResponse>();
+                var totalScores = new List<double>();
+
+                foreach (var atom in atoms)
+                {
+                    var atomStats = await GetAtomStatisticsAsync(atom);
+                    atomStatistics.Add(atomStats);
+
+                    // Collect scores for average calculation
+                    var allScores = atomStats.Scores.Level1.Concat(atomStats.Scores.Level2).Concat(atomStats.Scores.Level3);
+                    totalScores.AddRange(allScores.Select(s => (double)s));
+                }
+
+                // Calculate overall statistics
+                var reviewedAtoms = atomStatistics.Count(a => a.ReviewStatus != "not_started");
+                var completedAtoms = atomStatistics.Count(a => a.ReviewStatus == "completed");
+                var failedAtoms = atomStatistics.Count(a => a.ReviewStatus == "failed");
+                var averageScore = totalScores.Any() ? totalScores.Average() : 0;
+
+                return new NoteStatisticsResponse
+                {
+                    NoteId = noteId,
+                    NoteTitle = note.Title,
+                    TotalAtoms = atoms.Count,
+                    ReviewedAtoms = reviewedAtoms,
+                    NotReviewedAtoms = atoms.Count - reviewedAtoms,
+                    CompletedAtoms = completedAtoms,
+                    FailedAtoms = failedAtoms,
+                    AverageScore = Math.Round(averageScore, 1),
+                    Atoms = atomStatistics
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetNoteStatisticsAsync: {ex.Message}");
+                throw;
+            }
+        }
+
+        private async Task<Common.Models.Note> GetNoteAsync(string noteId)
+        {
+            try
+            {
+                // Since we don't have userId in the path, we need to scan for the note
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _notesTableName,
+                    FilterExpression = "NoteId = :noteId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":noteId", new AttributeValue { S = noteId } }
+                    },
+                    Limit = 1
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                
+                if (response.Items.Count == 0)
+                {
+                    return null;
+                }
+
+                var item = response.Items[0];
+                return new Common.Models.Note
+                {
+                    NoteId = item["NoteId"].S,
+                    Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled",
+                    UserId = item["UserId"].S
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetNoteAsync: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<List<Common.Models.Atom>> GetAtomsForNoteAsync(string noteId)
+        {
+            try
+            {
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _atomsTableName,
+                    IndexName = "NoteId-index", // Assuming there's a GSI on NoteId
+                    KeyConditionExpression = "NoteId = :noteId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":noteId", new AttributeValue { S = noteId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                var atoms = new List<Common.Models.Atom>();
+
+                foreach (var item in response.Items)
+                {
+                    atoms.Add(new Common.Models.Atom
+                    {
+                        AtomId = item["AtomId"].S,
+                        Title = item.ContainsKey("Title") ? item["Title"].S : "Untitled Atom",
+                        Content = item.ContainsKey("Content") ? item["Content"].S : "",
+                        NoteId = item["NoteId"].S,
+                        UserId = item["UserId"].S
+                    });
+                }
+
+                return atoms;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetAtomsForNoteAsync: {ex.Message}");
+                return new List<Common.Models.Atom>();
+            }
+        }
+
+        private async Task<AtomStatisticsResponse> GetAtomStatisticsAsync(Common.Models.Atom atom)
+        {
+            try
+            {
+                // Get all attempts for this atom
+                var attempts = await GetAtomAttemptsAsync(atom.AtomId);
+                
+                // Analyze attempts to determine current status and statistics
+                var level1Scores = attempts.Where(a => a.Level == 1).Select(a => a.Score).ToList();
+                var level2Scores = attempts.Where(a => a.Level == 2).Select(a => a.Score).ToList();
+                var level3Scores = attempts.Where(a => a.Level == 3).Select(a => a.Score).ToList();
+
+                var totalAttempts = attempts.Count;
+                var successfulAttempts = attempts.Count(a => a.IsCorrect);
+                var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+
+                // Determine review status
+                var reviewStatus = DetermineReviewStatus(attempts);
+                var currentLevel = DetermineCurrentLevel(attempts);
+                var nextReviewLevel = DetermineNextReviewLevel(attempts, reviewStatus);
+
+                // Get failure details if applicable
+                AtomFailureDetailsResponse failureDetails = null;
+                if (reviewStatus == "failed")
+                {
+                    var lastFailedAttempt = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                    if (lastFailedAttempt != null)
+                    {
+                        failureDetails = new AtomFailureDetailsResponse
+                        {
+                            Level = lastFailedAttempt.Level,
+                            Reason = "Failed to meet minimum score requirements",
+                            Timestamp = lastFailedAttempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ")
+                        };
+                    }
+                }
+
+                return new AtomStatisticsResponse
+                {
+                    AtomId = atom.AtomId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    CurrentLevel = currentLevel,
+                    ReviewStatus = reviewStatus,
+                    TotalAttempts = totalAttempts,
+                    SuccessfulAttempts = successfulAttempts,
+                    LastReviewDate = lastAttempt?.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                    NextReviewLevel = nextReviewLevel,
+                    Scores = new AtomScoresResponse
+                    {
+                        Level1 = level1Scores,
+                        Level2 = level2Scores,
+                        Level3 = level3Scores
+                    },
+                    FailureDetails = failureDetails
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetAtomStatisticsAsync for atom {atom.AtomId}: {ex.Message}");
+                return new AtomStatisticsResponse
+                {
+                    AtomId = atom.AtomId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    CurrentLevel = 1,
+                    ReviewStatus = "not_started",
+                    TotalAttempts = 0,
+                    SuccessfulAttempts = 0,
+                    NextReviewLevel = 1,
+                    Scores = new AtomScoresResponse()
+                };
+            }
+        }
+
+        private async Task<List<UnifiedAttempt>> GetAtomAttemptsAsync(string atomId)
+        {
+            try
+            {
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _unifiedAttemptsTableName,
+                    IndexName = "AtomId-index", // Assuming there's a GSI on AtomId
+                    KeyConditionExpression = "AtomId = :atomId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":atomId", new AttributeValue { S = atomId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                var attempts = new List<UnifiedAttempt>();
+
+                foreach (var item in response.Items)
+                {
+                    attempts.Add(new UnifiedAttempt
+                    {
+                        AttemptId = item["AttemptId"].S,
+                        AttemptNumber = int.Parse(item["AttemptNumber"].N),
+                        Level = int.Parse(item["Level"].N),
+                        Timestamp = DateTime.Parse(item["Timestamp"].S),
+                        IsCorrect = bool.Parse(item["IsCorrect"].BOOL.ToString()),
+                        Score = int.Parse(item["Score"].N),
+                        ResponseTimeMs = int.Parse(item["ResponseTimeMs"].N)
+                    });
+                }
+
+                return attempts.OrderBy(a => a.Timestamp).ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetAtomAttemptsAsync for atom {atomId}: {ex.Message}");
+                return new List<UnifiedAttempt>();
+            }
+        }
+
+        private string DetermineReviewStatus(List<UnifiedAttempt> attempts)
+        {
+            if (!attempts.Any())
+                return "not_started";
+
+            var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
+            if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 80))
+                return "completed";
+
+            var recentFailures = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).Take(3);
+            if (recentFailures.Count() >= 3)
+                return "failed";
+
+            return "in_progress";
+        }
+
+        private int DetermineCurrentLevel(List<UnifiedAttempt> attempts)
+        {
+            if (!attempts.Any())
+                return 1;
+
+            var maxLevel = attempts.Max(a => a.Level);
+            var lastSuccessfulLevel = attempts.Where(a => a.IsCorrect).DefaultIfEmpty().Max(a => a?.Level ?? 0);
+            
+            return Math.Max(1, lastSuccessfulLevel);
+        }
+
+        private int DetermineNextReviewLevel(List<UnifiedAttempt> attempts, string reviewStatus)
+        {
+            if (reviewStatus == "completed")
+                return 3;
+
+            if (!attempts.Any())
+                return 1;
+
+            var currentLevel = DetermineCurrentLevel(attempts);
+            var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).First();
+
+            if (lastAttempt.IsCorrect && lastAttempt.Score >= 70)
+                return Math.Min(3, currentLevel + 1);
+
+            return currentLevel;
+        }
+    }
+
+
+}

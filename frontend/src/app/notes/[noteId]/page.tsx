@@ -13,6 +13,7 @@ import {
   Clock,
   ArrowLeft,
   Share2,
+  BarChart3,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
@@ -267,6 +268,17 @@ export default function NoteDetailPage() {
                       </div>
                       <span className="text-sm">View Mindmap</span>
                     </Button>
+                    <Link href={`/notes/${noteId}/statistics`} className="block">
+                      <Button
+                        variant="outline"
+                        className="w-full border-[var(--border)] hover:border-green-400/40 bg-gradient-to-r from-green-50 to-green-100 text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
+                      >
+                        <div className="p-0.5 rounded group-hover:bg-green-500/20 transition-colors">
+                          <BarChart3 className="w-4 h-4" />
+                        </div>
+                        <span className="text-sm">View Statistics</span>
+                      </Button>
+                    </Link>
                     <Button
                       onClick={handleShare}
                       disabled={isSharing}

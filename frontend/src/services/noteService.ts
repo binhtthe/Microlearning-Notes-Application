@@ -41,6 +41,40 @@ export interface NoteResponse {
   atomCount: number
 }
 
+export interface NoteStatisticsResponse {
+  noteId: string
+  noteTitle: string
+  totalAtoms: number
+  reviewedAtoms: number
+  notReviewedAtoms: number
+  completedAtoms: number
+  failedAtoms: number
+  averageScore: number
+  atoms: AtomStatisticsResponse[]
+}
+
+export interface AtomStatisticsResponse {
+  atomId: string
+  title: string
+  content: string
+  currentLevel: number
+  reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed'
+  totalAttempts: number
+  successfulAttempts: number
+  lastReviewDate?: string
+  nextReviewLevel: number
+  scores: {
+    level1: number[]
+    level2: number[]
+    level3: number[]
+  }
+  failureDetails?: {
+    level: number
+    reason: string
+    timestamp: string
+  }
+}
+
 export interface CreateNoteRequest {
   title: string
   content: string
@@ -394,6 +428,41 @@ export const noteService = {
       }));
     } catch {
       return [];
+    }
+  },
+
+  /**
+   * Get statistics for a specific note
+   */
+  async getNoteStatistics(noteId: string): Promise<NoteStatisticsResponse | null> {
+    try {
+      const response = await fetch(`${API_URL}/notes/${noteId}/statistics`, {
+        method: 'GET',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          console.warn(`Note statistics not found for noteId: ${noteId}`)
+          return null
+        }
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse = await response.json()
+
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
+        return null
+      }
+
+      return apiResponse.data
+    } catch (error) {
+      console.error('Error fetching note statistics:', error)
+      return null
     }
   },
 }

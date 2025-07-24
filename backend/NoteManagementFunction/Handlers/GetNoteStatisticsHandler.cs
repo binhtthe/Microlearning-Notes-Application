@@ -1,0 +1,145 @@
+using Amazon.Lambda.APIGatewayEvents;
+using Common.Responses;
+using Common.Helpers;
+using NoteManagementFunction.Services;
+using System.Threading.Tasks;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace NoteManagementFunction.Handlers
+{
+    public class GetNoteStatisticsHandler
+    {
+        private readonly NoteStatisticsService _noteStatisticsService;
+
+        public GetNoteStatisticsHandler(NoteStatisticsService noteStatisticsService)
+        {
+            _noteStatisticsService = noteStatisticsService;
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
+        {
+            try
+            {
+                var noteId = ExtractNoteIdFromPath(request.RequestContext.Http.Path);
+                
+                if (string.IsNullOrEmpty(noteId))
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 400,
+                        Body = JsonHelper.Serialize(new { message = "Note ID is required" }),
+                        Headers = GetCorsHeaders()
+                    };
+                }
+
+                var statistics = await _noteStatisticsService.GetNoteStatisticsAsync(noteId);
+
+                if (statistics == null)
+                {
+                    return new APIGatewayHttpApiV2ProxyResponse
+                    {
+                        StatusCode = 404,
+                        Body = JsonHelper.Serialize(new { message = "Note not found or no statistics available" }),
+                        Headers = GetCorsHeaders()
+                    };
+                }
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = JsonHelper.Serialize(new ApiResponse<NoteStatisticsResponse>
+                    {
+                        Success = true,
+                        Data = statistics,
+                        Message = "Note statistics retrieved successfully"
+                    }),
+                    Headers = GetCorsHeaders()
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetNoteStatisticsHandler: {ex.Message}");
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 500,
+                    Body = JsonHelper.Serialize(new { message = "Internal server error" }),
+                    Headers = GetCorsHeaders()
+                };
+            }
+        }
+
+        private string ExtractNoteIdFromPath(string path)
+        {
+            // Extract noteId from path like "/notes/{noteId}/statistics"
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var noteIndex = -1;
+
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == "notes" && i + 1 < segments.Length)
+                {
+                    noteIndex = i + 1;
+                    break;
+                }
+            }
+
+            return noteIndex >= 0 && noteIndex < segments.Length ? segments[noteIndex] : null;
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
+                { "Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS" },
+                { "Content-Type", "application/json" }
+            };
+        }
+    }
+
+    // Response models for note statistics
+    public class NoteStatisticsResponse
+    {
+        public string NoteId { get; set; }
+        public string NoteTitle { get; set; }
+        public int TotalAtoms { get; set; }
+        public int ReviewedAtoms { get; set; }
+        public int NotReviewedAtoms { get; set; }
+        public int CompletedAtoms { get; set; }
+        public int FailedAtoms { get; set; }
+        public double AverageScore { get; set; }
+        public List<AtomStatisticsResponse> Atoms { get; set; } = new List<AtomStatisticsResponse>();
+    }
+
+    public class AtomStatisticsResponse
+    {
+        public string AtomId { get; set; }
+        public string Title { get; set; }
+        public string Content { get; set; }
+        public int CurrentLevel { get; set; }
+        public string ReviewStatus { get; set; } // not_started, in_progress, completed, failed
+        public int TotalAttempts { get; set; }
+        public int SuccessfulAttempts { get; set; }
+        public string LastReviewDate { get; set; }
+        public int NextReviewLevel { get; set; }
+        public AtomScoresResponse Scores { get; set; } = new AtomScoresResponse();
+        public AtomFailureDetailsResponse FailureDetails { get; set; }
+    }
+
+    public class AtomScoresResponse
+    {
+        public List<int> Level1 { get; set; } = new List<int>();
+        public List<int> Level2 { get; set; } = new List<int>();
+        public List<int> Level3 { get; set; } = new List<int>();
+    }
+
+    public class AtomFailureDetailsResponse
+    {
+        public int Level { get; set; }
+        public string Reason { get; set; }
+        public string Timestamp { get; set; }
+    }
+}
