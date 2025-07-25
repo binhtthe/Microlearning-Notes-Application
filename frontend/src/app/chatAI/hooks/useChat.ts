@@ -11,6 +11,7 @@ import {
   RequestPayload,
   PersonalizedSuggestion,
   ChatMode,
+  SmartSuggestion, 
 } from "../types/chat.types";
 import { chatAPI } from "../utils/api";
 import { generateChatId, generateConversationId } from "../utils/helpers";
@@ -33,6 +34,53 @@ export const useChat = (userId: string | null) => {
     streak: 0,
   });
 
+  // ✅ NEW: Action loading state for smart suggestions
+  const [actionLoading, setActionLoading] = useState<{
+    isLoading: boolean;
+    action: string | null;
+    progress: string;
+    startTime: number | null;
+  }>({ 
+    isLoading: false, 
+    action: null, 
+    progress: "",
+    startTime: null 
+  });
+// ✅ NEW: Generate progress messages for different actions
+  const getProgressMessage = useCallback((action: string, startTime: number) => {
+    const elapsed = Date.now() - startTime;
+    const progressSets = {
+      create_note: [
+        "📝 Preparing content...",
+        "✍️ Creating note structure...", 
+        "💾 Saving to database...",
+        "🔗 Building connections...",
+        "✅ Finalizing note creation..."
+      ],
+      extract_atoms: [
+        "🧩 Analyzing content structure...",
+        "🔍 Identifying key concepts...",
+        "⚡ Extracting knowledge atoms...",
+        "📊 Processing relationships...",
+        "💾 Saving atoms to database...",
+        "🎯 Finalizing extraction..."
+      ],
+      show_details: [
+        "📖 Analyzing research content...",
+        "🔍 Building detailed structure...",
+        "💡 Generating insights...",
+        "📊 Formatting analysis...",
+        "✨ Finalizing detailed breakdown..."
+      ]
+    };
+    
+    const messages = progressSets[action as keyof typeof progressSets] || ["⏳ Processing..."];
+    // Change message every 3 seconds
+    const index = Math.floor(elapsed / 3000) % messages.length;
+    return messages[index];
+  }, []);
+
+
   // ✅ NEW: AbortController ref for canceling requests
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -51,6 +99,10 @@ export const useChat = (userId: string | null) => {
   };
 
   const parseResponse = (toolResults: LangGraphToolResults): string => {
+    if (toolResults.note_creation_result) return toolResults.note_creation_result;
+    if (toolResults.atoms_extraction_result) return toolResults.atoms_extraction_result;
+    if (toolResults.show_details_result) return toolResults.show_details_result;
+
     if (toolResults.response) return toolResults.response;
 
     if (toolResults.action_taken) {
@@ -265,6 +317,7 @@ export const useChat = (userId: string | null) => {
       context_notes_count: tool_results.context_notes_count || 0,
       personalized_suggestions: tool_results.personalized_suggestions || [],
       user_insights: tool_results.user_insights || [],
+      smart_suggestions: tool_results.smart_suggestions || [],
     };
     setMemoryContext(newMemoryContext);
 
@@ -276,6 +329,7 @@ export const useChat = (userId: string | null) => {
       memory_context: newMemoryContext,
       timestamp: new Date(),
       message_id: `agent_${Date.now()}`,
+      smart_suggestions: tool_results.smart_suggestions || [],
     };
 
     setMessages((prev) => [...prev, agentMessage]);
@@ -419,6 +473,82 @@ export const useChat = (userId: string | null) => {
 
     return queryText;
   };
+// ✅ NEW: Handle smart suggestion clicks
+  const handleSmartSuggestion = useCallback(async (suggestion: SmartSuggestion) => {
+    if (!suggestion.data || actionLoading.isLoading || !userId || !currentChatId) {
+      console.warn("Cannot handle suggestion:", { 
+        hasData: !!suggestion.data,
+        isLoading: actionLoading.isLoading,
+        hasUser: !!userId,
+        hasChat: !!currentChatId 
+      });
+      return;
+    }
+    
+    const startTime = Date.now();
+    console.log(`🎯 Handling smart suggestion: ${suggestion.action}`);
+    
+    // Set initial loading state
+    setActionLoading({ 
+      isLoading: true, 
+      action: suggestion.action, 
+      progress: getProgressMessage(suggestion.action, startTime),
+      startTime 
+    });
+    
+    // Update progress every 3 seconds
+    const progressInterval = setInterval(() => {
+      setActionLoading(prev => {
+        if (!prev.isLoading || !prev.startTime) {
+          clearInterval(progressInterval);
+          return prev;
+        }
+        return {
+          ...prev,
+          progress: getProgressMessage(suggestion.action, prev.startTime)
+        };
+      });
+    }, 3000);
+    
+    try {
+      // Build tool command based on action
+      const toolName = `${suggestion.action}_action_tool`;
+      const suggestionData = JSON.stringify(suggestion.data);
+      const toolCommand = `${toolName}: ${suggestionData}`;
+      
+      console.log(`🔧 Calling tool: ${toolName}`);
+      console.log(`📝 Tool data: ${suggestionData.substring(0, 100)}...`);
+      
+      // Call the tool via handleSend
+      await handleSend(toolCommand);
+      
+      console.log(`✅ Smart suggestion completed: ${suggestion.action}`);
+      
+    } catch (error) {
+      console.error(`❌ Smart suggestion error for ${suggestion.action}:`, error);
+      
+      // Add error message to chat
+      const errorMessage: ChatMessage = {
+        role: "agent",
+        content: `❌ **Action Failed:** ${suggestion.text}\n\nError: ${error instanceof Error ? error.message : 'Unknown error'}\n\nPlease try again or contact support if the issue persists.`,
+        timestamp: new Date(),
+        message_id: `error_${Date.now()}`,
+      };
+      
+      setMessages((prev) => [...prev, errorMessage]);
+      
+    } finally {
+      // Clear loading state and interval
+      clearInterval(progressInterval);
+      setActionLoading({ 
+        isLoading: false, 
+        action: null, 
+        progress: "",
+        startTime: null 
+      });
+    }
+  }, [actionLoading.isLoading, userId, currentChatId, handleSend, getProgressMessage]);
+
 
   return {
     // State
@@ -432,6 +562,7 @@ export const useChat = (userId: string | null) => {
     userStats,
     isDeleting,
     chatMode,
+    actionLoading,
 
     // Setters
     setIsLoading,
@@ -451,5 +582,6 @@ export const useChat = (userId: string | null) => {
     handleSend,
     handlePersonalizedSuggestion,
     pauseCurrentRequest, // ✅ NEW: Pause function
+    handleSmartSuggestion,
   };
 };

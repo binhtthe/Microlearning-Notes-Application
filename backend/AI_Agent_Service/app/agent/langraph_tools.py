@@ -143,6 +143,248 @@ def smart_note_creator_tool(user_request: str, user_id: str = "default") -> dict
             "note_created": False
         }
 
+@tool
+def create_note_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
+    """📝 Create note from smart suggestion data"""
+    try:
+        import json
+        data = json.loads(suggestion_data)
+        
+        print(f"📝 Creating note from suggestion for user: {user_id}")
+        print(f"📝 Note title: {data.get('title', 'Unknown')[:50]}...")
+        
+        content = data.get("content", "")
+        title = data.get("title", "Research Note")
+        
+        if len(content) < 20:
+            return {
+                "note_creation_result": "❌ **Content too short** to create a meaningful note (minimum 20 characters required)",
+                "action_completed": False
+            }
+        
+        # Call function to create note (without atom extraction)
+        result = create_note_and_extract_atoms(
+            content=content,
+            title=title,
+            user_id=user_id
+        )
+        
+        if result.get("success"):
+            note_id = result.get("note_id", "")
+            
+            return {
+                "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n🆔 **Note ID:** {note_id}\n📄 **Content Length:** {len(content)} characters\n\n✨ Your research has been saved for future reference!",
+                "action_completed": True,
+                "note_id": note_id,
+                "content_length": len(content)
+            }
+        else:
+            return {
+                "note_creation_result": f"❌ **Failed to create note:**\n\n{result.get('result', 'Unknown error occurred')}",
+                "action_completed": False
+            }
+            
+    except json.JSONDecodeError:
+        return {
+            "note_creation_result": "❌ **Error:** Invalid suggestion data format",
+            "action_completed": False
+        }
+    except Exception as e:
+        print(f"❌ Create note action error: {e}")
+        return {
+            "note_creation_result": f"❌ **Error creating note:** {str(e)}",
+            "action_completed": False
+        }
+
+@tool
+def extract_atoms_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
+    """🧩 Extract atoms from suggestion data and auto-save"""
+    try:
+        import json
+        import requests
+        
+        data = json.loads(suggestion_data)
+        content = data.get("content", "")
+        
+        print(f"🧩 Extracting atoms for user: {user_id}")
+        print(f"🧩 Content length: {len(content)} characters")
+        
+        if len(content) < 50:
+            return {
+                "atoms_extraction_result": "❌ **Content too short** for meaningful atom extraction\n\nMinimum 50 characters required to extract knowledge atoms.",
+                "action_completed": False
+            }
+        
+        # Limit content length to prevent timeout
+        if len(content) > 3000:
+            content = content[:3000] + "\n\n[Content truncated for optimal processing]"
+            print(f"⚠️ Content truncated to 3000 characters for processing")
+        
+        extract_payload = {
+            "userId": user_id,
+            "content": content,
+            "chunkSize": 250,
+            "chunkOverlap": 50
+        }
+        
+        print(f"🔄 Calling atoms extraction API...")
+        
+        response = requests.post(
+            "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract",
+            json=extract_payload,
+            timeout=25
+        )
+        
+        if response.status_code in [200, 201]:
+            extract_data = response.json()
+            atoms_count = len(extract_data.get("extractedAtoms", []))
+            extracted_atoms = extract_data.get("extractedAtoms", [])
+            
+            print(f"✅ Successfully extracted {atoms_count} atoms")
+            
+            # Format atoms preview (first 3 atoms)
+            atoms_preview = ""
+            if extracted_atoms:
+                atoms_preview = "\n\n🔍 **Sample Extracted Atoms:**\n"
+                for i, atom in enumerate(extracted_atoms[:3], 1):
+                    atom_content = atom.get("content", "")[:100]
+                    atoms_preview += f"{i}. {atom_content}...\n"
+                
+                if len(extracted_atoms) > 3:
+                    atoms_preview += f"   ... and {len(extracted_atoms) - 3} more atoms\n"
+            
+            return {
+                "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
+                "action_completed": True,
+                "atoms_count": atoms_count,
+                "content_processed": len(content)
+            }
+        else:
+            error_msg = f"API returned status {response.status_code}"
+            try:
+                error_data = response.json()
+                if "message" in error_data:
+                    error_msg = error_data["message"]
+            except:
+                pass
+                
+            return {
+                "atoms_extraction_result": f"❌ **Extraction failed**\n\nServer error: {error_msg}\n\nPlease try again in a few moments, or contact support if the issue persists.",
+                "action_completed": False
+            }
+            
+    except requests.Timeout:
+        return {
+            "atoms_extraction_result": "⏰ **Processing timeout**\n\nThe extraction took too long (>25 seconds). This usually happens with very complex content.\n\n💡 **Try:**\n- Breaking content into smaller parts\n- Using shorter research queries\n- Trying again in a few minutes",
+            "action_completed": False
+        }
+    except json.JSONDecodeError:
+        return {
+            "atoms_extraction_result": "❌ **Error:** Invalid suggestion data format",
+            "action_completed": False
+        }
+    except Exception as e:
+        print(f"❌ Extract atoms action error: {e}")
+        return {
+            "atoms_extraction_result": f"❌ **Error during extraction:** {str(e)}",
+            "action_completed": False
+        }
+
+@tool
+def show_details_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
+    """📖 Generate detailed analysis and breakdown of research content"""
+    try:
+        import json
+        from openai import OpenAI
+        from app.config import OPENAI_API_KEY
+        
+        data = json.loads(suggestion_data)
+        content = data.get("content", "")
+        title = data.get("title", "Research Analysis")
+        original_query = data.get("original_query", "research topic")
+        
+        print(f"📖 Generating detailed analysis for user: {user_id}")
+        print(f"📖 Original query: {original_query}")
+        
+        if len(content) < 50:
+            return {
+                "show_details_result": "❌ **Content too short** for detailed analysis\n\nNeed more substantial content to generate meaningful insights.",
+                "action_completed": False
+            }
+        
+        client = OpenAI(api_key=OPENAI_API_KEY)
+        
+        # Create detailed analysis prompt
+        analysis_prompt = f"""You are an expert analyst. Based on this research content about "{original_query}", create a comprehensive, structured breakdown.
+
+Original Research Content:
+{content[:2000]}
+
+Please provide a detailed analysis in this exact format:
+
+📊 **Detailed Analysis: {original_query}**
+
+🎯 **Key Findings:**
+[3-4 main findings with explanations]
+
+🔍 **In-Depth Insights:**
+[Deeper analysis and context that wasn't in the original summary]
+
+💡 **Important Concepts:**
+[Key terms and definitions with explanations]
+
+🏗️ **Structure & Components:**
+[Break down the main components or aspects]
+
+💼 **Practical Applications:**
+[Real-world uses and implications]
+
+🔗 **Related Areas:**
+[Connected topics and interdisciplinary connections]
+
+📚 **Further Learning:**
+[What to study next, questions to explore]
+
+⚖️ **Considerations:**
+[Limitations, trade-offs, or important caveats]
+
+Make it educational, comprehensive, and well-structured. Use specific examples where possible."""
+
+        print(f"🔄 Generating detailed analysis with OpenAI...")
+        
+        response = client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role": "system", "content": "You are an expert research analyst who creates comprehensive, educational breakdowns of topics. Always format your response with clear sections using the exact format requested."},
+                {"role": "user", "content": analysis_prompt}
+            ],
+            max_tokens=1500,
+            temperature=0.3
+        )
+        
+        detailed_analysis = response.choices[0].message.content
+        
+        print(f"✅ Generated detailed analysis ({len(detailed_analysis)} characters)")
+        
+        return {
+            "show_details_result": detailed_analysis,
+            "action_completed": True,
+            "analysis_length": len(detailed_analysis),
+            "original_query": original_query
+        }
+        
+    except json.JSONDecodeError:
+        return {
+            "show_details_result": "❌ **Error:** Invalid suggestion data format",
+            "action_completed": False
+        }
+    except Exception as e:
+        print(f"❌ Show details action error: {e}")
+        return {
+            "show_details_result": f"❌ **Error generating detailed analysis:** {str(e)}\n\nPlease try again or contact support if the issue persists.",
+            "action_completed": False
+        }
+
 def _extract_title_from_request(content: str) -> str:
     """Extract meaningful title from content or request"""
     
@@ -258,6 +500,45 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         print(f"✅ Research completed, requires approval")
     else:
         print(f"✅ Research completed, direct result")
+
+    if result.get("research_result") and not result.get("error") and len(result.get("research_result", "")) > 100:
+        print(f"🎯 Adding smart suggestions for research result")
+        
+        # Generate title from user input
+        title = f"Research: {user_input[:50]}..." if len(user_input) > 50 else f"Research: {user_input}"
+        
+        result["smart_suggestions"] = [
+            {
+                "text": "📝 Create Note from Research",
+                "action": "create_note",
+                "icon": "📝",
+                "data": {
+                    "content": result["research_result"],
+                    "title": title
+                }
+            },
+            {
+                "text": "🧩 Extract & Save Atoms", 
+                "action": "extract_atoms",
+                "icon": "🧩",
+                "data": {
+                    "content": result["research_result"][:3000] if len(result["research_result"]) > 3000 else result["research_result"]  # Limit content length
+                }
+            },
+            {
+                "text": "📖 Show Detailed Analysis",
+                "action": "show_details", 
+                "icon": "📖",
+                "data": {
+                    "content": result["research_result"],
+                    "title": title,
+                    "original_query": user_input
+                }
+            }
+        ]
+        
+        result["requires_user_input"] = True  # Signal that user can choose actions
+        print(f"✅ Added {len(result['smart_suggestions'])} smart suggestions")
     
     return result
 
@@ -819,4 +1100,7 @@ ALL_TOOLS = [
     notes_by_date_tool,
     get_all_notes_tool,
     smart_note_creator_tool, 
+    create_note_action_tool,      # ✅ NEW
+    extract_atoms_action_tool,    # ✅ NEW
+    show_details_action_tool,
 ]

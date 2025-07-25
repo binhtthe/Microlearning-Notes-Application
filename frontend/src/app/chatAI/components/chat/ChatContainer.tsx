@@ -9,7 +9,7 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatMessages } from "./ChatMessages";
 import { ChatInput } from "./ChatInput";
 import { ChatHistorySidebar } from "./ChatHistorySidebar";
-import { PersonalizedSuggestion } from "../../types/chat.types";
+import { PersonalizedSuggestion, SmartSuggestion} from "../../types/chat.types";
 
 export const ChatContainer: React.FC = () => {
   const { userId } = useAuth();
@@ -30,7 +30,9 @@ export const ChatContainer: React.FC = () => {
     deleteChat,
     handleSend,
     handlePersonalizedSuggestion,
-    pauseCurrentRequest, // ✅ NEW: Get pause function
+    pauseCurrentRequest,
+    actionLoading, // ✅ NEW: Get action loading state
+    handleSmartSuggestion, // ✅ NEW: Get smart suggestion handler
   } = useChat(userId);
 
   // UI States
@@ -71,6 +73,12 @@ export const ChatContainer: React.FC = () => {
   const onPersonalizedSuggestion = (suggestion: PersonalizedSuggestion) => {
     const queryText = handlePersonalizedSuggestion(suggestion);
     setInput(queryText);
+  };
+
+  // ✅ NEW: Handle smart suggestion click
+  const onSmartSuggestion = (suggestion: SmartSuggestion) => {
+    console.log("ChatContainer: Smart suggestion clicked:", suggestion.action);
+    handleSmartSuggestion(suggestion);
   };
 
   if (!userId) {
@@ -124,6 +132,9 @@ export const ChatContainer: React.FC = () => {
             onPersonalizedSuggestion={onPersonalizedSuggestion}           
             isLoading={isLoading}
             waitingForApproval={waitingForApproval}
+            // ✅ NEW: Pass smart suggestion props
+            actionLoading={actionLoading}
+            onSmartSuggestion={onSmartSuggestion}
           />
         </div>
 
@@ -133,7 +144,7 @@ export const ChatContainer: React.FC = () => {
             input={input}
             setInput={setInput}
             onSend={onSend}
-            onPause={onPause} // ✅ NEW: Pass pause function
+            onPause={onPause}
             isLoading={isLoading}
             waitingForApproval={waitingForApproval}
             currentChatId={currentChatId}
@@ -144,6 +155,20 @@ export const ChatContainer: React.FC = () => {
             setChatMode={setChatMode}
           />
         </div>
+
+        {/* ✅ NEW: Action Status Indicator (Optional Enhancement) */}
+        {actionLoading.isLoading && (
+          <div className="absolute bottom-4 right-4 z-30">
+            <div className="bg-blue-600 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-pulse">
+              <div className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin"></div>
+              <span className="text-sm font-medium">
+                {actionLoading.action === "create_note" && "Creating Note..."}
+                {actionLoading.action === "extract_atoms" && "Extracting Atoms..."}
+                {actionLoading.action === "show_details" && "Generating Details..."}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

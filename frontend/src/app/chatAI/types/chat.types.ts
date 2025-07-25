@@ -6,11 +6,11 @@ export interface JwtPayload {
 
 export type ChatMode = 'ask' | 'research';
 
-export interface SmartSuggestion {
-  text: string;
-  action: string;
-  icon: string;
-}
+// export interface SmartSuggestion {
+//   text: string;
+//   action: string;
+//   icon: string;
+// }
 
 export interface ApprovalRequest {
   type: string;
@@ -24,6 +24,17 @@ export interface ApprovalRequest {
   sources_used?: unknown[];
   search_intent?: string;
   action?: string;
+}
+
+export interface SmartSuggestion {
+  text: string;
+  action: "create_note" | "extract_atoms" | "show_details";
+  icon: string;
+  data?: {
+    content?: string;
+    title?: string;
+    original_query?: string;
+  };
 }
 
 export interface PersonalizedSuggestion {
@@ -51,6 +62,7 @@ export interface MemoryContext {
     favorite_topics?: Record<string, number>;
     peak_time?: string;
   };
+  smart_suggestions?: SmartSuggestion[];
 }
 
 export interface ChatMessage {
@@ -59,6 +71,7 @@ export interface ChatMessage {
   timestamp?: Date;
   memory_context?: MemoryContext;
   message_id?: string;
+  smart_suggestions?: SmartSuggestion[];
 }
 export interface ChatSession {
   chatId: string;
@@ -92,6 +105,21 @@ export interface LangGraphToolResults {
   notes_by_date_result?: string;
   conversation_history_result?: string;
   all_notes_result?: string;  // ✅ NEW: Added all_notes_result
+
+  smart_suggestions?: SmartSuggestion[];
+  requires_user_input?: boolean;
+  
+  // ✅ NEW: Action result fields
+  note_creation_result?: string;
+  atoms_extraction_result?: string;
+  show_details_result?: string;
+  action_completed?: boolean;
+  atoms_count?: number;
+  note_id?: string;
+  content_length?: number;
+  content_processed?: number;
+  analysis_length?: number;
+  original_query?: string;
   
   // ✅ CLEANED: Removed atom learning results
   // learning_result?: string;

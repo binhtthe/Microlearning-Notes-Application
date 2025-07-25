@@ -5,6 +5,7 @@ import {
   ChatMessage,
   PersonalizedSuggestion,
   MemoryContext,
+  SmartSuggestion,
 } from "../../types/chat.types";
 import { MessageBubble } from "./MessageBubble";
 import { MemoryPanel } from "./MemoryPanel";
@@ -18,6 +19,13 @@ interface ChatMessagesProps {
   onPersonalizedSuggestion: (suggestion: PersonalizedSuggestion) => void;
   isLoading: boolean;
   waitingForApproval: boolean;
+  actionLoading?: {
+    isLoading: boolean;
+    action: string | null;
+    progress: string;
+    startTime: number | null;
+  };
+  onSmartSuggestion?: (suggestion: SmartSuggestion) => void;
 }
 
 export const ChatMessages: React.FC<ChatMessagesProps> = ({
@@ -26,6 +34,8 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   onPersonalizedSuggestion,
   isLoading,
   waitingForApproval,
+  actionLoading, // ✅ NEW: Action loading state
+  onSmartSuggestion, // ✅ NEW: Smart suggestion handler
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -59,12 +69,17 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
               return null;
             }
 
-            // Handle approval messages
-
-            // Normal messages
+            // Normal messages với smart suggestion support
             return (
               <div key={msg.message_id || idx} data-message-content>
-                <MessageBubble message={msg} />
+                <MessageBubble 
+                  message={msg}
+                  // ✅ NEW: Pass smart suggestion props
+                  onSmartSuggestionClick={onSmartSuggestion}
+                  isLoadingAction={actionLoading?.isLoading}
+                  loadingAction={actionLoading?.action || undefined}
+                  loadingProgress={actionLoading?.progress || undefined}
+                />
               </div>
             );
           })}
@@ -72,6 +87,25 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           {/* Loading State */}
           {isLoading && (
             <LoadingSpinner waitingForApproval={waitingForApproval} />
+          )}
+
+          {/* ✅ NEW: Action Loading Overlay (Optional Enhancement) */}
+          {actionLoading?.isLoading && (
+            <div className="fixed inset-0 bg-black/5 backdrop-blur-sm z-20 flex items-center justify-center pointer-events-none">
+              <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-6 max-w-sm mx-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                  <div>
+                    <div className="text-sm font-semibold text-slate-800">
+                      Processing Action
+                    </div>
+                    <div className="text-xs text-slate-600 mt-1">
+                      {actionLoading.progress}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           <div ref={bottomRef}></div>
