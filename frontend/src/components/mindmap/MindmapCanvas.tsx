@@ -474,7 +474,7 @@ function MindmapCanvas({
         node.setAttrs({ body: { stroke: "#FF8800" } });
       }
     }
-  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate]);
+  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
 
 
   // Remove context menu on click outside or Escape

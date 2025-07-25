@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
-import axiosInstance from "@/API/axiosInstance";
+import axiosInstance, { getCurrentUserEmail } from "@/API/axiosInstance";
 import parse, { HTMLReactParserOptions, Text } from 'html-react-parser';
 import {
   MessageCircle,
@@ -10,15 +10,16 @@ import {
   MoreHorizontal,
   Trash2,
   Link2,
-  Pencil, // Add Pencil icon
-  Undo2, // Add Undo2 icon
+  Pencil,
+  Undo2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import MindmapModal from "@/components/notes/MindmapModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
 import { isTokenExpired } from "@/utils/auth";
 import Sidebar from "@/components/Sidebar";
-import { toast } from "react-toastify";
+import Notification from "@/components/common/Notification";
+import { NotificationData } from "@/types/notification";
 
 // Add comment type
 interface Comment {
@@ -224,6 +225,7 @@ function renderReplies(
   const replies = commentsByParent[commentId] || [];
   if (replies.length === 0) return null;
 
+  const currentUserEmail = getCurrentUserEmail();
   // Sort replies by date: oldest first (ascending order)
   const sortedReplies = [...replies].sort((a, b) =>
     new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -234,7 +236,7 @@ function renderReplies(
       {sortedReplies.map(reply => (
         <div key={reply.commentId} className="bg-gray-50 rounded-lg p-3 border-l-4 border-yellow-400 relative group">
           {/* 3-dot menu for reply */}
-          {isAuthenticated && (
+          {isAuthenticated && currentUserEmail === reply.authorEmail && (
             <button
               className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
               onClick={() => setMenuOpen(menuOpen === reply.commentId ? null : reply.commentId)}
@@ -244,18 +246,21 @@ function renderReplies(
           )}
 
           {/* Dropdown menu for reply */}
-          {isAuthenticated && menuOpen === reply.commentId && (
+          {isAuthenticated && menuOpen === reply.commentId && currentUserEmail === reply.authorEmail && (
             <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-48 text-xs">
-              <button
-                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                onClick={() => handleEditComment(reply)}
-              >
-                <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                Edit comment
-              </button>
-
+              {reply.authorEmail === currentUserEmail && (
+                <>
+                  <button
+                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                    onClick={() => handleEditComment(reply)}
+                  >
+                    <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    Edit comment
+                  </button>
+                </>
+              )}
               <button
                 className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
                 onClick={() => handleDeleteComment(reply.commentId)}
@@ -277,6 +282,7 @@ function renderReplies(
           {editingCommentId === reply.commentId ? (
             <div className="flex items-center gap-2 mt-1">
               <input
+                data-editing="true"
                 className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
                 value={editText}
                 onChange={e => setEditText(e.target.value)}
@@ -312,6 +318,7 @@ function renderReplies(
                   className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
                 >
                   <input
+                    data-editing="true"
                     className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
                     style={{ minHeight: 0 }}
                     placeholder="Reply..."
@@ -339,7 +346,7 @@ function renderReplies(
           )}
 
           {/* Recursively render nested replies */}
-          {renderReplies(
+          {!reply.isResolved && renderReplies(
             reply.commentId,
             commentsByParent,
             level + 1,
@@ -372,6 +379,8 @@ function renderReplies(
 export default function PublicNotePage() {
   const { publicId } = useParams();
   const [note, setNote] = useState<NoteData | null>(null);
+  // Get current user email
+  const currentUserEmail = getCurrentUserEmail();
   // Remove isSharing, shareLink, handleShare
   const [loading, setLoading] = useState(true);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
@@ -408,6 +417,9 @@ export default function PublicNotePage() {
   // In PublicNotePage, add hoveredCommentAtomId state
   const [hoveredCommentAtomId, setHoveredCommentAtomId] = useState<string | null>(null);
 
+  //For comment popup
+
+  const popupRef = useRef<HTMLDivElement | null>(null);
   // Debounced hover handlers to prevent excessive re-renders
   const debouncedSetHoveredSelectionAtomId = useCallback(
     (id: string | null) => {
@@ -448,7 +460,8 @@ export default function PublicNotePage() {
   const [activeSelectionComment, setActiveSelectionComment] = useState<string | null>(null);
   const [selectionCommentText, setSelectionCommentText] = useState("");
 
-
+  // Notification state
+  const [notification, setNotification] = useState<NotificationData | null>(null);
 
   // Filter comments based on selected filters
   const filteredComments = comments.filter(comment => {
@@ -551,7 +564,7 @@ export default function PublicNotePage() {
   // Handler for clicking the comment button (selection)
   const handleCommentButtonClick = () => {
     if (!isAuthenticated) {
-      toast.error("Please login to comment");
+      setNotification({ title: "Error", message: "Please login to comment", type: "error" });
       return;
     }
     setActiveSelectionComment(selectedText);
@@ -561,7 +574,7 @@ export default function PublicNotePage() {
   // Handler for block comment button
   function handleBlockComment(blockId: string) {
     if (!isAuthenticated) {
-      toast.error("Please login to comment");
+      setNotification({ title: "Error", message: "Please login to comment", type: "error" });
       return;
     }
     setActiveBlockComment(blockId);
@@ -571,7 +584,7 @@ export default function PublicNotePage() {
   // Handler for sending block comment
   const handleSendBlockComment = async (blockId: string) => {
     if (!isAuthenticated) {
-      toast.error("Please login to comment");
+      setNotification({ title: "Error", message: "Please login to comment", type: "error" });
       return;
     }
     if (!blockCommentText.trim()) return;
@@ -596,7 +609,7 @@ export default function PublicNotePage() {
   // Handler for sending selection comment
   const handleSendSelectionComment = async (selectedText: string) => {
     if (!isAuthenticated) {
-      toast.error("Please login to comment");
+      setNotification({ title: "Error", message: "Please login to comment", type: "error" });
       return;
     }
     if (!selectionCommentText.trim()) return;
@@ -624,7 +637,7 @@ export default function PublicNotePage() {
   // Handler for sending comment (to be implemented)
   const handleSendComment = async () => {
     if (!isAuthenticated) {
-      toast.error("Please login to comment");
+      setNotification({ title: "Error", message: "Please login to comment", type: "error" });
       return;
     }
     if (!commentText.trim()) return;
@@ -667,7 +680,7 @@ export default function PublicNotePage() {
   // Handler for deleting a comment (real logic)
   const handleDeleteComment = async (commentId: string) => {
     if (!isAuthenticated) {
-      toast.error("Please login to perform this action");
+      setNotification({ title: "Error", message: "Please login to perform this action", type: "error" });
       return;
     }
     try {
@@ -676,7 +689,7 @@ export default function PublicNotePage() {
       });
       fetchComments();
     } catch {
-      toast.error("Failed to delete comment");
+      setNotification({ title: "Error", message: "Failed to delete comment", type: "error" });
     }
     setMenuOpen(null);
   };
@@ -684,7 +697,7 @@ export default function PublicNotePage() {
   // Handler for sending a reply (real logic)
   const handleSendReply = async (parentCommentId: string) => {
     if (!isAuthenticated) {
-      toast.error("Please login to reply");
+      setNotification({ title: "Error", message: "Please login to reply", type: "error" });
       return;
     }
     if (!replyText.trim()) return;
@@ -708,7 +721,7 @@ export default function PublicNotePage() {
   // Handler for starting inline edit
   const handleEditComment = (comment: Comment) => {
     if (!isAuthenticated) {
-      toast.error("Please login to edit comments");
+      setNotification({ title: "Error", message: "Please login to edit comments", type: "error" });
       return;
     }
     setEditingCommentId(comment.commentId);
@@ -729,7 +742,7 @@ export default function PublicNotePage() {
       // Immediately fetch updated comments
       await fetchComments();
     } catch {
-      toast.error("Failed to edit comment");
+      setNotification({ title: "Error", message: "Failed to edit comment", type: "error" });
     }
   };
 
@@ -747,14 +760,14 @@ export default function PublicNotePage() {
       });
       fetchComments();
     } catch {
-      setCommentError("Failed to resolve comment");
+      setNotification({ title: "Error", message: "Failed to resolve comment", type: "error" });
     }
   };
 
   // Thêm handler gọi API re-open comment
   const handleReopenComment = async (commentId: string) => {
     if (!isAuthenticated) {
-      toast.error("Please login to perform this action");
+      setNotification({ title: "Error", message: "Please login to perform this action", type: "error" });
       return;
     }
     try {
@@ -763,7 +776,7 @@ export default function PublicNotePage() {
       });
       fetchComments();
     } catch {
-      setCommentError("Failed to re-open comment");
+      setNotification({ title: "Error", message: "Failed to re-open comment", type: "error" });
     }
   };
 
@@ -883,20 +896,39 @@ export default function PublicNotePage() {
 
   // Handle click outside reply input to close it
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+
+      // Close 3-dot menu
+      if (menuOpen && popupRef.current && !popupRef.current.contains(target)) {
+        setMenuOpen(null);
+      }
+
+      // Cancel inline editing
+      if (editingCommentId) {
+        const input = document.querySelector('input[data-editing="true"]');
+        if (input && !input.contains(target)) {
+          handleCancelEdit();
+        }
+      }
+
+      // Cancel reply input
       if (activeReply) {
-        const replyInputRef = replyInputRefs.current[activeReply];
-        if (replyInputRef && typeof replyInputRef.contains === 'function' && !replyInputRef.contains(event.target as Node)) {
+        const replyInput = replyInputRefs.current[activeReply];
+        if (replyInput && typeof replyInput.contains === 'function' && !replyInput.contains(target)) {
           setActiveReply(null);
           setReplyText("");
         }
       }
-    };
+    }
+
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [activeReply, replyInputRefs]);
+  }, [menuOpen, editingCommentId, activeReply]);
+
+
 
   // Group comments for replies - memoized to prevent unnecessary re-renders
   const commentsByParent = useMemo(() => groupCommentsByParent(comments), [comments]);
@@ -922,6 +954,7 @@ export default function PublicNotePage() {
     const url = `${window.location.origin}${window.location.pathname}#comment-${commentId}`;
     navigator.clipboard.writeText(url);
     setMenuOpen(null);
+    setNotification({ title: "Copied", message: "Copied link to comment!", type: "success" });
   };
 
   return (
@@ -1049,6 +1082,7 @@ export default function PublicNotePage() {
                                 <div className="bg-white border border-blue-300 rounded-lg p-3 shadow-lg min-w-[300px]">
                                   <div className="flex items-center gap-2">
                                     <input
+                                      data-editing="true"
                                       className="flex-1 border-none outline-none text-sm"
                                       placeholder="Thêm bình luận..."
                                       value={blockCommentText}
@@ -1109,6 +1143,7 @@ export default function PublicNotePage() {
                       >
                         <div className="flex items-center gap-2">
                           <input
+                            data-editing="true"
                             className="flex-1 border-none outline-none text-sm"
                             placeholder="Thêm bình luận..."
                             value={selectionCommentText}
@@ -1208,7 +1243,7 @@ export default function PublicNotePage() {
                                 </>
                               )}
                               {/* Group Mark as resolved + 3-dot menu sát phải */}
-                              {isAuthenticated && (
+                              {isAuthenticated && currentUserEmail === comment.authorEmail && (
                                 <div className="flex flex-row items-center gap-x-0.5 ml-auto">
                                   <button
                                     className="p-1 rounded-full hover:bg-green-100 transition z-20"
@@ -1263,9 +1298,11 @@ export default function PublicNotePage() {
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
                               <input
+                                data-editing="true"
                                 className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
                                 value={editText}
                                 onChange={e => setEditText(e.target.value)}
+                                onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
                                 autoFocus
                               />
                               <button
@@ -1299,6 +1336,7 @@ export default function PublicNotePage() {
                                   className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
                                 >
                                   <input
+                                    data-editing="true"
                                     className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
                                     style={{ minHeight: 0 }}
                                     placeholder="Reply..."
@@ -1379,7 +1417,7 @@ export default function PublicNotePage() {
                                 </>
                               )}
                               {/* Group Mark as resolved + 3-dot menu sát phải */}
-                              {isAuthenticated && (
+                              {isAuthenticated && currentUserEmail === comment.authorEmail && (
                                 <div className="flex flex-row items-center gap-x-0.5 ml-auto">
                                   <button
                                     className="p-1 rounded-full hover:bg-green-100 transition z-20"
@@ -1426,9 +1464,11 @@ export default function PublicNotePage() {
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
                               <input
+                                data-editing="true"
                                 className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
                                 value={editText}
                                 onChange={e => setEditText(e.target.value)}
+                                onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
                                 autoFocus
                               />
                               <button
@@ -1460,6 +1500,7 @@ export default function PublicNotePage() {
                                   className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
                                 >
                                   <input
+                                    data-editing="true"
                                     className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
                                     style={{ minHeight: 0 }}
                                     placeholder="Reply..."
@@ -1710,7 +1751,7 @@ export default function PublicNotePage() {
                                 <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full">Resolved</span>
                               )}
                               <div className="flex flex-row items-center gap-x-0.5 ml-auto">
-                                {comment.isResolved && isAuthenticated && (
+                                {comment.isResolved && isAuthenticated && currentUserEmail === comment.authorEmail && (
                                   <button
                                     className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100"
                                     title="Re-open comment"
@@ -1719,7 +1760,7 @@ export default function PublicNotePage() {
                                     <Undo2 className="w-4 h-4 text-blue-600" />
                                   </button>
                                 )}
-                                {isAuthenticated && (
+                                {isAuthenticated && currentUserEmail === comment.authorEmail && (
                                   <div className="relative">
                                     <button
                                       className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
@@ -1752,9 +1793,11 @@ export default function PublicNotePage() {
                             {editingCommentId === comment.commentId ? (
                               <div className="flex items-center gap-2 mt-1">
                                 <input
+                                  data-editing="true"
                                   className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
                                   value={editText}
                                   onChange={e => setEditText(e.target.value)}
+                                  onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
                                   autoFocus
                                 />
                                 <button
@@ -1804,12 +1847,20 @@ export default function PublicNotePage() {
           )}
         </main >
       </div >
+      {notification && (
+        <Notification
+          title={notification.title}
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
+      )}
     </>
   );
 }
 
 // CommentModal component
-function CommentModal({ context, text, setText, file, onClose, onSend,  }: {
+function CommentModal({ context, text, setText, file, onClose, onSend, }: {
   context: { type: "selection" | "block" | "edit"; value: string };
   text: string;
   setText: (t: string) => void;
