@@ -316,6 +316,331 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Start a note-specific review session containing ALL atoms from a specific note
+        /// Unlike daily review sessions, this creates a dedicated session for a single note
+        /// </summary>
+        public async Task<UnifiedSessionResponse> StartNoteSpecificSessionAsync(StartUnifiedSessionRequest request, ILambdaContext context)
+        {
+            // Validate that noteId is provided for note-specific sessions
+            if (string.IsNullOrEmpty(request.NoteId))
+            {
+                throw new ArgumentException("NoteId is required for note-specific sessions");
+            }
+
+            context.Logger.LogInformation($"[UnifiedReview] Starting note-specific session for user {request.UserId}, noteId: {request.NoteId}");
+
+            try
+            {
+                // Step 1: Check for existing active note-specific session for this note
+                context.Logger.LogInformation($"[UnifiedReview] Checking for existing note-specific session for note: {request.NoteId}");
+                var existingSession = await FindActiveNoteSpecificSessionAsync(request.UserId, request.NoteId, context);
+                if (existingSession != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Found existing note-specific session: {existingSession.SessionId}");
+
+                    // Resume existing session
+                    var currentAtom = GetCurrentAtomFromSession(existingSession, context);
+                    var nextAction = DetermineNextAction(existingSession, currentAtom, context);
+                    var statusMessage = $"Resuming note-specific review session for note {request.NoteId}";
+
+                    return new UnifiedSessionResponse
+                    {
+                        SessionId = existingSession.SessionId,
+                        Status = existingSession.Status,
+                        CurrentAtom = currentAtom,
+                        CurrentQuestion = null,
+                        Metrics = existingSession.Metrics,
+                        IsSessionComplete = existingSession.Status == "completed",
+                        NextAction = nextAction,
+                        Messages = new List<string> { statusMessage },
+                        AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = existingSession.CurrentAtomIndex
+                    };
+                }
+
+                // Step 2: Load ALL atoms from the specified note
+                var noteAtoms = await _sessionDataService.LoadAllAtomsFromNoteAsync(request.UserId, request.NoteId, context);
+
+                if (!noteAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found in note {request.NoteId} for user: {request.UserId}");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "no_atoms",
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { $"No atoms found in the specified note." },
+                        AllAtoms = new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = 0
+                    };
+                }
+
+                // Step 3: Initialize atoms for session (set appropriate starting levels)
+                var initializedAtoms = await InitializeAtomsForSessionAsync(noteAtoms, context);
+
+                // Step 4: Create note-specific session
+                context.Logger.LogInformation($"[UnifiedReview] === CREATING NEW NOTE-SPECIFIC SESSION ===");
+                context.Logger.LogInformation($"[UnifiedReview] Creating note-specific session for user: {request.UserId}, note: {request.NoteId}");
+
+                var sessionId = Guid.NewGuid().ToString();
+                var currentTime = DateTime.UtcNow;
+
+                context.Logger.LogInformation($"[UnifiedReview] New note-specific session ID: {sessionId}");
+                context.Logger.LogInformation($"[UnifiedReview] Session creation time: {currentTime:yyyy-MM-dd HH:mm:ss}");
+
+                var session = new UnifiedReviewSession
+                {
+                    SessionId = sessionId,
+                    UserId = request.UserId,
+                    StartTime = currentTime,
+                    Status = "active",
+                    CurrentAtomIndex = 0,
+                    Settings = request.Settings ?? new UnifiedSessionSettings(),
+                    LastActivityTime = currentTime,
+                    TTL = ((DateTimeOffset)currentTime.AddDays(7)).ToUnixTimeSeconds(), // 7 day TTL
+                    SessionType = "note-specific",
+                    NoteId = request.NoteId
+                };
+
+                // Step 5: Initialize atom progresses
+                session.AtomProgresses = initializedAtoms.Select(atom => new UnifiedAtomProgress
+                {
+                    AtomId = atom.AtomId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    CurrentLevel = atom.CurrentLevel,
+                    MaxLevelReached = 0, // UnifiedAtomProgress uses MaxLevelReached instead of MaxLevel
+                    CompletionStatus = "not_started", // UnifiedAtomProgress uses CompletionStatus instead of Status
+                    Level1Attempts = new List<UnifiedAttempt>(),
+                    Level2Attempts = new List<UnifiedAttempt>(),
+                    Level3Attempts = new List<UnifiedAttempt>()
+                }).ToList();
+
+                // Step 6: Initialize session metrics
+                session.Metrics = new UnifiedSessionMetrics
+                {
+                    TotalAtoms = initializedAtoms.Count,
+                    CompletedAtoms = 0,
+                    AtomsPassedLevel1 = 0,
+                    AtomsPassedLevel2 = 0,
+                    AtomsPassedLevel3 = 0,
+                    TotalAttempts = 0,
+                    TotalCorrectAttempts = 0,
+                    AverageScore = 0,
+                    TotalResponseTimeMs = 0,
+                    AverageResponseTimeMs = 0,
+                    HighScoreCount = 0,
+                    MediumScoreCount = 0,
+                    LowScoreCount = 0
+                };
+
+                // Step 7: Save session to database
+                await _sessionDataService.SaveUnifiedSessionAsync(session, context);
+
+                // Step 8: Get first atom and determine next action
+                var firstAtom = GetCurrentAtomFromSession(session, context);
+                var nextActionForNew = DetermineNextAction(session, firstAtom, context);
+                var statusMessageForNew = $"Started note-specific review session for note {request.NoteId} with {initializedAtoms.Count} atoms";
+
+                context.Logger.LogInformation($"[UnifiedReview] Note-specific session created successfully: {sessionId}");
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = sessionId,
+                    Status = "active",
+                    CurrentAtom = firstAtom,
+                    CurrentQuestion = null,
+                    Metrics = session.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = nextActionForNew,
+                    Messages = new List<string> { statusMessageForNew },
+                    AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                    CurrentAtomIndex = session.CurrentAtomIndex
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error starting note-specific session: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Full exception: {ex}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Find existing active note-specific session for a user and note
+        /// </summary>
+        public async Task<UnifiedReviewSession> FindActiveNoteSpecificSessionAsync(string userId, string noteId, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Looking for existing note-specific session for user: {userId}, note: {noteId}");
+
+                // Get recent sessions for this user (last 7 days to match TTL)
+                var recentStart = DateTime.UtcNow.AddDays(-7);
+                var now = DateTime.UtcNow;
+
+                var recentSessions = await _sessionDataService.FindUserSessionsByDateRangeAsync(
+                    userId,
+                    recentStart,
+                    now,
+                    context);
+
+                context.Logger.LogInformation($"[UnifiedReview] Found {recentSessions.Count} recent sessions for user");
+
+                // Filter for active note-specific sessions for this note
+                var activeNoteSession = recentSessions.FirstOrDefault(s =>
+                    s.SessionType == "note-specific" &&
+                    s.NoteId == noteId &&
+                    (s.Status == "active" || s.Status == "paused"));
+
+                if (activeNoteSession != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING NOTE-SPECIFIC SESSION: {activeNoteSession.SessionId}");
+                    context.Logger.LogInformation($"[UnifiedReview] Session details: Created={activeNoteSession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={activeNoteSession.AtomProgresses?.Count ?? 0}, Status={activeNoteSession.Status}");
+                    return activeNoteSession;
+                }
+
+                context.Logger.LogInformation($"[UnifiedReview] No existing note-specific session found for note: {noteId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error finding note-specific session: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Restart a note-specific review session, clearing all progress but maintaining the same session ID
+        /// This allows users to start over with the same note without creating a new session
+        /// </summary>
+        public async Task<UnifiedSessionResponse> RestartNoteSpecificSessionAsync(StartUnifiedSessionRequest request, ILambdaContext context)
+        {
+            // Validate required parameters for restart
+            if (string.IsNullOrEmpty(request.RestartSessionId))
+            {
+                throw new ArgumentException("RestartSessionId is required for restarting sessions");
+            }
+
+            if (string.IsNullOrEmpty(request.NoteId))
+            {
+                throw new ArgumentException("NoteId is required for restarting note-specific sessions");
+            }
+
+            context.Logger.LogInformation($"[UnifiedReview] Restarting note-specific session {request.RestartSessionId} for user {request.UserId}, noteId: {request.NoteId}");
+
+            try
+            {
+                // Step 1: Load the existing session
+                var existingSession = await _sessionDataService.LoadUnifiedSessionAsync(request.RestartSessionId, context);
+                if (existingSession == null)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Session not found for restart: {request.RestartSessionId}");
+                    throw new InvalidOperationException($"Session {request.RestartSessionId} not found");
+                }
+
+                // Step 2: Verify this is a note-specific session for the correct note
+                if (existingSession.SessionType != "note-specific" || existingSession.NoteId != request.NoteId)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Invalid session type or note mismatch for restart. SessionType: {existingSession.SessionType}, NoteId: {existingSession.NoteId}, Expected: {request.NoteId}");
+                    throw new InvalidOperationException("Session is not a note-specific session for the specified note");
+                }
+
+                // Step 3: Verify user ownership
+                if (existingSession.UserId != request.UserId)
+                {
+                    context.Logger.LogError($"[UnifiedReview] User mismatch for session restart. Session UserId: {existingSession.UserId}, Request UserId: {request.UserId}");
+                    throw new UnauthorizedAccessException("User does not own this session");
+                }
+
+                // Step 4: Reload all atoms from the note (in case atoms were added/removed)
+                var noteAtoms = await _sessionDataService.LoadAllAtomsFromNoteAsync(request.UserId, request.NoteId, context);
+
+                if (!noteAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found in note {request.NoteId} for restart");
+                    return new UnifiedSessionResponse
+                    {
+                        Status = "no_atoms",
+                        IsSessionComplete = true,
+                        NextAction = "session_complete",
+                        Messages = new List<string> { $"No atoms found in the specified note." },
+                        AllAtoms = new List<UnifiedAtomProgress>(),
+                        CurrentAtomIndex = 0
+                    };
+                }
+
+                // Step 5: Reset session state while keeping the same session ID
+                existingSession.Status = "active";
+                existingSession.CurrentAtomIndex = 0;
+                existingSession.LastActivityTime = DateTime.UtcNow;
+
+                // Step 6: Reset atom progresses (clear all previous attempts)
+                var initializedAtoms = await InitializeAtomsForSessionAsync(noteAtoms, context);
+                existingSession.AtomProgresses = initializedAtoms.Select(atom => new UnifiedAtomProgress
+                {
+                    AtomId = atom.AtomId,
+                    Title = atom.Title,
+                    Content = atom.Content,
+                    CurrentLevel = atom.CurrentLevel,
+                    MaxLevelReached = 0, // UnifiedAtomProgress uses MaxLevelReached instead of MaxLevel
+                    CompletionStatus = "not_started", // UnifiedAtomProgress uses CompletionStatus instead of Status
+                    Level1Attempts = new List<UnifiedAttempt>(),
+                    Level2Attempts = new List<UnifiedAttempt>(),
+                    Level3Attempts = new List<UnifiedAttempt>()
+                }).ToList();
+
+                // Step 7: Reset session metrics
+                existingSession.Metrics = new UnifiedSessionMetrics
+                {
+                    TotalAtoms = initializedAtoms.Count,
+                    CompletedAtoms = 0,
+                    AtomsPassedLevel1 = 0,
+                    AtomsPassedLevel2 = 0,
+                    AtomsPassedLevel3 = 0,
+                    TotalAttempts = 0,
+                    TotalCorrectAttempts = 0,
+                    AverageScore = 0,
+                    TotalResponseTimeMs = 0,
+                    AverageResponseTimeMs = 0,
+                    HighScoreCount = 0,
+                    MediumScoreCount = 0,
+                    LowScoreCount = 0
+                };
+
+                // Step 8: Save the reset session to database
+                await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
+
+                // Step 9: Get first atom and determine next action
+                var firstAtom = GetCurrentAtomFromSession(existingSession, context);
+                var nextAction = DetermineNextAction(existingSession, firstAtom, context);
+                var statusMessage = $"Restarted note-specific review session for note {request.NoteId} with {initializedAtoms.Count} atoms";
+
+                context.Logger.LogInformation($"[UnifiedReview] Note-specific session restarted successfully: {request.RestartSessionId}");
+
+                return new UnifiedSessionResponse
+                {
+                    SessionId = existingSession.SessionId,
+                    Status = "active",
+                    CurrentAtom = firstAtom,
+                    CurrentQuestion = null,
+                    Metrics = existingSession.Metrics,
+                    IsSessionComplete = false,
+                    NextAction = nextAction,
+                    Messages = new List<string> { statusMessage },
+                    AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                    CurrentAtomIndex = existingSession.CurrentAtomIndex
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error restarting note-specific session: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Full exception: {ex}");
+                throw;
+            }
+        }
+
+        /// <summary>
         /// Find existing active session for today for a user
         /// Enforces "1 session per day per user" rule
         /// Enhanced with comprehensive logging for debugging
@@ -420,6 +745,17 @@ namespace ReviewSystemFunction.Services.Unified
                     };
                 }
 
+                // DYNAMIC ATOM LOADING: For note-specific sessions, check for newly added atoms
+                if (session.SessionType == "note-specific" && !string.IsNullOrEmpty(session.NoteId))
+                {
+                    var updatedSession = await MergeNewAtomsIntoSessionAsync(session, context);
+                    if (updatedSession != null)
+                    {
+                        session = updatedSession;
+                        context.Logger.LogInformation($"[UnifiedReview] Session {sessionId} updated with new atoms from note {session.NoteId}");
+                    }
+                }
+
                 // Check if session is complete
                 if (session.Status == "completed" || session.CurrentAtomIndex >= session.AtomProgresses.Count)
                 {
@@ -522,11 +858,156 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
+        /// <summary>
+        /// Get the current atom from a session based on CurrentAtomIndex
+        /// </summary>
+        private UnifiedAtomProgress GetCurrentAtomFromSession(UnifiedReviewSession session, ILambdaContext context)
+        {
+            if (session.CurrentAtomIndex >= session.AtomProgresses.Count)
+            {
+                context.Logger.LogWarning($"[UnifiedReview] Current atom index {session.CurrentAtomIndex} is out of range for session {session.SessionId}");
+                return null;
+            }
 
+            return session.AtomProgresses[session.CurrentAtomIndex];
+        }
+
+        /// <summary>
+        /// Determine the next action for a session based on current atom state
+        /// </summary>
+        private string DetermineNextAction(UnifiedReviewSession session, UnifiedAtomProgress currentAtom, ILambdaContext context)
+        {
+            if (currentAtom == null)
+            {
+                return "session_complete";
+            }
+
+            if (currentAtom.CurrentQuestion == null)
+            {
+                if (currentAtom.CurrentLevel == 1)
+                {
+                    return "select_question_type";
+                }
+                else
+                {
+                    return "generate_question";
+                }
+            }
+            else
+            {
+                return "next_question";
+            }
+        }
+
+        /// <summary>
+        /// Merge newly added atoms from a note into an existing note-specific session
+        /// Preserves existing progress while adding new atoms for review
+        /// </summary>
+        private async Task<UnifiedReviewSession> MergeNewAtomsIntoSessionAsync(UnifiedReviewSession session, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Checking for new atoms in note {session.NoteId} for session {session.SessionId}");
+
+                // Load current atoms from the note
+                var currentNoteAtoms = await _sessionDataService.LoadAllAtomsFromNoteAsync(session.UserId, session.NoteId, context);
+
+                if (!currentNoteAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found in note {session.NoteId} during dynamic loading");
+                    return null; // Return null to indicate no changes needed
+                }
+
+                // Get existing atom IDs from the session
+                var existingAtomIds = session.AtomProgresses.Select(ap => ap.AtomId).ToHashSet();
+
+                // Find new atoms that don't exist in the current session
+                var newAtoms = currentNoteAtoms.Where(atom => !existingAtomIds.Contains(atom.AtomId)).ToList();
+
+                // Handle removed atoms: Find atoms in session that no longer exist in the note
+                var currentNoteAtomIds = currentNoteAtoms.Select(atom => atom.AtomId).ToHashSet();
+                var removedAtoms = session.AtomProgresses.Where(ap => !currentNoteAtomIds.Contains(ap.AtomId)).ToList();
+
+                bool hasChanges = false;
+
+                // Remove atoms that no longer exist in the note
+                if (removedAtoms.Any())
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Found {removedAtoms.Count} atoms to remove from session {session.SessionId}");
+
+                    foreach (var removedAtom in removedAtoms)
+                    {
+                        session.AtomProgresses.Remove(removedAtom);
+                        context.Logger.LogInformation($"[UnifiedReview] Removed atom {removedAtom.AtomId} from session (no longer exists in note)");
+                    }
+
+                    // Adjust current atom index if necessary
+                    if (session.CurrentAtomIndex >= session.AtomProgresses.Count)
+                    {
+                        session.CurrentAtomIndex = Math.Max(0, session.AtomProgresses.Count - 1);
+                        context.Logger.LogInformation($"[UnifiedReview] Adjusted current atom index to {session.CurrentAtomIndex}");
+                    }
+
+                    hasChanges = true;
+                }
+
+                if (!newAtoms.Any() && !hasChanges)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] No changes needed for note {session.NoteId}");
+                    return null; // No changes needed
+                }
+
+                // Add new atoms if any were found
+                if (newAtoms.Any())
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Found {newAtoms.Count} new atoms to add to session {session.SessionId}");
+
+                    // Initialize new atoms for the session
+                    var initializedNewAtoms = await InitializeAtomsForSessionAsync(newAtoms, context);
+
+                    // Create UnifiedAtomProgress objects for new atoms
+                    var newAtomProgresses = initializedNewAtoms.Select(atom => new UnifiedAtomProgress
+                    {
+                        AtomId = atom.AtomId,
+                        Title = atom.Title,
+                        Content = atom.Content,
+                        CurrentLevel = atom.CurrentLevel,
+                        MaxLevelReached = 0, // UnifiedAtomProgress uses MaxLevelReached instead of MaxLevel
+                        CompletionStatus = "not_started", // UnifiedAtomProgress uses CompletionStatus instead of Status
+                        Level1Attempts = new List<UnifiedAttempt>(),
+                        Level2Attempts = new List<UnifiedAttempt>(),
+                        Level3Attempts = new List<UnifiedAttempt>()
+                    }).ToList();
+
+                    // Add new atoms to the existing session's atom progresses
+                    session.AtomProgresses.AddRange(newAtomProgresses);
+                    hasChanges = true;
+                }
+
+                // Update session metrics to reflect the current total atom count
+                session.Metrics.TotalAtoms = session.AtomProgresses.Count;
+
+                // Update last activity time
+                session.LastActivityTime = DateTime.UtcNow;
+
+                // Save the updated session to the database
+                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+
+                var addedCount = newAtoms?.Count ?? 0;
+                var removedCount = removedAtoms?.Count ?? 0;
+                context.Logger.LogInformation($"[UnifiedReview] Successfully updated session {session.SessionId}. Added: {addedCount}, Removed: {removedCount}, Total atoms: {session.AtomProgresses.Count}");
+
+                return session;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error merging new atoms into session {session.SessionId}: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] Stack trace: {ex.StackTrace}");
+                return null; // Return null to continue with original session on error
+            }
+        }
 
         // GenerateLevel1QuestionWithTypeAsync method removed - use GenerateAndStoreQuestionAsync instead
-
-
 
         /// <summary>
         /// Generate and store a question for any level in the session
@@ -1389,6 +1870,9 @@ namespace ReviewSystemFunction.Services.Unified
             // Update atom progression in main table
             await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
 
+            // Synchronize atom completion across all active sessions (daily and note-specific)
+            await _sessionDataService.SynchronizeAtomCompletionAsync(session.UserId, currentAtom.AtomId, currentAtom, context);
+
             context.Logger.LogInformation($"[UnifiedReview] Completed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 
             // For Level 3 successful completion, preserve feedback while providing progression data
@@ -1449,6 +1933,9 @@ namespace ReviewSystemFunction.Services.Unified
 
             // Update atom progression in main table (with failure status)
             await UpdateAtomProgressionAsync(currentAtom.AtomId, session.UserId, currentAtom, context);
+
+            // Synchronize atom failure across all active sessions (daily and note-specific)
+            await _sessionDataService.SynchronizeAtomCompletionAsync(session.UserId, currentAtom.AtomId, currentAtom, context);
 
             context.Logger.LogInformation($"[UnifiedReview] Failed atom {currentAtom.AtomId} at level {currentAtom.CurrentLevel}");
 

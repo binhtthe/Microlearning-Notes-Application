@@ -275,6 +275,101 @@ function getAuthToken(): string {
 
 class UnifiedReviewService {
   /**
+   * Start a note-specific review session containing ALL atoms from a specific note
+   * Unlike daily review sessions, this creates a dedicated session for a single note
+   * Uses the existing unified session endpoint with noteId parameter
+   */
+  async startNoteSpecificSession(userId: string, noteId: string): Promise<UnifiedSessionData> {
+    try {
+      console.log('🚀 Starting note-specific review session for user:', userId, 'note:', noteId);
+
+      const response = await fetch(`${API_BASE_URL}/unified/sessions/start`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId,
+          noteId, // This parameter makes it a note-specific session
+          maxAtoms: 50 // Higher limit for note-specific sessions
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('✅ Note-specific session started successfully:', data.data.sessionId);
+
+      return {
+        sessionId: data.data.sessionId,
+        status: data.data.status,
+        currentAtom: data.data.currentAtom,
+        currentQuestion: data.data.currentQuestion,
+        metrics: data.data.metrics,
+        isSessionComplete: data.data.isSessionComplete,
+        nextAction: data.data.nextAction,
+        messages: data.data.messages || [],
+        allAtoms: data.data.allAtoms || [],
+        currentAtomIndex: data.data.currentAtomIndex || 0
+      };
+    } catch (error) {
+      console.error('❌ Error starting note-specific session:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Restart a note-specific review session, clearing all progress but maintaining the same session ID
+   * This allows users to start over with the same note without creating a new session
+   * Uses the existing unified session endpoint with restart parameters
+   */
+  async restartNoteSpecificSession(userId: string, sessionId: string, noteId: string): Promise<UnifiedSessionData> {
+    try {
+      console.log('🔄 Restarting note-specific review session:', sessionId, 'for user:', userId, 'note:', noteId);
+
+      const response = await fetch(`${API_BASE_URL}/unified/sessions/start`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId,
+          noteId,
+          restartSessionId: sessionId, // This parameter triggers restart functionality
+          maxAtoms: 50
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('✅ Note-specific session restarted successfully:', data.data.sessionId);
+
+      return {
+        sessionId: data.data.sessionId,
+        status: data.data.status,
+        currentAtom: data.data.currentAtom,
+        currentQuestion: data.data.currentQuestion,
+        metrics: data.data.metrics,
+        isSessionComplete: data.data.isSessionComplete,
+        nextAction: data.data.nextAction,
+        messages: data.data.messages || [],
+        allAtoms: data.data.allAtoms || [],
+        currentAtomIndex: data.data.currentAtomIndex || 0
+      };
+    } catch (error) {
+      console.error('❌ Error restarting note-specific session:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Check if there's an existing session for today WITHOUT creating a new one
    * Uses the existing GET endpoint with "current" sessionId - truly READ-ONLY
    * This approach never creates sessions and works across devices

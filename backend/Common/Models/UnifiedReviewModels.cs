@@ -20,6 +20,16 @@ namespace Common.Models
         public List<UnifiedAtomProgress> AtomProgresses { get; set; } = new List<UnifiedAtomProgress>();
         public UnifiedSessionSettings Settings { get; set; } = new UnifiedSessionSettings();
         public UnifiedSessionMetrics Metrics { get; set; } = new UnifiedSessionMetrics();
+
+        /// <summary>
+        /// Type of review session: "daily" for priority-based daily reviews, "note-specific" for single-note reviews
+        /// </summary>
+        public string SessionType { get; set; } = "daily";
+
+        /// <summary>
+        /// For note-specific sessions, the ID of the note being reviewed
+        /// </summary>
+        public string NoteId { get; set; }
         public DateTime LastActivityTime { get; set; }
         public long TTL { get; set; } // DynamoDB TTL
     }

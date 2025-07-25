@@ -50,8 +50,15 @@ namespace ReviewSystemFunction.Services.Unified
                     ["Settings"] = new AttributeValue { S = JsonConvert.SerializeObject(session.Settings) },
                     ["Metrics"] = new AttributeValue { S = JsonConvert.SerializeObject(session.Metrics) },
                     ["LastActivityTime"] = new AttributeValue { S = session.LastActivityTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
-                    ["TTL"] = new AttributeValue { N = session.TTL.ToString() }
+                    ["TTL"] = new AttributeValue { N = session.TTL.ToString() },
+                    ["SessionType"] = new AttributeValue { S = session.SessionType ?? "daily" }
                 };
+
+                // Add NoteId if it's a note-specific session
+                if (!string.IsNullOrEmpty(session.NoteId))
+                {
+                    item["NoteId"] = new AttributeValue { S = session.NoteId };
+                }
 
                 if (session.EndTime.HasValue)
                 {
@@ -111,8 +118,15 @@ namespace ReviewSystemFunction.Services.Unified
                     Settings = JsonConvert.DeserializeObject<UnifiedSessionSettings>(response.Item["Settings"].S),
                     Metrics = JsonConvert.DeserializeObject<UnifiedSessionMetrics>(response.Item["Metrics"].S),
                     LastActivityTime = DateTime.Parse(response.Item["LastActivityTime"].S),
-                    TTL = long.Parse(response.Item["TTL"].N)
+                    TTL = long.Parse(response.Item["TTL"].N),
+                    SessionType = response.Item.ContainsKey("SessionType") ? response.Item["SessionType"].S : "daily"
                 };
+
+                // Load NoteId if present
+                if (response.Item.ContainsKey("NoteId"))
+                {
+                    session.NoteId = response.Item["NoteId"].S;
+                }
 
                 if (response.Item.ContainsKey("EndTime"))
                 {
@@ -616,6 +630,272 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Load ALL atoms from a specific note for note-specific review sessions
+        /// Unlike the priority-based system, this loads every atom from the note
+        /// </summary>
+        public async Task<List<UnifiedAtomForReview>> LoadAllAtomsFromNoteAsync(string userId, string noteId, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedSessionData] Loading ALL atoms from note {noteId} for user: {userId}");
+
+            try
+            {
+                // Query atoms by UserId (partition key) and filter by NoteId
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _atomsTableName,
+                    IndexName = "UserIdIndex", // Use GSI to query by UserId
+                    KeyConditionExpression = "UserId = :userId",
+                    FilterExpression = "NoteId = :noteId AND #status <> :archived AND #status <> :deleted",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#status"] = "Status"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":noteId"] = new AttributeValue { S = noteId },
+                        [":archived"] = new AttributeValue { S = "archived" },
+                        [":deleted"] = new AttributeValue { S = "deleted" }
+                    },
+                    ScanIndexForward = false // Get newest atoms first
+                };
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Executing note-specific query for user: {userId}, noteId: {noteId}");
+
+                // Add timeout protection
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var response = await _dynamoDbClient.QueryAsync(queryRequest, cts.Token);
+                var atoms = new List<UnifiedAtomForReview>();
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Note-specific query returned {response.Items.Count} items");
+
+                foreach (var item in response.Items)
+                {
+                    var atom = new UnifiedAtomForReview
+                    {
+                        AtomId = item["AtomId"].S,
+                        UserId = item["UserId"].S,
+                        Title = item.ContainsKey("Title") ? item["Title"].S : "",
+                        Content = item.ContainsKey("Content") ? item["Content"].S : "",
+                        NoteId = item.ContainsKey("NoteId") ? item["NoteId"].S : "",
+                        Type = item.ContainsKey("Type") ? item["Type"].S : "concept",
+                        Tags = item.ContainsKey("Tags") ? item["Tags"].SS?.ToList() ?? new List<string>() : new List<string>(),
+                        CurrentLevel = item.ContainsKey("CurrentLevel") ? int.Parse(item["CurrentLevel"].N) : 1,
+                        MaxLevel = item.ContainsKey("MaxLevel") ? int.Parse(item["MaxLevel"].N) : 3,
+                        DifficultyScore = item.ContainsKey("DifficultyScore") ? double.Parse(item["DifficultyScore"].N) : 0.5,
+                        ImportanceScore = item.ContainsKey("ImportanceScore") ? double.Parse(item["ImportanceScore"].N) : 0.5
+                        // CreatedAt and UpdatedAt properties don't exist in UnifiedAtomForReview model
+                    };
+
+                    atoms.Add(atom);
+                }
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Loaded {atoms.Count} atoms from note {noteId}");
+                return atoms;
+            }
+            catch (OperationCanceledException ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Note-specific query timed out after 30 seconds: {ex.Message}");
+                context.Logger.LogWarning($"[UnifiedSessionData] Returning empty list due to timeout");
+                return new List<UnifiedAtomForReview>();
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error loading atoms from note {noteId}: {ex.Message}");
+                context.Logger.LogError($"[UnifiedSessionData] Stack trace: {ex.StackTrace}");
+
+                // Return empty list instead of throwing to prevent timeout
+                context.Logger.LogWarning($"[UnifiedSessionData] Returning empty list due to error");
+                return new List<UnifiedAtomForReview>();
+            }
+        }
+
+        /// <summary>
+        /// Synchronize atom completion status between daily and note-specific sessions
+        /// When an atom is completed in one session type, update its status in the other type
+        /// </summary>
+        public async Task SynchronizeAtomCompletionAsync(string userId, string atomId, UnifiedAtomProgress completedAtom, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedSessionData] Synchronizing atom completion for atom {atomId}, user {userId}");
+
+            try
+            {
+                // Get all active sessions for this user (last 7 days)
+                var recentStart = DateTime.UtcNow.AddDays(-7);
+                var now = DateTime.UtcNow;
+
+                var activeSessions = await FindUserSessionsByDateRangeAsync(userId, recentStart, now, context);
+
+                // Filter for active sessions that contain this atom
+                var sessionsWithAtom = activeSessions.Where(s =>
+                    (s.Status == "active" || s.Status == "paused") &&
+                    s.AtomProgresses != null &&
+                    s.AtomProgresses.Any(ap => ap.AtomId == atomId)).ToList();
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessionsWithAtom.Count} active sessions containing atom {atomId}");
+
+                foreach (var session in sessionsWithAtom)
+                {
+                    var atomProgress = session.AtomProgresses.FirstOrDefault(ap => ap.AtomId == atomId);
+                    if (atomProgress != null && atomProgress.CompletionStatus != completedAtom.CompletionStatus)
+                    {
+                        context.Logger.LogInformation($"[UnifiedSessionData] Synchronizing atom {atomId} in session {session.SessionId} from status '{atomProgress.CompletionStatus}' to '{completedAtom.CompletionStatus}'");
+
+                        // Update the atom progress with the completed status
+                        atomProgress.CompletionStatus = completedAtom.CompletionStatus;
+                        atomProgress.CurrentLevel = completedAtom.CurrentLevel;
+
+                        // Sync attempts if the completed atom has more recent attempts
+                        if (completedAtom.Level1Attempts?.Any() == true)
+                        {
+                            var latestLevel1 = completedAtom.Level1Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                            var existingLevel1 = atomProgress.Level1Attempts?.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+
+                            if (latestLevel1 != null && (existingLevel1 == null || latestLevel1.Timestamp > existingLevel1.Timestamp))
+                            {
+                                atomProgress.Level1Attempts = completedAtom.Level1Attempts;
+                            }
+                        }
+
+                        if (completedAtom.Level2Attempts?.Any() == true)
+                        {
+                            var latestLevel2 = completedAtom.Level2Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                            var existingLevel2 = atomProgress.Level2Attempts?.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+
+                            if (latestLevel2 != null && (existingLevel2 == null || latestLevel2.Timestamp > existingLevel2.Timestamp))
+                            {
+                                atomProgress.Level2Attempts = completedAtom.Level2Attempts;
+                            }
+                        }
+
+                        if (completedAtom.Level3Attempts?.Any() == true)
+                        {
+                            var latestLevel3 = completedAtom.Level3Attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                            var existingLevel3 = atomProgress.Level3Attempts?.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+
+                            if (latestLevel3 != null && (existingLevel3 == null || latestLevel3.Timestamp > existingLevel3.Timestamp))
+                            {
+                                atomProgress.Level3Attempts = completedAtom.Level3Attempts;
+                            }
+                        }
+
+                        // Update session metrics if atom was completed
+                        if (completedAtom.CompletionStatus == "completed" && atomProgress.CompletionStatus != "completed")
+                        {
+                            session.Metrics.CompletedAtoms++;
+
+                            // Update level-specific completion counts
+                            if (completedAtom.Level1Attempts?.Any(a => a.IsCorrect) == true)
+                                session.Metrics.AtomsPassedLevel1++;
+                            if (completedAtom.Level2Attempts?.Any(a => a.IsCorrect) == true)
+                                session.Metrics.AtomsPassedLevel2++;
+                            if (completedAtom.Level3Attempts?.Any(a => a.IsCorrect) == true)
+                                session.Metrics.AtomsPassedLevel3++;
+                        }
+
+                        // Save the updated session
+                        await UpdateUnifiedSessionAsync(session, context);
+                        context.Logger.LogInformation($"[UnifiedSessionData] Successfully synchronized atom {atomId} in session {session.SessionId}");
+                    }
+                }
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Completed synchronization for atom {atomId}");
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error synchronizing atom completion: {ex.Message}");
+                context.Logger.LogError($"[UnifiedSessionData] Stack trace: {ex.StackTrace}");
+                // Don't throw - synchronization is a best-effort operation
+            }
+        }
+
+        /// <summary>
+        /// Check if an atom has been completed in any active session (daily or note-specific)
+        /// This helps prevent duplicate work across session types
+        /// </summary>
+        public async Task<bool> IsAtomCompletedInAnySessionAsync(string userId, string atomId, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedSessionData] Checking if atom {atomId} is completed in any session for user {userId}");
+
+            try
+            {
+                // Get all active sessions for this user (last 7 days)
+                var recentStart = DateTime.UtcNow.AddDays(-7);
+                var now = DateTime.UtcNow;
+
+                var activeSessions = await FindUserSessionsByDateRangeAsync(userId, recentStart, now, context);
+
+                // Check if atom is completed in any active session
+                var isCompleted = activeSessions.Any(s =>
+                    (s.Status == "active" || s.Status == "paused" || s.Status == "completed") &&
+                    s.AtomProgresses != null &&
+                    s.AtomProgresses.Any(ap => ap.AtomId == atomId && ap.CompletionStatus == "completed"));
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Atom {atomId} completion status: {isCompleted}");
+                return isCompleted;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error checking atom completion status: {ex.Message}");
+                return false; // Default to not completed on error
+            }
+        }
+
+        /// <summary>
+        /// Get the most recent completion status of an atom across all sessions
+        /// Returns the atom progress from the session where it was most recently updated
+        /// </summary>
+        public async Task<UnifiedAtomProgress> GetMostRecentAtomProgressAsync(string userId, string atomId, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedSessionData] Getting most recent progress for atom {atomId}, user {userId}");
+
+            try
+            {
+                // Get all sessions for this user (last 30 days for comprehensive search)
+                var recentStart = DateTime.UtcNow.AddDays(-30);
+                var now = DateTime.UtcNow;
+
+                var recentSessions = await FindUserSessionsByDateRangeAsync(userId, recentStart, now, context);
+
+                // Find all atom progresses for this atom across all sessions
+                var atomProgresses = new List<(UnifiedAtomProgress progress, DateTime lastUpdate)>();
+
+                foreach (var session in recentSessions)
+                {
+                    var atomProgress = session.AtomProgresses?.FirstOrDefault(ap => ap.AtomId == atomId);
+                    if (atomProgress != null)
+                    {
+                        // Determine the most recent update time from attempts
+                        var lastUpdateTime = session.LastActivityTime;
+
+                        var allAttempts = new List<UnifiedAttempt>();
+                        if (atomProgress.Level1Attempts != null) allAttempts.AddRange(atomProgress.Level1Attempts);
+                        if (atomProgress.Level2Attempts != null) allAttempts.AddRange(atomProgress.Level2Attempts);
+                        if (atomProgress.Level3Attempts != null) allAttempts.AddRange(atomProgress.Level3Attempts);
+
+                        if (allAttempts.Any())
+                        {
+                            lastUpdateTime = allAttempts.Max(a => a.Timestamp);
+                        }
+
+                        atomProgresses.Add((atomProgress, lastUpdateTime));
+                    }
+                }
+
+                // Return the most recently updated atom progress
+                var mostRecent = atomProgresses.OrderByDescending(ap => ap.lastUpdate).FirstOrDefault();
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Found {atomProgresses.Count} atom progresses, returning most recent from {mostRecent.lastUpdate:yyyy-MM-dd HH:mm:ss}");
+                return mostRecent.progress;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedSessionData] Error getting most recent atom progress: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Convert DynamoDB item to UnifiedReviewSession object
         /// </summary>
         private UnifiedReviewSession ConvertDynamoItemToUnifiedSession(Dictionary<string, AttributeValue> item, ILambdaContext context)
@@ -630,8 +910,15 @@ namespace ReviewSystemFunction.Services.Unified
                     Status = item["Status"].S,
                     CurrentAtomIndex = int.Parse(item["CurrentAtomIndex"].N),
                     LastActivityTime = DateTime.Parse(item["LastActivityTime"].S),
-                    TTL = long.Parse(item["TTL"].N)
+                    TTL = long.Parse(item["TTL"].N),
+                    SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "daily"
                 };
+
+                // Load NoteId if present
+                if (item.ContainsKey("NoteId"))
+                {
+                    session.NoteId = item["NoteId"].S;
+                }
 
                 if (item.ContainsKey("EndTime") && !string.IsNullOrEmpty(item["EndTime"].S))
                 {

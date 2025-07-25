@@ -256,23 +256,21 @@ export default function NoteStatisticsPage() {
         throw new Error('User not authenticated');
       }
 
-      // Check for existing session first
-      const existingSessionCheck = await reviewService.checkForExistingSession(userId);
-
-      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
-        // Resume existing session
-        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionCheck.sessionData.sessionId}`;
-        router.push(unifiedSessionUrl);
-        return;
+      if (typeof noteId !== 'string') {
+        throw new Error('Invalid note ID');
       }
 
-      // Start new session with today's atoms
-      const sessionResponse = await reviewService.getTodaysSession(userId, 15);
+      console.log('🚀 Starting note-specific review session for note:', noteId);
+
+      // Start note-specific session (this will automatically resume if one exists)
+      const sessionResponse = await reviewService.startNoteSpecificSession(userId, noteId);
       const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+
+      console.log('🔗 Routing to note-specific session:', unifiedSessionUrl);
       router.push(unifiedSessionUrl);
 
     } catch (error) {
-      console.error('Error starting review session:', error);
+      console.error('❌ Error starting note-specific review session:', error);
       // Fallback to general review page
       router.push('/reviews/unified/atomDueReview');
     } finally {

@@ -6,6 +6,7 @@ namespace Common.Requests
 {
     /// <summary>
     /// Request model for starting a unified review session
+    /// Supports both daily priority-based sessions and note-specific sessions
     /// </summary>
     public class StartUnifiedSessionRequest
     {
@@ -16,6 +17,19 @@ namespace Common.Requests
         public bool? ShuffleOrder { get; set; }
         public bool? ShowHints { get; set; }
         public UnifiedSessionSettings? Settings { get; set; }
+
+        /// <summary>
+        /// Optional: For note-specific sessions, specify the note ID to review
+        /// When provided, creates a session with ALL atoms from this note
+        /// When omitted, creates a daily priority-based session
+        /// </summary>
+        public string? NoteId { get; set; }
+
+        /// <summary>
+        /// Optional: For restarting existing sessions, specify the session ID to restart
+        /// When provided with NoteId, restarts the note-specific session
+        /// </summary>
+        public string? RestartSessionId { get; set; }
     }
 
     /// <summary>
@@ -86,5 +100,7 @@ namespace Common.Requests
         public int ResponseTimeMs { get; set; }
         public Dictionary<string, object> AdditionalData { get; set; } = new Dictionary<string, object>();
     }
+
+
 
 }

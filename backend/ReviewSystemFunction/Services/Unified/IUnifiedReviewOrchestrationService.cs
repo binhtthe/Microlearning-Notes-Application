@@ -23,6 +23,22 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Start a note-specific review session containing ALL atoms from a specific note
+        /// Unlike daily review sessions, this creates a dedicated session for a single note
+        /// </summary>
+        Task<UnifiedSessionResponse> StartNoteSpecificSessionAsync(
+            StartUnifiedSessionRequest request,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Restart a note-specific review session, clearing all progress but maintaining the same session ID
+        /// This allows users to start over with the same note without creating a new session
+        /// </summary>
+        Task<UnifiedSessionResponse> RestartNoteSpecificSessionAsync(
+            StartUnifiedSessionRequest request,
+            ILambdaContext context);
+
+        /// <summary>
         /// Get the current state of a unified session and the next question to present
         /// </summary>
         Task<UnifiedSessionResponse> GetUnifiedSessionStateAsync(
@@ -304,6 +320,43 @@ namespace ReviewSystemFunction.Services.Unified
             string atomId,
             string userId,
             UnifiedAtomProgress atomProgress,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Load ALL atoms from a specific note for note-specific review sessions
+        /// Unlike the priority-based system, this loads every atom from the note
+        /// </summary>
+        Task<List<UnifiedAtomForReview>> LoadAllAtomsFromNoteAsync(
+            string userId,
+            string noteId,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Synchronize atom completion status between daily and note-specific sessions
+        /// When an atom is completed in one session type, update its status in the other type
+        /// </summary>
+        Task SynchronizeAtomCompletionAsync(
+            string userId,
+            string atomId,
+            UnifiedAtomProgress completedAtom,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Check if an atom is completed in any active session for the user
+        /// Used for cross-session synchronization
+        /// </summary>
+        Task<bool> IsAtomCompletedInAnySessionAsync(
+            string userId,
+            string atomId,
+            ILambdaContext context);
+
+        /// <summary>
+        /// Get the most recent completion status of an atom across all sessions
+        /// Returns the atom progress from the session where it was most recently updated
+        /// </summary>
+        Task<UnifiedAtomProgress> GetMostRecentAtomProgressAsync(
+            string userId,
+            string atomId,
             ILambdaContext context);
     }
 }

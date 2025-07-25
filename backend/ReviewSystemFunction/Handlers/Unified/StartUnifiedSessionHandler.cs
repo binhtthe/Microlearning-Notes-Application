@@ -51,32 +51,40 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(400, "UserId is required in request body", context);
                 }
 
-                context.Logger.LogInformation($"[StartUnifiedSession] Starting session for user: {startRequest.UserId} with {startRequest.MaxAtoms} atoms");
-
-                // Start the unified session
-                var sessionResponse = await _unifiedReviewService.StartUnifiedSessionAsync(startRequest, context);
-
-                // Return success response
-                var apiResponse = new ApiResponse<UnifiedSessionResponse>
+                // Handle restart functionality
+                if (!string.IsNullOrEmpty(startRequest.RestartSessionId))
                 {
-                    Success = true,
-                    Data = sessionResponse,
-                    Message = "Unified session started successfully",
-                    Timestamp = DateTime.UtcNow
-                };
-
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 200,
-                    Body = JsonHelper.Serialize(apiResponse),
-                    Headers = new Dictionary<string, string>
+                    if (!string.IsNullOrEmpty(startRequest.NoteId))
                     {
-                        { "Content-Type", "application/json" },
-                        { "Access-Control-Allow-Origin", "*" },
-                        { "Access-Control-Allow-Methods", "POST, OPTIONS" },
-                        { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                        context.Logger.LogInformation($"[StartUnifiedSession] Restarting note-specific session {startRequest.RestartSessionId} for user: {startRequest.UserId}, note: {startRequest.NoteId}");
+
+                        // Restart note-specific session
+                        var restartResponse = await _unifiedReviewService.RestartNoteSpecificSessionAsync(startRequest, context);
+                        return CreateSuccessResponse(restartResponse, "Note-specific session restarted successfully", context);
                     }
-                };
+                    else
+                    {
+                        return CreateErrorResponse(400, "NoteId is required when restarting note-specific sessions", context);
+                    }
+                }
+
+                // Determine session type based on noteId parameter
+                if (!string.IsNullOrEmpty(startRequest.NoteId))
+                {
+                    context.Logger.LogInformation($"[StartUnifiedSession] Starting note-specific session for user: {startRequest.UserId}, note: {startRequest.NoteId}");
+
+                    // Start note-specific session
+                    var sessionResponse = await _unifiedReviewService.StartNoteSpecificSessionAsync(startRequest, context);
+                    return CreateSuccessResponse(sessionResponse, "Note-specific session started successfully", context);
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[StartUnifiedSession] Starting daily session for user: {startRequest.UserId} with {startRequest.MaxAtoms} atoms");
+
+                    // Start daily priority-based session
+                    var sessionResponse = await _unifiedReviewService.StartUnifiedSessionAsync(startRequest, context);
+                    return CreateSuccessResponse(sessionResponse, "Unified session started successfully", context);
+                }
             }
             catch (Exception ex)
             {
@@ -84,6 +92,62 @@ namespace ReviewSystemFunction.Handlers.Unified
                 context.Logger.LogError($"[StartUnifiedSession] Stack trace: {ex.StackTrace}");
                 return CreateErrorResponse(500, "Internal server error", context);
             }
+        }
+
+        /// <summary>
+        /// Create a success response for session creation
+        /// </summary>
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse(UnifiedSessionResponse sessionResponse, string message, ILambdaContext context)
+        {
+            var apiResponse = new ApiResponse<UnifiedSessionResponse>
+            {
+                Success = true,
+                Data = sessionResponse,
+                Message = message,
+                Timestamp = DateTime.UtcNow
+            };
+
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = 200,
+                Body = JsonHelper.Serialize(apiResponse),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" },
+                    { "Access-Control-Allow-Origin", "*" },
+                    { "Access-Control-Allow-Methods", "POST, OPTIONS" },
+                    { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                }
+            };
+        }
+
+        /// <summary>
+        /// Create an error response
+        /// </summary>
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message, ILambdaContext context)
+        {
+            context.Logger.LogError($"[StartUnifiedSession] Returning error response: {statusCode} - {message}");
+
+            var errorResponse = new ApiResponse<object>
+            {
+                Success = false,
+                Data = null,
+                Message = message,
+                Timestamp = DateTime.UtcNow
+            };
+
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = statusCode,
+                Body = JsonHelper.Serialize(errorResponse),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" },
+                    { "Access-Control-Allow-Origin", "*" },
+                    { "Access-Control-Allow-Methods", "POST, OPTIONS" },
+                    { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                }
+            };
         }
 
 
@@ -125,7 +189,15 @@ namespace ReviewSystemFunction.Handlers.Unified
                     MaxAtoms = root.TryGetProperty("maxAtoms", out var maxAtomsElement) && maxAtomsElement.ValueKind == JsonValueKind.Number
                         ? maxAtomsElement.GetInt32()
                         : 15,
-                    Settings = new UnifiedSessionSettings()
+                    Settings = new UnifiedSessionSettings(),
+                    // Extract optional noteId for note-specific sessions
+                    NoteId = root.TryGetProperty("noteId", out var noteIdElement) && noteIdElement.ValueKind == JsonValueKind.String
+                        ? noteIdElement.GetString()
+                        : null,
+                    // Extract optional restartSessionId for restarting sessions
+                    RestartSessionId = root.TryGetProperty("restartSessionId", out var restartElement) && restartElement.ValueKind == JsonValueKind.String
+                        ? restartElement.GetString()
+                        : null
                 };
 
                 // Parse settings if provided
@@ -172,33 +244,6 @@ namespace ReviewSystemFunction.Handlers.Unified
                 context.Logger.LogError($"[StartUnifiedSession] Error parsing request body: {ex.Message}");
                 return null;
             }
-        }
-
-        /// <summary>
-        /// Create error response
-        /// </summary>
-        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message, ILambdaContext context)
-        {
-            var errorResponse = new ApiResponse<object>
-            {
-                Success = false,
-                Data = null,
-                Message = message,
-                Timestamp = DateTime.UtcNow
-            };
-
-            return new APIGatewayHttpApiV2ProxyResponse
-            {
-                StatusCode = statusCode,
-                Body = JsonHelper.Serialize(errorResponse),
-                Headers = new Dictionary<string, string>
-                {
-                    { "Content-Type", "application/json" },
-                    { "Access-Control-Allow-Origin", "*" },
-                    { "Access-Control-Allow-Methods", "POST, OPTIONS" },
-                    { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
-                }
-            };
         }
     }
 

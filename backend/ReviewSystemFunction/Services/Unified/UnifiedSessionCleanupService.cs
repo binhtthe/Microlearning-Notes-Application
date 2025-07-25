@@ -281,7 +281,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private UnifiedReviewSession MapSessionFromDynamoDb(Dictionary<string, AttributeValue> item)
         {
-            return new UnifiedReviewSession
+            var session = new UnifiedReviewSession
             {
                 SessionId = item["SessionId"].S,
                 UserId = item["UserId"].S,
@@ -293,8 +293,17 @@ namespace ReviewSystemFunction.Services.Unified
                 Settings = JsonConvert.DeserializeObject<UnifiedSessionSettings>(item["Settings"].S),
                 Metrics = JsonConvert.DeserializeObject<UnifiedSessionMetrics>(item["Metrics"].S),
                 LastActivityTime = DateTime.Parse(item["LastActivityTime"].S),
-                TTL = long.Parse(item["TTL"].N)
+                TTL = long.Parse(item["TTL"].N),
+                SessionType = item.ContainsKey("SessionType") ? item["SessionType"].S : "daily"
             };
+
+            // Load NoteId if present
+            if (item.ContainsKey("NoteId"))
+            {
+                session.NoteId = item["NoteId"].S;
+            }
+
+            return session;
         }
 
         // ===== COMPREHENSIVE ATOM LIFECYCLE MANAGEMENT =====
