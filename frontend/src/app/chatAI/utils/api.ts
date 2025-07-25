@@ -1,10 +1,9 @@
-// utils/api.ts
-// Tạo file utils/api.ts và copy toàn bộ nội dung này vào
+// utils/api.ts - ENHANCED với AbortSignal support
 
 import axios from "axios";
 import { ChatSession, LangGraphResponse, RequestPayload } from "../types/chat.types";
+
 const API_BASE_URL = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
-//const AGENT_BASE_URL = "http://localhost:8000";
 
 export const chatAPI = {
   // Load chat sessions
@@ -56,8 +55,11 @@ export const chatAPI = {
     }
   },
 
-  // Send query to agent
-  sendQuery: async (payload: RequestPayload): Promise<LangGraphResponse> => {
+  // ✅ ENHANCED: Send query with abort signal support
+  sendQuery: async (
+    payload: RequestPayload, 
+    abortSignal?: AbortSignal
+  ): Promise<LangGraphResponse> => {
     try {
       const response = await axios.post<LangGraphResponse>(
         `${API_BASE_URL}/agent/query`,
@@ -65,10 +67,18 @@ export const chatAPI = {
         {
           timeout: 60000,
           headers: { "Content-Type": "application/json" },
+          // ✅ Add abort signal support
+          signal: abortSignal,
         }
       );
       return response.data;
     } catch (error) {
+      // ✅ Handle abort error specifically
+      if (axios.isCancel(error) || (error as Error).name === 'AbortError') {
+        console.log('Request was cancelled');
+        throw new Error('Request cancelled by user');
+      }
+      
       console.error("Error sending query:", error);
       throw error;
     }

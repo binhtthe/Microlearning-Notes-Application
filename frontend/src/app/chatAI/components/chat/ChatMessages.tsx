@@ -1,7 +1,11 @@
 // components/chat/ChatMessages.tsx - REDESIGNED VERSION
 
 import React, { useRef, useEffect } from "react";
-import { ChatMessage, PersonalizedSuggestion, MemoryContext } from "../../types/chat.types";
+import {
+  ChatMessage,
+  PersonalizedSuggestion,
+  MemoryContext,
+} from "../../types/chat.types";
 import { MessageBubble } from "./MessageBubble";
 import { MemoryPanel } from "./MemoryPanel";
 import { LoadingSpinner } from "../ui/LoadingSpinner";
@@ -33,7 +37,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     <div className="flex-1 overflow-y-auto">
       {/* Gradient overlay at top */}
       <div className="sticky top-0 h-4 bg-gradient-to-b from-white/80 to-transparent pointer-events-none z-10"></div>
-      
+
       <div className="px-8 py-6">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Memory Panel - Enhanced Design */}
@@ -47,27 +51,27 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           {/* Messages */}
           {messages.map((msg, idx) => {
             // Skip the greeting message for rendering if we have more messages
-            if (idx === 0 && messages.length > 1 && msg.message_id === "greeting") {
+            if (
+              idx === 0 &&
+              messages.length > 1 &&
+              msg.message_id === "greeting"
+            ) {
               return null;
             }
 
             // Handle approval messages
-            
 
             // Normal messages
             return (
-              <MessageBubble
-                key={msg.message_id || idx}
-                message={msg}
-              />
+              <div key={msg.message_id || idx} data-message-content>
+                <MessageBubble message={msg} />
+              </div>
             );
           })}
 
           {/* Loading State */}
           {isLoading && (
-            <LoadingSpinner
-              waitingForApproval={waitingForApproval}
-            />
+            <LoadingSpinner waitingForApproval={waitingForApproval} />
           )}
 
           <div ref={bottomRef}></div>

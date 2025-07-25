@@ -1,7 +1,6 @@
-// components/chat/ChatInput.tsx - MODE SELECTOR BELOW INPUT
-
+// components/chat/ChatInput.tsx - ENHANCED VERSION
 import React from "react";
-import { Send, Clock} from "lucide-react";
+import { Send, Clock, Loader2 } from "lucide-react";
 import { MemoryContext } from "../../types/chat.types";
 import ModeSelector, { ChatMode } from "./ModeSelector";
 
@@ -9,14 +8,13 @@ interface ChatInputProps {
   input: string;
   setInput: (value: string) => void;
   onSend: () => void;
+  onPause?: () => void; // ✅ NEW: Pause function
   isLoading: boolean;
   waitingForApproval: boolean;
   currentChatId: string;
   memoryContext: MemoryContext | null;
   showMemoryPanel: boolean;
   setShowMemoryPanel: (show: boolean) => void;
-
-  // Mode props
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
 }
@@ -27,48 +25,77 @@ const getPlaceholderText = (mode: ChatMode, waitingForApproval: boolean) => {
   }
 
   if (mode === "ask") {
-    return "Ask or find anyhing about your notes";
+    return "Ask or find anything about your notes";
   } else {
     return "Research any topic or find information";
   }
 };
 
-// const getModeExamples = (mode: ChatMode) => {
-//   if (mode === 'ask') {
-//     return [
-//       "Show me my notes",
-
-//     ];
-//   } else {
-//     return [
-//       "Research the latest trends in AI",
-//     ];
-//   }
-// };
-
 export const ChatInput: React.FC<ChatInputProps> = ({
   input,
   setInput,
   onSend,
+  onPause,
   isLoading,
   waitingForApproval,
   currentChatId,
   memoryContext,
-  // showMemoryPanel,
-  // setShowMemoryPanel,
   chatMode,
   setChatMode,
 }) => {
+  // ✅ Enhanced handleKeyDown - clear input after send
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      onSend();
+      handleSendClick();
     }
   };
 
-  // const handleExampleClick = (example: string) => {
-  //   setInput(example);
-  // };
+  // ✅ NEW: Handle send with input clearing
+  const handleSendClick = () => {
+    if (!input.trim() || !currentChatId || isLoading) return;
+    
+    // Call onSend first
+    onSend();
+    
+    // Clear input immediately after sending
+    setInput("");
+  };
+
+  // ✅ NEW: Handle pause/stop
+  const handlePauseClick = () => {
+    if (onPause) {
+      onPause();
+    }
+  };
+
+  // ✅ NEW: Get button content based on state
+  const getButtonContent = () => {
+    if (isLoading) {
+      return (
+        <>
+          
+          Stop
+        </>
+      );
+    }
+    
+    return (
+      <>
+        <Send size={16} />
+        {chatMode === "ask" ? "Ask" : "Research"}
+      </>
+    );
+  };
+
+  // ✅ NEW: Get button styling based on state
+  const getButtonStyling = () => {
+    if (isLoading) {
+      return "bg-red-500 hover:bg-red-600 text-white";
+    }
+    
+    return "bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white";
+  };
 
   return (
     <div className="border-t border-gray-200 bg-white p-6">
@@ -85,28 +112,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         {/* Memory Status Bar */}
         {memoryContext &&
           (memoryContext.personalized_suggestions.length > 0 ||
-            memoryContext.user_insights.length > 0) 
-            //
-            // <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-            //   <div className="flex items-center justify-between">
-            //     {/* <div className="flex items-center gap-2 text-sm text-blue-700">
-            //       <Sparkles size={16} />
-            //       <span className="font-medium">Memory Active:</span>
-            //       <span>
-            //         {memoryContext.personalized_suggestions.length} suggestions,{" "}
-            //         {memoryContext.user_insights.length} insights
-            //       </span>
-            //     </div> */}
-            //     {/* <button
-            //       onClick={() => setShowMemoryPanel(!showMemoryPanel)}
-            //       className="text-blue-700 hover:text-blue-700 text-sm"
-            //     >
-            //       {showMemoryPanel ? "Hide" : "Show"}
-            //     </button> */}
-            //   </div>
-            // </div>
-         // )
-          }
+            memoryContext.user_insights.length > 0) && (
+            // Memory status can be added here if needed
+            <></>
+          )}
 
         {/* Input Area */}
         <div className="flex w-full border-2 border-[var(--primary)] rounded-lg overflow-hidden bg-white shadow-sm">
@@ -117,50 +126,47 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             onKeyDown={handleKeyDown}
             placeholder={getPlaceholderText(chatMode, waitingForApproval)}
             className="flex-1 px-4 py-3 text-gray-900 focus:outline-none placeholder-gray-500 text-sm caret-gray-900"
-            disabled={isLoading || !currentChatId}
+            disabled={!currentChatId && !isLoading}
           />
+          
+          {/* ✅ ENHANCED: Smart button with pause functionality */}
           <button
-            onClick={onSend}
-            disabled={isLoading || !input.trim() || !currentChatId}
-            className="px-6 flex items-center gap-2 font-medium transition-colors bg-gray-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white"
+            onClick={isLoading ? handlePauseClick : handleSendClick}
+            disabled={!isLoading && (!input.trim() || !currentChatId)}
+            className={`px-6 flex items-center gap-2 font-medium transition-all duration-200 ${getButtonStyling()}`}
           >
-            <Send size={16} />
-            {chatMode === "ask" ? "Ask" : "Research"}
+            {/* ✅ Loading spinner when processing */}
+            {isLoading && (
+              <Loader2 size={16} className="animate-spin" />
+            )}
+            {getButtonContent()}
           </button>
         </div>
 
-        {/* ✅ NEW: Mode Selector BELOW Input */}
+        {/* Mode Selector BELOW Input */}
         {!waitingForApproval && (
           <div className="mt-3 flex items-center justify-between">
             {/* Mode Selector on the left */}
             <ModeSelector selectedMode={chatMode} onModeChange={setChatMode} />
 
-            {/* Mode Examples on the right */}
-            {/* <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-500">
-                {chatMode === 'ask' ? '💡 Try:' : '🔍 Try:'}
-              </span>
-              {getModeExamples(chatMode).slice(0, 2).map((example, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleExampleClick(example)}
-                  className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full transition-colors"
-                  disabled={isLoading}
-                >
-                  {example}
-                </button>
-              ))}
-            </div> */}
+            {/* ✅ NEW: Status indicator on the right */}
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              {isLoading && (
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                  <span>Processing...</span>
+                </div>
+              )}
+              
+              {memoryContext && memoryContext.context_notes_count > 0 && !isLoading && (
+                <div className="flex items-center gap-1">
+                  <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
+                  <span>{memoryContext.context_notes_count} notes loaded</span>
+                </div>
+              )}
+            </div>
           </div>
         )}
-
-        {/* <div className="text-sm text-gray-500 mt-3 text-center">
-          <span className={`font-medium ${chatMode === 'ask' ? 'text-blue-600' : 'text-green-600'}`}>
-            {chatMode === 'ask' ? '🔍 Ask Mode' : '🌍 Research Mode'}
-          </span>
-          {' • '}
-          Powered by LangGraph AI Agent with Cross-Session Memory & Personalized Learning
-        </div> */}
       </div>
     </div>
   );

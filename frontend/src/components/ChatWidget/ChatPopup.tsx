@@ -1,4 +1,4 @@
-// components/ChatWidget/ChatPopup.tsx - UPDATED: Enhanced dragging from any area
+// components/ChatWidget/ChatPopup.tsx - FULL VERSION với PAUSE support
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -73,6 +73,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     deleteChat,
     handleSend,
     handlePersonalizedSuggestion,
+    pauseCurrentRequest, // ✅ NEW: Get pause function
   } = useChat(userId);
 
   // Initialize chat when popup opens for first time
@@ -145,45 +146,25 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     (target: EventTarget | null): boolean => {
       if (!target || !(target instanceof Element)) return false;
 
-      // Check if target is a resize handle
+      // ✅ Nếu là vùng resize thì không được kéo
       if (target.classList.contains("resize-handle")) return true;
 
-      // Check if target is inside messages area (but allow dragging from empty areas)
-      const messagesArea = messagesRef.current;
-      if (messagesArea && messagesArea.contains(target)) {
-        // Allow dragging from the messages container itself or empty areas
-        // But prevent dragging when clicking on interactive elements
-        const isInteractiveElement = target.closest(
-          "button, a, input, textarea, [contenteditable]"
-        );
-        const isMessageContent = target.closest("[data-message-content]");
+      // ✅ Nếu là vùng chat chứa nội dung (văn bản đã gửi)
+      const isMessageContent = target.closest("[data-message-content]");
+      if (isMessageContent) return true;
 
-        return !!(isInteractiveElement || isMessageContent);
-      }
+      // ✅ Nếu là input, textarea, button, a, contenteditable...
+      const isInteractiveElement = target.closest(
+        "button, a, input, textarea, select, [contenteditable], [role='button']"
+      );
+      if (isInteractiveElement) return true;
 
-      // Check if target is inside input area
+      // ✅ Nếu nằm trong sidebar interactive (nút New Chat, lịch sử chat)
+      if (target.closest(".sidebar-interactive")) return true;
+
+      // ✅ Nếu nằm trong vùng ChatInput
       const inputArea = inputRef.current;
-      if (inputArea && inputArea.contains(target)) {
-        // Allow dragging from the input container itself but not from interactive elements
-        const isInteractiveElement = target.closest(
-          "button, input, textarea, [contenteditable]"
-        );
-        return !!isInteractiveElement;
-      }
-
-      // Check if target is an interactive element
-      if (
-        target.closest(
-          'button, input, textarea, select, a, [contenteditable], [role="button"]'
-        )
-      ) {
-        return true;
-      }
-
-      // Check if target is in sidebar interactive areas
-      if (target.closest(".sidebar-interactive")) {
-        return true;
-      }
+      if (inputArea && inputArea.contains(target)) return true;
 
       return false;
     },
@@ -292,17 +273,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           y: e.clientY - rect.top,
         });
       }
-      if (!isInNonDraggableArea(e.target)) {
-        setIsDragging(true);
-        const rect = popupRef.current?.getBoundingClientRect();
-        if (rect) {
-          setDragStart({
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
-        }
-        // Không gọi e.preventDefault()
-      }
     },
     [isInNonDraggableArea]
   );
@@ -354,26 +324,32 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     if (isDragging || isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
-      if (popupRef.current) {
-        popupRef.current.style.userSelect = "none";
+      const popupNode = popupRef.current;
+      if (popupNode) {
+        popupNode.style.userSelect = "none";
       }
 
       return () => {
         document.removeEventListener("mousemove", handleMouseMove);
         document.removeEventListener("mouseup", handleMouseUp);
-        if (popupRef.current) {
-          popupRef.current.style.userSelect = "";
+        if (popupNode) {
+          popupNode.style.userSelect = "";
         }
       };
     }
   }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
 
-  // Handle send message
+  // ✅ ENHANCED: Handle send message (no manual input clearing needed)
   const onSend = async () => {
     if (!input.trim()) return;
 
     await handleSend(input);
-    setInput("");
+    // ✅ Input will be cleared automatically in ChatInput component
+  };
+
+  // ✅ NEW: Handle pause/stop
+  const onPause = () => {
+    pauseCurrentRequest();
   };
 
   // Handle delete chat
@@ -661,12 +637,13 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
             />
           </div>
 
-          {/* Input Area - Allow dragging from non-interactive areas */}
+          {/* Input Area - Enhanced with pause support */}
           <div ref={inputRef} className="border-t border-slate-200 bg-white">
             <ChatInput
               input={input}
               setInput={setInput}
               onSend={onSend}
+              onPause={onPause} // ✅ NEW: Pass pause function
               isLoading={isLoading}
               waitingForApproval={waitingForApproval}
               currentChatId={currentChatId}

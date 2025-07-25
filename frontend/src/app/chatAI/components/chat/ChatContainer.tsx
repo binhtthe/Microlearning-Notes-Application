@@ -1,4 +1,5 @@
-// components/chat/ChatContainer.tsx - REDESIGNED VERSION
+// components/chat/ChatContainer.tsx - UPDATED với PAUSE support
+
 "use client";
 
 import React, { useState, useEffect } from "react";
@@ -29,6 +30,7 @@ export const ChatContainer: React.FC = () => {
     deleteChat,
     handleSend,
     handlePersonalizedSuggestion,
+    pauseCurrentRequest, // ✅ NEW: Get pause function
   } = useChat(userId);
 
   // UI States
@@ -46,12 +48,17 @@ export const ChatContainer: React.FC = () => {
     }
   }, [userId, loadChatSessions, startNewChat]);
 
-  // Handle send message
+  // ✅ ENHANCED: Handle send message (no need to clear input here anymore)
   const onSend = async () => {
     if (!input.trim()) return;
     
     await handleSend(input);
-    setInput("");
+    // ✅ Input will be cleared in ChatInput component
+  };
+
+  // ✅ NEW: Handle pause/stop
+  const onPause = () => {
+    pauseCurrentRequest();
   };
 
   // Handle delete chat
@@ -85,7 +92,7 @@ export const ChatContainer: React.FC = () => {
 
   return (
     <div className="flex h-screen">
-      {/* Chat History Sidebar - Redesigned */}
+      {/* Chat History Sidebar */}
       <ChatHistorySidebar
         showChatHistory={showChatHistory}
         setShowChatHistory={setShowChatHistory}
@@ -99,7 +106,7 @@ export const ChatContainer: React.FC = () => {
         onDeleteChat={handleDeleteClick}
       />
 
-      {/* Main Chat Area - New Layout */}
+      {/* Main Chat Area */}
       <div className="flex-1 flex flex-col bg-white/80 backdrop-blur-sm">
         {/* Header */}
         <ChatHeader
@@ -120,12 +127,13 @@ export const ChatContainer: React.FC = () => {
           />
         </div>
 
-        {/* Input Area - Keep Original Form */}
+        {/* Input Area - Enhanced with pause support */}
         <div className="border-t border-slate-200/60 bg-white/90 backdrop-blur-sm">
           <ChatInput
             input={input}
             setInput={setInput}
             onSend={onSend}
+            onPause={onPause} // ✅ NEW: Pass pause function
             isLoading={isLoading}
             waitingForApproval={waitingForApproval}
             currentChatId={currentChatId}

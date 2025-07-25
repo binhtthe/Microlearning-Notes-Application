@@ -1,6 +1,6 @@
-// hooks/useChat.ts - FIXED: Removed unused import
+// hooks/useChat.ts - ENHANCED với PAUSE functionality
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import {
   ChatMessage,
   ChatSession,
@@ -9,11 +9,8 @@ import {
   LangGraphResponse,
   LangGraphToolResults,
   RequestPayload,
-  // ApprovalRequest, // ✅ REMOVED: Unused import
   PersonalizedSuggestion,
   ChatMode,
-  ConversationMetadata,
-  ContextWindow
 } from "../types/chat.types";
 import { chatAPI } from "../utils/api";
 import { generateChatId, generateConversationId } from "../utils/helpers";
@@ -26,9 +23,7 @@ export const useChat = (userId: string | null) => {
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [waitingForApproval, setWaitingForApproval] = useState(false);
-  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(
-    null
-  );
+  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [chatMode, setChatMode] = useState<ChatMode>("ask");
   const [userStats, setUserStats] = useState<UserStats>({
@@ -37,6 +32,9 @@ export const useChat = (userId: string | null) => {
     favoriteTopics: [],
     streak: 0,
   });
+
+  // ✅ NEW: AbortController ref for canceling requests
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // Helper functions
   const getGreetingMessage = (): ChatMessage => {
@@ -58,8 +56,7 @@ export const useChat = (userId: string | null) => {
     if (toolResults.action_taken) {
       const actionMessages = {
         complete_success: "✅ Note created successfully!",
-        note_created_atoms_failed:
-          "✅ Note created but failed to extract atoms",
+        note_created_atoms_failed: "✅ Note created but failed to extract atoms",
         cancelled: "❌ Research cancelled by user",
         modification_error: "❌ Error during content modification",
         timeout_error: "⏱️ Request timeout during processing",
@@ -119,14 +116,42 @@ export const useChat = (userId: string | null) => {
     return "Sorry, I couldn't process this request. Please try rephrasing!";
   };
 
+  // ✅ NEW: Pause/Cancel current request
+  const pauseCurrentRequest = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      
+      setIsLoading(false);
+      setWaitingForApproval(false);
+      
+      // Add cancellation message
+      const cancelMessage: ChatMessage = {
+        role: "agent",
+        content: "🛑 **Request Cancelled**\n\nYour request has been cancelled. Feel free to ask something else!",
+        timestamp: new Date(),
+        message_id: `cancelled_${Date.now()}`,
+      };
+      
+      setMessages((prev) => [...prev, cancelMessage]);
+    }
+  }, []);
+
   // Main functions
   const startNewChat = useCallback(() => {
+    // Cancel any ongoing request when starting new chat
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    
     const newChatId = generateChatId();
     const newConversationId = generateConversationId();
     setCurrentChatId(newChatId);
     setConversationId(newConversationId);
     setMessages([getGreetingMessage()]);
     setWaitingForApproval(false);
+    setIsLoading(false);
     setMemoryContext(null);
   }, []);
 
@@ -146,6 +171,12 @@ export const useChat = (userId: string | null) => {
   }, [userId]);
 
   const loadChatHistory = async (chatId: string) => {
+    // Cancel current request when loading different chat
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    
     try {
       const history = await chatAPI.loadChatHistory(chatId);
       const chatMessages: ChatMessage[] = [getGreetingMessage()];
@@ -173,6 +204,7 @@ export const useChat = (userId: string | null) => {
       setCurrentChatId(chatId);
       setConversationId(generateConversationId());
       setWaitingForApproval(false);
+      setIsLoading(false);
     } catch (error) {
       console.error("Error loading chat history:", error);
     }
@@ -256,6 +288,11 @@ export const useChat = (userId: string | null) => {
   const handleError = (error: unknown) => {
     console.error("Error calling LangGraph Agent:", error);
 
+    // Check if error was due to abort
+    if (error && typeof error === "object" && "name" in error && error.name === "AbortError") {
+      return; // Don't show error for user-cancelled requests
+    }
+
     let errorMessage = "**Connection Error:** ";
 
     if (error && typeof error === "object" && "response" in error) {
@@ -290,6 +327,7 @@ export const useChat = (userId: string | null) => {
     setMessages((prev) => [...prev, errorAgentMessage]);
   };
 
+  // ✅ ENHANCED: handleSend with abort functionality
   const handleSend = async (input: string) => {
     if (
       !input.trim() ||
@@ -311,6 +349,9 @@ export const useChat = (userId: string | null) => {
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
 
+    // ✅ Create new AbortController for this request
+    abortControllerRef.current = new AbortController();
+
     try {
       const requestPayload: RequestPayload = {
         query: userMessageContent,
@@ -318,23 +359,24 @@ export const useChat = (userId: string | null) => {
         conversation_id: conversationId,
         confirmed: true,
         chat_mode: chatMode,
-        conversation_history: messages.slice(-20), // Last 20 messages
+        conversation_history: messages.slice(-20),
         conversation_metadata: {
-          session_start: new Date().toISOString(), // Temporary - will improve later
+          session_start: new Date().toISOString(),
           total_turns: Math.floor(messages.length / 2),
-          current_topic: undefined, // Will add detection later
+          current_topic: undefined,
           last_user_intent: undefined,
           entities_mentioned: [],
         },
         context_window: {
-          recent_messages: messages.slice(-5), // Last 5 messages
-          important_messages: [], // Will add logic later
+          recent_messages: messages.slice(-5),
+          important_messages: [],
           reference_entities: {},
           token_count: undefined,
         },
       };
 
-      const response = await chatAPI.sendQuery(requestPayload);
+      // ✅ Pass abort signal to API call
+      const response = await chatAPI.sendQuery(requestPayload, abortControllerRef.current.signal);
 
       if (response.error) {
         const errorMessage: ChatMessage = {
@@ -351,6 +393,7 @@ export const useChat = (userId: string | null) => {
       handleError(error);
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -407,5 +450,6 @@ export const useChat = (userId: string | null) => {
     saveMessageToBackend,
     handleSend,
     handlePersonalizedSuggestion,
+    pauseCurrentRequest, // ✅ NEW: Pause function
   };
 };

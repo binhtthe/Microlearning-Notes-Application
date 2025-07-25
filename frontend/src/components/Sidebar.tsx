@@ -21,7 +21,6 @@ import {
   DollarSign,
   ChevronRight,
   ChevronLeft,
-  MessageCircle,
   Trash2,
   BookOpen,
   Archive as ArchiveIcon

@@ -131,7 +131,7 @@ export interface ConversationMetadata {
 export interface ContextWindow {
   recent_messages: ChatMessage[];
   important_messages: ChatMessage[];
-  reference_entities: Record<string, any>;
+  reference_entities: Record<string, unknown>; // changed from any to unknown
   token_count?: number;
 }
 
