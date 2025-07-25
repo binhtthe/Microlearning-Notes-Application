@@ -934,8 +934,7 @@ export default function PublicNotePage() {
   const commentsByParent = useMemo(() => groupCommentsByParent(comments), [comments]);
 
   // Determine if there are any comments - memoized
-  const hasAnyComment = comments.length > 0;
-
+  const hasAnyComment = Array.isArray(comments) && comments.some(c => !c.parentCommentId);
   if (loading) return <div className="text-center py-10">Đang tải...</div>;
 
   if (!note) {
@@ -1014,7 +1013,7 @@ export default function PublicNotePage() {
           {/* Layout: Nếu không có comment thì chỉ hiển thị Note Content và Mindmap Viewer, chia 8/12 và 4/12 */}
           <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 w-full">
             {/* Note Content */}
-            <div className={hasAnyComment ? "w-full lg:w-7/12" : "w-full lg:w-8/12"}>
+            <div className={hasAnyComment ? "w-full lg:w-8/12" : "w-full lg:w-9/12"}>
               <div className="bg-[var(--card)]">
                 <h1 className="text-4xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent mb-6">
                   {note.title}
@@ -1206,7 +1205,7 @@ export default function PublicNotePage() {
 
             {/* Comments Column: chỉ render nếu có comment và sidebar đang đóng */}
             {hasAnyComment && !showSidebar && (
-              <div className="w-full lg:w-3/12 flex flex-col space-y-10">
+              <div className="w-full lg:w-4/12 flex flex-col space-y-10">
                 {splitHtmlIntoBlocks(note.content).map((block) => {
                   const blockId = block.id;
                   const blockRootComments = comments.filter(c => c.atomId === blockId && isRootParent(c.parentCommentId) && !c.isResolved);
@@ -1560,7 +1559,7 @@ export default function PublicNotePage() {
             )}
 
             {/* Mindmap Viewer */}
-            <div className="w-full lg:w-4/12">
+            <div className="w-full lg:w-3/12">
               <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md mb-6">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-lg">Mindmap Viewer</CardTitle>
