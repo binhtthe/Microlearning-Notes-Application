@@ -2,7 +2,7 @@
 
 namespace Common.Models
 {
-    [DynamoDBTable("chatSessions")]
+    [DynamoDBTable("ChatSessions")]
     public class ChatMessage
     {
         [DynamoDBHashKey]
