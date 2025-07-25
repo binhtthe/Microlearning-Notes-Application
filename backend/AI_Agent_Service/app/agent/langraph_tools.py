@@ -495,11 +495,24 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
     print(f"🔬 Research tool called with input: {user_input}")
     result = research_agent(user_input, user_id)
     
+    print(f"🔍 Research result keys: {list(result.keys())}")
+    print(f"📝 Research result content: '{result.get('research_result', 'NO RESULT')}'")
+    print(f"📏 Research result length: {len(result.get('research_result', ''))}")
+    print(f"🎯 Search intent: {result.get('search_intent', 'NO INTENT')}")
+    print(f"❌ Has error: {bool(result.get('error'))}")
     # Log để debug
-    if result.get("requires_approval"):
-        print(f"✅ Research completed, requires approval")
-    else:
-        print(f"✅ Research completed, direct result")
+    
+    has_result = bool(result.get("research_result"))
+    no_error = not result.get("error")
+    long_enough = len(result.get("research_result", "")) > 100
+    correct_intent = result.get("search_intent") in ["external", "hybrid"]
+    
+    print(f"🧮 Suggestion conditions:")
+    print(f"   - Has result: {has_result}")
+    print(f"   - No error: {no_error}")
+    print(f"   - Long enough (>100): {long_enough}")
+    print(f"   - Correct intent: {correct_intent}")
+    print(f"   - SHOULD CREATE: {all([has_result, no_error, long_enough, correct_intent])}")
 
     if (
        result.get("research_result") and 
