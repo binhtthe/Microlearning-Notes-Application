@@ -571,6 +571,7 @@ def note_quality_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def summarize_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để tóm tắt nội dung ngắn gọn và đầy đủ ý chính."""
+    print(f"📋 SUMMARIZE_TOOL CALLED with input: {user_input}")
     response = client.chat.completions.create(
         model="gpt-3.5-turbo",
         messages=[
@@ -583,6 +584,7 @@ def summarize_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def examples_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để cung cấp nhiều ví dụ minh hoạ cho một khái niệm."""
+    print(f"💡 EXAMPLES_TOOL CALLED with input: {user_input}")
     response = client.chat.completions.create(
         model="gpt-3.5-turbo",
         messages=[
