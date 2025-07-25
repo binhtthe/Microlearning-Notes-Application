@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 
 // Dynamically import ChatWidget to prevent SSR issues
-const ChatWidget = dynamic(() => import('@/components/chatwidget'), {
+const ChatWidget = dynamic(() => import('@/components/chatcomponent'), {
   ssr: false,
   loading: () => null
 })
