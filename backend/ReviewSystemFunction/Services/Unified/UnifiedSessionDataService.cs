@@ -324,15 +324,19 @@ namespace ReviewSystemFunction.Services.Unified
                     TableName = _atomsTableName,
                     IndexName = "UserId-CreatedAt-index", // Use the existing GSI
                     KeyConditionExpression = "UserId = :userId",
+                    // Filter out archived and deleted atoms at the database level
+                    FilterExpression = "(attribute_not_exists(IsArchived) OR IsArchived = :isArchivedFalse) AND (attribute_not_exists(IsDeleted) OR IsDeleted = :isDeletedFalse)",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        [":userId"] = new AttributeValue { S = userId }
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":isArchivedFalse"] = new AttributeValue { BOOL = false },
+                        [":isDeletedFalse"] = new AttributeValue { BOOL = false }
                     },
                     Limit = maxAtoms * 2, // Get more than needed for priority filtering
                     ScanIndexForward = false // Get newest atoms first
                 };
 
-                context.Logger.LogInformation($"[UnifiedSessionData] Executing query for user: {userId} with limit: {maxAtoms * 2}");
+                context.Logger.LogInformation($"[UnifiedSessionData] Executing query for user: {userId} with limit: {maxAtoms * 2}, filtering out archived and deleted atoms");
 
                 // Add timeout protection
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
