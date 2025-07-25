@@ -73,6 +73,47 @@ export interface AtomStatisticsResponse {
     reason: string
     timestamp: string
   }
+  // Enhanced review session data
+  recentSessions: ReviewSessionSummary[]
+  detailedAttempts: AttemptDetail[]
+  performance: PerformanceMetrics
+}
+
+export interface ReviewSessionSummary {
+  sessionId: string
+  startTime: string
+  endTime?: string
+  status: string
+  totalQuestions: number
+  correctAnswers: number
+  averageScore: number
+  totalResponseTime: number
+}
+
+export interface AttemptDetail {
+  attemptId: string
+  sessionId: string
+  attemptNumber: number
+  level: number
+  timestamp: string
+  questionType: string
+  userAnswer: string
+  isCorrect: boolean
+  score: number
+  responseTimeMs: number
+  questionContent: string
+  correctAnswer: string
+}
+
+export interface PerformanceMetrics {
+  averageResponseTime: number
+  accuracyRate: number
+  totalReviewSessions: number
+  firstReviewDate: string
+  lastReviewDate: string
+  consecutiveCorrectAnswers: number
+  longestStreak: number
+  levelPerformance: { [level: number]: number }
 }
 
 export interface CreateNoteRequest {

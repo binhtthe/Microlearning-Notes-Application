@@ -270,6 +270,11 @@ namespace NoteManagementFunction.Services
                     }
                 }
 
+                // Get enhanced review data
+                var recentSessions = await GetRecentReviewSessionsForAtomAsync(atom.AtomId);
+                var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, attempts);
+                var performanceMetrics = CalculatePerformanceMetrics(attempts);
+
                 return new AtomStatisticsResponse
                 {
                     AtomId = atom.AtomId,
@@ -287,7 +292,10 @@ namespace NoteManagementFunction.Services
                         Level2 = level2Scores,
                         Level3 = level3Scores
                     },
-                    FailureDetails = failureDetails
+                    FailureDetails = failureDetails,
+                    RecentSessions = recentSessions,
+                    DetailedAttempts = detailedAttempts,
+                    Performance = performanceMetrics
                 };
             }
             catch (Exception ex)
@@ -391,6 +399,190 @@ namespace NoteManagementFunction.Services
                 return Math.Min(3, currentLevel + 1);
 
             return currentLevel;
+        }
+
+        private async Task<List<ReviewSessionSummary>> GetRecentReviewSessionsForAtomAsync(string atomId)
+        {
+            try
+            {
+                // Query UnifiedReviewSessions table for sessions that included this atom
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    FilterExpression = "contains(AtomProgresses, :atomId)",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":atomId", new AttributeValue { S = atomId } }
+                    },
+                    Limit = 10 // Get recent 10 sessions
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                var sessions = new List<ReviewSessionSummary>();
+
+                foreach (var item in response.Items)
+                {
+                    var session = new ReviewSessionSummary
+                    {
+                        SessionId = item["SessionId"].S,
+                        StartTime = item["StartTime"].S,
+                        EndTime = item.ContainsKey("EndTime") ? item["EndTime"].S : null,
+                        Status = item["Status"].S,
+                        TotalQuestions = 0, // Will be calculated from attempts
+                        CorrectAnswers = 0, // Will be calculated from attempts
+                        AverageScore = 0, // Will be calculated from attempts
+                        TotalResponseTime = 0 // Will be calculated from attempts
+                    };
+
+                    sessions.Add(session);
+                }
+
+                return sessions.OrderByDescending(s => DateTime.Parse(s.StartTime)).Take(5).ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetRecentReviewSessionsForAtomAsync for atom {atomId}: {ex.Message}");
+                return new List<ReviewSessionSummary>();
+            }
+        }
+
+        private async Task<List<AttemptDetail>> GetDetailedAttemptsForAtomAsync(string atomId, List<UnifiedAttempt> attempts)
+        {
+            try
+            {
+                var detailedAttempts = new List<AttemptDetail>();
+
+                foreach (var attempt in attempts.Take(20)) // Get recent 20 attempts
+                {
+                    // Get question details from UnifiedSessionQuestions table
+                    var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level);
+
+                    var detail = new AttemptDetail
+                    {
+                        AttemptId = attempt.AttemptId,
+                        SessionId = "", // Would need to be stored in UnifiedAttempt or derived
+                        AttemptNumber = attempt.AttemptNumber,
+                        Level = attempt.Level,
+                        Timestamp = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                        QuestionType = attempt.QuestionType ?? "unknown",
+                        UserAnswer = attempt.UserAnswer ?? "",
+                        IsCorrect = attempt.IsCorrect,
+                        Score = attempt.Score,
+                        ResponseTimeMs = attempt.ResponseTimeMs,
+                        QuestionContent = questionContent.Item1,
+                        CorrectAnswer = questionContent.Item2
+                    };
+
+                    detailedAttempts.Add(detail);
+                }
+
+                return detailedAttempts.OrderByDescending(a => DateTime.Parse(a.Timestamp)).ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetDetailedAttemptsForAtomAsync for atom {atomId}: {ex.Message}");
+                return new List<AttemptDetail>();
+            }
+        }
+
+        private async Task<(string, string)> GetQuestionContentAsync(string attemptId, string atomId, int level)
+        {
+            try
+            {
+                // Try to find the question in UnifiedSessionQuestions table
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _unifiedSessionQuestionsTableName,
+                    KeyConditionExpression = "AtomId = :atomId AND #level = :level",
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        { "#level", "Level" }
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":atomId", new AttributeValue { S = atomId } },
+                        { ":level", new AttributeValue { N = level.ToString() } }
+                    },
+                    Limit = 1
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                if (response.Items.Count > 0)
+                {
+                    var item = response.Items[0];
+                    return (
+                        item.ContainsKey("QuestionContent") ? item["QuestionContent"].S : "Question not available",
+                        item.ContainsKey("CorrectAnswer") ? item["CorrectAnswer"].S : "Answer not available"
+                    );
+                }
+
+                return ("Question not available", "Answer not available");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetQuestionContentAsync for attempt {attemptId}: {ex.Message}");
+                return ("Question not available", "Answer not available");
+            }
+        }
+
+        private PerformanceMetrics CalculatePerformanceMetrics(List<UnifiedAttempt> attempts)
+        {
+            if (!attempts.Any())
+            {
+                return new PerformanceMetrics();
+            }
+
+            var correctAttempts = attempts.Where(a => a.IsCorrect).ToList();
+            var totalResponseTime = attempts.Sum(a => a.ResponseTimeMs);
+            var averageResponseTime = attempts.Count > 0 ? totalResponseTime / (double)attempts.Count : 0;
+            var accuracyRate = attempts.Count > 0 ? (correctAttempts.Count / (double)attempts.Count) * 100 : 0;
+
+            // Calculate consecutive correct answers and longest streak
+            int currentStreak = 0;
+            int longestStreak = 0;
+            int consecutiveCorrect = 0;
+
+            foreach (var attempt in attempts.OrderBy(a => a.Timestamp))
+            {
+                if (attempt.IsCorrect)
+                {
+                    currentStreak++;
+                    consecutiveCorrect++;
+                    longestStreak = Math.Max(longestStreak, currentStreak);
+                }
+                else
+                {
+                    currentStreak = 0;
+                }
+            }
+
+            // Calculate level performance
+            var levelPerformance = new Dictionary<int, double>();
+            for (int level = 1; level <= 3; level++)
+            {
+                var levelAttempts = attempts.Where(a => a.Level == level).ToList();
+                if (levelAttempts.Any())
+                {
+                    var levelCorrect = levelAttempts.Where(a => a.IsCorrect).Count();
+                    levelPerformance[level] = (levelCorrect / (double)levelAttempts.Count) * 100;
+                }
+                else
+                {
+                    levelPerformance[level] = 0;
+                }
+            }
+
+            return new PerformanceMetrics
+            {
+                AverageResponseTime = Math.Round(averageResponseTime, 2),
+                AccuracyRate = Math.Round(accuracyRate, 2),
+                TotalReviewSessions = attempts.Select(a => a.Timestamp.Date).Distinct().Count(),
+                FirstReviewDate = attempts.Min(a => a.Timestamp).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                LastReviewDate = attempts.Max(a => a.Timestamp).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                ConsecutiveCorrectAnswers = consecutiveCorrect,
+                LongestStreak = longestStreak,
+                LevelPerformance = levelPerformance
+            };
         }
     }
 

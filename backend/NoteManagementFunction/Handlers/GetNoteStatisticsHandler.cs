@@ -127,6 +127,11 @@ namespace NoteManagementFunction.Handlers
         public int NextReviewLevel { get; set; }
         public AtomScoresResponse Scores { get; set; } = new AtomScoresResponse();
         public AtomFailureDetailsResponse FailureDetails { get; set; }
+
+        // Enhanced review session data
+        public List<ReviewSessionSummary> RecentSessions { get; set; } = new List<ReviewSessionSummary>();
+        public List<AttemptDetail> DetailedAttempts { get; set; } = new List<AttemptDetail>();
+        public PerformanceMetrics Performance { get; set; } = new PerformanceMetrics();
     }
 
     public class AtomScoresResponse
@@ -141,5 +146,46 @@ namespace NoteManagementFunction.Handlers
         public int Level { get; set; }
         public string Reason { get; set; }
         public string Timestamp { get; set; }
+    }
+
+    // Enhanced response models for detailed review data
+    public class ReviewSessionSummary
+    {
+        public string SessionId { get; set; }
+        public string StartTime { get; set; }
+        public string EndTime { get; set; }
+        public string Status { get; set; }
+        public int TotalQuestions { get; set; }
+        public int CorrectAnswers { get; set; }
+        public double AverageScore { get; set; }
+        public int TotalResponseTime { get; set; }
+    }
+
+    public class AttemptDetail
+    {
+        public string AttemptId { get; set; }
+        public string SessionId { get; set; }
+        public int AttemptNumber { get; set; }
+        public int Level { get; set; }
+        public string Timestamp { get; set; }
+        public string QuestionType { get; set; }
+        public string UserAnswer { get; set; }
+        public bool IsCorrect { get; set; }
+        public int Score { get; set; }
+        public int ResponseTimeMs { get; set; }
+        public string QuestionContent { get; set; }
+        public string CorrectAnswer { get; set; }
+    }
+
+    public class PerformanceMetrics
+    {
+        public double AverageResponseTime { get; set; }
+        public double AccuracyRate { get; set; }
+        public int TotalReviewSessions { get; set; }
+        public string FirstReviewDate { get; set; }
+        public string LastReviewDate { get; set; }
+        public int ConsecutiveCorrectAnswers { get; set; }
+        public int LongestStreak { get; set; }
+        public Dictionary<int, double> LevelPerformance { get; set; } = new Dictionary<int, double>();
     }
 }
