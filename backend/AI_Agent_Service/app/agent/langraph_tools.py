@@ -706,6 +706,283 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
             "error": str(e)
         }
 
+@tool
+def knowledge_by_date_tool(user_input: str, user_id: str = "default") -> dict:
+    """
+    🔍 Find both notes AND atoms created on specific dates - UNIFIED SEARCH
+    
+    Use this tool when user asks about:
+    - "notes created yesterday", "atoms created yesterday" 
+    - "knowledge from today", "what did I create today"
+    - "notes and atoms from last week"
+    - Any date-related queries about notes, atoms, or knowledge
+    
+    Keywords: notes, atoms, knowledge, yesterday, today, last week, recent, created, when, date, time
+    """
+    print(f"🔍 [DEBUG] knowledge_by_date_tool called with: '{user_input}'")
+    
+    try:
+        from app.service_initializer import repo, atom_service
+        from datetime import datetime, timedelta
+        from decimal import Decimal
+        import re
+        
+        # ✅ Detect what user wants: notes, atoms, or both
+        user_input_lower = user_input.lower().strip()
+        now = datetime.now()
+        
+        # Content type detection
+        wants_notes = any(word in user_input_lower for word in ["notes", "ghi chú", "note"])
+        wants_atoms = any(word in user_input_lower for word in ["atoms", "atom", "knowledge atoms"])
+        wants_both = not wants_notes and not wants_atoms  # Default to both if not specified
+        
+        if wants_both:
+            content_type = "both"
+            print(f"🔍 [DEBUG] Content type: BOTH notes and atoms")
+        elif wants_notes and wants_atoms:
+            content_type = "both"
+            print(f"🔍 [DEBUG] Content type: BOTH (explicitly requested)")
+        elif wants_notes:
+            content_type = "notes"
+            print(f"📝 [DEBUG] Content type: NOTES only")
+        else:  # wants_atoms
+            content_type = "atoms"
+            print(f"🧩 [DEBUG] Content type: ATOMS only")
+        
+        # ✅ Timeframe detection
+        if "yesterday" in user_input_lower or "hôm qua" in user_input_lower:
+            yesterday = now - timedelta(days=1)
+            start_date = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999)
+            timeframe = "yesterday"
+            
+        elif "today" in user_input_lower or "hôm nay" in user_input_lower:
+            start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = now
+            timeframe = "today"
+            
+        elif any(word in user_input_lower for word in ["last week", "tuần trước", "week"]):
+            start_date = now - timedelta(days=7)
+            end_date = now
+            timeframe = "last_week"
+            
+        else:
+            start_date = now - timedelta(days=7)
+            end_date = now
+            timeframe = "recent"
+        
+        print(f"🗓️ [DEBUG] Date range: {start_date.date()} to {end_date.date()}")
+        
+        # ✅ Helper functions
+        def extract_date_from_item(item, item_type="note"):
+            """Extract creation date from note or atom"""
+            for field in ["CreatedAt", "createdAt", "Timestamp", "timestamp"]:
+                if field in item and item[field]:
+                    try:
+                        date_str = str(item[field])
+                        if date_str.endswith('Z'):
+                            date_str = date_str[:-1] + '+00:00'
+                        item_date = datetime.fromisoformat(date_str)
+                        if item_date.tzinfo:
+                            item_date = item_date.replace(tzinfo=None)
+                        return item_date
+                    except:
+                        continue
+            return None
+        
+        def clean_content_preview(content, max_length=120):
+            """Clean and truncate content"""
+            if not content:
+                return "No content"
+            
+            # Remove HTML tags for notes
+            if content.startswith('<') and content.endswith('>'):
+                import re
+                content = re.sub(r'<[^>]+>', '', content)
+            
+            if len(content) > max_length:
+                return content[:max_length] + "..."
+            return content
+        
+        # ✅ Get data based on content type
+        filtered_items = []
+        
+        if content_type in ["notes", "both"]:
+            print(f"📝 [DEBUG] Getting notes...")
+            all_notes = repo.get_all_notes_by_user(user_id)
+            print(f"📊 [DEBUG] Total notes: {len(all_notes)}")
+            
+            for note in all_notes:
+                note_date = extract_date_from_item(note, "note")
+                if note_date and start_date <= note_date <= end_date:
+                    filtered_items.append({
+                        "type": "note",
+                        "title": note.get("Title", "Untitled Note"),
+                        "created_date": note_date,
+                        "id": note.get("NoteId", ""),
+                        "word_count": int(note.get("WordCount", 0)) if note.get("WordCount") else 0,
+                        "content_preview": clean_content_preview(note.get("Content", ""))
+                    })
+        
+        if content_type in ["atoms", "both"]:
+            print(f"🧩 [DEBUG] Getting atoms...")
+            all_atoms = atom_service.get_user_atoms(user_id)
+            print(f"📊 [DEBUG] Total atoms: {len(all_atoms)}")
+            
+            for atom in all_atoms:
+                atom_date = extract_date_from_item(atom, "atom")
+                if atom_date and start_date <= atom_date <= end_date:
+                    filtered_items.append({
+                        "type": "atom",
+                        "title": atom.get("Title", f"Atom {atom.get('AtomId', '')[:8]}"),
+                        "created_date": atom_date,
+                        "id": atom.get("AtomId", ""),
+                        "note_id": atom.get("NoteId", ""),
+                        "content_preview": clean_content_preview(atom.get("Content", ""))
+                    })
+        
+        # Sort by date (newest first)
+        filtered_items.sort(key=lambda x: x["created_date"], reverse=True)
+        print(f"📊 [DEBUG] Total filtered items: {len(filtered_items)}")
+        
+        if not filtered_items:
+            content_msg = {
+                "notes": "notes",
+                "atoms": "knowledge atoms", 
+                "both": "notes or atoms"
+            }
+            timeframe_msg = {
+                "today": f"No {content_msg[content_type]} created today.",
+                "yesterday": f"No {content_msg[content_type]} created yesterday.", 
+                "last_week": f"No {content_msg[content_type]} from last week.",
+                "recent": f"No recent {content_msg[content_type]} found."
+            }
+            return {
+                "knowledge_by_date_result": timeframe_msg.get(timeframe, f"No {content_msg[content_type]} found for this timeframe."),
+                "timeframe": timeframe,
+                "content_type": content_type,
+                "found_items": False,
+                "item_count": 0
+            }
+        
+        # ✅ CLEAN FORMAT: Group by type if both
+        timeframe_display = {
+            "today": "Today",
+            "yesterday": "Yesterday", 
+            "last_week": "Last Week",
+            "recent": "Recent"
+        }
+        
+        display_name = timeframe_display.get(timeframe, timeframe.title())
+        content_display = {
+            "notes": "📝 Notes",
+            "atoms": "🧩 Knowledge Atoms",
+            "both": "📚 Knowledge (Notes & Atoms)"
+        }
+        
+        response_parts = [f"**{content_display[content_type]} Created {display_name}:**\n"]
+        
+        # Group by type for better display
+        notes = [item for item in filtered_items if item["type"] == "note"]
+        atoms = [item for item in filtered_items if item["type"] == "atom"]
+        
+        if content_type == "both" and notes and atoms:
+            # Show both types separately
+            if notes:
+                response_parts.append("**📝 Notes:**")
+                for i, item in enumerate(notes[:5], 1):
+                    response_parts.append(format_item_display(item, i))
+                response_parts.append("")
+            
+            if atoms:
+                response_parts.append("**🧩 Knowledge Atoms:**")
+                for i, item in enumerate(atoms[:5], 1):
+                    response_parts.append(format_item_display(item, i))
+                response_parts.append("")
+        else:
+            # Show single type or mixed
+            for i, item in enumerate(filtered_items[:10], 1):
+                response_parts.append(format_item_display(item, i))
+        
+        def format_item_display(item, index):
+            """Format display for single item"""
+            title = item["title"]
+            created_date = item["created_date"].strftime("%Y-%m-%d %H:%M")
+            content_preview = item["content_preview"]
+            
+            parts = [f"**{index}. {title}**"]
+            parts.append(f"   📅 {created_date}")
+            
+            if item["type"] == "note":
+                word_count = item.get("word_count", 0)
+                if word_count > 0:
+                    parts.append(f"   📝 {content_preview} ({word_count} words)")
+                else:
+                    parts.append(f"   📝 {content_preview}")
+            else:  # atom
+                parts.append(f"   🧩 {content_preview}")
+                if item.get("note_id"):
+                    parts.append(f"   📝 From note: {item['note_id'][:8]}...")
+            
+            parts.append("")  # Empty line
+            return "\n".join(parts)
+        
+        if len(filtered_items) > 10:
+            response_parts.append(f"... and {len(filtered_items) - 10} more items")
+        
+        # Summary
+        summary_parts = [f"\n**📊 Summary:**"]
+        summary_parts.append(f"- Total: {len(filtered_items)} items found")
+        if content_type == "both":
+            summary_parts.append(f"- Notes: {len(notes)}, Atoms: {len(atoms)}")
+        
+        response_parts.extend(summary_parts)
+        
+        final_response = "\n".join(response_parts)
+        
+        return {
+            "knowledge_by_date_result": final_response,
+            "timeframe": timeframe,
+            "content_type": content_type,
+            "found_items": True,
+            "item_count": len(filtered_items),
+            "notes_count": len(notes),
+            "atoms_count": len(atoms)
+        }
+        
+    except Exception as e:
+        print(f"❌ [DEBUG] Error: {e}")
+        return {
+            "knowledge_by_date_result": f"Sorry, couldn't search for knowledge items. Error: {str(e)}",
+            "timeframe": timeframe if 'timeframe' in locals() else "unknown",
+            "found_items": False,
+            "error": str(e)
+        }
+
+# Helper function for formatting (needs to be outside the tool function)
+def format_item_display(item, index):
+    """Format display for single item"""
+    title = item["title"]
+    created_date = item["created_date"].strftime("%Y-%m-%d %H:%M")
+    content_preview = item["content_preview"]
+    
+    parts = [f"**{index}. {title}**"]
+    parts.append(f"   📅 {created_date}")
+    
+    if item["type"] == "note":
+        word_count = item.get("word_count", 0)
+        if word_count > 0:
+            parts.append(f"   📝 {content_preview} ({word_count} words)")
+        else:
+            parts.append(f"   📝 {content_preview}")
+    else:  # atom
+        parts.append(f"   🧩 {content_preview}")
+        if item.get("note_id"):
+            parts.append(f"   📝 From note: {item['note_id'][:8]}...")
+    
+    parts.append("")  # Empty line
+    return "\n".join(parts)
+
 # ✅ HELPER FUNCTIONS for search tool
 def smart_truncate_content(content: str, max_length: int = 300, language: str = "vi") -> str:
     """
