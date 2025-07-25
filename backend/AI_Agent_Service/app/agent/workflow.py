@@ -656,8 +656,24 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             final_message = result["messages"][-1]
             response_content = final_message.content if hasattr(final_message, 'content') else str(final_message)
 
-            tool_response_data = result.get("tool_response_data", {})
-            smart_suggestions = tool_response_data.get("smart_suggestions", [])
+            smart_suggestions = []
+            try:
+                final_message = result["messages"][-1]
+                if hasattr(final_message, 'additional_kwargs') and final_message.additional_kwargs:
+                     tool_data = final_message.additional_kwargs.get("tool_data", {})
+                     smart_suggestions = tool_data.get("smart_suggestions", [])
+                if not smart_suggestions and "tool_response_data" in result:
+                     tool_response_data = result["tool_response_data"]
+                     smart_suggestions = tool_response_data.get("smart_suggestions", [])
+
+                print(f"🎯 Final smart suggestions: {smart_suggestions}")
+                print(f"📊 Smart suggestions count: {len(smart_suggestions)}")
+            except Exception as e:
+                print(f"❌ Error extracting smart suggestions: {e}")
+                smart_suggestions = []
+
+                
+            
 
             print(f"🎯 Final smart suggestions: {smart_suggestions}")
             
