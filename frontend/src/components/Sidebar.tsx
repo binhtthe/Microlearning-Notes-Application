@@ -183,7 +183,7 @@ export default function Sidebar({
                 </div>
               )}
               <UserDropdownPopup
-                userName={userName ? String(userName) : "John Doe"}
+                userName={userName}
                 userEmail={userEmail ? String(userEmail) : ''}
                 userId={userId ? String(userId) : ''}
                 onSettingsClick={() => setShowSettings(true)}
