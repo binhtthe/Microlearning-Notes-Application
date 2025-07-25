@@ -18,6 +18,7 @@ import { ChatInput } from "@/app/chatAI/components/chat/ChatInput";
 import {
   ChatSession,
   PersonalizedSuggestion,
+  SmartSuggestion,
 } from "@/app/chatAI/types/chat.types";
 
 interface ChatPopupProps {
@@ -74,6 +75,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     handleSend,
     handlePersonalizedSuggestion,
     pauseCurrentRequest, // ✅ NEW: Get pause function
+    actionLoading, // ✅ NEW: Add action loading state
+    handleSmartSuggestion,
   } = useChat(userId);
 
   // Initialize chat when popup opens for first time
@@ -350,6 +353,12 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   // ✅ NEW: Handle pause/stop
   const onPause = () => {
     pauseCurrentRequest();
+  };
+
+  // ✅ NEW: Handle smart suggestion click
+  const onSmartSuggestion = (suggestion: SmartSuggestion) => {
+    console.log("ChatPopup: Smart suggestion clicked:", suggestion.action);
+    handleSmartSuggestion(suggestion);
   };
 
   // Handle delete chat
@@ -634,6 +643,8 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
               onPersonalizedSuggestion={onPersonalizedSuggestion}
               isLoading={isLoading}
               waitingForApproval={waitingForApproval}
+              actionLoading={actionLoading}
+              onSmartSuggestion={onSmartSuggestion}
             />
           </div>
 
@@ -656,7 +667,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           </div>
         </div>
       </div>
-
+     
       {/* Custom Animation Styles */}
       <style jsx>{`
         @keyframes slide-in {

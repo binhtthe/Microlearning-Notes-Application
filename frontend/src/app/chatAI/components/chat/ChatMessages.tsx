@@ -5,6 +5,7 @@ import {
   ChatMessage,
   PersonalizedSuggestion,
   MemoryContext,
+  SmartSuggestion,
 } from "../../types/chat.types";
 import { MessageBubble } from "./MessageBubble";
 import { MemoryPanel } from "./MemoryPanel";
@@ -18,6 +19,13 @@ interface ChatMessagesProps {
   onPersonalizedSuggestion: (suggestion: PersonalizedSuggestion) => void;
   isLoading: boolean;
   waitingForApproval: boolean;
+  actionLoading?: {
+    isLoading: boolean;
+    action: string | null;
+    progress: string;
+    startTime: number | null;
+  };
+  onSmartSuggestion?: (suggestion: SmartSuggestion) => void;
 }
 
 export const ChatMessages: React.FC<ChatMessagesProps> = ({
@@ -26,6 +34,8 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   onPersonalizedSuggestion,
   isLoading,
   waitingForApproval,
+  actionLoading, // ✅ NEW: Action loading state
+  onSmartSuggestion, // ✅ NEW: Smart suggestion handler
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -59,12 +69,17 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
               return null;
             }
 
-            // Handle approval messages
-
-            // Normal messages
+            // Normal messages với smart suggestion support
             return (
               <div key={msg.message_id || idx} data-message-content>
-                <MessageBubble message={msg} />
+                <MessageBubble 
+                  message={msg}
+                  // ✅ NEW: Pass smart suggestion props
+                  onSmartSuggestionClick={onSmartSuggestion}
+                  isLoadingAction={actionLoading?.isLoading}
+                  loadingAction={actionLoading?.action || undefined}
+                  loadingProgress={actionLoading?.progress || undefined}
+                />
               </div>
             );
           })}
@@ -73,6 +88,8 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           {isLoading && (
             <LoadingSpinner waitingForApproval={waitingForApproval} />
           )}
+
+        
 
           <div ref={bottomRef}></div>
         </div>

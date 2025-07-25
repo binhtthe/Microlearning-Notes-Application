@@ -11,6 +11,7 @@ import {
   RequestPayload,
   PersonalizedSuggestion,
   ChatMode,
+  SmartSuggestion,
 } from "../types/chat.types";
 import { chatAPI } from "../utils/api";
 import { generateChatId, generateConversationId } from "../utils/helpers";
@@ -23,7 +24,9 @@ export const useChat = (userId: string | null) => {
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [waitingForApproval, setWaitingForApproval] = useState(false);
-  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(null);
+  const [memoryContext, setMemoryContext] = useState<MemoryContext | null>(
+    null
+  );
   const [isDeleting, setIsDeleting] = useState(false);
   const [chatMode, setChatMode] = useState<ChatMode>("ask");
   const [userStats, setUserStats] = useState<UserStats>({
@@ -32,6 +35,57 @@ export const useChat = (userId: string | null) => {
     favoriteTopics: [],
     streak: 0,
   });
+
+  // ✅ NEW: Action loading state for smart suggestions
+  const [actionLoading] = useState<{
+    isLoading: boolean;
+    action: string | null;
+    progress: string;
+    startTime: number | null;
+  }>({
+    isLoading: false,
+    action: null,
+    progress: "",
+    startTime: null,
+  });
+  // ✅ NEW: Generate progress messages for different actions
+  // const getProgressMessage = useCallback(
+  //   (action: string, startTime: number) => {
+  //     const elapsed = Date.now() - startTime;
+  //     const progressSets = {
+  //       create_note: [
+  //         "📝 Preparing content...",
+  //         "✍️ Creating note structure...",
+  //         "💾 Saving to database...",
+  //         "🔗 Building connections...",
+  //         "✅ Finalizing note creation...",
+  //       ],
+  //       extract_atoms: [
+  //         "🧩 Analyzing content structure...",
+  //         "🔍 Identifying key concepts...",
+  //         "⚡ Extracting knowledge atoms...",
+  //         "📊 Processing relationships...",
+  //         "💾 Saving atoms to database...",
+  //         "🎯 Finalizing extraction...",
+  //       ],
+  //       show_details: [
+  //         "📖 Analyzing research content...",
+  //         "🔍 Building detailed structure...",
+  //         "💡 Generating insights...",
+  //         "📊 Formatting analysis...",
+  //         "✨ Finalizing detailed breakdown...",
+  //       ],
+  //     };
+
+  //     const messages = progressSets[action as keyof typeof progressSets] || [
+  //       "⏳ Processing...",
+  //     ];
+  //     // Change message every 3 seconds
+  //     const index = Math.floor(elapsed / 3000) % messages.length;
+  //     return messages[index];
+  //   },
+  //   []
+  // );
 
   // ✅ NEW: AbortController ref for canceling requests
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -51,12 +105,19 @@ export const useChat = (userId: string | null) => {
   };
 
   const parseResponse = (toolResults: LangGraphToolResults): string => {
+    if (toolResults.note_creation_result)
+      return toolResults.note_creation_result;
+    if (toolResults.atoms_extraction_result)
+      return toolResults.atoms_extraction_result;
+    if (toolResults.show_details_result) return toolResults.show_details_result;
+
     if (toolResults.response) return toolResults.response;
 
     if (toolResults.action_taken) {
       const actionMessages = {
         complete_success: "✅ Note created successfully!",
-        note_created_atoms_failed: "✅ Note created but failed to extract atoms",
+        note_created_atoms_failed:
+          "✅ Note created but failed to extract atoms",
         cancelled: "❌ Research cancelled by user",
         modification_error: "❌ Error during content modification",
         timeout_error: "⏱️ Request timeout during processing",
@@ -121,18 +182,19 @@ export const useChat = (userId: string | null) => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-      
+
       setIsLoading(false);
       setWaitingForApproval(false);
-      
+
       // Add cancellation message
       const cancelMessage: ChatMessage = {
         role: "agent",
-        content: "🛑 **Request Cancelled**\n\nYour request has been cancelled. Feel free to ask something else!",
+        content:
+          "🛑 **Request Cancelled**\n\nYour request has been cancelled. Feel free to ask something else!",
         timestamp: new Date(),
         message_id: `cancelled_${Date.now()}`,
       };
-      
+
       setMessages((prev) => [...prev, cancelMessage]);
     }
   }, []);
@@ -144,7 +206,7 @@ export const useChat = (userId: string | null) => {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    
+
     const newChatId = generateChatId();
     const newConversationId = generateConversationId();
     setCurrentChatId(newChatId);
@@ -176,7 +238,7 @@ export const useChat = (userId: string | null) => {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    
+
     try {
       const history = await chatAPI.loadChatHistory(chatId);
       const chatMessages: ChatMessage[] = [getGreetingMessage()];
@@ -254,17 +316,90 @@ export const useChat = (userId: string | null) => {
     }
   };
 
+//   const executeSmartSuggestion = async (suggestion: SmartSuggestion) => {
+//   if (!suggestion.data || !userId || !currentChatId) {
+//     console.warn("Cannot execute suggestion: missing data");
+//     return;
+//   }
+
+//   console.log(`🎯 Executing smart suggestion: ${suggestion.action}`);
+
+//   try {
+//     // Create proper API payload
+//     const requestPayload: RequestPayload = {
+//       query: `Execute action: ${suggestion.action}`,
+//       user_id: userId,
+//       conversation_id: conversationId,
+//       confirmed: true,
+//       chat_mode: chatMode,
+//       conversation_history: messages.slice(-10),
+//       conversation_metadata: {
+//         session_start: new Date().toISOString(),
+//         total_turns: Math.floor(messages.length / 2),
+//         current_topic: undefined,
+//         last_user_intent: suggestion.action,
+//         entities_mentioned: [],
+//       },
+//       context_window: {
+//         recent_messages: messages.slice(-5),
+//         important_messages: [],
+//         reference_entities: {},
+//       },
+//       // ✅ ADD: Smart suggestion context  
+//         smart_suggestion_context: {
+//         action: suggestion.action,
+//         data: suggestion.data,
+//         execute_directly: true
+//       }
+//     };
+
+//     // Call API properly
+//     const response = await chatAPI.sendQuery(requestPayload);
+
+//     if (response.error) {
+//       throw new Error(response.error);
+//     } else {
+//       handleAgentResponse(response, `Execute ${suggestion.action}`);
+//     }
+
+//   } catch (error) {
+//     console.error(`❌ Smart suggestion error:`, error);
+    
+//     const errorMessage: ChatMessage = {
+//       role: "agent",
+//       content: `❌ **Action Failed:** ${suggestion.text}\n\nError: ${error instanceof Error ? error.message : "Unknown error"}`,
+//       timestamp: new Date(),
+//       message_id: `error_${Date.now()}`,
+//     };
+
+//     setMessages((prev) => [...prev, errorMessage]);
+//   }
+// };
+
   const handleAgentResponse = (
     responseData: LangGraphResponse,
     userMessage: string
   ) => {
     const { tool_results } = responseData;
+    console.log("🔍 FULL Tool results:", JSON.stringify(tool_results, null, 2));
+    console.log("✨ Smart suggestions raw:", tool_results.smart_suggestions);
+
+    if (tool_results.smart_suggestions) {
+      console.log("📊 Each suggestion:");
+      tool_results.smart_suggestions.forEach((s, i) => {
+        console.log(`  ${i + 1}. Text: "${s.text}"`);
+        console.log(`     Action: "${s.action}"`);
+        console.log(`     Icon: "${s.icon}"`);
+        console.log(`     Data:`, s.data);
+      });
+    }
 
     // Update memory context
     const newMemoryContext: MemoryContext = {
       context_notes_count: tool_results.context_notes_count || 0,
       personalized_suggestions: tool_results.personalized_suggestions || [],
       user_insights: tool_results.user_insights || [],
+      smart_suggestions: tool_results.smart_suggestions || [],
     };
     setMemoryContext(newMemoryContext);
 
@@ -276,6 +411,7 @@ export const useChat = (userId: string | null) => {
       memory_context: newMemoryContext,
       timestamp: new Date(),
       message_id: `agent_${Date.now()}`,
+      smart_suggestions: tool_results.smart_suggestions || [],
     };
 
     setMessages((prev) => [...prev, agentMessage]);
@@ -289,7 +425,12 @@ export const useChat = (userId: string | null) => {
     console.error("Error calling LangGraph Agent:", error);
 
     // Check if error was due to abort
-    if (error && typeof error === "object" && "name" in error && error.name === "AbortError") {
+    if (
+      error &&
+      typeof error === "object" &&
+      "name" in error &&
+      error.name === "AbortError"
+    ) {
       return; // Don't show error for user-cancelled requests
     }
 
@@ -376,7 +517,10 @@ export const useChat = (userId: string | null) => {
       };
 
       // ✅ Pass abort signal to API call
-      const response = await chatAPI.sendQuery(requestPayload, abortControllerRef.current.signal);
+      const response = await chatAPI.sendQuery(
+        requestPayload,
+        abortControllerRef.current.signal
+      );
 
       if (response.error) {
         const errorMessage: ChatMessage = {
@@ -419,6 +563,49 @@ export const useChat = (userId: string | null) => {
 
     return queryText;
   };
+  // ✅ NEW: Handle smart suggestion clicks
+ // Simple fix cho smart suggestion - File: useChat.ts
+
+// ✅ SIMPLE FIX: Replace existing handleSmartSuggestion method
+const handleSmartSuggestion = useCallback(
+  async (suggestion: SmartSuggestion) => {
+    if (!suggestion.text || isLoading || !userId || !currentChatId) {
+      return;
+    }
+
+    console.log(`🎯 Smart suggestion clicked: ${suggestion.text}`);
+
+    // ✅ SIMPLE: Just send the button text as if user typed it
+    await handleSend(suggestion.text);
+  },
+  [handleSend, isLoading, userId, currentChatId]
+);
+
+// ✅ ALTERNATIVE: If you want to be more explicit about the action
+// const handleSmartSuggestionAlternative = useCallback(
+//   async (suggestion: SmartSuggestion) => {
+//     if (!suggestion.text || isLoading || !userId || !currentChatId) {
+//       return;
+//     }
+
+//     console.log(`🎯 Smart suggestion clicked: ${suggestion.text}`);
+
+//     // Create a more detailed message based on action
+//     let messageToSend = suggestion.text;
+    
+//     if (suggestion.action === "create_note") {
+//       messageToSend = "Create a note from the research above";
+//     } else if (suggestion.action === "extract_atoms") {
+//       messageToSend = "Extract and save knowledge atoms from the research above";
+//     } else if (suggestion.action === "show_details") {
+//       messageToSend = "Show detailed analysis of the research above";
+//     }
+
+//     // Send as if user typed it
+//     await handleSend(messageToSend);
+//   },
+//   [handleSend, isLoading, userId, currentChatId]
+// );
 
   return {
     // State
@@ -432,6 +619,7 @@ export const useChat = (userId: string | null) => {
     userStats,
     isDeleting,
     chatMode,
+    actionLoading,
 
     // Setters
     setIsLoading,
@@ -451,5 +639,6 @@ export const useChat = (userId: string | null) => {
     handleSend,
     handlePersonalizedSuggestion,
     pauseCurrentRequest, // ✅ NEW: Pause function
+    handleSmartSuggestion,
   };
 };

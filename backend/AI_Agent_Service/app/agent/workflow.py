@@ -105,9 +105,37 @@ class AgentOrchestrator:
             last_message = messages[-1]
             if hasattr(last_message, 'type') and last_message.type == 'tool':
                 print("🔧 Tool response received")
-                tool_content = self._extract_tool_content(last_message)
-                if tool_content:
-                    return {"messages": [AIMessage(content=tool_content)]}
+                tool_data = self._extract_tool_content(last_message)
+                if tool_data:
+                    if isinstance(tool_data, dict):
+                        response_text = None
+                        for key in ["research_result", "formatted_notes", "examples_result", 
+                                    "summary_result", "chitchat_result", "conversation_history_result",
+                                    "notes_by_date_result", "all_notes_result", "response"]:
+                            if key in tool_data:
+                                response_text = tool_data[key]
+                                break
+                        if not response_text:
+                            response_text = str(tool_data)
+                        state["tool_response_data"] = tool_data
+
+                        ai_message = AIMessage(content=response_text)
+
+                        if tool_data.get('smart_suggestions'):
+                            ai_message.additional_kwargs = {
+                                "smart_suggestions": tool_data['smart_suggestions'],
+                                "tool_data": tool_data
+                            }
+                            print(f"✅ Attached {len(tool_data['smart_suggestions'])} smart suggestions to AIMessage")
+                            for i, suggestion in enumerate(tool_data['smart_suggestions']):
+                                print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
+                        else:
+                            print("⚠️ No smart suggestions found in tool_data")
+                            print(f"🔍 Tool data keys: {list(tool_data.keys())}")
+                        return {"messages": [ai_message]}
+
+                       
+
         
         # High recursion fallback
         if recursion_count >= 2:
@@ -308,18 +336,16 @@ Use this context to understand what the user wants to research.
 
 🎯 RESEARCH MODE RULES:
 - You can ONLY access external knowledge and information
-- You CANNOT search the user's internal notes or database
-- Focus on researching new topics and providing fresh information
-- Use research_tool for comprehensive research
-- Use examples_tool to provide examples and illustrations
-- Use summarize_tool to condense complex information
+- For ANY knowledge request or informational question: USE research_tool FIRST
+- For queries like "miêu tả", "mô tả", "giải thích", "describe", "explain": ALWAYS use research_tool
+- Use examples_tool ONLY after research_tool for additional examples
+- Use summarize_tool ONLY for condensing already provided content
+- Use chitchat_tool ONLY for casual greetings
 
 🧠 CORE BEHAVIOR:
 - Research new topics and provide comprehensive information
 - Explain complex concepts with examples
-- Provide educational content and insights
-- Help user learn new things and expand their knowledge
-- Suggest areas for further research
+- Always use research_tool for knowledge queries
 
 🛠️ Available tools: research_tool, examples_tool, summarize_tool, chitchat_tool
 
@@ -499,12 +525,12 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 if isinstance(content, str):
                     try:
                         data = json.loads(content)
+
+                        print(f"🔧 Tool response data keys: {list(data.keys())}")
+                        print(f"✨ Smart suggestions in tool response: {data.get('smart_suggestions', 'NOT FOUND')}")
                         # Extract main content from tool results
-                        for key in ["research_result", "formatted_notes", "examples_result", 
-                                   "summary_result", "chitchat_result", "conversation_history_result",
-                                   "notes_by_date_result", "all_notes_result", "response"]:
-                            if key in data:
-                                return data[key]
+                        
+                        return data 
                     except json.JSONDecodeError:
                         return content
                 return content
@@ -640,6 +666,52 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             # Extract response
             final_message = result["messages"][-1]
             response_content = final_message.content if hasattr(final_message, 'content') else str(final_message)
+
+            smart_suggestions = []
+            try:
+                final_message = result["messages"][-1]
+                print(f"🔍 Final message type: {type(final_message)}")
+                print(f"🔍 Final message has additional_kwargs: {hasattr(final_message, 'additional_kwargs')}")
+                if hasattr(final_message, 'additional_kwargs') and final_message.additional_kwargs:
+                     tool_data = final_message.additional_kwargs.get("tool_data", {})
+                     smart_suggestions = tool_data.get("smart_suggestions", [])
+                     print(f"🎯 Smart suggestions from additional_kwargs: {len(smart_suggestions)}")
+
+                     if smart_suggestions:
+                        print("✅ Found smart suggestions in additional_kwargs:")
+                        for i, suggestion in enumerate(smart_suggestions):
+                            print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
+                if not smart_suggestions and "tool_response_data" in result:
+                     tool_response_data = result["tool_response_data"]
+                     smart_suggestions = tool_response_data.get("smart_suggestions", [])
+                     print(f"🎯 Smart suggestions from tool_response_data: {len(smart_suggestions)}")
+
+                     if smart_suggestions:
+                        print("✅ Found smart suggestions in tool_response_data:")
+                        for i, suggestion in enumerate(smart_suggestions):
+
+                            print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
+                if not smart_suggestions:
+                    print("❌ No smart suggestions found anywhere")
+                    if hasattr(final_message, 'additional_kwargs'):
+                        print(f"🔍 additional_kwargs keys: {list(final_message.additional_kwargs.keys()) if final_message.additional_kwargs else 'None'}")
+                    print(f"🔍 Result keys: {list(result.keys())}")
+                    if "tool_response_data" in result:
+                        print(f"🔍 tool_response_data keys: {list(result['tool_response_data'].keys())}")
+
+
+                print(f"🎯 Final smart suggestions: {smart_suggestions}")
+                print(f"📊 Smart suggestions count: {len(smart_suggestions)}")
+            except Exception as e:
+                print(f"❌ Error extracting smart suggestions: {e}")
+                import traceback
+                traceback.print_exc()
+                smart_suggestions = []
+
+                
+            
+
+            print(f"🎯 Final smart suggestions: {smart_suggestions}")
             
             # Get suggestions safely
             try:
@@ -655,6 +727,7 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 "intents": [],
                 "tool_results": {
                     "response": response_content,
+                    "smart_suggestions": smart_suggestions,
                     "context_notes_count": len(user_memory_context.get("related_notes", [])),
                     "personalized_suggestions": suggestions,
                     "user_insights": user_memory_context.get("interaction_patterns", {}).get("insights", []),
