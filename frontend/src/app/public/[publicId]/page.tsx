@@ -403,7 +403,7 @@ export default function PublicNotePage() {
 
   // Comments state
   const [comments, setComments] = useState<Comment[]>([]);
-  const [commentError, setCommentError] = useState<string | null>(null);
+
 
   // Reply/menu state (move here to fix hooks order)
   const [activeReply, setActiveReply] = useState<string | null>(null);
@@ -601,7 +601,6 @@ export default function PublicNotePage() {
       setBlockCommentText("");
       fetchComments();
     } catch (err) {
-      setCommentError("Failed to submit comment");
       console.error("Failed to submit comment", err);
     }
   };
@@ -629,7 +628,6 @@ export default function PublicNotePage() {
       setSelectedText("");
       fetchComments();
     } catch (err) {
-      setCommentError("Failed to submit comment");
       console.error("Failed to submit comment", err);
     }
   };
@@ -641,7 +639,7 @@ export default function PublicNotePage() {
       return;
     }
     if (!commentText.trim()) return;
-    setCommentError(null);
+    console.log("Sending comment");
     try {
       // Determine atomId for block or selection
       let atomId: string | undefined = undefined;
@@ -664,7 +662,6 @@ export default function PublicNotePage() {
       setCommentFile(null);
       fetchComments();
     } catch (err) {
-      setCommentError("Failed to submit comment");
       console.error("Failed to submit comment", err);
     }
   };
@@ -714,7 +711,7 @@ export default function PublicNotePage() {
       // Immediately fetch updated comments
       await fetchComments();
     } catch {
-      setCommentError("Failed to send reply");
+      console.log("Failed to send reply");
     }
   };
 
@@ -834,7 +831,6 @@ export default function PublicNotePage() {
       setLastCommentCount(mappedComments.length);
     } catch (err) {
       if (!isRealTimeCheck) {
-        setCommentError("Failed to load comments");
         console.error("Failed to load comments", err);
       }
     }
@@ -1589,8 +1585,13 @@ export default function PublicNotePage() {
 
             </div>
           </div>
-          {commentError && (
-            <div className="my-2 p-2 bg-red-100 text-red-800 rounded">{commentError}</div>
+          {notification && (
+            <Notification
+              title={notification.title}
+              message={notification.message}
+              type={notification.type}
+              onClose={() => setNotification(null)}
+            />
           )}
           {/* Right Sidebar for Comments (only if authenticated) */}
           {isAuthenticated && showSidebar && (

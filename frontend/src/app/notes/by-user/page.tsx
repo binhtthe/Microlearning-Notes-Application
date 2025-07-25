@@ -13,7 +13,6 @@ import { toast } from 'react-toastify';
 import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
 import React from 'react';
-import { uniq } from 'lodash';
 import DeleteNoteWithAtomsModal from '@/components/notes/DeleteNoteWithAtomsModal';
 
 
@@ -65,8 +64,6 @@ export default function NotesListPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [showDeleteNoteWithAtomsModal, setShowDeleteNoteWithAtomsModal] = useState(false);
   const [pendingDeleteNoteIdForAtoms, setPendingDeleteNoteIdForAtoms] = useState<string | null>(null);
-  const [allTags, setAllTags] = useState<string[]>([]);
-  const [selectedTag, setSelectedTag] = useState<string>('All');
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
@@ -134,13 +131,7 @@ export default function NotesListPage() {
     }
   }, []);
 
-  // Extract unique tags from notes
-  useEffect(() => {
-    const tags = uniq(
-      notes.flatMap(note => note.tags || [])
-    );
-    setAllTags(tags);
-  }, [notes]);
+
 
   useEffect(() => {
     fetchNotes();
@@ -237,23 +228,6 @@ function AllNotesEmptyState() {
       });
     }
   };
-
-  // Tag filter function
-  const handleTagFilter = (tag: string) => {
-    setSelectedTag(tag);
-    setCurrentPage(1);
-
-    if (tag === 'All') {
-      setFilteredNotes(notes);
-      return;
-    }
-
-    const filtered = notes.filter(note =>
-      note.tags && note.tags.includes(tag)
-    );
-    setFilteredNotes(filtered);
-  };
-
 
   const handleSearch = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const term = e.target.value;
@@ -438,10 +412,10 @@ function AllNotesEmptyState() {
                 </button>
               </Link>
             </div>
-            {/* Search + Tags */}
+            {/* Search (centered, full width, no tag filter) */}
             <div className="flex items-center justify-between mb-6">
-              <div className="flex w-full gap-4">
-                <div className="relative" style={{ flex: 8 }}>
+              <div className="w-full">
+                <div className="relative w-full">
                   <input
                     type="text"
                     value={searchTerm}
@@ -450,20 +424,6 @@ function AllNotesEmptyState() {
                     className="w-full border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-4 text-sm text-[var(--foreground)] focus:outline-none"
                   />
                   <Search className="w-4 h-4 absolute right-3 top-2.5 text-[var(--muted)]" />
-                </div>
-                <div className="flex items-center gap-2 justify-end" style={{ flex: 2 }}>
-                  <label htmlFor="tag-filter" className="text-sm font-medium text-[var(--foreground-secondary)]">Filter by tag:</label>
-                  <select
-                    id="tag-filter"
-                    className="w-40 border border-[var(--border)] bg-[var(--card)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 focus:border-transparent"
-                    value={selectedTag}
-                    onChange={e => handleTagFilter(e.target.value)}
-                  >
-                    <option value="All">All</option>
-                    {allTags.map(tag => (
-                      <option key={tag} value={tag}>{tag}</option>
-                    ))}
-                  </select>
                 </div>
               </div>
             </div>
