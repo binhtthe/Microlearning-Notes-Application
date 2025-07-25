@@ -89,24 +89,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
             <LoadingSpinner waitingForApproval={waitingForApproval} />
           )}
 
-          {/* ✅ NEW: Action Loading Overlay (Optional Enhancement) */}
-          {actionLoading?.isLoading && (
-            <div className="fixed inset-0 bg-black/5 backdrop-blur-sm z-20 flex items-center justify-center pointer-events-none">
-              <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-6 max-w-sm mx-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                  <div>
-                    <div className="text-sm font-semibold text-slate-800">
-                      Processing Action
-                    </div>
-                    <div className="text-xs text-slate-600 mt-1">
-                      {actionLoading.progress}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+        
 
           <div ref={bottomRef}></div>
         </div>

@@ -147,6 +147,11 @@ export interface RequestPayload {
   conversation_history?: ChatMessage[];
   conversation_metadata?: ConversationMetadata;
   context_window?: ContextWindow;
+  smart_suggestion_context?: {
+    action: string;
+    data: unknown;
+    execute_directly: boolean;
+  };
 }
 export interface ConversationMetadata {
   session_start: string;

@@ -667,19 +667,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           </div>
         </div>
       </div>
-      {/* ✅ NEW: Action Status Indicator for Popup */}
-      {actionLoading.isLoading && (
-        <div className="absolute bottom-20 right-4 z-50">
-          <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-2 rounded-lg shadow-lg flex items-center gap-2 animate-pulse text-sm">
-            <div className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin"></div>
-            <span className="font-medium">
-              {actionLoading.action === "create_note" && "📝 Creating..."}
-              {actionLoading.action === "extract_atoms" && "🧩 Extracting..."}
-              {actionLoading.action === "show_details" && "📖 Analyzing..."}
-            </span>
-          </div>
-        </div>
-      )}
+     
       {/* Custom Animation Styles */}
       <style jsx>{`
         @keyframes slide-in {
