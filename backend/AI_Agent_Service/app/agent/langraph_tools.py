@@ -501,7 +501,13 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
     else:
         print(f"✅ Research completed, direct result")
 
-    if result.get("research_result") and not result.get("error") and len(result.get("research_result", "")) > 100:
+    if (
+       result.get("research_result") and 
+       not result.get("error") and 
+       len(result.get("research_result", "")) > 100 and
+       result.get("search_intent") in ["external", "hybrid"]
+       ):
+    
         print(f"🎯 Adding smart suggestions for research result")
         
         # Generate title from user input
