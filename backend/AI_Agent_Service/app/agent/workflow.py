@@ -105,9 +105,24 @@ class AgentOrchestrator:
             last_message = messages[-1]
             if hasattr(last_message, 'type') and last_message.type == 'tool':
                 print("🔧 Tool response received")
-                tool_content = self._extract_tool_content(last_message)
-                if tool_content:
-                    return {"messages": [AIMessage(content=tool_content)]}
+                tool_data = self._extract_tool_content(last_message)
+                if tool_data:
+                    if isinstance(tool_data, dict):
+                        response_text = None
+                        for key in ["research_result", "formatted_notes", "examples_result", 
+                                    "summary_result", "chitchat_result", "conversation_history_result",
+                                    "notes_by_date_result", "all_notes_result", "response"]:
+                            if key in tool_data:
+                                response_text = tool_data[key]
+                                break
+                        if not response_text:
+                            response_text = str(tool_data)
+                        state["tool_response_data"] = tool_data
+
+                        return {"messages": [AIMessage(content=response_text)]}
+                    else:
+                        return {"messages": [AIMessage(content=tool_data)]}
+
         
         # High recursion fallback
         if recursion_count >= 2:
@@ -499,12 +514,12 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 if isinstance(content, str):
                     try:
                         data = json.loads(content)
+
+                        print(f"🔧 Tool response data keys: {list(data.keys())}")
+                        print(f"✨ Smart suggestions in tool response: {data.get('smart_suggestions', 'NOT FOUND')}")
                         # Extract main content from tool results
-                        for key in ["research_result", "formatted_notes", "examples_result", 
-                                   "summary_result", "chitchat_result", "conversation_history_result",
-                                   "notes_by_date_result", "all_notes_result", "response"]:
-                            if key in data:
-                                return data[key]
+                        
+                        return data 
                     except json.JSONDecodeError:
                         return content
                 return content
@@ -640,6 +655,11 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             # Extract response
             final_message = result["messages"][-1]
             response_content = final_message.content if hasattr(final_message, 'content') else str(final_message)
+
+            tool_response_data = result.get("tool_response_data", {})
+            smart_suggestions = tool_response_data.get("smart_suggestions", [])
+
+            print(f"🎯 Final smart suggestions: {smart_suggestions}")
             
             # Get suggestions safely
             try:
@@ -655,6 +675,7 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 "intents": [],
                 "tool_results": {
                     "response": response_content,
+                    "smart_suggestions": smart_suggestions,
                     "context_notes_count": len(user_memory_context.get("related_notes", [])),
                     "personalized_suggestions": suggestions,
                     "user_insights": user_memory_context.get("interaction_patterns", {}).get("insights", []),
