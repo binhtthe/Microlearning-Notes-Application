@@ -522,46 +522,110 @@ def chitchat_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    ✅ Find notes created on specific dates
-    Use when user asks about notes created yesterday, today, last week, etc.
+    🎯 Find notes created on specific dates or timeframes
+    
+    PRIORITY TOOL for date/time queries. Use this tool when user asks about:
+    - "notes created yesterday", "notes from yesterday", "ghi chú hôm qua"
+    - "notes created today", "today's notes", "ghi chú hôm nay"
+    - "notes from last week", "tuần trước", "last week notes"
+    - "notes from last month", "tháng trước", "last month notes"
+    - "recent notes", "ghi chú gần đây"
+    - Any queries with time indicators: yesterday, today, last week, recent, created, when, date, time
+    
+    Keywords: yesterday, today, last week, last month, recent, created, when, date, time, hôm qua, hôm nay, tuần trước, tháng trước
     """
-    print(f"📅 Notes by date tool called with input: {user_input}")
+    print(f"📅 [DEBUG] notes_by_date_tool called with input: '{user_input}'")
     
     try:
         from app.service_initializer import repo
         from datetime import datetime, timedelta
         import re
         
-        # Detect timeframe from user input
-        user_input_lower = user_input.lower()
+        # ✅ IMPROVED: Robust timeframe detection with debug logging
+        user_input_lower = user_input.lower().strip()
         now = datetime.now()
         
-        if "today" in user_input_lower:
+        print(f"🔍 [DEBUG] Analyzing input: '{user_input_lower}'")
+        print(f"🕐 [DEBUG] Current time: {now}")
+        
+        # ✅ Enhanced pattern matching with multilingual support
+        timeframe = None
+        start_date = None
+        end_date = None
+        
+        # TODAY patterns
+        today_patterns = ["today", "hôm nay", "ngày hôm nay", "today's notes", "notes today"]
+        if any(pattern in user_input_lower for pattern in today_patterns):
             start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
             end_date = now
             timeframe = "today"
-        elif "yesterday" in user_input_lower:
-            start_date = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            end_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            print(f"📅 [DEBUG] Detected: TODAY")
+            
+        # YESTERDAY patterns  
+        elif any(pattern in user_input_lower for pattern in ["yesterday", "hôm qua", "ngày hôm qua", "yesterday's notes"]):
+            # ✅ FIXED: Full day range for yesterday
+            yesterday = now - timedelta(days=1)
+            start_date = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999)
             timeframe = "yesterday"
-        elif "last week" in user_input_lower or "week" in user_input_lower:
+            print(f"📅 [DEBUG] Detected: YESTERDAY")
+            
+        # LAST WEEK patterns
+        elif any(pattern in user_input_lower for pattern in ["last week", "tuần trước", "tuần vừa rồi", "week ago", "this week", "tuần này"]):
             start_date = now - timedelta(days=7)
             end_date = now
-            timeframe = "last week"
-        elif "last month" in user_input_lower or "month" in user_input_lower:
+            timeframe = "last_week"
+            print(f"📅 [DEBUG] Detected: LAST WEEK")
+            
+        # LAST MONTH patterns
+        elif any(pattern in user_input_lower for pattern in ["last month", "tháng trước", "tháng vừa rồi", "month ago", "this month", "tháng này"]):
             start_date = now - timedelta(days=30)
             end_date = now
-            timeframe = "last month"
+            timeframe = "last_month"
+            print(f"📅 [DEBUG] Detected: LAST MONTH")
+            
+        # RECENT patterns (default for date-related queries)
+        elif any(pattern in user_input_lower for pattern in ["recent", "gần đây", "lately", "recent notes", "latest", "mới nhất"]):
+            start_date = now - timedelta(days=7)
+            end_date = now
+            timeframe = "recent"
+            print(f"📅 [DEBUG] Detected: RECENT")
+            
+        # ✅ SPECIFIC DATE patterns (bonus feature)
+        elif re.search(r'\d{1,2}[-/]\d{1,2}[-/]\d{2,4}', user_input_lower):
+            # Handle specific dates like "notes from 24/07/2024"
+            try:
+                date_match = re.search(r'(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})', user_input_lower)
+                if date_match:
+                    day, month, year = date_match.groups()
+                    if len(year) == 2:
+                        year = "20" + year
+                    
+                    specific_date = datetime(int(year), int(month), int(day))
+                    start_date = specific_date.replace(hour=0, minute=0, second=0, microsecond=0)
+                    end_date = specific_date.replace(hour=23, minute=59, second=59, microsecond=999999)
+                    timeframe = f"specific_date_{specific_date.strftime('%Y-%m-%d')}"
+                    print(f"📅 [DEBUG] Detected: SPECIFIC DATE - {specific_date.date()}")
+            except Exception as e:
+                print(f"⚠️ [DEBUG] Error parsing specific date: {e}")
+                # Fallback to recent
+                start_date = now - timedelta(days=7)
+                end_date = now
+                timeframe = "recent"
+        
+        # ✅ Fallback for any other date-related queries
         else:
-            # Default to last 7 days
+            print(f"⚠️ [DEBUG] No specific timeframe detected, defaulting to recent (last 7 days)")
             start_date = now - timedelta(days=7)
             end_date = now
             timeframe = "recent"
         
-        print(f"📅 Searching for notes from {timeframe}: {start_date.date()} to {end_date.date()}")
+        print(f"📅 [DEBUG] Final timeframe: {timeframe}")
+        print(f"🗓️ [DEBUG] Date range: {start_date.strftime('%Y-%m-%d %H:%M:%S')} to {end_date.strftime('%Y-%m-%d %H:%M:%S')}")
         
-        # Get all notes for user
+        # ✅ Get all notes for user
         all_notes = repo.get_all_notes_by_user(user_id)
+        print(f"📊 [DEBUG] Total notes found: {len(all_notes)}")
         
         if not all_notes:
             return {
@@ -571,71 +635,146 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
                 "note_count": 0
             }
         
-        # Filter notes by date
+        # ✅ IMPROVED: Better date filtering with multiple field support
         filtered_notes = []
         for note in all_notes:
             try:
-                # Try different date fields
+                # ✅ Try multiple date field formats
                 note_date = None
+                date_fields = ["CreatedAt", "createdAt", "Timestamp", "timestamp", "created_at", "UpdatedAt"]
                 
-                # Check CreatedAt field
-                if "CreatedAt" in note:
-                    note_date = datetime.fromisoformat(note["CreatedAt"].replace("Z", "+00:00"))
-                elif "createdAt" in note:
-                    note_date = datetime.fromisoformat(note["createdAt"].replace("Z", "+00:00"))
-                elif "Timestamp" in note:
-                    note_date = datetime.fromisoformat(note["Timestamp"].replace("Z", "+00:00"))
-                elif "timestamp" in note:
-                    note_date = datetime.fromisoformat(note["timestamp"].replace("Z", "+00:00"))
+                for field in date_fields:
+                    if field in note and note[field]:
+                        try:
+                            date_str = str(note[field])
+                            
+                            # ✅ Handle different date formats
+                            if date_str.endswith('Z'):
+                                date_str = date_str[:-1] + '+00:00'
+                            elif '+' not in date_str and 'T' in date_str:
+                                date_str = date_str + '+00:00'
+                            
+                            note_date = datetime.fromisoformat(date_str)
+                            
+                            # ✅ Convert to local timezone for comparison
+                            if note_date.tzinfo:
+                                note_date = note_date.replace(tzinfo=None)
+                            
+                            print(f"📅 [DEBUG] Note '{note.get('Title', 'Untitled')[:30]}...' created: {note_date}")
+                            break
+                            
+                        except Exception as field_error:
+                            print(f"⚠️ [DEBUG] Error parsing {field}: {field_error}")
+                            continue
                 
-                # If we found a date, check if it's in range
                 if note_date:
-                    # Convert to local timezone for comparison
-                    if note_date.tzinfo:
-                        note_date = note_date.replace(tzinfo=None)
+                    print(f"🔍 [DEBUG] Checking if {note_date} is between {start_date} and {end_date}")
                     
                     if start_date <= note_date <= end_date:
+                        print(f"✅ [DEBUG] Note matches timeframe!")
+                        
+                        content = note.get("Content", "")
+                        # ✅ Clean HTML tags for preview
+                        if content.startswith('<') and content.endswith('>'):
+                            import re
+                            content_preview = re.sub(r'<[^>]+>', '', content)
+                        else:
+                            content_preview = content
+                        
+                        # Truncate preview
+                        if len(content_preview) > 200:
+                            content_preview = content_preview[:200] + "..."
+                        
                         filtered_notes.append({
                             "note": note,
                             "created_date": note_date,
                             "title": note.get("Title", "Untitled"),
-                            "content_preview": note.get("Content", "")[:200] + "..." if len(note.get("Content", "")) > 200 else note.get("Content", "")
+                            "content_preview": content_preview,
+                            "note_id": note.get("NoteId", ""),
+                            "word_count": note.get("WordCount", 0)
                         })
+                    else:
+                        print(f"❌ [DEBUG] Note outside timeframe")
+                else:
+                    print(f"⚠️ [DEBUG] Could not parse date for note: {note.get('NoteId', 'unknown')}")
                         
             except Exception as e:
-                print(f"Error parsing date for note {note.get('NoteId', 'unknown')}: {e}")
+                print(f"❌ [DEBUG] Error processing note {note.get('NoteId', 'unknown')}: {e}")
                 continue
         
-        # Sort by date (newest first)
+        # ✅ Sort by date (newest first)
         filtered_notes.sort(key=lambda x: x["created_date"], reverse=True)
         
+        print(f"📊 [DEBUG] Filtered notes count: {len(filtered_notes)}")
+        
         if not filtered_notes:
+            # ✅ Better no-results messages based on timeframe
+            timeframe_messages = {
+                "today": "No notes found for today. You have {total} total notes, but none were created today.",
+                "yesterday": "No notes found for yesterday. You have {total} total notes, but none were created yesterday.",
+                "last_week": "No notes found for the last week. You have {total} total notes, but none were created in the past 7 days.",
+                "last_month": "No notes found for the last month. You have {total} total notes, but none were created in the past 30 days.",
+                "recent": "No recent notes found. You have {total} total notes, but none were created in the past 7 days."
+            }
+            
+            message_template = timeframe_messages.get(timeframe, "No notes found for the specified timeframe. You have {total} total notes.")
+            no_results_message = message_template.format(total=len(all_notes))
+            
             return {
-                "notes_by_date_result": f"No notes found for {timeframe}. You have {len(all_notes)} total notes, but none were created in this timeframe.",
+                "notes_by_date_result": no_results_message,
                 "timeframe": timeframe,
                 "found_notes": False,
                 "note_count": 0,
-                "total_notes": len(all_notes)
+                "total_notes": len(all_notes),
+                "date_range": f"{start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}"
             }
         
-        # Format response
-        response_parts = [f"**Notes Created {timeframe.title()}:**\n"]
+        # ✅ Format response with better structure
+        timeframe_display = {
+            "today": "Today",
+            "yesterday": "Yesterday", 
+            "last_week": "Last Week",
+            "last_month": "Last Month",
+            "recent": "Recent"
+        }
         
-        for i, note_info in enumerate(filtered_notes[:10], 1):  # Limit to 10 notes
+        if timeframe.startswith("specific_date_"):
+            timeframe_display[timeframe] = timeframe.replace("specific_date_", "").replace("_", "/")
+        
+        display_name = timeframe_display.get(timeframe, timeframe.title())
+        response_parts = [f"**Notes Created {display_name}:**\n"]
+        
+        # ✅ Show notes with enhanced formatting
+        for i, note_info in enumerate(filtered_notes[:15], 1):  # Limit to 15 notes
             note = note_info["note"]
             created_date = note_info["created_date"].strftime("%Y-%m-%d %H:%M")
             title = note_info["title"]
             content_preview = note_info["content_preview"]
+            word_count = note_info.get("word_count", 0)
             
             response_parts.append(f"**{i}. {title}**")
             response_parts.append(f"   📅 Created: {created_date}")
-            response_parts.append(f"   📝 Preview: {content_preview}")
+            
+            if word_count and word_count > 0:
+                response_parts.append(f"   📝 Preview ({word_count} words): {content_preview}")
+            else:
+                response_parts.append(f"   📝 Preview: {content_preview}")
             response_parts.append("")  # Empty line
         
-        if len(filtered_notes) > 10:
-            response_parts.append(f"... and {len(filtered_notes) - 10} more notes")
+        if len(filtered_notes) > 15:
+            response_parts.append(f"... and {len(filtered_notes) - 15} more notes")
         
-        response_parts.append(f"\n**Total notes found:** {len(filtered_notes)}")
+        # ✅ Add summary statistics
+        response_parts.append(f"\n**📊 Summary:**")
+        response_parts.append(f"- Total notes found: {len(filtered_notes)}")
+        response_parts.append(f"- Date range: {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}")
+        response_parts.append(f"- Average words per note: {sum(note.get('word_count', 0) for note in filtered_notes) // len(filtered_notes) if filtered_notes else 0}")
+        
+        # ✅ Calculate time distribution
+        if len(filtered_notes) > 1:
+            dates = [note["created_date"].date() for note in filtered_notes]
+            unique_dates = len(set(dates))
+            response_parts.append(f"- Spread across {unique_dates} day(s)")
         
         final_response = "\n".join(response_parts)
         
@@ -644,17 +783,22 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
             "timeframe": timeframe,
             "found_notes": True,
             "note_count": len(filtered_notes),
-            "notes": filtered_notes[:5]  # Return first 5 for further processing
+            "notes": filtered_notes[:5],  # Return first 5 for further processing
+            "date_range": f"{start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}",
+            "total_notes_in_db": len(all_notes),
+            "has_more": len(filtered_notes) > 15
         }
         
     except Exception as e:
-        print(f"❌ Error in notes by date tool: {e}")
+        print(f"❌ [DEBUG] Error in notes by date tool: {e}")
         import traceback
         traceback.print_exc()
+        
         return {
             "notes_by_date_result": f"Sorry, I couldn't search for notes from {timeframe}. Error: {str(e)}",
-            "timeframe": timeframe,
-            "found_notes": False
+            "timeframe": timeframe if 'timeframe' in locals() else "unknown",
+            "found_notes": False,
+            "error": str(e)
         }
 
 # ✅ HELPER FUNCTIONS for search tool
