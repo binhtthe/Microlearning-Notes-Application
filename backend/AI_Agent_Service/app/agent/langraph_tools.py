@@ -4,14 +4,16 @@ from langchain_core.tools import tool
 from openai import OpenAI
 from app.config import OPENAI_API_KEY
 from app.service_initializer import semantic_search_service
-from app.agent.research_agent import research_agent, handle_research_approval_response
+from app.agent.research_agent import research_agent
 from app.agent.note_quality_agent import note_quality_agent
 from app.agent.retrieval_utils import smart_filter_results
 from app.agent.external_knowledge import external_knowledge
 from app.agent.source_classifier import classify_data_source
+from app.agent.atom_service import AtomService
 from datetime import datetime
 
 client = OpenAI(api_key=OPENAI_API_KEY)
+atom_service = AtomService() 
 
 # ✅ EXISTING TOOLS (unchanged)
 @tool
@@ -104,6 +106,71 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
             "found_notes": False
         }
 @tool
+def smart_note_creator_tool(user_request: str, user_id: str = "default") -> dict:
+    """
+    🧠 Smart tool to create notes from conversation context
+    Automatically detects when user wants to save content and extracts relevant information
+    """
+    print(f"🧠 Smart note creator processing: {user_request}")
+    
+    # This tool is called when AI detects note creation intent
+    # The AI should pass the actual content to be saved, not just the request
+    
+    # Extract title from user request or content
+    title = _extract_title_from_request(user_request)
+    
+    # If user_request contains actual content (passed by AI), use it
+    # Otherwise, this is a fallback
+    if len(user_request) > 100:  # Likely contains content
+        content = user_request
+    else:
+        content = f"Content requested by user: {user_request}\n\nNote: This note was created from conversation context."
+    
+    # Create note and extract atoms
+    result = create_note_and_extract_atoms(content, title, user_id)
+    
+    if result.get("success"):
+        return {
+            "note_creation_result": result["result"],
+            "note_created": True,
+            "title": title,
+            "note_id": result.get("note_id"),
+            "atoms_count": result.get("atoms_count", 0)
+        }
+    else:
+        return {
+            "note_creation_result": f"❌ Could not create note: {result.get('result', 'Unknown error')}",
+            "note_created": False
+        }
+
+def _extract_title_from_request(content: str) -> str:
+    """Extract meaningful title from content or request"""
+    
+    # Common patterns to extract topics
+    content_lower = content.lower()
+    
+    # Vietnamese patterns
+    if "định lý" in content_lower:
+        if "pythagoras" in content_lower or "pytago" in content_lower:
+            return "Định lý Pythagoras"
+    
+    # English patterns  
+    if "pythagorean theorem" in content_lower:
+        return "Pythagorean Theorem"
+    
+    if "machine learning" in content_lower:
+        return "Machine Learning"
+    
+    # Generic extraction - take first meaningful phrase
+    words = content.split()[:8]  # First 8 words
+    title = " ".join(words)
+    
+    # Clean up title
+    if len(title) > 100:
+        title = title[:100] + "..."
+    
+    return title if title else "AI Generated Note"
+@tool
 def conversation_history_tool(user_input: str, user_id: str = "default") -> dict:
     """
     ✅ Handle conversation history queries
@@ -194,27 +261,7 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
     
     return result
 
-@tool 
-def approval_response_tool(user_response: str, approval_context: str, user_id: str = "default") -> dict:
-    """
-    ✅ Handle user responses to approval requests
-    """
-    try:
-        # Parse approval context (này sẽ được pass từ frontend)
-        import json
-        approval_data = json.loads(approval_context) if isinstance(approval_context, str) else approval_context
-        
-        print(f"🔄 Processing approval response: {user_response}")
-        print(f"📋 Approval context: {approval_data.get('type', 'unknown')}")
-        
-        # Delegate to research approval handler
-        return handle_research_approval_response(user_response, approval_data)
-        
-    except Exception as e:
-        return {
-            "research_result": f"Error processing approval response: {str(e)}",
-            "action_taken": "approval_error"
-        }
+
 
 @tool
 def note_quality_tool(user_input: str, user_id: str = "default") -> dict:
@@ -225,7 +272,7 @@ def note_quality_tool(user_input: str, user_id: str = "default") -> dict:
 def summarize_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để tóm tắt nội dung ngắn gọn và đầy đủ ý chính."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Hãy tóm tắt nội dung sau ngắn gọn và đầy đủ ý chính."},
             {"role": "user", "content": user_input}
@@ -237,7 +284,7 @@ def summarize_tool(user_input: str, user_id: str = "default") -> dict:
 def examples_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để cung cấp nhiều ví dụ minh hoạ cho một khái niệm."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Hãy đưa ra nhiều ví dụ cụ thể để giải thích khái niệm này."},
             {"role": "user", "content": user_input}
@@ -248,7 +295,7 @@ def examples_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def search_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    ✅ MULTILINGUAL: Tool tìm kiếm - chỉ trả về note liên quan NHẤT, detect ngôn ngữ
+    ✅ ENHANCED: Tool tìm kiếm Notes + Atoms - multilingual & relevance-focused
     """
     try:
         print(f"=== SMART SEARCH TOOL (MULTILINGUAL & RELEVANCE-FOCUSED) ===")
@@ -301,6 +348,14 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
             search_results = semantic_search_service.search(user_id, user_input)
         
         print(f"Found {len(search_results)} initial results")
+
+        print("🧩 Searching atoms...")
+        atom_results = atom_service.search_atoms(user_id, user_input)
+        print(f"Found {len(atom_results)} atom results")
+        
+        # NEW: Combine notes and atoms results
+        combined_results = search_results + atom_results
+        print(f"Total combined results: {len(combined_results)}")
         
         if not search_results:
             no_results_msg = get_localized_message("no_results", detected_language)
@@ -312,19 +367,25 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
                 "formatted_notes": no_results_msg,
                 "suggestion": suggestion_msg,
                 "intent_detected": intent_type,
-                "language": detected_language
+                "language": detected_language,
+                "notes_count": len(search_results),
+                "atoms_count": len(atom_results)
             }
         
         # ✅ SMART FILTERING: Chỉ lấy notes có relevance score cao + TOKEN LIMIT PROTECTION
-        MIN_RELEVANCE_THRESHOLD = 0.6  # Chỉ lấy notes có score >= 0.6
-        TOP_RESULTS_COUNT = 1  # ⭐ ALWAYS LIMIT TO 1 RESULT để tránh token limit
+        MIN_RELEVANCE_THRESHOLD = 0.4  # Chỉ lấy notes có score >= 0.4
+        TOP_RESULTS_COUNT = 2  # ⭐ ALWAYS LIMIT TO 1 RESULT để tránh token limit
         MAX_CONTENT_LENGTH = 2000  # ⭐ LIMIT content length để tránh vượt token
         
         # Filter by relevance threshold
-        relevant_results = [
-            res for res in search_results 
-            if res.get("combined_score", res.get("score", 0)) >= MIN_RELEVANCE_THRESHOLD
-        ]
+        relevant_results = []
+
+        for res in combined_results:
+            score = res.get("combined_score", res.get("relevance_score", res.get("score", 0))) 
+            if score >= MIN_RELEVANCE_THRESHOLD:
+                relevant_results.append(res)
+
+        
         
         if not relevant_results:
             # Fallback: lấy top 1 result dù score thấp
@@ -339,9 +400,28 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
         formatted_notes = []
         
         for i, res in enumerate(final_results, 1):
-            title = res.get("title", "No Title")
-            score = res.get("combined_score", res.get("score", 0))
-            note_id = res.get("noteId", "unknown")
+            result_type = res.get("type", "note")
+
+            if result_type == "atom":
+                formatted_atom = atom_service.format_atom_for_display(res)
+                formatted_notes.append(formatted_atom)
+
+                structured_results.append({
+                    "title": res.get("title", "Atom"),
+                    "content": res.get("content", ""),
+                    "display_content": res.get("content", ""),
+                    "relevance_score": res.get("relevance_score", 0),
+                    "atom_id": res.get("atom_id", ""),
+                    "type": "atom",
+                    "timestamp": datetime.now().isoformat()
+                })
+            else:
+                # Handle note result (existing logic)
+                title = res.get("title", "No Title")
+                score = res.get("combined_score", res.get("score", 0))
+                note_id = res.get("noteId", "unknown")
+
+            
             
             print(f"=== PROCESSING RESULT {i} ===")
             print(f"Note ID: {note_id}")
@@ -431,7 +511,7 @@ def search_tool(user_input: str, user_id: str = "default") -> dict:
 def chitchat_tool(user_input: str, user_id: str = "default") -> dict:
     """Tool để trò chuyện xã giao, chào hỏi, cảm ơn."""
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-3.5-turbo",
         messages=[
             {"role": "system", "content": "Bạn là trợ lý AI thân thiện, hãy trả lời cuộc trò chuyện xã giao một cách tự nhiên."},
             {"role": "user", "content": user_input}
@@ -442,139 +522,188 @@ def chitchat_tool(user_input: str, user_id: str = "default") -> dict:
 @tool
 def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    ✅ Find notes created on specific dates
-    Use when user asks about notes created yesterday, today, last week, etc.
+    🎯 Find notes created on specific dates - CLEAN SIMPLE OUTPUT
+    Use this tool when user asks about notes by date/time
     """
-    print(f"📅 Notes by date tool called with input: {user_input}")
+    print(f"📅 [DEBUG] notes_by_date_tool called with: '{user_input}'")
     
     try:
         from app.service_initializer import repo
         from datetime import datetime, timedelta
+        from decimal import Decimal
         import re
         
-        # Detect timeframe from user input
-        user_input_lower = user_input.lower()
+        # ✅ Timeframe detection
+        user_input_lower = user_input.lower().strip()
         now = datetime.now()
         
-        if "today" in user_input_lower:
+        print(f"🔍 [DEBUG] Analyzing: '{user_input_lower}'")
+        
+        # Simple timeframe detection
+        if "yesterday" in user_input_lower or "hôm qua" in user_input_lower:
+            yesterday = now - timedelta(days=1)
+            start_date = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999)
+            timeframe = "yesterday"
+            print(f"📅 [DEBUG] Detected: YESTERDAY")
+            
+        elif "today" in user_input_lower or "hôm nay" in user_input_lower:
             start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
             end_date = now
             timeframe = "today"
-        elif "yesterday" in user_input_lower:
-            start_date = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            end_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            timeframe = "yesterday"
-        elif "last week" in user_input_lower or "week" in user_input_lower:
+            print(f"📅 [DEBUG] Detected: TODAY")
+            
+        elif any(word in user_input_lower for word in ["last week", "tuần trước", "week"]):
             start_date = now - timedelta(days=7)
             end_date = now
-            timeframe = "last week"
-        elif "last month" in user_input_lower or "month" in user_input_lower:
-            start_date = now - timedelta(days=30)
-            end_date = now
-            timeframe = "last month"
+            timeframe = "last_week"
+            print(f"📅 [DEBUG] Detected: LAST WEEK")
+            
         else:
-            # Default to last 7 days
+            # Default to recent
             start_date = now - timedelta(days=7)
             end_date = now
             timeframe = "recent"
+            print(f"📅 [DEBUG] Default: RECENT")
         
-        print(f"📅 Searching for notes from {timeframe}: {start_date.date()} to {end_date.date()}")
+        print(f"🗓️ [DEBUG] Date range: {start_date.date()} to {end_date.date()}")
         
-        # Get all notes for user
+        # Get notes
         all_notes = repo.get_all_notes_by_user(user_id)
+        print(f"📊 [DEBUG] Total notes: {len(all_notes)}")
         
         if not all_notes:
             return {
-                "notes_by_date_result": f"You don't have any notes yet. Create your first note!",
+                "notes_by_date_result": "You don't have any notes yet.",
                 "timeframe": timeframe,
                 "found_notes": False,
                 "note_count": 0
             }
         
+        # ✅ CLEAN: Extract only essential info
+        def extract_clean_note_info(note, note_date):
+            """Extract only essential info for display"""
+            return {
+                "title": note.get("Title", "Untitled"),
+                "created_date": note_date,
+                "note_id": note.get("NoteId", ""),
+                "word_count": int(note.get("WordCount", 0)) if note.get("WordCount") else 0,
+                "content_preview": clean_content_preview(note.get("Content", ""))
+            }
+        
+        def clean_content_preview(content):
+            """Clean and truncate content for preview"""
+            if not content:
+                return "No content"
+            
+            # Remove HTML tags
+            if content.startswith('<') and content.endswith('>'):
+                import re
+                content = re.sub(r'<[^>]+>', '', content)
+            
+            # Truncate
+            if len(content) > 150:
+                return content[:150] + "..."
+            return content
+        
         # Filter notes by date
         filtered_notes = []
         for note in all_notes:
             try:
-                # Try different date fields
+                # Try to get creation date
                 note_date = None
+                for field in ["CreatedAt", "createdAt"]:
+                    if field in note and note[field]:
+                        try:
+                            date_str = str(note[field])
+                            if date_str.endswith('Z'):
+                                date_str = date_str[:-1] + '+00:00'
+                            note_date = datetime.fromisoformat(date_str)
+                            if note_date.tzinfo:
+                                note_date = note_date.replace(tzinfo=None)
+                            break
+                        except:
+                            continue
                 
-                # Check CreatedAt field
-                if "CreatedAt" in note:
-                    note_date = datetime.fromisoformat(note["CreatedAt"].replace("Z", "+00:00"))
-                elif "createdAt" in note:
-                    note_date = datetime.fromisoformat(note["createdAt"].replace("Z", "+00:00"))
-                elif "Timestamp" in note:
-                    note_date = datetime.fromisoformat(note["Timestamp"].replace("Z", "+00:00"))
-                elif "timestamp" in note:
-                    note_date = datetime.fromisoformat(note["timestamp"].replace("Z", "+00:00"))
-                
-                # If we found a date, check if it's in range
-                if note_date:
-                    # Convert to local timezone for comparison
-                    if note_date.tzinfo:
-                        note_date = note_date.replace(tzinfo=None)
-                    
-                    if start_date <= note_date <= end_date:
-                        filtered_notes.append({
-                            "note": note,
-                            "created_date": note_date,
-                            "title": note.get("Title", "Untitled"),
-                            "content_preview": note.get("Content", "")[:200] + "..." if len(note.get("Content", "")) > 200 else note.get("Content", "")
-                        })
+                if note_date and start_date <= note_date <= end_date:
+                    # ✅ CLEAN: Only essential info
+                    clean_info = extract_clean_note_info(note, note_date)
+                    filtered_notes.append(clean_info)
+                    print(f"✅ [DEBUG] Added: {clean_info['title'][:30]}...")
                         
             except Exception as e:
-                print(f"Error parsing date for note {note.get('NoteId', 'unknown')}: {e}")
+                print(f"❌ [DEBUG] Error processing note: {e}")
                 continue
         
         # Sort by date (newest first)
         filtered_notes.sort(key=lambda x: x["created_date"], reverse=True)
+        print(f"📊 [DEBUG] Filtered notes: {len(filtered_notes)}")
         
         if not filtered_notes:
+            timeframe_msg = {
+                "today": "No notes created today.",
+                "yesterday": "No notes created yesterday.", 
+                "last_week": "No notes from last week.",
+                "recent": "No recent notes found."
+            }
             return {
-                "notes_by_date_result": f"No notes found for {timeframe}. You have {len(all_notes)} total notes, but none were created in this timeframe.",
+                "notes_by_date_result": timeframe_msg.get(timeframe, "No notes found for this timeframe."),
                 "timeframe": timeframe,
                 "found_notes": False,
-                "note_count": 0,
-                "total_notes": len(all_notes)
+                "note_count": 0
             }
         
-        # Format response
-        response_parts = [f"**Notes Created {timeframe.title()}:**\n"]
+        # ✅ CLEAN FORMAT: Simple, readable output
+        timeframe_display = {
+            "today": "Today",
+            "yesterday": "Yesterday", 
+            "last_week": "Last Week",
+            "recent": "Recent"
+        }
         
-        for i, note_info in enumerate(filtered_notes[:10], 1):  # Limit to 10 notes
-            note = note_info["note"]
-            created_date = note_info["created_date"].strftime("%Y-%m-%d %H:%M")
+        display_name = timeframe_display.get(timeframe, timeframe.title())
+        
+        # Simple format
+        response_parts = [f"**Notes Created {display_name}:**\n"]
+        
+        for i, note_info in enumerate(filtered_notes[:10], 1):  # Limit to 10
             title = note_info["title"]
+            created_date = note_info["created_date"].strftime("%Y-%m-%d %H:%M")
             content_preview = note_info["content_preview"]
+            word_count = note_info["word_count"]
             
             response_parts.append(f"**{i}. {title}**")
-            response_parts.append(f"   📅 Created: {created_date}")
-            response_parts.append(f"   📝 Preview: {content_preview}")
+            response_parts.append(f"   📅 {created_date}")
+            
+            if word_count > 0:
+                response_parts.append(f"   📝 {content_preview} ({word_count} words)")
+            else:
+                response_parts.append(f"   📝 {content_preview}")
             response_parts.append("")  # Empty line
         
         if len(filtered_notes) > 10:
             response_parts.append(f"... and {len(filtered_notes) - 10} more notes")
         
-        response_parts.append(f"\n**Total notes found:** {len(filtered_notes)}")
+        # Simple summary
+        response_parts.append(f"\n**Total:** {len(filtered_notes)} notes found")
         
         final_response = "\n".join(response_parts)
         
+        # ✅ CLEAN RETURN: Only essential data
         return {
             "notes_by_date_result": final_response,
             "timeframe": timeframe,
             "found_notes": True,
-            "note_count": len(filtered_notes),
-            "notes": filtered_notes[:5]  # Return first 5 for further processing
+            "note_count": len(filtered_notes)
         }
         
     except Exception as e:
-        print(f"❌ Error in notes by date tool: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"❌ [DEBUG] Error: {e}")
         return {
-            "notes_by_date_result": f"Sorry, I couldn't search for notes from {timeframe}. Error: {str(e)}",
-            "timeframe": timeframe,
-            "found_notes": False
+            "notes_by_date_result": f"Sorry, couldn't search for notes. Error: {str(e)}",
+            "timeframe": timeframe if 'timeframe' in locals() else "unknown",
+            "found_notes": False,
+            "error": str(e)
         }
 
 # ✅ HELPER FUNCTIONS for search tool
@@ -677,10 +806,10 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
     
     return messages.get(key, {}).get(language, messages.get(key, {}).get("en", f"Missing translation: {key}"))
 
+
 # ✅ UPDATED: Include ALL tools including Atom Learning Tools
 ALL_TOOLS = [
     research_tool,
-    approval_response_tool,
     note_quality_tool, 
     summarize_tool,
     examples_tool,
@@ -689,4 +818,5 @@ ALL_TOOLS = [
     conversation_history_tool,
     notes_by_date_tool,
     get_all_notes_tool,
+    smart_note_creator_tool, 
 ]

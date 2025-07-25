@@ -1,4 +1,4 @@
-// components/ChatWidget/ChatPopup.tsx - UPDATED: Hide sidebar by default + Resize functionality
+// components/ChatWidget/ChatPopup.tsx - UPDATED: Enhanced dragging from any area
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -15,7 +15,10 @@ import { useAuth } from "@/app/chatAI/hooks/useAuth";
 import { useChat } from "@/app/chatAI/hooks/useChat";
 import { ChatMessages } from "@/app/chatAI/components/chat/ChatMessages";
 import { ChatInput } from "@/app/chatAI/components/chat/ChatInput";
-import { ChatSession, PersonalizedSuggestion } from "@/app/chatAI/types/chat.types";
+import {
+  ChatSession,
+  PersonalizedSuggestion,
+} from "@/app/chatAI/types/chat.types";
 
 interface ChatPopupProps {
   isOpen: boolean;
@@ -35,18 +38,25 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   // Popup position và size states
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
   const [popupSize, setPopupSize] = useState({ width: 520, height: 700 }); // Default smaller width
-  
+
   // Dragging states
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  
+
   // Resizing states
   const [isResizing, setIsResizing] = useState(false);
-  const [resizeDirection, setResizeDirection] = useState<string>('');
-  const [resizeStart, setResizeStart] = useState({ 
-    x: 0, y: 0, width: 0, height: 0, posX: 0, posY: 0 
+  const [resizeDirection, setResizeDirection] = useState<string>("");
+  const [resizeStart, setResizeStart] = useState({
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    posX: 0,
+    posY: 0,
   });
   const popupRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLDivElement>(null);
 
   const {
     currentChatId,
@@ -62,7 +72,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     loadChatHistory,
     deleteChat,
     handleSend,
-    handleQuickReply,
     handlePersonalizedSuggestion,
   } = useChat(userId);
 
@@ -84,7 +93,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     } else {
       // Adjust size when sidebar toggles
       const newWidth = showSidebar ? 900 : 520;
-      setPopupSize(prev => ({ ...prev, width: newWidth }));
+      setPopupSize((prev) => ({ ...prev, width: newWidth }));
     }
   }, [isOpen, showSidebar]);
 
@@ -93,7 +102,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     if (isOpen) {
       const savedPosition = localStorage.getItem("chatPopupPosition");
       const savedSize = localStorage.getItem("chatPopupSize");
-      
+
       if (savedPosition) {
         try {
           setPopupPosition(JSON.parse(savedPosition));
@@ -101,7 +110,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           setPopupPosition({ x: 0, y: 0 });
         }
       }
-      
+
       if (savedSize) {
         try {
           const size = JSON.parse(savedSize);
@@ -109,7 +118,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
           const minWidth = showSidebar ? 800 : 400;
           setPopupSize({
             width: Math.max(size.width, minWidth),
-            height: Math.max(size.height, 500)
+            height: Math.max(size.height, 500),
           });
         } catch {
           setPopupSize({ width: showSidebar ? 900 : 520, height: 700 });
@@ -130,6 +139,56 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
       localStorage.setItem("chatPopupSize", JSON.stringify(popupSize));
     }
   }, [popupSize, isOpen]);
+
+  // Check if target is in non-draggable area
+  const isInNonDraggableArea = useCallback(
+    (target: EventTarget | null): boolean => {
+      if (!target || !(target instanceof Element)) return false;
+
+      // Check if target is a resize handle
+      if (target.classList.contains("resize-handle")) return true;
+
+      // Check if target is inside messages area (but allow dragging from empty areas)
+      const messagesArea = messagesRef.current;
+      if (messagesArea && messagesArea.contains(target)) {
+        // Allow dragging from the messages container itself or empty areas
+        // But prevent dragging when clicking on interactive elements
+        const isInteractiveElement = target.closest(
+          "button, a, input, textarea, [contenteditable]"
+        );
+        const isMessageContent = target.closest("[data-message-content]");
+
+        return !!(isInteractiveElement || isMessageContent);
+      }
+
+      // Check if target is inside input area
+      const inputArea = inputRef.current;
+      if (inputArea && inputArea.contains(target)) {
+        // Allow dragging from the input container itself but not from interactive elements
+        const isInteractiveElement = target.closest(
+          "button, input, textarea, [contenteditable]"
+        );
+        return !!isInteractiveElement;
+      }
+
+      // Check if target is an interactive element
+      if (
+        target.closest(
+          'button, input, textarea, select, a, [contenteditable], [role="button"]'
+        )
+      ) {
+        return true;
+      }
+
+      // Check if target is in sidebar interactive areas
+      if (target.closest(".sidebar-interactive")) {
+        return true;
+      }
+
+      return false;
+    },
+    []
+  );
 
   // Handle mouse move for both dragging and resizing
   const handleMouseMove = useCallback(
@@ -163,20 +222,24 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         const minHeight = 500;
 
         // Apply resize based on direction
-        if (resizeDirection.includes('e')) { // East (right)
+        if (resizeDirection.includes("e")) {
+          // East (right)
           newWidth = Math.max(minWidth, resizeStart.width + deltaX);
         }
-        if (resizeDirection.includes('w')) { // West (left)
+        if (resizeDirection.includes("w")) {
+          // West (left)
           const widthChange = resizeStart.width - deltaX;
           if (widthChange >= minWidth) {
             newWidth = widthChange;
             newX = resizeStart.posX + deltaX;
           }
         }
-        if (resizeDirection.includes('s')) { // South (bottom)
+        if (resizeDirection.includes("s")) {
+          // South (bottom)
           newHeight = Math.max(minHeight, resizeStart.height + deltaY);
         }
-        if (resizeDirection.includes('n')) { // North (top)
+        if (resizeDirection.includes("n")) {
+          // North (top)
           const heightChange = resizeStart.height - deltaY;
           if (heightChange >= minHeight) {
             newHeight = heightChange;
@@ -187,7 +250,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         // Constrain to viewport
         const maxWidth = window.innerWidth - newX - 10;
         const maxHeight = window.innerHeight - newY - 10;
-        
+
         newWidth = Math.min(newWidth, maxWidth);
         newHeight = Math.min(newHeight, maxHeight);
 
@@ -195,39 +258,61 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         setPopupPosition({ x: newX, y: newY });
       }
     },
-    [isDragging, isResizing, dragStart, resizeStart, resizeDirection, popupSize, showSidebar]
+    [
+      isDragging,
+      isResizing,
+      dragStart,
+      resizeStart,
+      resizeDirection,
+      popupSize,
+      showSidebar,
+    ]
   );
 
   const handleMouseUp = useCallback(() => {
     setIsDragging(false);
     setIsResizing(false);
-    setResizeDirection('');
-    document.body.style.cursor = '';
+    setResizeDirection("");
+    document.body.style.cursor = "";
   }, []);
 
-  // Handle popup drag
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).classList.contains('resize-handle')) {
-      return; // Don't start dragging if clicking on resize handle
-    }
-    
-    setIsDragging(true);
-    const rect = popupRef.current?.getBoundingClientRect();
-    if (rect) {
-      setDragStart({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
-    }
-    e.preventDefault();
-  };
+  // Enhanced popup drag handler
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      // Check if we should allow dragging from this target
+      if (isInNonDraggableArea(e.target)) {
+        return;
+      }
+
+      setIsDragging(true);
+      const rect = popupRef.current?.getBoundingClientRect();
+      if (rect) {
+        setDragStart({
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        });
+      }
+      if (!isInNonDraggableArea(e.target)) {
+        setIsDragging(true);
+        const rect = popupRef.current?.getBoundingClientRect();
+        if (rect) {
+          setDragStart({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+          });
+        }
+        // Không gọi e.preventDefault()
+      }
+    },
+    [isInNonDraggableArea]
+  );
 
   // Handle resize start
   const handleResizeStart = (direction: string) => (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsResizing(true);
     setResizeDirection(direction);
-    
+
     const rect = popupRef.current?.getBoundingClientRect();
     if (rect) {
       setResizeStart({
@@ -236,7 +321,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         width: popupSize.width,
         height: popupSize.height,
         posX: popupPosition.x,
-        posY: popupPosition.y
+        posY: popupPosition.y,
       });
     }
 
@@ -247,20 +332,20 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   // Get cursor style for resize direction
   const getCursorForDirection = (direction: string) => {
     switch (direction) {
-      case 'n':
-      case 's':
-        return 'ns-resize';
-      case 'e':
-      case 'w':
-        return 'ew-resize';
-      case 'ne':
-      case 'sw':
-        return 'nesw-resize';
-      case 'nw':
-      case 'se':
-        return 'nw-resize';
+      case "n":
+      case "s":
+        return "ns-resize";
+      case "e":
+      case "w":
+        return "ew-resize";
+      case "ne":
+      case "sw":
+        return "nesw-resize";
+      case "nw":
+      case "se":
+        return "nw-resize";
       default:
-        return 'default';
+        return "default";
     }
   };
 
@@ -269,12 +354,16 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     if (isDragging || isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
-      document.body.style.userSelect = "none";
+      if (popupRef.current) {
+        popupRef.current.style.userSelect = "none";
+      }
 
       return () => {
         document.removeEventListener("mousemove", handleMouseMove);
         document.removeEventListener("mouseup", handleMouseUp);
-        document.body.style.userSelect = "";
+        if (popupRef.current) {
+          popupRef.current.style.userSelect = "";
+        }
       };
     }
   }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
@@ -282,7 +371,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
   // Handle send message
   const onSend = async () => {
     if (!input.trim()) return;
-    
+
     await handleSend(input);
     setInput("");
   };
@@ -314,8 +403,6 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
     // Default position relative to button
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    // const popupWidth = showSidebar ? 900 : 520; // Dynamic width
-    // const popupHeight = 700;
 
     let bottom = 90;
     let right = 16;
@@ -383,56 +470,58 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
         minWidth: showSidebar ? "800px" : "400px",
         minHeight: "500px",
       }}
+      onMouseDown={handleMouseDown}
     >
       {/* Resize Handles */}
       {/* Corner handles */}
       <div
         className="resize-handle absolute -top-1 -left-1 w-3 h-3 cursor-nw-resize z-50"
-        onMouseDown={handleResizeStart('nw')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("nw")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -top-1 -right-1 w-3 h-3 cursor-ne-resize z-50"
-        onMouseDown={handleResizeStart('ne')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("ne")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -bottom-1 -left-1 w-3 h-3 cursor-sw-resize z-50"
-        onMouseDown={handleResizeStart('sw')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("sw")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -bottom-1 -right-1 w-3 h-3 cursor-se-resize z-50"
-        onMouseDown={handleResizeStart('se')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("se")}
+        style={{ background: "transparent" }}
       />
-      
+
       {/* Edge handles */}
       <div
         className="resize-handle absolute -top-1 left-3 right-3 h-2 cursor-n-resize z-50"
-        onMouseDown={handleResizeStart('n')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("n")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -bottom-1 left-3 right-3 h-2 cursor-s-resize z-50"
-        onMouseDown={handleResizeStart('s')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("s")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -left-1 top-3 bottom-3 w-2 cursor-w-resize z-50"
-        onMouseDown={handleResizeStart('w')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("w")}
+        style={{ background: "transparent" }}
       />
       <div
         className="resize-handle absolute -right-1 top-3 bottom-3 w-2 cursor-e-resize z-50"
-        onMouseDown={handleResizeStart('e')}
-        style={{ background: 'transparent' }}
+        onMouseDown={handleResizeStart("e")}
+        style={{ background: "transparent" }}
       />
+
       {/* Main Container */}
       <div className="flex w-full h-full bg-white rounded-xl overflow-hidden shadow-xl">
         {/* Sidebar - Only show when showSidebar is true */}
         {showSidebar && (
-          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in">
+          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in sidebar-interactive">
             {/* Sidebar Header */}
             <div className="p-4 border-b border-slate-200">
               <div className="flex items-center gap-3 mb-4">
@@ -515,12 +604,11 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
 
         {/* Main Chat Area */}
         <div className="flex-1 flex flex-col">
-          {/* Header - Draggable */}
+          {/* Header - Always draggable */}
           <div
             className={`flex items-center justify-between p-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-blue-50 ${
               isDragging ? "cursor-grabbing" : "cursor-grab"
             }`}
-            onMouseDown={handleMouseDown}
           >
             <div className="flex items-center gap-3">
               {/* 3 Dots Menu Button */}
@@ -557,22 +645,24 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
             </button>
           </div>
 
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto bg-slate-50">
+          {/* Messages Area - Allow dragging from empty areas */}
+          <div
+            ref={messagesRef}
+            className="flex-1 overflow-y-auto bg-slate-50 select-text"
+          >
             <ChatMessages
               messages={messages}
               memoryContext={memoryContext}
               showMemoryPanel={false}
               setShowMemoryPanel={() => {}}
               onPersonalizedSuggestion={onPersonalizedSuggestion}
-              onQuickReply={handleQuickReply}
               isLoading={isLoading}
               waitingForApproval={waitingForApproval}
             />
           </div>
 
-          {/* Input Area */}
-          <div className="border-t border-slate-200 bg-white">
+          {/* Input Area - Allow dragging from non-interactive areas */}
+          <div ref={inputRef} className="border-t border-slate-200 bg-white">
             <ChatInput
               input={input}
               setInput={setInput}

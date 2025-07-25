@@ -10,6 +10,7 @@ export interface User {
   nbf: number;
   exp: number;
   iat: number;
+  avatar?: string;
 }
 
 export interface PricingPlan {

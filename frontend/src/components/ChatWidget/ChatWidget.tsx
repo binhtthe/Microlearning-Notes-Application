@@ -1,4 +1,4 @@
-// components/ChatWidget/ChatWidget.tsx - ENHANCED INTEGRATION
+// components/ChatWidget/ChatWidget.tsx - ENHANCED: Auto-close on page navigation
 'use client'
 
 import React, { useEffect, useState } from 'react'
@@ -33,6 +33,18 @@ const ChatWidget: React.FC = () => {
   // Local state for enhanced features
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false)
   const [lastMessageCount, setLastMessageCount] = useState(0)
+  const [previousPathname, setPreviousPathname] = useState(pathname)
+
+  // Auto-close popup when navigating to different page
+  useEffect(() => {
+    if (previousPathname !== pathname) {
+      // Only close if popup is currently open
+      if (isOpen) {
+        close()
+      }
+      setPreviousPathname(pathname)
+    }
+  }, [pathname, previousPathname, isOpen, close])
 
   // Track unread messages when popup is closed
   useEffect(() => {

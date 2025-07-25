@@ -1,4 +1,5 @@
-# app/config.py - Lambda-compatible config
+# app/config.py - FIXED: Backward compatible version
+
 import os
 from dotenv import load_dotenv
 
@@ -6,7 +7,6 @@ from dotenv import load_dotenv
 if os.path.exists('.env'):
     load_dotenv()
 
-# test
 # Lambda environment variables
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-1")
@@ -16,26 +16,32 @@ NOTES_TABLE = os.getenv("NOTES_TABLE", "Notes")
 if not OPENAI_API_KEY:
     raise ValueError("OPENAI_API_KEY environment variable is required")
 
+# ✅ KEEP OLD FORMAT for backward compatibility
+TIMEOUTS = {
+    "openai_api": 8,
+    "dynamodb": 5,
+    "external_api": 5,
+    "total_request": 20,
+}
+
+# ✅ ALSO PROVIDE SIMPLE VARIABLES
+OPENAI_TIMEOUT = 8
+DYNAMODB_TIMEOUT = 5
+REQUEST_TIMEOUT = 20
+
 # Centralized OpenAI client configuration
 def create_openai_client():
-    """Create OpenAI client with Lambda-compatible configuration"""
+    """Create OpenAI client with timeout"""
     from openai import OpenAI
 
     try:
-        # Try with minimal configuration first
         client = OpenAI(
             api_key=OPENAI_API_KEY,
-            timeout=30.0
+            timeout=OPENAI_TIMEOUT
         )
         return client
     except Exception as e:
         print(f"⚠️ OpenAI client initialization error: {e}")
-        # Fallback with even more minimal config
-        try:
-            client = OpenAI(api_key=OPENAI_API_KEY)
-            return client
-        except Exception as e2:
-            print(f"❌ OpenAI client fallback failed: {e2}")
-            raise
+        raise
 
-print(f"✅ Lambda config loaded - Region: {AWS_REGION}, Table: {NOTES_TABLE}")
+print(f"✅ Config loaded - OpenAI timeout: {OPENAI_TIMEOUT}s, DynamoDB: {DYNAMODB_TIMEOUT}s")

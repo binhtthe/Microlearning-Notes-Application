@@ -2,7 +2,7 @@
 # Thay thế AgentState class
 
 from enum import Enum
-from typing import TypedDict, Any, Dict, Optional
+from typing import TypedDict, Any, Dict, Optional, List
 from dataclasses import dataclass
 
 class ToolType(Enum):
@@ -54,5 +54,8 @@ class AgentState(TypedDict):
     next_tool: Optional[ToolType]
     error: Optional[str]
     human_feedback: Optional[str]
-    approval_context: Optional[Dict[str, Any]]  # Existing
     chat_mode: Optional[str]  # ✅ NEW: Add chat_mode to state
+    conversation_messages: Optional[List[Dict[str, Any]]]
+    conversation_metadata: Optional[Dict[str, Any]]
+    context_entities: Optional[Dict[str, Any]]
+    previous_context: Optional[str]

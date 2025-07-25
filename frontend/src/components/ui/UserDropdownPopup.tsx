@@ -62,7 +62,7 @@ const UserDropdownPopup = ({
         aria-haspopup="true"
       >
         <p className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-tight truncate">
-          {userName || "John Doe"}
+          {userName }
         </p>
         <ChevronDown
           className={`w-4 h-4 text-[var(--muted)] transition-transform ml-2 ${
@@ -75,7 +75,7 @@ const UserDropdownPopup = ({
       {/* Dropdown Menu */}
       {isOpen && (
         <div 
-          className="absolute top-full left-2/3 transform -translate-x-1/2 mt-2 w-80 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg z-50"
+          className="absolute top-full left-17 transform -translate-x-1/2 mt-2 w-60 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-lg z-50"
           role="menu"
         >
           {/* User Info Header */}
