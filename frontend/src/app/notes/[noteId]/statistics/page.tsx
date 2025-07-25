@@ -13,8 +13,12 @@ import {
   AlertCircle,
   BarChart3,
   PieChart,
+  BookOpen,
+  Edit3,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+// Removed unused Card imports
 import { noteService, NoteStatisticsResponse, AtomStatisticsResponse } from "@/services/noteService";
 import { reviewService } from "@/services/unifiedReviewService";
 import { getCurrentUserId } from "@/utils/auth";
@@ -51,12 +55,18 @@ const ProgressRingChart = ({ data }: ProgressRingProps) => {
       { label: "Not Started", value: data.notReviewedAtoms, color: "#e5e7eb" },
     ];
 
-    const pie = d3.pie<any>()
-      .value((d: any) => d.value)
+    interface PieData {
+      label: string;
+      value: number;
+      color: string;
+    }
+
+    const pie = d3.pie<PieData>()
+      .value((d: PieData) => d.value)
       .sort(null)
       .padAngle(0.02);
 
-    const arc = d3.arc<any>()
+    const arc = d3.arc<d3.PieArcDatum<PieData>>()
       .innerRadius(radius * 0.6)
       .outerRadius(radius)
       .cornerRadius(4);
@@ -67,20 +77,20 @@ const ProgressRingChart = ({ data }: ProgressRingProps) => {
     arcs
       .append("path")
       .attr("d", arc)
-      .attr("fill", (d: any) => d.data.color)
+      .attr("fill", (d: d3.PieArcDatum<PieData>) => d.data.color)
       .attr("stroke", "white")
       .attr("stroke-width", 2)
       .style("opacity", 0)
       .transition()
       .duration(800)
-      .delay((d, i) => i * 200)
+      .delay((_d, i) => i * 200)
       .style("opacity", 1);
 
     // Center content
     const centerGroup = g.append("g").attr("class", "center-content");
 
     // Progress percentage
-    const progressPercentage = Math.round((data.reviewedAtoms / data.totalAtoms) * 100);
+    const progressPercentage = data.totalAtoms > 0 ? Math.round((data.reviewedAtoms / data.totalAtoms) * 100) : 0;
     centerGroup.append("text")
       .attr("text-anchor", "middle")
       .attr("dy", "-0.2em")
@@ -155,7 +165,7 @@ const ScoreDistributionChart = ({ atoms }: ScoreDistributionProps) => {
     }
 
     // Create histogram bins
-    const bins = d3.histogram().domain([0, 100]).thresholds(8)(allScores);
+    const bins = d3.bin<number, number>().domain([0, 100]).thresholds(8)(allScores);
 
     const x = d3.scaleLinear().domain([0, 100]).range([0, width]);
     const y = d3.scaleLinear().domain([0, d3.max(bins, d => d.length) || 0]).range([height, 0]);
@@ -174,7 +184,7 @@ const ScoreDistributionChart = ({ atoms }: ScoreDistributionProps) => {
       .attr("rx", 2)
       .transition()
       .duration(800)
-      .delay((d, i) => i * 100)
+      .delay((_d, i) => i * 100)
       .attr("y", d => y(d.length))
       .attr("height", d => height - y(d.length));
 
@@ -205,6 +215,10 @@ export default function NoteStatisticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [isStartingReview, setIsStartingReview] = useState(false);
 
+  // Pagination state for atoms list
+  const [currentPage, setCurrentPage] = useState(1);
+  const atomsPerPage = 5;
+
   useEffect(() => {
     const fetchStatistics = async () => {
       try {
@@ -213,7 +227,32 @@ export default function NoteStatisticsPage() {
 
         if (typeof noteId === 'string') {
           const data = await noteService.getNoteStatistics(noteId);
-          setStatisticsData(data);
+
+          // If statistics endpoint fails or returns null, try to get basic note data
+          if (!data) {
+            console.log('Statistics endpoint failed, fetching basic note data...');
+            const noteData = await noteService.getNoteById(noteId);
+
+            if (noteData) {
+              // Create a fallback statistics object from basic note data
+              const fallbackStats: NoteStatisticsResponse = {
+                noteId: noteData.id,
+                noteTitle: noteData.title,
+                totalAtoms: noteData.atomCount || 0,
+                reviewedAtoms: 0,
+                notReviewedAtoms: noteData.atomCount || 0,
+                completedAtoms: 0,
+                failedAtoms: 0,
+                averageScore: 0,
+                atoms: [] // Empty array since we don't have atom details from basic note data
+              };
+              setStatisticsData(fallbackStats);
+            } else {
+              setError("Note not found");
+            }
+          } else {
+            setStatisticsData(data);
+          }
         }
       } catch (err) {
         setError("Failed to load statistics data");
@@ -228,26 +267,10 @@ export default function NoteStatisticsPage() {
     }
   }, [noteId]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed': return 'text-green-600 bg-green-50 border-green-200';
-      case 'in_progress': return 'text-blue-600 bg-blue-50 border-blue-200';
-      case 'failed': return 'text-red-600 bg-red-50 border-red-200';
-      default: return 'text-gray-600 bg-gray-50 border-gray-200';
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed': return <CheckCircle className="w-4 h-4" />;
-      case 'in_progress': return <Clock className="w-4 h-4" />;
-      case 'failed': return <XCircle className="w-4 h-4" />;
-      default: return <AlertCircle className="w-4 h-4" />;
-    }
-  };
+  // Removed unused helper functions
 
   const handleStartReview = async () => {
-    if (!statisticsData || statisticsData.notReviewedAtoms === 0) return;
+    if (!statisticsData || statisticsData.totalAtoms === 0 || statisticsData.notReviewedAtoms === 0) return;
 
     setIsStartingReview(true);
     try {
@@ -278,27 +301,81 @@ export default function NoteStatisticsPage() {
     }
   };
 
+  // Pagination calculations
+  const totalAtoms = statisticsData?.atoms.length || 0;
+  const totalPages = Math.ceil(totalAtoms / atomsPerPage);
+  const startIndex = (currentPage - 1) * atomsPerPage;
+  const endIndex = startIndex + atomsPerPage;
+  const currentAtoms = statisticsData?.atoms.slice(startIndex, endIndex) || [];
+
+  const handlePageChange = (page: number) => {
+    if (page >= 1 && page <= totalPages) {
+      setCurrentPage(page);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--primary)] mx-auto mb-3"></div>
+          <p className="text-sm text-[var(--foreground-secondary)]">Loading statistics...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
+        <div className="text-center">
+          <AlertCircle className="w-8 h-8 text-[var(--destructive)] mx-auto mb-3" />
+          <h2 className="text-lg font-semibold text-[var(--foreground)] mb-2">Error Loading Statistics</h2>
+          <p className="text-sm text-[var(--foreground-secondary)] mb-4">{error}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-3 py-2 bg-[var(--primary)] text-white rounded-lg hover:bg-[var(--primary-hover)] transition-colors text-sm"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!statisticsData) {
+    return (
+      <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
+        <div className="text-center">
+          <AlertCircle className="w-8 h-8 text-[var(--foreground-secondary)] mx-auto mb-3" />
+          <h2 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Statistics Available</h2>
+          <p className="text-sm text-[var(--foreground-secondary)]">Unable to load statistics for this note.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-[var(--background)]">
       {/* Compact Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <header className="bg-[var(--card)] border-b border-[var(--border)] sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-3">
               <Link
                 href={`/notes/${noteId}`}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-1.5 hover:bg-[var(--accent)] rounded-lg transition-colors"
               >
-                <ArrowLeft className="w-5 h-5 text-gray-600" />
+                <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
               </Link>
               <div>
-                <h1 className="text-xl font-bold text-gray-900">
+                <h1 className="text-lg font-semibold text-[var(--foreground)]">
                   {statisticsData?.noteTitle || 'Note Statistics'}
                 </h1>
                 {statisticsData && (
-                  <div className="flex items-center space-x-4 text-sm text-gray-600 mt-1">
+                  <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)] mt-0.5">
                     <span>{statisticsData.totalAtoms} atoms</span>
-                    <span className="text-orange-600 font-medium">
+                    <span className="text-[var(--warning)] font-medium">
                       {statisticsData.notReviewedAtoms} unreviewed
                     </span>
                   </div>
@@ -307,20 +384,20 @@ export default function NoteStatisticsPage() {
             </div>
 
             {/* Start Review Button */}
-            {statisticsData && statisticsData.notReviewedAtoms > 0 && (
+            {statisticsData && statisticsData.totalAtoms > 0 && statisticsData.notReviewedAtoms > 0 && (
               <button
                 onClick={handleStartReview}
                 disabled={isStartingReview}
-                className="flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all duration-200 shadow-sm hover:shadow-md font-medium"
+                className="flex items-center space-x-2 px-4 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
               >
                 {isStartingReview ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span>Starting...</span>
                   </>
                 ) : (
                   <>
-                    <Play className="w-4 h-4" />
+                    <Play className="w-3 h-3" />
                     <span>Start Review</span>
                   </>
                 )}
@@ -331,150 +408,287 @@ export default function NoteStatisticsPage() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mx-auto mb-4"></div>
-              <p className="text-gray-600">Loading statistics...</p>
+      <main className="max-w-6xl mx-auto px-4 py-4">
+        <div className="space-y-4">
+          {/* Compact Overview Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">Total Atoms</p>
+                  <p className="text-xl font-semibold text-[var(--foreground)]">{statisticsData.totalAtoms}</p>
+                </div>
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <BookOpen className="w-4 h-4 text-blue-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">Completed</p>
+                  <p className="text-xl font-semibold text-green-600">{statisticsData.completedAtoms}</p>
+                </div>
+                <div className="p-2 bg-green-100 rounded-lg">
+                  <CheckCircle className="w-4 h-4 text-green-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">In Progress</p>
+                  <p className="text-xl font-semibold text-orange-600">{statisticsData.reviewedAtoms - statisticsData.completedAtoms}</p>
+                </div>
+                <div className="p-2 bg-orange-100 rounded-lg">
+                  <Clock className="w-4 h-4 text-orange-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">Average Score</p>
+                  <p className="text-xl font-semibold text-blue-600">{Math.round(statisticsData.averageScore)}%</p>
+                </div>
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <BarChart3 className="w-4 h-4 text-blue-600" />
+                </div>
+              </div>
             </div>
           </div>
-        ) : error ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Error Loading Data</h3>
-              <p className="text-gray-600 mb-4">{error}</p>
-              <button
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        ) : statisticsData ? (
-          <div className="space-y-6">
-            {/* Visual Charts Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Progress Overview Chart */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-3">
-                    <div className="flex items-center justify-center w-8 h-8 bg-blue-100 rounded-lg">
-                      <PieChart className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900">Progress Overview</h3>
-                      <p className="text-sm text-gray-600">Completion status breakdown</p>
-                    </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col items-center">
+
+          {/* Compact Visual Charts Section */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Progress Overview Chart */}
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center space-x-2 mb-3">
+                <div className="p-1.5 bg-blue-100 rounded-lg">
+                  <PieChart className="w-3 h-3 text-blue-600" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--foreground)]">Progress Overview</h3>
+                  <p className="text-xs text-[var(--foreground-secondary)]">Completion status breakdown</p>
+                </div>
+              </div>
+              <div className="flex flex-col items-center">
+                <div className="w-32 h-32">
                   <ProgressRingChart data={statisticsData} />
-                  <div className="grid grid-cols-3 gap-4 mt-4 w-full">
-                    <div className="text-center p-3 bg-green-50 rounded-lg">
-                      <div className="flex items-center justify-center space-x-2 mb-1">
-                        <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                        <span className="text-xs font-medium text-green-700">Completed</span>
-                      </div>
-                      <p className="text-lg font-bold text-green-600">{statisticsData.completedAtoms}</p>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mt-3 w-full">
+                  <div className="text-center p-2 bg-green-50 rounded-lg">
+                    <div className="flex items-center justify-center space-x-1 mb-1">
+                      <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                      <span className="text-xs font-medium text-green-700">Completed</span>
                     </div>
-                    <div className="text-center p-3 bg-red-50 rounded-lg">
-                      <div className="flex items-center justify-center space-x-2 mb-1">
-                        <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                        <span className="text-xs font-medium text-red-700">Failed</span>
-                      </div>
-                      <p className="text-lg font-bold text-red-600">{statisticsData.failedAtoms}</p>
-                    </div>
-                    <div className="text-center p-3 bg-gray-50 rounded-lg">
-                      <div className="flex items-center justify-center space-x-2 mb-1">
-                        <div className="w-3 h-3 bg-gray-500 rounded-full"></div>
-                        <span className="text-xs font-medium text-gray-700">Unreviewed</span>
-                      </div>
-                      <p className="text-lg font-bold text-gray-600">{statisticsData.notReviewedAtoms}</p>
-                    </div>
+                    <p className="text-sm font-bold text-green-600">{statisticsData.completedAtoms}</p>
                   </div>
-                </CardContent>
-              </Card>
-
-              {/* Score Distribution Chart */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-3">
-                    <div className="flex items-center justify-center w-8 h-8 bg-purple-100 rounded-lg">
-                      <BarChart3 className="w-4 h-4 text-purple-600" />
+                  <div className="text-center p-2 bg-red-50 rounded-lg">
+                    <div className="flex items-center justify-center space-x-1 mb-1">
+                      <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                      <span className="text-xs font-medium text-red-700">Failed</span>
                     </div>
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900">Score Distribution</h3>
-                      <p className="text-sm text-gray-600">Performance frequency across all levels</p>
-                    </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col items-center">
-                  <ScoreDistributionChart atoms={statisticsData.atoms} />
-                  <div className="mt-4 grid grid-cols-2 gap-4 w-full">
-                    <div className="text-center p-3 bg-blue-50 rounded-lg">
-                      <div className="text-lg font-bold text-blue-600">
-                        {statisticsData.averageScore.toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-blue-600">Average Score</div>
-                    </div>
-                    <div className="text-center p-3 bg-green-50 rounded-lg">
-                      <div className="text-lg font-bold text-green-600">{statisticsData.totalAtoms}</div>
-                      <div className="text-xs text-green-600">Total Atoms</div>
-                    </div>
+                    <p className="text-sm font-bold text-red-600">{statisticsData.failedAtoms}</p>
                   </div>
-                </CardContent>
-              </Card>
+                  <div className="text-center p-2 bg-gray-50 rounded-lg">
+                    <div className="flex items-center justify-center space-x-1 mb-1">
+                      <div className="w-2 h-2 bg-gray-500 rounded-full"></div>
+                      <span className="text-xs font-medium text-gray-700">Unreviewed</span>
+                    </div>
+                    <p className="text-sm font-bold text-gray-600">{statisticsData.notReviewedAtoms}</p>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Atoms List */}
-            <Card>
-              <CardContent className="p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-4">All Atoms</h2>
+            {/* Score Distribution Chart */}
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center space-x-2 mb-3">
+                <div className="p-1.5 bg-purple-100 rounded-lg">
+                  <BarChart3 className="w-3 h-3 text-purple-600" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--foreground)]">Score Distribution</h3>
+                  <p className="text-xs text-[var(--foreground-secondary)]">Performance frequency across all levels</p>
+                </div>
+              </div>
+              <div className="flex flex-col items-center">
+                <div className="w-full h-32">
+                  <ScoreDistributionChart atoms={statisticsData.atoms} />
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 w-full">
+                  <div className="text-center p-2 bg-blue-50 rounded-lg">
+                    <div className="text-sm font-bold text-blue-600">
+                      {(statisticsData.averageScore ?? 0).toFixed(1)}%
+                    </div>
+                    <div className="text-xs text-blue-600">Average Score</div>
+                  </div>
+                  <div className="text-center p-2 bg-green-50 rounded-lg">
+                    <div className="text-sm font-bold text-green-600">{statisticsData.totalAtoms}</div>
+                    <div className="text-xs text-green-600">Total Atoms</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Atoms List with Pagination */}
+          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)]">
+            <div className="p-4 border-b border-[var(--border)]">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">Atoms ({totalAtoms})</h2>
+                <div className="text-xs text-[var(--foreground-secondary)]">
+                  Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4">
+              {statisticsData.atoms.length === 0 ? (
+                <div className="text-center py-8">
+                  <div className="text-[var(--foreground-secondary)] mb-3">
+                    <BookOpen className="w-8 h-8 mx-auto" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[var(--foreground)] mb-2">No Atoms Yet</h3>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-3">
+                    This note doesn&apos;t have any atoms yet. Atoms are created when you break down your note content into reviewable pieces.
+                  </p>
+                  <Link
+                    href={`/notes/${noteId}/edit`}
+                    className="inline-flex items-center px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+                  >
+                    <Edit3 className="w-3 h-3 mr-2" />
+                    Edit Note to Add Content
+                  </Link>
+                </div>
+              ) : (
                 <div className="space-y-3">
-                  {statisticsData.atoms.map((atom) => (
-                    <Link
+                  {currentAtoms.map((atom) => (
+                    <div
                       key={atom.atomId}
-                      href={`/notes/${noteId}/atoms/${atom.atomId}`}
-                      className="block"
+                      className="border border-[var(--border)] rounded-lg p-3 hover:bg-gray-50 transition-colors"
                     >
-                      <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50/50 transition-all duration-200 cursor-pointer group">
+                      <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center space-x-3 mb-2">
-                            <h3 className="font-medium text-gray-900 truncate group-hover:text-blue-700">{atom.title}</h3>
-                            <div className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(atom.reviewStatus)}`}>
-                              {getStatusIcon(atom.reviewStatus)}
-                              <span className="capitalize">{atom.reviewStatus.replace('_', ' ')}</span>
+                          <div className="flex items-center space-x-2 mb-1">
+                            <h3 className="text-sm font-medium text-[var(--foreground)] truncate">{atom.title}</h3>
+                            <div className="flex items-center">
+                              {atom.reviewStatus === 'completed' && (
+                                <CheckCircle className="w-3 h-3 text-green-600" />
+                              )}
+                              {atom.reviewStatus === 'failed' && (
+                                <XCircle className="w-3 h-3 text-red-600" />
+                              )}
+                              {atom.reviewStatus === 'in_progress' && (
+                                <Clock className="w-3 h-3 text-orange-600" />
+                              )}
+                              {atom.reviewStatus === 'not_started' && (
+                                <div className="w-3 h-3 rounded-full border border-gray-300" />
+                              )}
                             </div>
                           </div>
-                          <div className="flex items-center space-x-4 text-sm text-gray-600">
+                          <p className="text-xs text-[var(--foreground-secondary)] mb-2 line-clamp-1">{atom.content}</p>
+                          <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
                             <span>Level {atom.currentLevel}</span>
-                            <span>{atom.successfulAttempts}/{atom.totalAttempts} attempts</span>
-                            {atom.performance && (
-                              <span>{atom.performance.accuracyRate.toFixed(1)}% accuracy</span>
-                            )}
+                            <span>{atom.totalAttempts} attempts</span>
+                            <span>{atom.successfulAttempts} successful</span>
                             {atom.lastReviewDate && (
                               <span>Last: {new Date(atom.lastReviewDate).toLocaleDateString()}</span>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center space-x-2">
-                          <div className="p-2 text-gray-400 group-hover:text-blue-600 transition-colors">
-                            <Eye className="w-4 h-4" />
-                          </div>
+                        <div className="flex items-center space-x-1 ml-3">
+                          <Link
+                            href={`/notes/${noteId}?highlight=${atom.atomId}`}
+                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                            title="View in note"
+                          >
+                            <Eye className="w-3 h-3" />
+                          </Link>
+                          <Link
+                            href={`/notes/${noteId}/edit?highlight=${atom.atomId}`}
+                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                            title="Edit atom"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                          </Link>
                         </div>
                       </div>
-                    </Link>
+                    </div>
                   ))}
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-        ) : null}
-      </main>
+              )}
 
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-4 pt-3 border-t border-[var(--border)]">
+                  <div className="text-xs text-[var(--foreground-secondary)]">
+                    Page {currentPage} of {totalPages}
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      onClick={() => handlePageChange(currentPage - 1)}
+                      disabled={currentPage === 1}
+                      className={`p-1.5 rounded border border-gray-300 transition-colors ${
+                        currentPage === 1
+                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      <ChevronLeft className="w-3 h-3" />
+                    </button>
+
+                    {(() => {
+                      const pages = [];
+                      const maxVisiblePages = 3;
+                      if (totalPages <= maxVisiblePages) {
+                        for (let i = 1; i <= totalPages; i++) pages.push(i);
+                      } else {
+                        if (currentPage <= 2) {
+                          pages.push(1, 2, 3);
+                        } else if (currentPage >= totalPages - 1) {
+                          pages.push(totalPages - 2, totalPages - 1, totalPages);
+                        } else {
+                          pages.push(currentPage - 1, currentPage, currentPage + 1);
+                        }
+                      }
+
+                      return pages.map(page => (
+                        <button
+                          key={page}
+                          onClick={() => handlePageChange(page)}
+                          className={`px-2 py-1.5 text-xs rounded border border-gray-300 transition-colors ${
+                            currentPage === page
+                              ? 'bg-blue-600 text-white'
+                              : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      ));
+                    })()}
+
+                    <button
+                      onClick={() => handlePageChange(currentPage + 1)}
+                      disabled={currentPage === totalPages}
+                      className={`p-1.5 rounded border border-gray-300 transition-colors ${
+                        currentPage === totalPages
+                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

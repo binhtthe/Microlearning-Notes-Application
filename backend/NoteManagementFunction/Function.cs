@@ -48,7 +48,7 @@ namespace NoteManagementFunction
             );
             _textExtractionService = new TextExtractionService();
             _batchSoftDeleteHandler = new BatchSoftDeleteHandler(_noteService);
-            _noteStatisticsService = new NoteStatisticsService(dynamoDb);
+            _noteStatisticsService = new NoteStatisticsService(dynamoDb, _atomRepository);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
