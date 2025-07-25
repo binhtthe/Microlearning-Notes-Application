@@ -119,9 +119,22 @@ class AgentOrchestrator:
                             response_text = str(tool_data)
                         state["tool_response_data"] = tool_data
 
-                        return {"messages": [AIMessage(content=response_text)]}
-                    else:
-                        return {"messages": [AIMessage(content=tool_data)]}
+                        ai_message = AIMessage(content=response_text)
+
+                        if tool_data.get('smart_suggestions'):
+                            ai_message.additional_kwargs = {
+                                "smart_suggestions": tool_data['smart_suggestions'],
+                                "tool_data": tool_data
+                            }
+                            print(f"✅ Attached {len(tool_data['smart_suggestions'])} smart suggestions to AIMessage")
+                            for i, suggestion in enumerate(tool_data['smart_suggestions']):
+                                print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
+                        else:
+                            print("⚠️ No smart suggestions found in tool_data")
+                            print(f"🔍 Tool data keys: {list(tool_data.keys())}")
+                        return {"messages": [ai_message]}
+
+                       
 
         
         # High recursion fallback
@@ -659,17 +672,42 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             smart_suggestions = []
             try:
                 final_message = result["messages"][-1]
+                print(f"🔍 Final message type: {type(final_message)}")
+                print(f"🔍 Final message has additional_kwargs: {hasattr(final_message, 'additional_kwargs')}")
                 if hasattr(final_message, 'additional_kwargs') and final_message.additional_kwargs:
                      tool_data = final_message.additional_kwargs.get("tool_data", {})
                      smart_suggestions = tool_data.get("smart_suggestions", [])
+                     print(f"🎯 Smart suggestions from additional_kwargs: {len(smart_suggestions)}")
+
+                     if smart_suggestions:
+                        print("✅ Found smart suggestions in additional_kwargs:")
+                        for i, suggestion in enumerate(smart_suggestions):
+                            print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
                 if not smart_suggestions and "tool_response_data" in result:
                      tool_response_data = result["tool_response_data"]
                      smart_suggestions = tool_response_data.get("smart_suggestions", [])
+                     print(f"🎯 Smart suggestions from tool_response_data: {len(smart_suggestions)}")
+
+                     if smart_suggestions:
+                        print("✅ Found smart suggestions in tool_response_data:")
+                        for i, suggestion in enumerate(smart_suggestions):
+
+                            print(f"  {i+1}. {suggestion.get('text', 'No text')} -> {suggestion.get('action', 'No action')}")
+                if not smart_suggestions:
+                    print("❌ No smart suggestions found anywhere")
+                    if hasattr(final_message, 'additional_kwargs'):
+                        print(f"🔍 additional_kwargs keys: {list(final_message.additional_kwargs.keys()) if final_message.additional_kwargs else 'None'}")
+                    print(f"🔍 Result keys: {list(result.keys())}")
+                    if "tool_response_data" in result:
+                        print(f"🔍 tool_response_data keys: {list(result['tool_response_data'].keys())}")
+
 
                 print(f"🎯 Final smart suggestions: {smart_suggestions}")
                 print(f"📊 Smart suggestions count: {len(smart_suggestions)}")
             except Exception as e:
                 print(f"❌ Error extracting smart suggestions: {e}")
+                import traceback
+                traceback.print_exc()
                 smart_suggestions = []
 
                 
