@@ -195,7 +195,6 @@ class AgentOrchestrator:
             search_tool, 
             get_all_notes_tool, 
             notes_by_date_tool, 
-            atoms_by_date_tool,
             conversation_history_tool,
             chitchat_tool
         )
