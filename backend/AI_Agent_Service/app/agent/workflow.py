@@ -210,6 +210,9 @@ class AgentOrchestrator:
 
                 if "follow_up_suggestions" in tool_result:
                     follow_up_suggestions = tool_result["follow_up_suggestions"]
+                    print(f"🎯 Extracted {len(follow_up_suggestions)} follow-up suggestions")
+                else:
+                    print(f"⚠️ No follow_up_suggestions key in tool_result")
                     
             if not response_content:
                 response_content = f"✅ Action {action} completed successfully"
@@ -220,7 +223,12 @@ class AgentOrchestrator:
                     "smart_suggestions": follow_up_suggestions,
                     "tool_data": tool_result
                 }
+                
                 print(f"✅ Added {len(follow_up_suggestions)} follow-up suggestions")
+                print(f"🔍 Follow-up suggestions: {follow_up_suggestions}")
+            else:
+                print(f"⚠️ No follow-up suggestions found in tool_result")
+                print(f"🔍 tool_result keys: {list(tool_result.keys()) if isinstance(tool_result, dict) else 'Not a dict'}")
                 
             return {"messages": [ai_message]}
 
