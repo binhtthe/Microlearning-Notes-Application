@@ -87,6 +87,11 @@ class AgentOrchestrator:
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
+
+        smart_suggestion_context = state.get("smart_suggestion_context")
+        if smart_suggestion_context and smart_suggestion_context.get("execute_directly"):
+            print("🎯 Detected smart suggestion action request")
+            return self._handle_action_request(state)
         
         # Get conversation data
         conversation_messages = state.get("conversation_messages", [])
@@ -152,6 +157,95 @@ class AgentOrchestrator:
             # Default fallback
             simple_response = self._generate_simple_response(user_input, detected_language)
             return {"messages": [AIMessage(content=simple_response)]}
+
+    def _handle_action_request(self, state: LangGraphState):
+        """
+        ✅ NEW: Handle smart suggestion action requests
+        """
+        user_input = state.get("user_input", "")
+        user_id = state.get("user_id", "default")
+        smart_suggestion_context = state.get("smart_suggestion_context", {})
+
+        action = smart_suggestion_context.get("action", "")
+        data = smart_suggestion_context.get("data", {})
+
+        print(f"🎯 Executing action: {action}")
+        print(f"📦 Action data: {data}")
+
+        ACTION_TOOL_MAP = {
+            "create_note": "create_note_action_tool",
+            "extract_atoms": "extract_atoms_action_tool", 
+            "show_details": "show_details_action_tool"
+        }
+
+        tool_name = ACTION_TOOL_MAP.get(action)
+        if not tool_name:
+            error_message = f"❌ Unknown action: {action}"
+            return {"messages": [AIMessage(content=error_message)]}
+           
+        try:
+            from app.agent.langraph_tools import (
+                create_note_action_tool,
+                extract_atoms_action_tool,
+                show_details_action_tool
+            )
+
+            tool_map = {
+                "create_note_action_tool": create_note_action_tool,
+                "extract_atoms_action_tool": extract_atoms_action_tool,
+                "show_details_action_tool": show_details_action_tool
+            }
+            tool_function = tool_map.get(tool_name)
+            if not tool_function:
+                error_message = f"❌ Tool not found: {tool_name}"
+                return {"messages": [AIMessage(content=error_message)]}
+
+            suggestion_data = json.dumps(data)
+
+            print(f"🔧 Calling {tool_name} with data...")
+            tool_result = tool_function(suggestion_data, user_id)
+
+            response_content = ""
+            follow_up_suggestions = []
+
+            if isinstance(tool_result, dict):
+                result_keys = [
+                    "note_creation_result", 
+                    "atoms_extraction_result", 
+                    "show_details_result"
+                ]
+                for key in result_keys:
+                    if key in tool_result:
+                        response_content = tool_result[key]
+                        break
+
+                if "follow_up_suggestions" in tool_result:
+                    follow_up_suggestions = tool_result["follow_up_suggestions"]
+                    
+            if not response_content:
+                response_content = f"✅ Action {action} completed successfully"
+
+            ai_message = AIMessage(content=response_content)
+
+            if follow_up_suggestions:
+                ai_message.additional_kwargs = {
+                    "smart_suggestions": follow_up_suggestions,
+                    "tool_data": tool_result
+                }
+                print(f"✅ Added {len(follow_up_suggestions)} follow-up suggestions")
+            return {"messages": [ai_message]}
+
+        except Exception as e:
+            print(f"❌ Action execution error: {e}")
+            error_message = f"❌ Failed to execute {action}: {str(e)}"
+            return {"messages": [AIMessage(content=error_message)]}
+
+                   
+
+
+
+
+    
 
     def _handle_ask_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
         """
@@ -241,14 +335,20 @@ class AgentOrchestrator:
             research_tool,
             examples_tool,
             summarize_tool,
-            chitchat_tool
+            chitchat_tool,
+            create_note_action_tool,     # ✅ NEW: Create note action
+            extract_atoms_action_tool,   # ✅ NEW: Extract atoms action  
+            show_details_action_tool     # ✅ NEW: Show detailed analysis
         )
         
         return [
             research_tool,    # External research
             examples_tool,    # Generate examples
             summarize_tool,   # Summarize content
-            chitchat_tool     # Basic chat
+            chitchat_tool,    # Basic chat
+            create_note_action_tool,     # ✅ NEW: Create note from research
+            extract_atoms_action_tool,   # ✅ NEW: Extract knowledge atoms
+            show_details_action_tool     # ✅ NEW: Show detailed analysis
         ]
 
     def _create_ask_mode_prompt(self, user_id: str, context: str, detected_language: str) -> str:
@@ -608,7 +708,8 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 "previous_context": "",
                 "detected_language": detected_language,
                 "language_confidence": language_confidence,
-                "recursion_count": 0
+                "recursion_count": 0,
+                "smart_suggestion_context": state.get("smart_suggestion_context")
             }
             
             # ✅ Run workflow with threading timeout (cross-platform)
