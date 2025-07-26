@@ -365,18 +365,18 @@ class UnifiedReviewService {
       console.log('📋 Note-specific session check response:', result);
 
       if (result.success && result.data) {
-        const hasActiveSession = result.data.HasActiveSession;
+        const hasActiveSession = result.data.hasActiveSession;
 
         if (hasActiveSession) {
-          console.log('✅ Found existing note-specific session:', result.data.SessionId);
+          console.log('✅ Found existing note-specific session:', result.data.sessionId);
           return {
             hasSession: true,
             sessionData: {
-              sessionId: result.data.SessionId,
-              status: result.data.SessionStatus,
+              sessionId: result.data.sessionId,
+              status: result.data.sessionStatus,
               // Note: Full session data will be loaded when user actually starts the session
             } as UnifiedSessionResponse,
-            isPaused: result.data.SessionStatus === 'paused'
+            isPaused: result.data.sessionStatus === 'paused'
           };
         } else {
           console.log('📭 No active note-specific session found');

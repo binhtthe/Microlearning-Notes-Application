@@ -168,11 +168,11 @@ namespace ReviewSystemFunction.Handlers.Unified
 
                 var responseData = new
                 {
-                    HasActiveSession = hasActiveSession,
-                    SessionId = hasActiveSession ? existingSession.SessionId : null,
-                    SessionStatus = hasActiveSession ? existingSession.Status : null,
-                    UserId = userId,
-                    NoteId = noteId
+                    hasActiveSession = hasActiveSession,
+                    sessionId = hasActiveSession ? existingSession.SessionId : null,
+                    sessionStatus = hasActiveSession ? existingSession.Status : null,
+                    userId = userId,
+                    noteId = noteId
                 };
 
                 var apiResponse = new ApiResponse<object>
