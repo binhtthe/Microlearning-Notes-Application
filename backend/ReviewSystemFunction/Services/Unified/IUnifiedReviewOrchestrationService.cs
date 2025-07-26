@@ -164,6 +164,15 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Find existing active note-specific session for a user and note
+        /// Returns null if no active note-specific session exists
+        /// </summary>
+        Task<UnifiedReviewSession> FindActiveNoteSpecificSessionAsync(
+            string userId,
+            string noteId,
+            ILambdaContext context);
+
+        /// <summary>
         /// Get atoms for unified review using unified attempt data for priority calculation
         /// NEW VERSION - Uses data from UnifiedAttempts table instead of legacy Atoms table fields
         /// </summary>

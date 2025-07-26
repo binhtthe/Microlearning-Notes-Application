@@ -261,7 +261,15 @@ class UnifiedReviewApiService {
   }
 
   async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}`, {
+    // Get the current user ID for the query parameter
+    const { getCurrentUserId } = await import('@/utils/auth');
+    const userId = getCurrentUserId();
+
+    if (!userId) {
+      throw new Error('User ID is required to get session state');
+    }
+
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

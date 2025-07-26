@@ -338,25 +338,19 @@ class UnifiedReviewService {
   /**
    * Check if there's an existing active note-specific session for a given note
    * Returns session information if found, null if no active session exists
-   * Uses the existing POST /reviews/unified/sessions endpoint which automatically checks for existing sessions
+   * Uses GET endpoint to check without creating sessions
    */
   async checkForExistingNoteSpecificSession(userId: string, noteId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionResponse; isPaused?: boolean }> {
     try {
       console.log('🔍 Checking for existing note-specific session for user:', userId, 'note:', noteId);
 
-      // Use the existing startNoteSpecificSession endpoint which already checks for existing sessions
-      // The backend's FindActiveNoteSpecificSessionAsync is called automatically when noteId is provided
-      const response = await fetch(`${API_URL}/reviews/unified/sessions`, {
-        method: 'POST',
+      // Use GET endpoint with userId and noteId parameters to check for existing session
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/any?userId=${encodeURIComponent(userId)}&noteId=${encodeURIComponent(noteId)}`, {
+        method: 'GET',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${getAuthToken()}`,
-        },
-        body: JSON.stringify({
-          userId: userId,
-          noteId: noteId,
-          maxAtoms: 1 // Minimal request to avoid creating large sessions if none exist
-        })
+        }
       });
 
       if (!response.ok) {
@@ -370,30 +364,22 @@ class UnifiedReviewService {
       const result = await response.json();
       console.log('📋 Note-specific session check response:', result);
 
-      if (result.data && result.data.sessionId) {
-        const isSessionValid = !result.data.isSessionComplete &&
-                              (result.data.status === 'paused' || result.data.status === 'active');
+      if (result.success && result.data) {
+        const hasActiveSession = result.data.HasActiveSession;
 
-        if (isSessionValid) {
-          console.log('✅ Found existing note-specific session:', result.data.sessionId);
+        if (hasActiveSession) {
+          console.log('✅ Found existing note-specific session:', result.data.SessionId);
           return {
             hasSession: true,
             sessionData: {
-              sessionId: result.data.sessionId,
-              status: result.data.status,
-              currentAtom: result.data.currentAtom,
-              currentQuestion: result.data.currentQuestion,
-              metrics: result.data.metrics,
-              isSessionComplete: result.data.isSessionComplete,
-              nextAction: result.data.nextAction,
-              messages: result.data.messages || [],
-              allAtoms: result.data.allAtoms || [],
-              currentAtomIndex: result.data.currentAtomIndex || 0
-            },
-            isPaused: result.data.status === 'paused' || result.data.status === 'active'
+              sessionId: result.data.SessionId,
+              status: result.data.SessionStatus,
+              // Note: Full session data will be loaded when user actually starts the session
+            } as UnifiedSessionResponse,
+            isPaused: result.data.SessionStatus === 'paused'
           };
         } else {
-          console.log('📝 Note-specific session is completed and cannot be resumed');
+          console.log('📭 No active note-specific session found');
           return { hasSession: false };
         }
       }
@@ -1448,7 +1434,15 @@ class UnifiedReviewService {
    */
   async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
     try {
-      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}`, {
+      // Get the current user ID for the query parameter
+      const { getCurrentUserId } = await import('@/utils/auth');
+      const userId = getCurrentUserId();
+
+      if (!userId) {
+        throw new Error('User ID is required to get session state');
+      }
+
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',

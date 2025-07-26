@@ -643,19 +643,15 @@ namespace ReviewSystemFunction.Services.Unified
                 var queryRequest = new QueryRequest
                 {
                     TableName = _atomsTableName,
-                    IndexName = "UserIdIndex", // Use GSI to query by UserId
+                    IndexName = "UserId-CreatedAt-index", // Use the correct GSI name
                     KeyConditionExpression = "UserId = :userId",
-                    FilterExpression = "NoteId = :noteId AND #status <> :archived AND #status <> :deleted",
-                    ExpressionAttributeNames = new Dictionary<string, string>
-                    {
-                        ["#status"] = "Status"
-                    },
+                    FilterExpression = "NoteId = :noteId AND (attribute_not_exists(IsArchived) OR IsArchived = :isArchivedFalse) AND (attribute_not_exists(IsDeleted) OR IsDeleted = :isDeletedFalse)",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":userId"] = new AttributeValue { S = userId },
                         [":noteId"] = new AttributeValue { S = noteId },
-                        [":archived"] = new AttributeValue { S = "archived" },
-                        [":deleted"] = new AttributeValue { S = "deleted" }
+                        [":isArchivedFalse"] = new AttributeValue { BOOL = false },
+                        [":isDeletedFalse"] = new AttributeValue { BOOL = false }
                     },
                     ScanIndexForward = false // Get newest atoms first
                 };
