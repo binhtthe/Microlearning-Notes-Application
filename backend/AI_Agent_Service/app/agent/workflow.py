@@ -771,9 +771,12 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 print(f"🔍 Final message type: {type(final_message)}")
                 print(f"🔍 Final message has additional_kwargs: {hasattr(final_message, 'additional_kwargs')}")
                 if hasattr(final_message, 'additional_kwargs') and final_message.additional_kwargs:
-                     tool_data = final_message.additional_kwargs.get("tool_data", {})
-                     smart_suggestions = tool_data.get("smart_suggestions", [])
+                     # tool_data = final_message.additional_kwargs.get("tool_data", {})
+                     smart_suggestions = final_message.additional_kwargs.get("smart_suggestions", [])
                      print(f"🎯 Smart suggestions from additional_kwargs: {len(smart_suggestions)}")
+                     if not smart_suggestions:
+                         tool_data = final_message.additional_kwargs.get("tool_data", {})
+                         smart_suggestions = tool_data.get("smart_suggestions", [])
 
                      if smart_suggestions:
                         print("✅ Found smart suggestions in additional_kwargs:")
