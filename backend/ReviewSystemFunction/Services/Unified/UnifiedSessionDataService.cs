@@ -567,8 +567,8 @@ namespace ReviewSystemFunction.Services.Unified
                     TableName = _unifiedReviewSessionsTableName,
                     IndexName = "UserIdIndex",
                     KeyConditionExpression = "UserId = :userId",
-                    // Filter by active status only - date filtering will be done in application code
-                    FilterExpression = "#status = :activeStatus",
+                    // Filter by active OR paused status - date filtering will be done in application code
+                    FilterExpression = "#status = :activeStatus OR #status = :pausedStatus",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -576,7 +576,8 @@ namespace ReviewSystemFunction.Services.Unified
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":userId"] = new AttributeValue { S = userId },
-                        [":activeStatus"] = new AttributeValue { S = "active" }
+                        [":activeStatus"] = new AttributeValue { S = "active" },
+                        [":pausedStatus"] = new AttributeValue { S = "paused" }
                     }
                 };
 
@@ -593,11 +594,11 @@ namespace ReviewSystemFunction.Services.Unified
                     var session = ConvertDynamoItemToUnifiedSession(item, context);
                     if (session != null)
                     {
-                        // Session is already filtered by GSI (UserId) and FilterExpression (date range + Status = active)
+                        // Session is already filtered by GSI (UserId) and FilterExpression (Status = active OR paused)
                         // But let's add extra validation to be absolutely sure
-                        if (session.StartTime >= startDate && session.StartTime < endDate && session.Status == "active")
+                        if (session.StartTime >= startDate && session.StartTime < endDate && (session.Status == "active" || session.Status == "paused"))
                         {
-                            context.Logger.LogInformation($"[UnifiedSessionData] Found valid active session: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}");
+                            context.Logger.LogInformation($"[UnifiedSessionData] Found valid active/paused session: {session.SessionId} created at {session.StartTime:yyyy-MM-dd HH:mm:ss}, Status: {session.Status}");
                             sessions.Add(session);
                         }
                         else
@@ -607,7 +608,7 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessions.Count} active sessions for user {userId} in date range");
+                context.Logger.LogInformation($"[UnifiedSessionData] Found {sessions.Count} active/paused sessions for user {userId} in date range");
 
                 // Log details of found sessions for debugging
                 foreach (var session in sessions)

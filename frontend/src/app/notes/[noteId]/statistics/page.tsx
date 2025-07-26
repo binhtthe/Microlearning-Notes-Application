@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -211,7 +211,6 @@ const ScoreDistributionChart = ({ atoms }: ScoreDistributionProps) => {
 export default function NoteStatisticsPage() {
   const { noteId } = useParams();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [statisticsData, setStatisticsData] = useState<NoteStatisticsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -219,7 +218,6 @@ export default function NoteStatisticsPage() {
 
   // Pause session notification hook
   const { showNotification, NotificationContainer } = usePauseSessionNotification();
-  const notificationShownRef = useRef(false);
 
   // Session state for existing session handling
   const [hasExistingSession, setHasExistingSession] = useState(false);
@@ -228,7 +226,7 @@ export default function NoteStatisticsPage() {
 
   // Pagination state for atoms list
   const [currentPage, setCurrentPage] = useState(1);
-  const atomsPerPage = 10;
+  const atomsPerPage = 5;
 
   // Check for existing session for this note
   const checkExistingSession = async () => {
@@ -285,23 +283,16 @@ export default function NoteStatisticsPage() {
     });
   }, [statisticsData, hasExistingSession]);
 
-  // Check for pause session notification on page load
+  // Check for pause session notification on page load (only once)
   useEffect(() => {
-    // Prevent duplicate notifications
-    if (notificationShownRef.current) {
-      return;
-    }
-
-    const fromPause = searchParams.get('fromPause');
-    const sessionId = searchParams.get('sessionId');
-    const atomTitle = searchParams.get('atomTitle');
-    const currentLevel = searchParams.get('currentLevel');
+    // Only run once on mount
+    const fromPause = new URLSearchParams(window.location.search).get('fromPause');
+    const sessionId = new URLSearchParams(window.location.search).get('sessionId');
+    const atomTitle = new URLSearchParams(window.location.search).get('atomTitle');
+    const currentLevel = new URLSearchParams(window.location.search).get('currentLevel');
 
     if (fromPause === 'true' && sessionId && atomTitle && currentLevel) {
       console.log('🎯 Detected pause session redirect from note-specific session, showing notification');
-
-      // Mark notification as shown
-      notificationShownRef.current = true;
 
       // Show the pause session notification
       showNotification(
@@ -309,8 +300,12 @@ export default function NoteStatisticsPage() {
         decodeURIComponent(atomTitle),
         parseInt(currentLevel, 10) || 1
       );
+
+      // Clear the URL parameters immediately to prevent showing notification on reload
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, '', newUrl);
     }
-  }, [searchParams, showNotification]);
+  }, []); // Empty dependency array - only run once on mount
 
   useEffect(() => {
     const fetchStatistics = async () => {

@@ -597,14 +597,14 @@ function UnifiedSessionPageContent() {
 
               {/* Segmented Progress Bar */}
               {sessionMetrics && (
-                <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600">
+                <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600 min-w-0 flex-1 max-w-xs">
                   <SegmentedProgressBar
                     totalAtoms={sessionMetrics.totalAtoms}
                     currentAtomIndex={currentAtomIndex || 0}
                     currentAtom={currentAtom}
                     allAtoms={allAtoms}
                     size="md"
-                    className="w-32"
+                    className="w-full"
                   />
                 </div>
               )}
@@ -682,13 +682,16 @@ function UnifiedSessionPageContent() {
 
               {/* Mobile Segmented Progress Bar */}
               {sessionMetrics && (
-                <SegmentedProgressBar
-                  totalAtoms={sessionMetrics.totalAtoms}
-                  currentAtomIndex={currentAtomIndex || 0}
-                  currentAtom={currentAtom}
-                  allAtoms={allAtoms}
-                  size="sm"
-                />
+                <div className="w-full min-w-0">
+                  <SegmentedProgressBar
+                    totalAtoms={sessionMetrics.totalAtoms}
+                    currentAtomIndex={currentAtomIndex || 0}
+                    currentAtom={currentAtom}
+                    allAtoms={allAtoms}
+                    size="sm"
+                    className="w-full"
+                  />
+                </div>
               )}
             </div>
           )}

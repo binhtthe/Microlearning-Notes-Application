@@ -13,7 +13,8 @@ import React from 'react';
  * - Slate Gray (slate-300): Not yet attempted - #cbd5e1
  *
  * Progress Counter Logic:
- * - Shows current position in session (e.g., "3/8" means on atom 3 of 8 total)
+ * - Shows current position in session (e.g., "3/5" means on atom 3 of 5 total)
+ * - Dynamically adapts to any number of atoms (3, 8, 15, 50, etc.)
  * - Updates immediately when progressing to next atom (skip, fail, or complete)
  * - Remains consistent during level transitions within the same atom
  *
@@ -46,6 +47,10 @@ interface SegmentedProgressBarProps {
   size?: 'sm' | 'md' | 'lg';
   /** Additional CSS classes */
   className?: string;
+  /** Force condensed mode regardless of atom count */
+  forceCondensed?: boolean;
+  /** Alternative display mode for very large atom counts */
+  displayMode?: 'segments' | 'summary' | 'hybrid';
 }
 
 export default function SegmentedProgressBar({
@@ -54,30 +59,32 @@ export default function SegmentedProgressBar({
   currentAtom,
   allAtoms = [],
   size = 'md',
-  className = ''
+  className = '',
+  forceCondensed = false,
+  displayMode = 'segments'
 }: SegmentedProgressBarProps) {
 
-  // Size configurations
+  // Enhanced size configurations with responsive behavior
   const sizeConfig = {
     sm: {
       height: 'h-1.5',
       containerHeight: 'h-2.5',
-      minWidth: '6px',
-      maxWidth: '16px',
+      baseMinWidth: 6,
+      baseMaxWidth: 16,
       spacing: 'space-x-px'
     },
     md: {
       height: 'h-2',
       containerHeight: 'h-3',
-      minWidth: '8px',
-      maxWidth: '20px',
+      baseMinWidth: 8,
+      baseMaxWidth: 20,
       spacing: 'space-x-px'
     },
     lg: {
       height: 'h-2.5',
       containerHeight: 'h-3.5',
-      minWidth: '10px',
-      maxWidth: '24px',
+      baseMinWidth: 10,
+      baseMaxWidth: 24,
       spacing: 'space-x-0.5'
     }
   };
@@ -88,9 +95,83 @@ export default function SegmentedProgressBar({
     return null;
   }
 
+  // Calculate responsive segment sizing to prevent overflow
+  const calculateSegmentSizing = () => {
+    // Determine if we need to use condensed mode based on atom count or force flag
+    const isCondensedMode = forceCondensed || totalAtoms > 15;
+    const isUltraCondensedMode = totalAtoms > 30;
+    const shouldUseSummaryMode = totalAtoms > 50 && displayMode !== 'segments';
+
+    let minWidth: number;
+    let maxWidth: number;
+    let useGaps = true;
+
+    if (shouldUseSummaryMode) {
+      // Summary mode: show progress bar with summary text instead of individual segments
+      return {
+        minWidth: '100%',
+        maxWidth: '100%',
+        useGaps: false,
+        isCondensedMode: true,
+        isUltraCondensedMode: true,
+        useSummaryMode: true
+      };
+    } else if (isUltraCondensedMode) {
+      // Ultra condensed: very thin segments, no gaps
+      minWidth = Math.max(1, config.baseMinWidth * 0.25);
+      maxWidth = Math.max(2, config.baseMaxWidth * 0.3);
+      useGaps = false;
+    } else if (isCondensedMode) {
+      // Condensed: thinner segments, minimal gaps
+      minWidth = Math.max(2, config.baseMinWidth * 0.5);
+      maxWidth = Math.max(4, config.baseMaxWidth * 0.6);
+      useGaps = false;
+    } else {
+      // Normal mode: use base sizing
+      minWidth = config.baseMinWidth;
+      maxWidth = config.baseMaxWidth;
+    }
+
+    return {
+      minWidth: `${minWidth}px`,
+      maxWidth: `${maxWidth}px`,
+      useGaps,
+      isCondensedMode,
+      isUltraCondensedMode,
+      useSummaryMode: false
+    };
+  };
+
+  const segmentSizing = calculateSegmentSizing();
+
+  // For very large atom counts, show a summary progress bar instead
+  if (segmentSizing.useSummaryMode) {
+    const completedAtoms = allAtoms.filter(atom => atom.isCompleted && atom.completionStatus === 'completed').length;
+    const currentPosition = currentAtomIndex + 1;
+    const progressPercentage = Math.round((completedAtoms / totalAtoms) * 100);
+
+    return (
+      <div className={`flex items-center space-x-2 ${className}`}>
+        <div className={`flex-1 bg-slate-200 rounded-full ${config.containerHeight} overflow-hidden`}>
+          <div
+            className="h-full bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full transition-all duration-500 ease-out"
+            style={{ width: `${progressPercentage}%` }}
+          />
+        </div>
+        <div className="text-xs text-gray-600 font-medium whitespace-nowrap">
+          {currentPosition}/{totalAtoms}
+        </div>
+        <div className="text-xs text-gray-500">
+          ({progressPercentage}%)
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`flex items-center bg-slate-200 rounded-full p-0.5 shadow-inner ${config.containerHeight} ${className}`}>
-      {Array.from({ length: totalAtoms }, (_, index) => {
+    <div className={`flex items-center bg-slate-200 rounded-full p-0.5 shadow-inner ${config.containerHeight} ${className} overflow-hidden`}>
+      <div className={`flex items-center w-full ${segmentSizing.useGaps ? config.spacing : ''}`}>
+        {Array.from({ length: totalAtoms }, (_, index) => {
         const atomIndex = index;
 
         // Get the actual atom data if available
@@ -212,16 +293,19 @@ export default function SegmentedProgressBar({
             key={atomIndex}
             className={`${config.height} transition-all duration-500 ease-in-out ${segmentColor} ${segmentOpacity} ${segmentShadow} ${segmentAnimation} ${segmentRing} ${
               isFirst ? 'rounded-l-full' : isLast ? 'rounded-r-full' : ''
-            }`}
+            } ${segmentSizing.useGaps ? '' : 'mr-0'}`}
             style={{
               width: `${100 / totalAtoms}%`,
-              minWidth: config.minWidth,
-              maxWidth: config.maxWidth
+              minWidth: segmentSizing.minWidth,
+              maxWidth: segmentSizing.maxWidth,
+              flexShrink: 1,
+              flexGrow: 0
             }}
-            title={`Atom ${atomIndex + 1} of ${totalAtoms}${statusText}${detailText}`}
+            title={`Atom ${atomIndex + 1} of ${totalAtoms}${statusText}${detailText}${segmentSizing.isCondensedMode ? ' (Condensed View)' : ''}`}
           />
         );
-      })}
+        })}
+      </div>
     </div>
   );
 }
@@ -247,7 +331,9 @@ export function SegmentedProgressWithText({
   className = '',
   showText = true,
   textPosition = 'right',
-  showPercentage = false
+  showPercentage = false,
+  forceCondensed = false,
+  displayMode = 'segments'
 }: SegmentedProgressWithTextProps) {
   // Calculate current position by finding which segment would be blue (active)
   // This uses the exact same logic as the segment rendering to find the current atom
@@ -302,6 +388,8 @@ export function SegmentedProgressWithText({
         allAtoms={allAtoms}
         size={size}
         className="flex-1"
+        forceCondensed={forceCondensed}
+        displayMode={displayMode}
       />
 
       {(showText && (textPosition === 'right' || textPosition === 'both')) && (
