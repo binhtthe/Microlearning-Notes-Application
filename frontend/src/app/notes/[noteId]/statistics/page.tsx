@@ -217,7 +217,7 @@ export default function NoteStatisticsPage() {
 
   // Pagination state for atoms list
   const [currentPage, setCurrentPage] = useState(1);
-  const atomsPerPage = 5;
+  const atomsPerPage = 10;
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -356,10 +356,10 @@ export default function NoteStatisticsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
+    <div className="min-h-screen bg-[var(--background-secondary)]">
       {/* Compact Header */}
       <header className="bg-[var(--card)] border-b border-[var(--border)] sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 py-3">
+        <div className="w-full px-7 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <Link
@@ -370,14 +370,11 @@ export default function NoteStatisticsPage() {
               </Link>
               <div>
                 <h1 className="text-lg font-semibold text-[var(--foreground)]">
-                  {statisticsData?.noteTitle || 'Note Statistics'}
+                  Note Statistical Analysis
                 </h1>
                 {statisticsData && (
                   <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)] mt-0.5">
-                    <span>{statisticsData.totalAtoms} atoms</span>
-                    <span className="text-[var(--warning)] font-medium">
-                      {statisticsData.notReviewedAtoms} unreviewed
-                    </span>
+                    <span>{statisticsData.noteTitle}</span>
                   </div>
                 )}
               </div>
@@ -408,11 +405,11 @@ export default function NoteStatisticsPage() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-6xl mx-auto px-4 py-4">
+      <main className="w-full px-7 py-3">
         <div className="space-y-4">
           {/* Compact Overview Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">Total Atoms</p>
@@ -424,7 +421,7 @@ export default function NoteStatisticsPage() {
               </div>
             </div>
 
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">Completed</p>
@@ -436,7 +433,7 @@ export default function NoteStatisticsPage() {
               </div>
             </div>
 
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">In Progress</p>
@@ -448,7 +445,7 @@ export default function NoteStatisticsPage() {
               </div>
             </div>
 
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">Average Score</p>
@@ -464,7 +461,7 @@ export default function NoteStatisticsPage() {
           {/* Compact Visual Charts Section */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Progress Overview Chart */}
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center space-x-2 mb-3">
                 <div className="p-1.5 bg-blue-100 rounded-lg">
                   <PieChart className="w-3 h-3 text-blue-600" />
@@ -475,7 +472,7 @@ export default function NoteStatisticsPage() {
                 </div>
               </div>
               <div className="flex flex-col items-center">
-                <div className="w-32 h-32">
+                <div className="w-48 h-48 flex items-center justify-center">
                   <ProgressRingChart data={statisticsData} />
                 </div>
                 <div className="grid grid-cols-3 gap-2 mt-3 w-full">
@@ -505,7 +502,7 @@ export default function NoteStatisticsPage() {
             </div>
 
             {/* Score Distribution Chart */}
-            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)]">
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center space-x-2 mb-3">
                 <div className="p-1.5 bg-purple-100 rounded-lg">
                   <BarChart3 className="w-3 h-3 text-purple-600" />
@@ -516,7 +513,7 @@ export default function NoteStatisticsPage() {
                 </div>
               </div>
               <div className="flex flex-col items-center">
-                <div className="w-full h-32">
+                <div className="w-full h-48 flex items-center justify-center">
                   <ScoreDistributionChart atoms={statisticsData.atoms} />
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 w-full">
@@ -536,12 +533,12 @@ export default function NoteStatisticsPage() {
           </div>
 
           {/* Compact Atoms List with Pagination */}
-          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)]">
+          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
             <div className="p-4 border-b border-[var(--border)]">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[var(--foreground)]">Atoms ({totalAtoms})</h2>
                 <div className="text-xs text-[var(--foreground-secondary)]">
-                  Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms}
+                  Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms} atoms
                 </div>
               </div>
             </div>
@@ -625,22 +622,25 @@ export default function NoteStatisticsPage() {
               {/* Pagination Controls */}
               {totalPages > 1 && (
                 <div className="flex items-center justify-between mt-4 pt-3 border-t border-[var(--border)]">
+                  {/* Pagination Info */}
                   <div className="text-xs text-[var(--foreground-secondary)]">
-                    Page {currentPage} of {totalPages}
+                    Showing {startIndex + 1}-{Math.min(endIndex, totalAtoms)} of {totalAtoms} atoms
                   </div>
+                  {/* Pagination Controls */}
                   <div className="flex items-center space-x-1">
+                    {/* Previous Button */}
                     <button
                       onClick={() => handlePageChange(currentPage - 1)}
                       disabled={currentPage === 1}
-                      className={`p-1.5 rounded border border-gray-300 transition-colors ${
+                      className={`w-6 h-6 flex items-center justify-center rounded border border-[var(--border)] transition-colors ${
                         currentPage === 1
                           ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                          : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       <ChevronLeft className="w-3 h-3" />
                     </button>
-
+                    {/* Page Numbers */}
                     {(() => {
                       const pages = [];
                       const maxVisiblePages = 3;
@@ -655,29 +655,28 @@ export default function NoteStatisticsPage() {
                           pages.push(currentPage - 1, currentPage, currentPage + 1);
                         }
                       }
-
-                      return pages.map(page => (
+                      return pages.map((pageNum) => (
                         <button
-                          key={page}
-                          onClick={() => handlePageChange(page)}
-                          className={`px-2 py-1.5 text-xs rounded border border-gray-300 transition-colors ${
-                            currentPage === page
-                              ? 'bg-blue-600 text-white'
-                              : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                          key={pageNum}
+                          onClick={() => handlePageChange(pageNum)}
+                          className={`w-6 h-6 flex items-center justify-center text-xs rounded border border-[var(--border)] transition-colors ${
+                            currentPage === pageNum
+                              ? 'bg-[var(--primary)] text-white'
+                              : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
                           }`}
                         >
-                          {page}
+                          {pageNum}
                         </button>
                       ));
                     })()}
-
+                    {/* Next Button */}
                     <button
                       onClick={() => handlePageChange(currentPage + 1)}
                       disabled={currentPage === totalPages}
-                      className={`p-1.5 rounded border border-gray-300 transition-colors ${
+                      className={`w-6 h-6 flex items-center justify-center rounded border border-[var(--border)] transition-colors ${
                         currentPage === totalPages
                           ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                          : 'hover:bg-gray-50 text-gray-600 hover:text-gray-800'
+                          : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       <ChevronRight className="w-3 h-3" />
