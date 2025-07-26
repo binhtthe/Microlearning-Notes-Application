@@ -468,7 +468,26 @@ export default function NoteStatisticsPage() {
           setHasExistingSession(false);
           setExistingSessionData(null);
 
+          // Clear session data from localStorage to ensure clean state
+          const userId = getCurrentUserId();
+          if (userId) {
+            // Clear note-specific session cache
+            const noteSessionKey = `note_session_${userId}_${noteId}`;
+            localStorage.removeItem(noteSessionKey);
+
+            // Clear any daily session cache that might interfere
+            const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
+            localStorage.removeItem(todayKey);
+
+            console.log('🧹 Cleared session cache after data clearing');
+          }
+
           console.log('📊 Statistics refreshed after clearing review data');
+
+          // Force re-check session state to update UI buttons
+          setTimeout(() => {
+            checkExistingSession();
+          }, 500);
 
           // Show success notification and stay on statistics page
           showSystemNotification(
