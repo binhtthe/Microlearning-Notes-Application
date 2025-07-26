@@ -63,6 +63,7 @@ export interface MemoryContext {
     peak_time?: string;
   };
   smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
 }
 
 export interface ChatMessage {
@@ -107,6 +108,7 @@ export interface LangGraphToolResults {
   all_notes_result?: string;  // ✅ NEW: Added all_notes_result
 
   smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
   requires_user_input?: boolean;
   
   // ✅ NEW: Action result fields

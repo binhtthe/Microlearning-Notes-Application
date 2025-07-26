@@ -89,6 +89,7 @@ async def process_query_simple(request: QueryRequest):
         conversation_metadata=request.conversation_metadata or {},
         context_entities={},
         previous_context="",
+        smart_suggestion_context=request.smart_suggestion_context
     )
     
     result = agent.invoke(state)

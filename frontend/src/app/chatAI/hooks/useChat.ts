@@ -383,6 +383,26 @@ export const useChat = (userId: string | null) => {
     const { tool_results } = responseData;
     console.log("🔍 FULL Tool results:", JSON.stringify(tool_results, null, 2));
     console.log("✨ Smart suggestions raw:", tool_results.smart_suggestions);
+    // ✅ NEW: Extract follow-up suggestions from tool results
+    let followUpSuggestions: SmartSuggestion[] = [];
+    if (tool_results.follow_up_suggestions) {
+      followUpSuggestions = tool_results.follow_up_suggestions;
+      console.log(
+        "🔄 Follow-up suggestions found:",
+        followUpSuggestions.length
+      );
+    }
+
+    // ✅ NEW: Combine smart suggestions with follow-ups
+    const allSuggestions = [
+      ...(tool_results.smart_suggestions || []),
+      ...followUpSuggestions,
+    ];
+
+    console.log(
+      "🎯 Total suggestions (smart + follow-up):",
+      allSuggestions.length
+    );
 
     if (tool_results.smart_suggestions) {
       console.log("📊 Each suggestion:");
@@ -399,7 +419,8 @@ export const useChat = (userId: string | null) => {
       context_notes_count: tool_results.context_notes_count || 0,
       personalized_suggestions: tool_results.personalized_suggestions || [],
       user_insights: tool_results.user_insights || [],
-      smart_suggestions: tool_results.smart_suggestions || [],
+      smart_suggestions: allSuggestions, // ✅ Combined suggestions
+      follow_up_suggestions: followUpSuggestions, // ✅ NEW: Separate follow-ups
     };
     setMemoryContext(newMemoryContext);
 
@@ -411,7 +432,7 @@ export const useChat = (userId: string | null) => {
       memory_context: newMemoryContext,
       timestamp: new Date(),
       message_id: `agent_${Date.now()}`,
-      smart_suggestions: tool_results.smart_suggestions || [],
+      smart_suggestions: allSuggestions, // ✅ Combined suggestions
     };
 
     setMessages((prev) => [...prev, agentMessage]);
