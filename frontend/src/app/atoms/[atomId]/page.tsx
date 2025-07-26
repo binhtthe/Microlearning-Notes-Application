@@ -1,62 +1,30 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle,
   XCircle,
-  AlertCircle,
   BarChart3,
-  Target,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
   TrendingUp,
   Activity,
   BookOpen,
   Clock,
-  User,
-  MessageSquare,
-  HelpCircle,
-  Lightbulb,
   Star,
-  ChevronDown,
-  ChevronUp,
-  Maximize2,
-  Minimize2,
-  Filter,
-  Search,
-  Layers,
-  Zap,
   Brain,
-  Eye,
   Play,
-  Pause,
-  RotateCcw,
-  Settings,
   Tag,
-  Map,
-  Timer,
-  Grid,
-  List,
-  PieChart,
-  BarChart,
-  LineChart,
   Sparkles,
   Flame,
   Trophy,
   Medal,
-  Award,
-  Gem,
-  Rocket,
   Compass,
-  Navigation,
 } from "lucide-react";
 import { atomService } from "@/services/atomService";
 import { reviewService, ReviewAtom } from "@/services/unifiedReviewService";
-import { noteService, Note, AtomStatisticsResponse } from "@/services/noteService";
+import { noteService, AtomStatisticsResponse } from "@/services/noteService";
 import { getCurrentUserId } from "@/utils/auth";
 
 // Enhanced interfaces for ultimate atom detail page
@@ -96,7 +64,12 @@ interface UltimateAtomData {
     totalReviewSessions: number;
     longestStreak: number;
   };
-  recentSessions: any[];
+  recentSessions: Array<{
+    sessionId: string;
+    date: string;
+    score: number;
+    level: number;
+  }>;
 }
 
 interface EnhancedAttemptDetail {
@@ -135,18 +108,7 @@ interface EnhancedAttemptDetail {
   };
 }
 
-// Panel configuration for the dashboard
-interface PanelConfig {
-  id: string;
-  title: string;
-  icon: React.ComponentType<any>;
-  isCollapsed: boolean;
-  size: 'small' | 'medium' | 'large' | 'full';
-  position: { x: number; y: number };
-}
 
-// View modes for different data presentations
-type ViewMode = 'dashboard' | 'timeline' | 'analytics' | 'explorer' | 'focus';
 
 export default function UltimateAtomDetailPage() {
   const params = useParams();
@@ -170,36 +132,33 @@ export default function UltimateAtomDetailPage() {
 
   // State management
   const [atomData, setAtomData] = useState<UltimateAtomData | null>(null);
-  const [allAtoms, setAllAtoms] = useState<AtomStatisticsResponse[]>([]);
-  const [note, setNote] = useState<Note | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
-  // UI state for the innovative interface
-  const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
-  const [panels, setPanels] = useState<PanelConfig[]>([
-    { id: 'overview', title: 'Overview', icon: Eye, isCollapsed: false, size: 'medium', position: { x: 0, y: 0 } },
-    { id: 'content', title: 'Content', icon: BookOpen, isCollapsed: false, size: 'large', position: { x: 1, y: 0 } },
-    { id: 'progress', title: 'Progress', icon: TrendingUp, isCollapsed: false, size: 'medium', position: { x: 2, y: 0 } },
-    { id: 'timeline', title: 'Timeline', icon: Timer, isCollapsed: false, size: 'large', position: { x: 0, y: 1 } },
-    { id: 'analytics', title: 'Analytics', icon: BarChart3, isCollapsed: false, size: 'medium', position: { x: 1, y: 1 } },
-    { id: 'metadata', title: 'Metadata', icon: Tag, isCollapsed: false, size: 'small', position: { x: 2, y: 1 } },
-  ]);
-  
-  // Interactive features
-  const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterOptions, setFilterOptions] = useState({
-    showCorrectOnly: false,
-    showIncorrectOnly: false,
-    levelFilter: 'all',
-    dateRange: 'all'
-  });
-  
-  // Animation and interaction state
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [hoveredElement, setHoveredElement] = useState<string | null>(null);
-  const [expandedAttempts, setExpandedAttempts] = useState<Set<string>>(new Set());
+
+  // Helper functions for data fetching and merging
+  const fetchGeneralAtomData = useCallback(async (userId: string) => {
+    try {
+      // Try to get from due atoms first
+      const metadata = await reviewService.getDueReviewsWithMetadata(userId);
+      if (metadata && metadata.dueAtoms) {
+        const targetAtom = metadata.dueAtoms.find(atom => atom.atomId === atomId);
+        if (targetAtom) {
+          return convertReviewAtomToDetail(targetAtom);
+        }
+      }
+
+      // Fallback to direct fetch
+      const directAtom = await atomService.getAtomById(atomId);
+      if (directAtom) {
+        return convertDirectAtomToDetail(directAtom);
+      }
+
+      return null;
+    } catch (err) {
+      console.error('Error fetching general atom data:', err);
+      return null;
+    }
+  }, [atomId]);
 
   // Real data fetching logic
   useEffect(() => {
@@ -224,7 +183,7 @@ export default function UltimateAtomDetailPage() {
           try {
             const noteStats = await noteService.getNoteStatistics(noteId);
             if (noteStats && noteStats.atoms) {
-              setAllAtoms(noteStats.atoms);
+
               console.log('Found atoms in note:', noteStats.atoms.length, 'Looking for atomId:', atomId);
 
               const atomStats = noteStats.atoms.find(a => a.atomId === atomId);
@@ -238,7 +197,7 @@ export default function UltimateAtomDetailPage() {
                 // Fallback to general context if atom not found in note
                 const generalAtomData = await fetchGeneralAtomData(userId);
                 if (generalAtomData) {
-                  ultimateData = await tryEnhanceWithReviewData(generalAtomData, userId);
+                  ultimateData = await tryEnhanceWithReviewData(generalAtomData);
                 }
               }
             } else {
@@ -246,7 +205,7 @@ export default function UltimateAtomDetailPage() {
               // Fallback to general context if note stats fail
               const generalAtomData = await fetchGeneralAtomData(userId);
               if (generalAtomData) {
-                ultimateData = await tryEnhanceWithReviewData(generalAtomData, userId);
+                ultimateData = await tryEnhanceWithReviewData(generalAtomData);
               }
             }
           } catch (noteError) {
@@ -254,7 +213,7 @@ export default function UltimateAtomDetailPage() {
             // Fallback to general approach
             const generalAtomData = await fetchGeneralAtomData(userId);
             if (generalAtomData) {
-              ultimateData = await tryEnhanceWithReviewData(generalAtomData, userId);
+              ultimateData = await tryEnhanceWithReviewData(generalAtomData);
             }
           }
         } else {
@@ -263,7 +222,7 @@ export default function UltimateAtomDetailPage() {
           const generalAtomData = await fetchGeneralAtomData(userId);
           if (generalAtomData) {
             // Try to get comprehensive review data if available
-            ultimateData = await tryEnhanceWithReviewData(generalAtomData, userId);
+            ultimateData = await tryEnhanceWithReviewData(generalAtomData);
             console.log('Successfully fetched general atom data');
           }
         }
@@ -290,34 +249,35 @@ export default function UltimateAtomDetailPage() {
     };
 
     fetchUltimateAtomData();
-  }, [atomId, noteId, isNoteSpecific]);
+  }, [atomId, noteId, isNoteSpecific, fetchGeneralAtomData]);
 
-  // Helper functions for data fetching and merging
-  const fetchGeneralAtomData = async (userId: string) => {
-    try {
-      // Try to get from due atoms first
-      const metadata = await reviewService.getDueReviewsWithMetadata(userId);
-      if (metadata && metadata.dueAtoms) {
-        const targetAtom = metadata.dueAtoms.find(atom => atom.atomId === atomId);
-        if (targetAtom) {
-          return convertReviewAtomToDetail(targetAtom);
-        }
-      }
-
-      // Fallback to direct fetch
-      const directAtom = await atomService.getAtomById(atomId);
-      if (directAtom) {
-        return convertDirectAtomToDetail(directAtom);
-      }
-
-      return null;
-    } catch (err) {
-      console.error('Error fetching general atom data:', err);
-      return null;
-    }
-  };
-
-  const mergeAtomData = (atomStats: AtomStatisticsResponse, generalData: any): UltimateAtomData => {
+  const mergeAtomData = (atomStats: AtomStatisticsResponse, generalData: UltimateAtomData | null): UltimateAtomData => {
+    // If no general data, create a basic structure
+    const baseData = generalData || {
+      id: atomStats.atomId,
+      title: atomStats.title || 'Unknown',
+      content: atomStats.content || '',
+      source: 'Note Statistics',
+      difficulty: 3,
+      importance: 3,
+      masteryLevel: 50,
+      category: 'concept',
+      nextReview: 'Based on priority',
+      tags: [],
+      noteId: '',
+      noteTitle: 'Unknown Note',
+      noteCreatedAt: 'Unknown',
+      estimatedStudyTime: '5 min',
+      currentLevel: 1,
+      reviewStatus: 'not_reviewed',
+      totalAttempts: 0,
+      successfulAttempts: 0,
+      nextReviewLevel: 1,
+      scores: { level1: [], level2: [], level3: [] },
+      detailedAttempts: [],
+      performance: { accuracyRate: 0, averageResponseTime: 0, totalReviewSessions: 0, longestStreak: 0 },
+      recentSessions: []
+    };
     // Convert AttemptDetail to EnhancedAttemptDetail by parsing questionData JSON
     const enhancedAttempts: EnhancedAttemptDetail[] = (atomStats.detailedAttempts || []).map(attempt => {
       let parsedQuestionData = undefined;
@@ -352,17 +312,17 @@ export default function UltimateAtomDetailPage() {
       id: atomStats.atomId,
       title: atomStats.title,
       content: atomStats.content,
-      source: generalData?.source || `Note ${atomStats.atomId}`,
-      difficulty: generalData?.difficulty || 3,
-      importance: generalData?.importance || 3,
-      masteryLevel: generalData?.masteryLevel || 50,
-      category: generalData?.category || 'concept',
-      nextReview: generalData?.nextReview || 'Based on priority',
-      tags: generalData?.tags || [],
-      noteId: generalData?.noteId || '',
-      noteTitle: generalData?.noteTitle || 'Unknown Note',
-      noteCreatedAt: generalData?.noteCreatedAt || 'Unknown',
-      estimatedStudyTime: generalData?.estimatedStudyTime || '5 min',
+      source: baseData.source,
+      difficulty: baseData.difficulty,
+      importance: baseData.importance,
+      masteryLevel: baseData.masteryLevel,
+      category: baseData.category,
+      nextReview: baseData.nextReview,
+      tags: baseData.tags,
+      noteId: baseData.noteId,
+      noteTitle: baseData.noteTitle,
+      noteCreatedAt: baseData.noteCreatedAt,
+      estimatedStudyTime: baseData.estimatedStudyTime,
 
       // Comprehensive review data from note statistics
       currentLevel: atomStats.currentLevel,
@@ -374,11 +334,16 @@ export default function UltimateAtomDetailPage() {
       scores: atomStats.scores,
       detailedAttempts: enhancedAttempts,
       performance: atomStats.performance,
-      recentSessions: atomStats.recentSessions || []
+      recentSessions: (atomStats.recentSessions || []).map(session => ({
+        sessionId: session.sessionId,
+        date: new Date().toISOString(),
+        score: session.averageScore || 0,
+        level: 1
+      }))
     };
   };
 
-  const tryEnhanceWithReviewData = async (generalData: any, userId: string): Promise<UltimateAtomData> => {
+  const tryEnhanceWithReviewData = async (generalData: UltimateAtomData): Promise<UltimateAtomData> => {
     // For general context, we have basic data but limited review data
     // Try to enhance with any available review information
     console.log('Enhancing general data with review data:', generalData);
@@ -406,7 +371,7 @@ export default function UltimateAtomDetailPage() {
     try {
       const noteData = await noteService.getNoteById(noteId);
       if (noteData) {
-        setNote(noteData);
+        // Note data fetched successfully
       }
     } catch (err) {
       console.error('Error fetching note details:', err);
@@ -452,11 +417,45 @@ export default function UltimateAtomDetailPage() {
       noteId: reviewAtom.noteId || '',
       noteTitle: `Note ${reviewAtom.noteId || 'Unknown'}`,
       noteCreatedAt: reviewAtom.createdAt ? new Date(reviewAtom.createdAt).toLocaleDateString() : 'Unknown',
-      estimatedStudyTime: '5 min'
+      estimatedStudyTime: '5 min',
+      currentLevel: 1,
+      reviewStatus: 'not_reviewed',
+      totalAttempts: 0,
+      successfulAttempts: 0,
+      nextReviewLevel: 1,
+      scores: {
+        level1: [],
+        level2: [],
+        level3: []
+      },
+      detailedAttempts: [],
+      performance: {
+        accuracyRate: 0,
+        averageResponseTime: 0,
+        totalReviewSessions: 0,
+        longestStreak: 0
+      },
+      recentSessions: []
     };
   };
 
-  const convertDirectAtomToDetail = (directAtom: any) => {
+  const convertDirectAtomToDetail = (directAtom: {
+    id: string;
+    title: string;
+    content: string;
+    source?: string;
+    difficulty?: number;
+    importance?: number;
+    masteryLevel?: number;
+    category?: string;
+    nextReview?: string;
+    tags?: string[];
+    noteId?: string;
+    noteTitle?: string;
+    noteCreatedAt?: string;
+    estimatedStudyTime?: string;
+    createdAt?: string;
+  }) => {
     let difficulty = directAtom.difficulty || 3;
     let importance = directAtom.importance || 3;
 
@@ -481,7 +480,25 @@ export default function UltimateAtomDetailPage() {
       noteId: directAtom.noteId || '',
       noteTitle: `Note ${directAtom.noteId || 'Unknown'}`,
       noteCreatedAt: directAtom.createdAt ? new Date(directAtom.createdAt).toLocaleDateString() : 'Unknown',
-      estimatedStudyTime: '5 min'
+      estimatedStudyTime: '5 min',
+      currentLevel: 1,
+      reviewStatus: 'not_reviewed',
+      totalAttempts: 0,
+      successfulAttempts: 0,
+      nextReviewLevel: 1,
+      scores: {
+        level1: [],
+        level2: [],
+        level3: []
+      },
+      detailedAttempts: [],
+      performance: {
+        accuracyRate: 0,
+        averageResponseTime: 0,
+        totalReviewSessions: 0,
+        longestStreak: 0
+      },
+      recentSessions: []
     };
   };
 
@@ -670,7 +687,7 @@ export default function UltimateAtomDetailPage() {
                   </div>
 
                   <div className="space-y-4 max-h-96 overflow-y-auto">
-                    {atomData.detailedAttempts.slice(0, 10).map((attempt, index) => (
+                    {atomData.detailedAttempts.slice(0, 10).map((attempt) => (
                       <div
                         key={attempt.attemptId}
                         className={`p-4 rounded-xl border-l-4 ${

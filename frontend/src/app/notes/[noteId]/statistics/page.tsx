@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -221,7 +221,13 @@ export default function NoteStatisticsPage() {
 
   // Session state for existing session handling
   const [hasExistingSession, setHasExistingSession] = useState(false);
-  const [existingSessionData, setExistingSessionData] = useState<any>(null);
+  const [existingSessionData, setExistingSessionData] = useState<{
+    sessionId: string;
+    noteId: string;
+    currentAtomIndex: number;
+    totalAtoms: number;
+    sessionType: string;
+  } | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(false);
 
   // Pagination state for atoms list
@@ -229,7 +235,7 @@ export default function NoteStatisticsPage() {
   const atomsPerPage = 5;
 
   // Check for existing session for this note
-  const checkExistingSession = async () => {
+  const checkExistingSession = useCallback(async () => {
     if (typeof noteId !== 'string') return;
 
     try {
@@ -250,7 +256,13 @@ export default function NoteStatisticsPage() {
         console.log('✅ Found existing session on page load:', existingSessionCheck.sessionData.sessionId);
         console.log('🔧 Setting hasExistingSession to true');
         setHasExistingSession(true);
-        setExistingSessionData(existingSessionCheck.sessionData);
+        setExistingSessionData({
+          sessionId: existingSessionCheck.sessionData.sessionId || '',
+          noteId: existingSessionCheck.sessionData.noteId || '',
+          currentAtomIndex: existingSessionCheck.sessionData.currentAtomIndex || 0,
+          totalAtoms: existingSessionCheck.sessionData.allAtoms?.length || 0,
+          sessionType: existingSessionCheck.sessionData.sessionType || 'note-specific'
+        });
       } else {
         console.log('📭 No existing session found on page load');
         console.log('🔧 Setting hasExistingSession to false');
@@ -264,7 +276,7 @@ export default function NoteStatisticsPage() {
     } finally {
       setIsCheckingSession(false);
     }
-  };
+  }, [noteId]);
 
   // Debug render state
   useEffect(() => {
@@ -305,7 +317,7 @@ export default function NoteStatisticsPage() {
       const newUrl = window.location.pathname;
       window.history.replaceState({}, '', newUrl);
     }
-  }, []); // Empty dependency array - only run once on mount
+  }, [showNotification]); // Include showNotification in dependencies
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -356,7 +368,7 @@ export default function NoteStatisticsPage() {
     if (noteId) {
       fetchStatistics();
     }
-  }, [noteId]);
+  }, [noteId, checkExistingSession]);
 
   // Removed unused helper functions
 
@@ -391,7 +403,13 @@ export default function NoteStatisticsPage() {
 
         // Update state to reflect new session
         setHasExistingSession(true);
-        setExistingSessionData({ sessionId: sessionResponse.sessionId });
+        setExistingSessionData({
+          sessionId: sessionResponse.sessionId,
+          noteId: noteId as string,
+          currentAtomIndex: 0,
+          totalAtoms: statisticsData?.totalAtoms || 0,
+          sessionType: 'note-specific'
+        });
 
         const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
         console.log('🔗 Routing to new note-specific session:', unifiedSessionUrl);
@@ -429,7 +447,13 @@ export default function NoteStatisticsPage() {
       }
 
       // Update session data with restarted session
-      setExistingSessionData({ sessionId: sessionResponse.sessionId });
+      setExistingSessionData({
+        sessionId: sessionResponse.sessionId,
+        noteId: noteId as string,
+        currentAtomIndex: 0,
+        totalAtoms: statisticsData?.totalAtoms || 0,
+        sessionType: 'note-specific'
+      });
 
       const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
       console.log('🔗 Routing to restarted note-specific session:', unifiedSessionUrl);

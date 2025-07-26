@@ -94,7 +94,7 @@ export default function ColorPaletteDemo() {
           <span>Atom 5</span>
         </div>
         <div className="mt-3 p-3 bg-gray-50 rounded text-sm text-gray-600">
-          <strong>Progress Counter:</strong> Shows "3 / 5" because we're currently on atom 3 of 5 total atoms,
+          <strong>Progress Counter:</strong> Shows &quot;3 / 5&quot; because we&apos;re currently on atom 3 of 5 total atoms,
           regardless of completion status. Counter updates immediately when moving to the next atom.
         </div>
       </div>

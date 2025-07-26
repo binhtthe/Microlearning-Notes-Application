@@ -230,7 +230,7 @@ export default function ProgressCounterTest() {
           <li>• <strong>Dynamic Segments:</strong> Creates exactly totalAtoms number of visual segments</li>
           <li>• <strong>Responsive Width:</strong> Each segment width = 100% / totalAtoms</li>
           <li>• <strong>Current Position:</strong> currentAtomIndex + 1 (1-based indexing)</li>
-          <li>• <strong>Display Format:</strong> "currentPosition / totalAtoms"</li>
+          <li>• <strong>Display Format:</strong> &quot;currentPosition / totalAtoms&quot;</li>
           <li>• <strong>Real-time Updates:</strong> Immediately when moving to next atom (skip/fail/complete)</li>
           <li>• <strong>Level Consistency:</strong> Stays same during level transitions within atom</li>
         </ul>

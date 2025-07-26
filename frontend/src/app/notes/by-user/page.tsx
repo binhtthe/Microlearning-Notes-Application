@@ -3,8 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { API_URL } from '@/API/URIB';
-import Link from 'next/link';
-import { ChevronLeft, ChevronRight, FilePlus, Search, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, Plus } from 'lucide-react';
 import NoteCard from '@/components/notes/NoteCard';
 import Notification from '@/components/common/Notification';
 import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
@@ -165,7 +164,7 @@ export default function NotesListPage() {
         return;
       }
 
-      const mapped = notes.map((note: ApiNote & { atoms?: any[] }) => ({
+      const mapped = notes.map((note: ApiNote & { atoms?: Array<{ atomId: string; title: string; content: string }> }) => ({
         id: note.noteId,
         title: note.title,
         preview: htmlToText(note.content),
