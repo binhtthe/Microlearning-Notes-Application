@@ -342,19 +342,19 @@ function TodaysAtomReviewPageContent() {
 
       console.log('🚀 Starting Today\'s priority-based review session...');
       
-      // First, check if we have an existing session to resume
-      console.log('🔍 Checking for existing session to resume...');
-      const existingSessionCheck = await reviewService.checkForExistingSession(userId);
-      
+      // First, check if we have an existing DAILY session to resume (not note-specific sessions)
+      console.log('🔍 Checking for existing DAILY session to resume...');
+      const existingSessionCheck = await reviewService.checkForExistingDailySession(userId);
+
       if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
-        console.log('✅ Found existing session to resume:', existingSessionCheck.sessionData.sessionId);
-        
-        // Resume the existing session directly (like the Resume button)
+        console.log('✅ Found existing DAILY session to resume:', existingSessionCheck.sessionData.sessionId);
+
+        // Resume the existing daily session directly (like the Resume button)
         const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionCheck.sessionData.sessionId}`;
-        console.log('🔗 Resuming existing session:', unifiedSessionUrl);
+        console.log('🔗 Resuming existing DAILY session:', unifiedSessionUrl);
         router.push(unifiedSessionUrl);
-        
-        console.log('✅ Existing session resumed successfully');
+
+        console.log('✅ Existing DAILY session resumed successfully');
         return;
       }
 
