@@ -236,12 +236,20 @@ export default function NoteStatisticsPage() {
       console.log('🔍 Checking for existing session on page load for note:', noteId);
       const existingSessionCheck = await reviewService.checkForExistingNoteSpecificSession(userId, noteId);
 
+      console.log('🔍 Session check result:', {
+        hasSession: existingSessionCheck.hasSession,
+        sessionData: existingSessionCheck.sessionData,
+        fullResponse: existingSessionCheck
+      });
+
       if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
         console.log('✅ Found existing session on page load:', existingSessionCheck.sessionData.sessionId);
+        console.log('🔧 Setting hasExistingSession to true');
         setHasExistingSession(true);
         setExistingSessionData(existingSessionCheck.sessionData);
       } else {
         console.log('📭 No existing session found on page load');
+        console.log('🔧 Setting hasExistingSession to false');
         setHasExistingSession(false);
         setExistingSessionData(null);
       }
@@ -253,6 +261,23 @@ export default function NoteStatisticsPage() {
       setIsCheckingSession(false);
     }
   };
+
+  // Debug render state
+  useEffect(() => {
+    console.log('🎨 Render state update:', { hasExistingSession, isCheckingSession, existingSessionData });
+  }, [hasExistingSession, isCheckingSession, existingSessionData]);
+
+  // Debug button condition
+  useEffect(() => {
+    console.log('🎯 Button condition check:', {
+      statisticsData: !!statisticsData,
+      totalAtoms: statisticsData?.totalAtoms,
+      notReviewedAtoms: statisticsData?.notReviewedAtoms,
+      hasExistingSession,
+      oldCondition: statisticsData && statisticsData.totalAtoms > 0 && statisticsData.notReviewedAtoms > 0,
+      newCondition: statisticsData && statisticsData.totalAtoms > 0 && (statisticsData.notReviewedAtoms > 0 || hasExistingSession)
+    });
+  }, [statisticsData, hasExistingSession]);
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -470,7 +495,7 @@ export default function NoteStatisticsPage() {
             </div>
 
             {/* Review Buttons */}
-            {statisticsData && statisticsData.totalAtoms > 0 && statisticsData.notReviewedAtoms > 0 && (
+            {statisticsData && statisticsData.totalAtoms > 0 && (statisticsData.notReviewedAtoms > 0 || hasExistingSession) && (
               <div className="flex items-center space-x-3">
                 {/* Primary Review Button */}
                 <button

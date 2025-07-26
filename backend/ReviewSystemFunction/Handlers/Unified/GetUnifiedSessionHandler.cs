@@ -109,13 +109,14 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(404, "Session not found", context);
                 }
 
-                // Return success response
-                var apiResponse = new ApiResponse<UnifiedSessionResponse>
+                // Return success response with camelCase properties
+                var apiResponse = new
                 {
-                    Success = true,
-                    Data = sessionResponse,
-                    Message = "Session state retrieved successfully",
-                    Timestamp = DateTime.UtcNow
+                    success = true,
+                    data = sessionResponse,
+                    message = "Session state retrieved successfully",
+                    error = (string?)null,
+                    timestamp = DateTime.UtcNow
                 };
 
                 // Serialize using JsonHelper to ensure camelCase formatting
@@ -175,14 +176,15 @@ namespace ReviewSystemFunction.Handlers.Unified
                     noteId = noteId
                 };
 
-                var apiResponse = new ApiResponse<object>
+                var apiResponse = new
                 {
-                    Success = true,
-                    Data = responseData,
-                    Message = hasActiveSession
+                    success = true,
+                    data = responseData,
+                    message = hasActiveSession
                         ? "Active note-specific session found"
                         : "No active note-specific session found",
-                    Timestamp = DateTime.UtcNow
+                    error = (string?)null,
+                    timestamp = DateTime.UtcNow
                 };
 
                 context.Logger.LogInformation($"[GetUnifiedSession] Check completed - HasActiveSession: {hasActiveSession}");
@@ -190,7 +192,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = System.Text.Json.JsonSerializer.Serialize(apiResponse),
+                    Body = JsonHelper.Serialize(apiResponse),
                     Headers = new Dictionary<string, string>
                     {
                         { "Content-Type", "application/json" },
