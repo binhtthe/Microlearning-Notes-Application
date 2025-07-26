@@ -17,12 +17,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  Trash2,
 } from "lucide-react";
 // Removed unused Card imports
 import { noteService, NoteStatisticsResponse, AtomStatisticsResponse } from "@/services/noteService";
 import { reviewService } from "@/services/unifiedReviewService";
 import { getCurrentUserId } from "@/utils/auth";
 import { usePauseSessionNotification } from "@/components/review/PauseSessionNotification";
+import ClearReviewDataConfirmationModal from "@/components/notes/ClearReviewDataConfirmationModal";
 import * as d3 from "d3";
 
 // Progress Ring Chart Component
@@ -233,6 +235,10 @@ export default function NoteStatisticsPage() {
   // Pagination state for atoms list
   const [currentPage, setCurrentPage] = useState(1);
   const atomsPerPage = 5;
+
+  // Clear review data state
+  const [showClearConfirmation, setShowClearConfirmation] = useState(false);
+  const [isClearingData, setIsClearingData] = useState(false);
 
   // Check for existing session for this note
   const checkExistingSession = useCallback(async () => {
@@ -467,6 +473,69 @@ export default function NoteStatisticsPage() {
     }
   };
 
+  // Handle clearing all review data
+  const handleClearReviewData = () => {
+    setShowClearConfirmation(true);
+  };
+
+  const handleClearConfirm = async () => {
+    if (typeof noteId !== 'string' || !statisticsData) return;
+
+    setIsClearingData(true);
+    try {
+      console.log('🗑️ Clearing all review data for note:', noteId);
+
+      const result = await noteService.clearNoteReviewData(noteId);
+
+      if (result.success) {
+        console.log('✅ Review data cleared successfully:', result.data);
+
+        // Refresh statistics to show the cleared state
+        const refreshedData = await noteService.getNoteStatistics(noteId);
+        if (refreshedData) {
+          setStatisticsData(refreshedData);
+
+          // Reset pagination to first page since data has changed
+          setCurrentPage(1);
+
+          // Verify that the data shows cleared state
+          console.log('📊 Refreshed statistics:', {
+            totalAtoms: refreshedData.totalAtoms,
+            reviewedAtoms: refreshedData.reviewedAtoms,
+            notReviewedAtoms: refreshedData.notReviewedAtoms,
+            completedAtoms: refreshedData.completedAtoms,
+            failedAtoms: refreshedData.failedAtoms,
+            averageScore: refreshedData.averageScore
+          });
+        } else {
+          console.warn('⚠️ Failed to refresh statistics after clearing data');
+          // Force a page reload as fallback
+          window.location.reload();
+        }
+
+        // Clear any existing session data since progress is reset
+        setHasExistingSession(false);
+        setExistingSessionData(null);
+
+        // Show success message (you could add a toast notification here)
+        console.log('📊 Statistics refreshed after clearing review data');
+      } else {
+        console.error('❌ Failed to clear review data:', result.message);
+        alert(`Failed to clear review data: ${result.message}`);
+      }
+    } catch (error) {
+      console.error('❌ Error clearing review data:', error);
+      alert('An error occurred while clearing review data. Please try again.');
+    } finally {
+      setIsClearingData(false);
+      setShowClearConfirmation(false);
+    }
+  };
+
+  const handleClearCancel = () => {
+    setShowClearConfirmation(false);
+  };
+
   // Pagination calculations
   const totalAtoms = statisticsData?.atoms.length || 0;
   const totalPages = Math.ceil(totalAtoms / atomsPerPage);
@@ -592,6 +661,18 @@ export default function NoteStatisticsPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                     <span>Restart Review</span>
+                  </button>
+                )}
+
+                {/* Clear All Progress Button - only show if there are reviewed atoms */}
+                {statisticsData && statisticsData.reviewedAtoms > 0 && !isCheckingSession && !isClearingData && (
+                  <button
+                    onClick={handleClearReviewData}
+                    disabled={isStartingReview || isClearingData}
+                    className="flex items-center space-x-2 px-4 py-2 bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Clear All Progress</span>
                   </button>
                 )}
               </div>
@@ -892,6 +973,19 @@ export default function NoteStatisticsPage() {
           </div>
         </div>
       </main>
+
+      {/* Clear Review Data Confirmation Modal */}
+      {showClearConfirmation && (
+        <ClearReviewDataConfirmationModal
+          noteTitle={statisticsData?.noteTitle || 'Unknown Note'}
+          onConfirm={handleClearConfirm}
+          onCancel={handleClearCancel}
+          isLoading={isClearingData}
+        />
+      )}
+
+      {/* Pause Session Notification Container */}
+      <NotificationContainer />
     </div>
   );
 }

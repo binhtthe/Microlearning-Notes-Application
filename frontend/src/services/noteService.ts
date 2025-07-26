@@ -507,4 +507,46 @@ export const noteService = {
       return null
     }
   },
+
+  /**
+   * Clear all review data (attempts and questions) for a specific note
+   * This is a destructive operation that permanently removes all review progress
+   */
+  async clearNoteReviewData(noteId: string): Promise<{ success: boolean; message: string; data?: any }> {
+    try {
+      console.log(`Clearing review data for note: ${noteId}`);
+
+      const response = await fetch(`${API_URL}/notes/${noteId}/review-data`, {
+        method: 'DELETE',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse = await response.json()
+
+      if (!apiResponse.success) {
+        throw new Error(apiResponse.message || 'Failed to clear review data')
+      }
+
+      console.log('Review data cleared successfully:', apiResponse.data)
+      return {
+        success: true,
+        message: apiResponse.data?.message || 'Review data cleared successfully',
+        data: apiResponse.data
+      }
+    } catch (error) {
+      console.error('Error clearing review data:', error)
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to clear review data'
+      }
+    }
+  },
 }
