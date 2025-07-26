@@ -136,7 +136,7 @@ namespace NoteManagementFunction.Handlers
             }
         }
 
-        private Note MapFromDynamoDb(Dictionary<string, AttributeValue> item)
+        private Common.Models.Note MapFromDynamoDb(Dictionary<string, AttributeValue> item)
         {
             // Only require NoteId - if it doesn't exist, this item should be skipped
             if (!item.ContainsKey("NoteId") || string.IsNullOrEmpty(item["NoteId"].S))
@@ -144,7 +144,7 @@ namespace NoteManagementFunction.Handlers
                 throw new ArgumentException("NoteId is required for all note items");
             }
 
-            return new Note
+            return new Common.Models.Note
             {
                 NoteId = item["NoteId"].S,
                 UserId = item.ContainsKey("UserId") ? item["UserId"].S : "unknown",

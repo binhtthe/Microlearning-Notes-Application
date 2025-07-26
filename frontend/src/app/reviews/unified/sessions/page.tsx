@@ -13,6 +13,7 @@ import SkipAtomConfirmation from '@/components/review/SkipAtomConfirmation';
 import SkipLoadingOverlay from '@/components/review/SkipLoadingOverlay';
 import ReportPopup from '@/components/review/ReportPopup';
 import { NotificationSystem, useNotifications } from '@/components/notes/NotificationSystem';
+import SegmentedProgressBar from '@/components/review/SegmentedProgressBar';
 import { QuestionType } from '@/types/unifiedReviewSession';
 import { SubmitReportRequest, SubmitReportResponse } from '@/types/report';
 import reportService from '@/services/reportService';
@@ -50,6 +51,9 @@ function UnifiedSessionPageContent() {
     showDifficultySelection,
     pendingProgression,
     currentAction,
+    allAtoms,
+    sessionType,
+    noteId,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
@@ -294,22 +298,44 @@ function UnifiedSessionPageContent() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
-  // Auto-redirect when session is paused
+  // Auto-redirect when session is paused based on session type
   React.useEffect(() => {
     if (status === 'paused') {
-      // Immediate redirect for smooth user experience
-      // The notification will be shown on the atomDueReview page
-      const params = new URLSearchParams({
-        fromPause: 'true',
-        sessionId: sessionId || '',
-        atomTitle: currentAtom?.title || 'Unknown Atom',
-        currentLevel: currentAtom?.currentLevel?.toString() || '1'
-      });
+      // Determine redirect destination based on session type
+      if (sessionType === 'note-specific' && noteId) {
+        // For note-specific sessions, redirect back to the note statistics page
+        const params = new URLSearchParams({
+          fromPause: 'true',
+          sessionId: sessionId || '',
+          atomTitle: currentAtom?.title || 'Unknown Atom',
+          currentLevel: currentAtom?.currentLevel?.toString() || '1'
+        });
 
-      // Immediate redirect without any delay
-      router.push(`/reviews/unified/atomDueReview?${params.toString()}`);
+        console.log('🔄 Redirecting to note statistics page for note-specific session:', {
+          noteId,
+          sessionType,
+          sessionId
+        });
+
+        router.push(`/notes/${noteId}/statistics?${params.toString()}`);
+      } else {
+        // For daily sessions or fallback, redirect to daily review page
+        const params = new URLSearchParams({
+          fromPause: 'true',
+          sessionId: sessionId || '',
+          atomTitle: currentAtom?.title || 'Unknown Atom',
+          currentLevel: currentAtom?.currentLevel?.toString() || '1'
+        });
+
+        console.log('🔄 Redirecting to daily review page for daily session:', {
+          sessionType: sessionType || 'daily (fallback)',
+          sessionId
+        });
+
+        router.push(`/reviews/unified/atomDueReview?${params.toString()}`);
+      }
     }
-  }, [status, router, sessionId, currentAtom]);
+  }, [status, router, sessionId, currentAtom, sessionType, noteId]);
 
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {
@@ -487,6 +513,7 @@ function UnifiedSessionPageContent() {
   // Continue with the main session UI in the next part...
   return (
     <div className={`bg-gray-50 ${hasAnswered && feedback && feedback.level === 2 ? 'min-h-fit' : 'min-h-screen'}`}>
+
       {/* Header Section - Compact - Always visible */}
       <div className={hasAnswered && feedback && feedback.level === 3 ? "w-full px-4 pt-2 pb-2 bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50" : "max-w-7xl mx-auto px-4 pt-2 pb-2"}>
         <div className="mb-2">
@@ -552,24 +579,33 @@ function UnifiedSessionPageContent() {
               <div className="hidden sm:flex items-center space-x-2 text-sm text-gray-600">
                 <Brain className="w-4 h-4 text-primary" />
                 <span>
-                  {sessionMetrics ? 
-                    `${sessionMetrics.completedAtoms + 1} / ${sessionMetrics.totalAtoms}` : 
+                  {sessionMetrics && allAtoms ?
+                    `${(() => {
+                      // Find the current active atom using the same logic as SegmentedProgressBar
+                      for (let atomIndex = 0; atomIndex < sessionMetrics.totalAtoms; atomIndex++) {
+                        const atomData = allAtoms[atomIndex];
+                        if (atomData && !atomData.isCompleted && atomIndex === currentAtomIndex) {
+                          return atomIndex + 1; // This matches the tooltip: "Atom X of Y"
+                        }
+                      }
+                      return (currentAtomIndex || 0) + 1; // Fallback
+                    })()} / ${sessionMetrics.totalAtoms}` :
                     '1 / 1'
                   }
                 </span>
               </div>
 
-              {/* Session Info */}
+              {/* Segmented Progress Bar */}
               {sessionMetrics && (
-                <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600">
-                  <div className="w-32 bg-gray-200 rounded-full h-2">
-                    <div
-                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                      style={{
-                        width: `${(sessionMetrics.completedAtoms / sessionMetrics.totalAtoms) * 100}%`
-                      }}
-                    />
-                  </div>
+                <div className="hidden md:flex items-center space-x-2 text-sm text-gray-600 min-w-0 flex-1 max-w-xs">
+                  <SegmentedProgressBar
+                    totalAtoms={sessionMetrics.totalAtoms}
+                    currentAtomIndex={currentAtomIndex || 0}
+                    currentAtom={currentAtom}
+                    allAtoms={allAtoms}
+                    size="md"
+                    className="w-full"
+                  />
                 </div>
               )}
 
@@ -611,21 +647,52 @@ function UnifiedSessionPageContent() {
           {/* Mobile Atom Info */}
           {currentAtom && (
             <div className="md:hidden mt-3 p-3 bg-gray-100 rounded-lg border border-gray-200">
-              <div className="flex items-center space-x-2 mb-1">
+              <div className="flex items-center space-x-2 mb-2">
                 <Brain className="w-4 h-4 text-primary" />
                 <p className="text-sm font-medium text-gray-900 truncate">
                   {currentAtom.title}
                 </p>
               </div>
-              <div className="flex items-center space-x-4 text-xs text-gray-600">
-                <span>Level {
-                  // Show appropriate level based on context
-                  (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
-                  (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
-                  currentAtom?.currentLevel || 1
-                }</span>
-                <span>Active</span>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center space-x-4 text-xs text-gray-600">
+                  <span>Level {
+                    // Show appropriate level based on context
+                    (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
+                    (currentQuestion?.level === 3 || (hasAnswered && feedback?.level === 3)) ? 3 :
+                    currentAtom?.currentLevel || 1
+                  }</span>
+                  <span>Active</span>
+                </div>
+                <div className="text-xs text-gray-600">
+                  {sessionMetrics && allAtoms ?
+                    `${(() => {
+                      // Find the current active atom using the same logic as SegmentedProgressBar
+                      for (let atomIndex = 0; atomIndex < sessionMetrics.totalAtoms; atomIndex++) {
+                        const atomData = allAtoms[atomIndex];
+                        if (atomData && !atomData.isCompleted && atomIndex === currentAtomIndex) {
+                          return atomIndex + 1; // This matches the tooltip: "Atom X of Y"
+                        }
+                      }
+                      return (currentAtomIndex || 0) + 1; // Fallback
+                    })()} / ${sessionMetrics.totalAtoms}` :
+                    '1 / 1'
+                  }
+                </div>
               </div>
+
+              {/* Mobile Segmented Progress Bar */}
+              {sessionMetrics && (
+                <div className="w-full min-w-0">
+                  <SegmentedProgressBar
+                    totalAtoms={sessionMetrics.totalAtoms}
+                    currentAtomIndex={currentAtomIndex || 0}
+                    currentAtom={currentAtom}
+                    allAtoms={allAtoms}
+                    size="sm"
+                    className="w-full"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

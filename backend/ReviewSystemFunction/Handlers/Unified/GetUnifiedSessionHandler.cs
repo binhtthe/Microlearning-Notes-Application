@@ -27,6 +27,7 @@ namespace ReviewSystemFunction.Handlers.Unified
 
         /// <summary>
         /// Handle the get unified session state request
+        /// Supports both session retrieval and session existence checking
         /// </summary>
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(
             APIGatewayHttpApiV2ProxyRequest request,
@@ -36,18 +37,25 @@ namespace ReviewSystemFunction.Handlers.Unified
 
             try
             {
-                // Extract session ID from path parameters
-                var sessionId = ExtractSessionIdFromRequest(request, context);
-                if (string.IsNullOrEmpty(sessionId))
-                {
-                    return CreateErrorResponse(400, "Session ID not found in request path", context);
-                }
-
-                // Extract user ID from query parameters
+                // Extract user ID from query parameters (always required)
                 var userId = ExtractUserIdFromQueryParameters(request, context);
                 if (string.IsNullOrEmpty(userId))
                 {
                     return CreateErrorResponse(400, "UserId is required as query parameter", context);
+                }
+
+                // Check if noteId is provided - if so, this is a check for existing session
+                var noteId = ExtractNoteIdFromQueryParameters(request, context);
+                if (!string.IsNullOrEmpty(noteId))
+                {
+                    return await HandleCheckExistingSessionAsync(userId, noteId, context);
+                }
+
+                // Extract session ID from path parameters for regular session retrieval
+                var sessionId = ExtractSessionIdFromRequest(request, context);
+                if (string.IsNullOrEmpty(sessionId))
+                {
+                    return CreateErrorResponse(400, "Either sessionId in path or noteId in query parameter is required", context);
                 }
 
                 // Special case: if sessionId is "current" or "today", find the user's current session
@@ -101,14 +109,85 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateErrorResponse(404, "Session not found", context);
                 }
 
-                // Return success response
-                var apiResponse = new ApiResponse<UnifiedSessionResponse>
+                // Return success response with camelCase properties
+                var apiResponse = new
                 {
-                    Success = true,
-                    Data = sessionResponse,
-                    Message = "Session state retrieved successfully",
-                    Timestamp = DateTime.UtcNow
+                    success = true,
+                    data = sessionResponse,
+                    message = "Session state retrieved successfully",
+                    error = (string?)null,
+                    timestamp = DateTime.UtcNow
                 };
+
+                // Serialize using JsonHelper to ensure camelCase formatting
+                var jsonBody = JsonHelper.Serialize(apiResponse);
+
+                // Log the actual JSON output for debugging
+                context.Logger.LogInformation($"[GetUnifiedSession] Response JSON: {jsonBody}");
+
+                return new APIGatewayHttpApiV2ProxyResponse
+                {
+                    StatusCode = 200,
+                    Body = jsonBody,
+                    Headers = new Dictionary<string, string>
+                    {
+                        { "Content-Type", "application/json" },
+                        { "Access-Control-Allow-Origin", "*" },
+                        { "Access-Control-Allow-Methods", "GET, OPTIONS" },
+                        { "Access-Control-Allow-Headers", "Content-Type, Authorization" }
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[GetUnifiedSession] Error getting session state: {ex.Message}");
+                context.Logger.LogError($"[GetUnifiedSession] Stack trace: {ex.StackTrace}");
+                return CreateErrorResponse(500, "Internal server error", context);
+            }
+        }
+
+        /// <summary>
+        /// Handle check for existing session without creating one
+        /// URL: GET /reviews/unified/sessions/any?userId={userId}&noteId={noteId}
+        /// </summary>
+        private async Task<APIGatewayHttpApiV2ProxyResponse> HandleCheckExistingSessionAsync(
+            string userId,
+            string noteId,
+            ILambdaContext context)
+        {
+            context.Logger.LogInformation("[GetUnifiedSession] Processing check existing session request");
+
+            try
+            {
+                context.Logger.LogInformation($"[GetUnifiedSession] Checking for existing session - User: {userId}, Note: {noteId}");
+
+                // Check for existing active note-specific session
+                var existingSession = await _unifiedReviewService.FindActiveNoteSpecificSessionAsync(userId, noteId, context);
+
+                var hasActiveSession = existingSession != null &&
+                                     (existingSession.Status == "active" || existingSession.Status == "paused");
+
+                var responseData = new
+                {
+                    hasActiveSession = hasActiveSession,
+                    sessionId = hasActiveSession ? existingSession.SessionId : null,
+                    sessionStatus = hasActiveSession ? existingSession.Status : null,
+                    userId = userId,
+                    noteId = noteId
+                };
+
+                var apiResponse = new
+                {
+                    success = true,
+                    data = responseData,
+                    message = hasActiveSession
+                        ? "Active note-specific session found"
+                        : "No active note-specific session found",
+                    error = (string?)null,
+                    timestamp = DateTime.UtcNow
+                };
+
+                context.Logger.LogInformation($"[GetUnifiedSession] Check completed - HasActiveSession: {hasActiveSession}");
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
@@ -125,7 +204,7 @@ namespace ReviewSystemFunction.Handlers.Unified
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[GetUnifiedSession] Error getting session state: {ex.Message}");
+                context.Logger.LogError($"[GetUnifiedSession] Error checking existing session: {ex.Message}");
                 context.Logger.LogError($"[GetUnifiedSession] Stack trace: {ex.StackTrace}");
                 return CreateErrorResponse(500, "Internal server error", context);
             }
@@ -188,6 +267,33 @@ namespace ReviewSystemFunction.Handlers.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[GetUnifiedSession] Error extracting user ID from query: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Extract note ID from query parameters
+        /// </summary>
+        private string ExtractNoteIdFromQueryParameters(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
+        {
+            try
+            {
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("noteId"))
+                {
+                    var noteId = request.QueryStringParameters["noteId"];
+                    if (!string.IsNullOrEmpty(noteId))
+                    {
+                        context.Logger.LogInformation($"[GetUnifiedSession] Note ID extracted from query: {noteId}");
+                        return noteId;
+                    }
+                }
+
+                context.Logger.LogWarning("[GetUnifiedSession] Note ID not found in query parameters");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[GetUnifiedSession] Error extracting note ID from query: {ex.Message}");
                 return null;
             }
         }

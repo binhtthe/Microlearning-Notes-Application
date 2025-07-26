@@ -4,8 +4,10 @@ import {
   Archive,
   Trash2,
   RotateCcw,
-  Brain,
+  BookOpen,
   Edit3,
+  Network,
+  BarChart3,
 } from "lucide-react";
 import MindmapModal from "./MindmapModal";
 import { useState } from "react";
@@ -61,45 +63,56 @@ export default function NoteCard({
   const [showMindmapModal, setShowMindmapModal] = useState(false);
 
   return (
-    <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between h-full group">
-      <div className="mb-2">
-        {/* Clickable area with Link */}
-        <Link href={`/notes/${note.id}`} className="block">
-          <div className="cursor-pointer">
-            <div className="flex flex-wrap items-center gap-1 mb-1">
-              {/* Tag and status display removed as per request */}
-            </div>
-
-            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-1 truncate">
-              {note.title || "Untitled Note"}
-            </h2>
-
-            {/* Atoms and Word Count Section */}
-            {!onlyRecycleBin && (
-              <div className="flex items-center gap-4 mb-1 text-xs text-[var(--muted)]">
-                <span>Atoms: {note.atomCount !== undefined ? note.atomCount : 'N/A'}</span>
-                <span>Words: {note.wordCount !== undefined ? note.wordCount : 'N/A'}</span>
-              </div>
-            )}
-
-            <p className="text-sm text-[var(--muted)] line-clamp-4">
-              {note.preview || "No content available."}
-            </p>
-
-            <p className="text-sm text-[var(--foreground-secondary)] mt-1">
-              <strong>Created:</strong> {formatRelativeTime(note.createdAt)}
-            </p>
-          </div>
-        </Link>
+    <div className="bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 flex flex-col h-full group cursor-pointer relative">
+      {/* Header - Note metadata */}
+      <div className="flex items-start justify-between mb-4">
+        <div className="flex items-center space-x-2">
+          {/* Removed green atom badge here */}
+        </div>
       </div>
 
-      <div className="flex items-center justify-end mt-auto pt-1 border-t border-dashed border-[var(--border)]">
-        <div className="flex gap-1">
+      {/* Clickable area with Link */}
+      <Link href={`/notes/${note.id}`} className="block">
+        <div className="cursor-pointer">
+          <h3 className="text-lg font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
+            {note.title || "Untitled document"}
+          </h3>
+
+          <p className="text-sm text-[var(--foreground-secondary)] line-clamp-3 mb-3">
+            {note.preview || "No content available."}
+          </p>
+
+          <div className="flex items-center space-x-1 text-xs text-[var(--muted)] mb-4">
+            <span>Created: {formatRelativeTime(note.createdAt)}</span>
+          </div>
+        </div>
+      </Link>
+
+      {/* Action Buttons - Right after content */}
+      <div className="flex items-center justify-between text-sm text-[var(--foreground-secondary)] flex-shrink-0">
+        <div className="flex items-center space-x-4">
+          {/* Atom count and Word count */}
+          {!onlyRecycleBin && note.atomCount !== undefined && (
+            <span className="flex items-center text-xs text-[var(--foreground-secondary)]">
+              <BookOpen className="w-4 h-4 mr-1 text-[var(--muted)]" />
+              {note.atomCount} atom{note.atomCount > 1 ? 's' : ''}
+            </span>
+          )}
+          {!onlyRecycleBin && (
+            <span className="text-xs text-[var(--foreground-secondary)]">
+              {note.wordCount !== undefined ? `${note.wordCount} words` : 'N/A words'}
+            </span>
+          )}
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center space-x-1">
           {!onlyRecycleBin && (
             <Link href={`/notes/${note.id}/edit`}>
               <button 
-                className="p-2 rounded-md hover:bg-purple-50 text-[var(--muted)] hover:text-purple-600 transition-colors"
+                className="p-1.5 rounded-md hover:bg-purple-50 text-[var(--muted)] hover:text-purple-600 transition-colors"
                 title="Edit Note"
+                onClick={(e) => e.stopPropagation()}
               >
                 <Edit3 className="w-4 h-4" />
               </button>
@@ -107,56 +120,70 @@ export default function NoteCard({
           )}
           {!onlyRecycleBin && (
             <button
-              onClick={() => setShowMindmapModal(true)}
-              className="p-2 rounded-md hover:bg-blue-50 text-[var(--muted)] hover:text-blue-600 transition-colors"
+              onClick={(e) => { e.stopPropagation(); setShowMindmapModal(true); }}
+              className="p-1.5 rounded-md hover:bg-blue-50 text-[var(--muted)] hover:text-blue-600 transition-colors"
               title="View Mindmap"
             >
-              <Brain className="w-4 h-4" />
+              <Network className="w-4 h-4" />
             </button>
+          )}
+          {!onlyRecycleBin && (
+            <Link
+              href={`/notes/${note.id}/statistics`}
+              onClick={(e) => e.stopPropagation()}
+              className="p-1.5 rounded-md hover:bg-green-50 text-[var(--muted)] hover:text-green-600 transition-colors"
+              title="View Statistics"
+            >
+              <BarChart3 className="w-4 h-4" />
+            </Link>
           )}
           {onlyRecycleBin ? (
-            <div className="absolute top-2 right-2 flex gap-1">
+            <>
               <button
-                onClick={() => onArchiveToggle(note.id)}
-                className="p-2 bg-transparent hover:bg-green-100 rounded-md transition-colors"
+                onClick={(e) => { e.stopPropagation(); onArchiveToggle(note.id); }}
+                className="p-1.5 rounded-md hover:bg-green-50 text-[var(--muted)] hover:text-green-600 transition-colors"
                 title="Restore"
               >
-                <RotateCcw className="w-4 h-4 text-[var(--muted)] hover:text-green-700 transition-colors" />
+                <RotateCcw className="w-4 h-4" />
               </button>
               <button
-                onClick={() => onDelete(note.id)}
-                className="p-2 bg-transparent hover:bg-red-100 rounded-md transition-colors"
+                onClick={(e) => { e.stopPropagation(); onDelete(note.id); }}
+                className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
                 title="Delete Permanently"
               >
-                <Trash2 className="w-4 h-4 text-[var(--muted)] hover:text-red-700 transition-colors" />
+                <Trash2 className="w-4 h-4" />
               </button>
-            </div>
+            </>
           ) : (
-            !onlyArchivePage && (
+            <>
+              {!onlyArchivePage && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onArchiveToggle(note.id, !note.isArchived); }}
+                  className="p-1.5 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
+                  title={note.isArchived ? "Restore" : "Archive"}
+                >
+                  {note.isArchived ? (
+                    <ArchiveRestore className="w-4 h-4" />
+                  ) : (
+                    <Archive className="w-4 h-4" />
+                  )}
+                </button>
+              )}
               <button
-                onClick={() => onArchiveToggle(note.id, !note.isArchived)}
-                className="p-2 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
-                title={note.isArchived ? "Restore" : "Archive"}
+                onClick={(e) => { e.stopPropagation(); onDelete(note.id); }}
+                className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
+                title="Delete"
               >
-                {note.isArchived ? (
-                  <ArchiveRestore className="w-4 h-4" />
-                ) : (
-                  <Archive className="w-4 h-4" />
-                )}
+                <Trash2 className="w-4 h-4" />
               </button>
-            )
-          )}
-          {!onlyRecycleBin && !onlyArchivePage && (
-            <button
-              onClick={() => onDelete(note.id)}
-              className="p-2 rounded-md hover:bg-red-100 text-red-600 transition-colors"
-              title="Delete"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            </>
           )}
         </div>
       </div>
+
+      {/* Spacer to fill remaining space */}
+      <div className="flex-grow"></div>
+
       {showMindmapModal && !onlyRecycleBin && (
         <MindmapModal
           mode="view"
@@ -167,6 +194,7 @@ export default function NoteCard({
           readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
         />
       )}
+
     </div>
   );
 }

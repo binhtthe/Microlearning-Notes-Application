@@ -41,6 +41,82 @@ export interface NoteResponse {
   atomCount: number
 }
 
+export interface NoteStatisticsResponse {
+  noteId: string
+  noteTitle: string
+  totalAtoms: number
+  reviewedAtoms: number
+  notReviewedAtoms: number
+  completedAtoms: number
+  failedAtoms: number
+  averageScore: number
+  atoms: AtomStatisticsResponse[]
+}
+
+export interface AtomStatisticsResponse {
+  atomId: string
+  title: string
+  content: string
+  currentLevel: number
+  reviewStatus: 'not_started' | 'completed' | 'failed'
+  totalAttempts: number
+  successfulAttempts: number
+  lastReviewDate?: string
+  nextReviewLevel: number
+  scores: {
+    level1: number[]
+    level2: number[]
+    level3: number[]
+  }
+  failureDetails?: {
+    level: number
+    reason: string
+    timestamp: string
+  }
+  // Enhanced review session data
+  recentSessions: ReviewSessionSummary[]
+  detailedAttempts: AttemptDetail[]
+  performance: PerformanceMetrics
+}
+
+export interface ReviewSessionSummary {
+  sessionId: string
+  startTime: string
+  endTime?: string
+  status: string
+  totalQuestions: number
+  correctAnswers: number
+  averageScore: number
+  totalResponseTime: number
+}
+
+export interface AttemptDetail {
+  attemptId: string
+  sessionId: string
+  attemptNumber: number
+  level: number
+  timestamp: string
+  questionType: string
+  userAnswer: string
+  isCorrect: boolean
+  score: number
+  responseTimeMs: number
+  questionContent: string
+  correctAnswer: string
+  questionData?: string // JSON string with additional question data (options, hints, etc.)
+}
+
+export interface PerformanceMetrics {
+  averageResponseTime: number
+  accuracyRate: number
+  totalReviewSessions: number
+  firstReviewDate: string
+  lastReviewDate: string
+  consecutiveCorrectAnswers: number
+  longestStreak: number
+  levelPerformance: { [level: number]: number }
+}
+
 export interface CreateNoteRequest {
   title: string
   content: string
@@ -394,6 +470,41 @@ export const noteService = {
       }));
     } catch {
       return [];
+    }
+  },
+
+  /**
+   * Get statistics for a specific note
+   */
+  async getNoteStatistics(noteId: string): Promise<NoteStatisticsResponse | null> {
+    try {
+      const response = await fetch(`${API_URL}/notes/${noteId}/statistics`, {
+        method: 'GET',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          console.warn(`Note statistics not found for noteId: ${noteId}`)
+          return null
+        }
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse = await response.json()
+
+      if (!apiResponse.success || !apiResponse.data) {
+        console.warn('API returned unsuccessful response:', apiResponse.message)
+        return null
+      }
+
+      return apiResponse.data
+    } catch (error) {
+      console.error('Error fetching note statistics:', error)
+      return null
     }
   },
 }
